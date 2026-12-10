@@ -40,7 +40,7 @@ export const BRANDS = [
   ['aws', 'Amazon Web Services', 'amazonaws', ['aws', 'amazon aws', 'ses', 'amazon ses', 'sns'], ['amazonaws.com', 'aws.amazon.com', 'amazonses.com', 'awsapps.com'], 'cloud'],
   ['s3', 'Amazon S3', 'amazons3', ['aws s3', 's3'], [], 'storage'],
   ['googlecloud', 'Google Cloud', 'googlecloud', ['gcp', 'google cloud storage', 'gcs'], ['cloud.google.com', 'storage.googleapis.com'], 'cloud'],
-  ['azure', 'Microsoft Azure', 'microsoftazure', ['azure blob', 'azure blob storage', 'azure openai'], ['azure.com', 'openai.azure.com', 'microsoftazure.com'], 'cloud'],
+  ['azure', 'Microsoft Azure', 'microsoftazure', ['azure blob', 'azure blob storage', 'azure openai'], ['azure.com', 'openai.azure.com', 'microsoftazure.com', 'mail.windowsazure.com'], 'cloud'],
   ['cloudflare', 'Cloudflare', 'cloudflare', ['cloudflare r2', 'r2', 'turnstile', 'cloudflare turnstile', 'cloudflare web analytics'], ['cloudflare.com', 'cloudflare-dns.com', 'cloudflarestorage.com', 'cloudflareinsights.com'], 'cloud'],
   ['backblaze', 'Backblaze', 'backblaze', ['backblaze b2', 'b2'], ['backblaze.com', 'backblazeb2.com'], 'storage'],
   ['wasabi', 'Wasabi', 'wasabi', [], ['wasabisys.com'], 'storage'],

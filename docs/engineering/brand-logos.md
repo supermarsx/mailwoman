@@ -229,7 +229,7 @@ Yahoo, Fastmail, Yandex, Linode, UnifiedPush, reCAPTCHA, hCaptcha, MSN, Globo, A
 | --- | --- | --- | --- |
 | Amazon Web Services | `aws` | real mark | amazonaws.com, aws.amazon.com, amazonses.com, awsapps.com |
 | Google Cloud | `googlecloud` | real mark | cloud.google.com, storage.googleapis.com |
-| Microsoft Azure | `azure` | real mark | azure.com, openai.azure.com, microsoftazure.com |
+| Microsoft Azure | `azure` | real mark | azure.com, openai.azure.com, microsoftazure.com, mail.windowsazure.com |
 | Cloudflare | `cloudflare` | real mark | cloudflare.com, cloudflare-dns.com, cloudflarestorage.com, cloudflareinsights.com |
 | DigitalOcean | `digitalocean` | real mark | digitalocean.com, digitaloceanspaces.com |
 | Hetzner | `hetzner` | real mark | hetzner.com, hetzner.cloud, your-server.de, your-storagebox.de |
@@ -647,7 +647,7 @@ Yahoo, Fastmail, Yandex, Linode, UnifiedPush, reCAPTCHA, hCaptcha, MSN, Globo, A
 | FedEx | `fedex` | real mark | fedex.com |
 | CTT | `ctt` | monogram | ctt.pt, cttexpresso.pt, cttexpresso.com |
 | DPD | `dpd` | real mark | dpd.com, dpd.pt, dpd.de, dpd.co.uk, ... |
-| GLS | `gls` | monogram | gls-group.com, gls-group.eu, gls-portugal.pt, gls-spain.es |
+| GLS | `gls` | monogram | gls-group.com, gls-group.eu, gls-portugal.pt, gls-portugal.com, gls-spain.es |
 | TNT | `tnt` | monogram | tnt.com, tnt.it |
 | USPS | `usps` | real mark | usps.com |
 | Royal Mail | `royalmail` | monogram | royalmail.com |

@@ -34,6 +34,9 @@ import michaelPageAsset from './assets/michaelpage-site.ico?url';
 import experisAsset from './assets/experis-site.png?url';
 import cintramedicaAsset from './assets/cintramedica-site.png?url';
 import igestSiteAsset from './assets/igest-site.png?url';
+import toconlineSiteAsset from './assets/toconline-site.png?url';
+import phcSiteAsset from './assets/phc-site.ico?url';
+import cegidSiteAsset from './assets/cegid-site.png?url';
 import mediantSiteAsset from './assets/mediant-site.ico?url';
 import boltSiteAsset from './assets/bolt-site.png?url';
 import vivaSiteAsset from './assets/viva-site.ico?url';
@@ -162,6 +165,9 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:"bolt",name:"Bolt",category:"service",domains:["bolt.eu"],paths:[],asset:boltSiteAsset},
  {id:"mediant",name:"Mediant shareholder documents",category:"service",domains:["proxydocs.com"],paths:[],asset:mediantSiteAsset},
  {id:"igest",name:"iGEST",category:"service",domains:["igest.pt"],paths:[],asset:igestSiteAsset},
+ {id:"toconline",name:"TOConline",category:"service",domains:["toconline.pt"],paths:[],asset:toconlineSiteAsset},
+ {id:"phc",name:"PHC Software",category:"service",domains:["phcsoftware.com","phc.pt"],paths:[],asset:phcSiteAsset},
+ {id:"cegid",name:"Cegid",category:"service",domains:["cegid.com"],paths:[],asset:cegidSiteAsset},
  {id:'sns', name:'Serviço Nacional de Saúde', category:'service', domains:['min-saude.pt','sns.gov.pt'], paths:[], asset:snsSiteAsset},
  {id:'bitfinex', name:'Bitfinex', category:'broker', domains:['bitfinex.com'], paths:[], asset:bitfinexSiteAsset},
  {id:'exmo', name:'EXMO', category:'broker', domains:['exmo.com','exmo.email'], paths:[], asset:exmoSiteAsset},

@@ -65,9 +65,10 @@ it('recognises creative tools, utilities, public bodies and Workday without broa
 });
 
 it('covers AUTODOC, GLS and official Synology notification senders without suffix spoofing',()=>{
- for(const [domain,id] of [['auto-doc.pt','autodoc'],['autodoc.eu','autodoc'],['autodoc.de','autodoc'],['gls-group.eu','gls'],['synologynotification.com','synology']]){
+ for(const [domain,id] of [['auto-doc.pt','autodoc'],['autodoc.eu','autodoc'],['autodoc.de','autodoc'],['gls-group.eu','gls'],['gls-portugal.pt','gls'],['gls-portugal.com','gls'],['synologynotification.com','synology']]){
   expect(senderDomainIcon(`notice@${domain}`)?.id).toBe(id);expect(senderDomainIcon(`notice@${domain}.evil.test`)).toBeUndefined();
  }
+ expect(senderDomainIcon('notice@gls-portugal.com')?.asset).toBeTruthy();
 });
 
 it('recognises requested professional, recruitment, retail and moey sender domains with official artwork',()=>{

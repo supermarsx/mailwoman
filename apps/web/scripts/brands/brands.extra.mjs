@@ -166,7 +166,7 @@ export const EXTRA = [
   ['fedex', 'FedEx', 'fedex', [], ['fedex.com'], 'logistics'],
   ['ctt', 'CTT', null, ['ctt expresso'], ['ctt.pt', 'cttexpresso.pt', 'cttexpresso.com'], 'logistics'],
   ['dpd', 'DPD', 'dpd', [], ['dpd.com', 'dpd.pt', 'dpd.de', 'dpd.co.uk', 'dpd.fr', 'dpd.es'], 'logistics'],
-  ['gls', 'GLS', 'gls', [], ['gls-group.com', 'gls-group.eu', 'gls-portugal.pt', 'gls-spain.es'], 'logistics'],
+  ['gls', 'GLS', 'gls', [], ['gls-group.com', 'gls-group.eu', 'gls-portugal.pt', 'gls-portugal.com', 'gls-spain.es'], 'logistics'],
   ['tnt', 'TNT', null, [], ['tnt.com', 'tnt.it'], 'logistics'],
   ['usps', 'USPS', 'usps', [], ['usps.com'], 'logistics'],
   ['royalmail', 'Royal Mail', 'royalmail', [], ['royalmail.com'], 'logistics'],

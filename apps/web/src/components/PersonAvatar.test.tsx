@@ -35,6 +35,20 @@ it('uses a bundled SVG for recognised senders without any photo requests',()=>{
 });
 const proven={dkim:{result:'pass',domain:'github.com'},dmarc:{result:'pass',aligned:true}};
 const row=(address:string,auth?:unknown)=>render(()=><PersonAvatar name="Sender" address={address} messageSender auth={auth as never}/>).container;
+it('renders Banco Credibom’s bundled mark for its published Portuguese sender domain',()=>{
+ const auth={dkim:{result:'pass',domain:'credibom.pt'},dmarc:{result:'pass',aligned:true}};
+ const mark=row('clientes@credibom.pt',auth).querySelector('[data-sender-icon="credibom"] img');
+ expect(mark).toHaveAttribute('data-vendor-scalable','true');
+ expect(row('clientes@credibom.pt.example',auth).querySelector('[data-sender-icon="credibom"]')).toBeNull();
+});
+it('renders the Azure mark for the Azure Monitor mail host',async()=>{
+ const auth={dkim:{result:'pass',domain:'mail.windowsazure.com'},dmarc:{result:'pass',aligned:true}};
+ const avatar=row('alerts-noreply@mail.windowsazure.com',auth);
+ await waitFor(()=>expect(avatar.querySelector('[data-sender-icon="azure"] svg path')).not.toBeNull());
+ for(const address of ['alerts-noreply@mail.windowsazure.com.example','alerts-noreply@customer.windowsazure.com']){
+  expect(row(address,auth).querySelector('[data-sender-icon="azure"]')).toBeNull();
+ }
+});
 it('a message row shows a brand icon for the sender domain when the verdict is unknown, passed or merely unaligned',()=>{
  for(const auth of [null,undefined,proven,{...proven,dmarc:{result:'none',aligned:false}},{...proven,dmarc:{result:'pass',aligned:false}},{...proven,dkim:{result:'none',domain:null}},{...proven,dkim:{result:'pass',domain:'evil.example'}}]){
   expect(row('notifications@github.com',auth).querySelector('[data-sender-icon="github"]')).not.toBeNull();

@@ -24,6 +24,7 @@ it.each([
   'orders@notino.pt', 'news@druni.es', 'orders@pt.perfumesclub.com', 'orders@perfumesecompanhia.pt',
   'orders@perfumes.pt', 'orders@eu.lookfantastic.com', 'news@kikocosmetics.com',
   'orders@ulta.com', 'news@cultbeauty.com',
+  'suporte@toconline.pt', 'notificacoes@conta.toconline.pt', 'info@phcsoftware.com', 'info@phc.pt', 'dataprivacy@cegid.com',
 ])(
   'renders the bundled sender image for an authenticated message from %s', address => {
     const domain = address.split('@')[1]!;
@@ -36,3 +37,16 @@ it.each([
     expect(image!.getAttribute('src')).not.toMatch(/^(?:https?:)?\/\//i);
   },
 );
+
+it.each([
+  ['suporte@toconline.pt', 'toconline'],
+  ['info@phcsoftware.com', 'phc'],
+  ['info@phc.pt', 'phc'],
+  ['dataprivacy@cegid.com', 'cegid'],
+])('maps %s to the corresponding brand', (address, id) => {
+  expect(senderDomainIcon(address)?.id).toBe(id);
+});
+
+it.each(['notice@toconline.pt.example', 'info@fakephc.pt', 'info@cegid.com.example'])('does not match the lookalike sender %s', address => {
+  expect(senderDomainIcon(address)).toBeUndefined();
+});
