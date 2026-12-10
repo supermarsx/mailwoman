@@ -6,8 +6,7 @@ screen: true
 The **Deployment checks** tab of the **Security centre** (`#/security/deployment`)
 lists how the server process that answers you is configured for transport security,
 cookies, CSRF, sessions, second factors, sign-in limits, country policy, encryption at
-rest and document previews. Each row is an observation of this process and of your
-request; the tab changes nothing.
+rest and document previews. Each row describes this process and your request.
 
 ![The Deployment checks tab with the search field, the Status filter and the first rows of the table.](/screenshots/admin-access/deployment-security-checks.webp){.mw-shot}
 

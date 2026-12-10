@@ -6,7 +6,7 @@ Mailwoman can sign, encrypt, decrypt and verify OpenPGP mail in the browser, and
 
 ## One library, two builds
 
-All cryptography is in the Rust crate `mw-crypto`. OpenPGP uses rPGP (the `pgp` crate); S/MIME uses the RustCrypto crates (`cms`, `x509-cert`, `rsa`, `p256`, `p384`, `ed25519-dalek`). The crate is built twice:
+Message cryptography lives in the Rust crate `mw-crypto`. OpenPGP uses rPGP (the `pgp` crate), and S/MIME uses the RustCrypto crates (`cms`, `x509-cert`, `rsa`, `p256`, `p384`, `ed25519-dalek`). The crate is built twice:
 
 - **In the browser**, as WebAssembly inside a dedicated crypto Web Worker. Every operation that needs a private key runs here: key generation, decryption, signing, passphrase changes, PKCS#12 import and export, backups.
 - **On the server**, for operations that need no secret: verifying signatures on received mail, looking up keys by Web Key Directory (WKD), and computing the message's security verdict. The server build does not contain the S/MIME RSA decryption or PKCS#12 private-key code.
@@ -87,7 +87,7 @@ DKIM, SPF, DMARC and ARC results, the `Received` chain and attachment risk are c
 | SSH tunnels | The client prefers `mlkem768x25519-sha256`. An administrator can require it per tunnel and see the negotiated algorithm in the saved connection test. See [SSH tunnels](../admin/ssh-tunnels.md). |
 | TLS certificate signatures and SSH authentication | The hybrid transport options protect key establishment. Certificate signatures and SSH host or user authentication still use their own keys and algorithms. |
 | OpenPGP and S/MIME | Mailwoman currently uses classical message encryption and signing algorithms. [Post-quantum OpenPGP](https://www.rfc-editor.org/info/rfc9980/) requires compatible keys and message support at both endpoints. |
-| Stored data | Active storage encryption uses symmetric keys. The experimental X25519 + ML-KEM-768 wrap generated on first start has no retained unwrapping secret and adds no protection to the active server key. See [Encryption at rest](./encryption-at-rest.md). |
+| Stored data | Active storage encryption uses symmetric keys. The experimental X25519 + ML-KEM-768 wrap created in engine mode discards its unwrapping secret. See [Encryption at rest](./encryption-at-rest.md). |
 
 Browser and native app connections negotiate through their browser or WebView. For a particular deployment, check the TLS session at the public endpoint. A hybrid connection protects its hop and does not change the algorithms protecting an email message after delivery.
 
