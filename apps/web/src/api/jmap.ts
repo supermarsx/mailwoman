@@ -27,6 +27,7 @@ export const HEADER_PROPERTIES = [
   'to',
   'subject',
   'receivedAt',
+  'sentAt',
   'preview',
   'keywords',
   // Where the message is. A relocation's undo moves it back to these, and the
@@ -156,12 +157,8 @@ export interface ListExtra {
 
 export function listMailbox(accountId: Id, mailboxId: Id, limit = 50, page: PageWindow = {}, extra: ListExtra = {}): JmapRequest {
   // The Events view's rows carry their event hint (read from the index, not the body).
-  const properties: string[] = mailboxId === EVENTS_VIEW_ID ? [...listHeaderProperties(), 'mailwomanCalendar'] : listHeaderProperties();
-  // Expiry marks in the list need the Expires headers; they are read only while `mail.expiry.hideExpired` is on.
-  const expiry = settings()['mail.expiry.hideExpired']?.value;
-  if (expiry === 'dim' || expiry === 'archive-suggestion' || expiry === 'hide') {
-    for(const property of ['header:Expires:asText', 'header:Expiry-Date:asText'])if(!properties.includes(property))properties.push(property);
-  }
+  const properties = listHeaderProperties();
+  if (mailboxId === EVENTS_VIEW_ID) properties.push('mailwomanCalendar');
   return request(MAIL_USING, [
     [
       'Email/query',
@@ -242,10 +239,20 @@ export const OPTIONAL_HEADER_PROPERTIES = [
   'header:Supersedes:asText',
 ] as const;
 
-/** Envelope metadata is ready with the list; no body values or attachment bytes. */
+export const HEADER_PRELOAD_PROPERTIES = ['cc', 'bcc', 'replyTo', 'messageId', 'inReplyTo', 'references'] as const;
+export const READER_PROPERTIES = [...BODY_PROPERTIES, ...DELIVERY_HEADER_PROPERTIES, ...OPTIONAL_HEADER_PROPERTIES] as const;
+
+/** Project the visible rows. Readers request the full message on open. */
 export function listHeaderProperties(): string[] {
-  if(settings()['mail.cache.preloadHeaders']?.value===false)return [...HEADER_PROPERTIES];
-  return [...HEADER_PROPERTIES,'cc','bcc','replyTo','sentAt','messageId','inReplyTo','references',...DELIVERY_HEADER_PROPERTIES,...OPTIONAL_HEADER_PROPERTIES];
+  const policy = settings();
+  if (policy['mail.cache.preloadHeaders']?.value === true) {
+    return [...HEADER_PROPERTIES, ...HEADER_PRELOAD_PROPERTIES, ...DELIVERY_HEADER_PROPERTIES, ...OPTIONAL_HEADER_PROPERTIES];
+  }
+  const expiry = policy['mail.expiry.hideExpired']?.value;
+  if (expiry === 'dim' || expiry === 'archive-suggestion' || expiry === 'hide') {
+    return [...HEADER_PROPERTIES, 'header:Expires:asText', 'header:Expiry-Date:asText'];
+  }
+  return [...HEADER_PROPERTIES];
 }
 
 export function emailGetFull(accountId: Id, id: Id, maxBodyValueBytes = 1_000_000, bodyUse?:boolean): JmapRequest {
@@ -255,7 +262,7 @@ export function emailGetFull(accountId: Id, id: Id, maxBodyValueBytes = 1_000_00
       {
         accountId,
         ids: [id],
-        properties: [...BODY_PROPERTIES, ...DELIVERY_HEADER_PROPERTIES, ...OPTIONAL_HEADER_PROPERTIES],
+        properties: [...READER_PROPERTIES],
         fetchHTMLBodyValues: true,
         fetchTextBodyValues: true,
         maxBodyValueBytes,

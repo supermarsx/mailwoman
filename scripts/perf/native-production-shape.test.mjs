@@ -25,7 +25,13 @@ test('immutable Docker source and baseline overlay retain actual canonical contr
  const docker=readFileSync(new URL('./Dockerfile',import.meta.url),'utf8'),overlay=readFileSync(new URL('./prepare-fixture-overlay.mjs',import.meta.url),'utf8');
  for(const file of ['apps/web/src/api/native-read-intent-contract.json','apps/web/src/api/websocket-action-contract.json']){assert.ok(docker.includes(`COPY ${file} /src/${file}`));assert.ok(docker.indexOf(`COPY ${file}`)<docker.indexOf('FROM node:'));assert.ok(overlay.includes(`'${file}'`));}
  for(const file of ['scripts/perf/native-read-intent.mjs','scripts/perf/prepared-mail-experiment.mjs'])assert.ok(overlay.includes(`'${file}'`));
- const fixture=readFileSync(new URL('../../crates/mw-server/tests/native_load_fixture.rs',import.meta.url),'utf8');assert.ok(fixture.includes('prime_prepared_mail(&client,&base,&principals[0]'));assert.ok(fixture.indexOf('prepared_experiment["startup"]=prime_prepared_mail')<fixture.indexOf('write_private(&handoff.0, &data)'));assert.ok(!fixture.includes('configure_prepared_mail(')&&!fixture.includes('configure_prepared_mail_at_revision('));const capacity=fixture.indexOf('options.max_accounts>=count'),directory=fixture.indexOf('let dir = std::env::temp_dir().join');assert.ok(capacity>=0&&directory>=0&&capacity<directory, 'reject undersized requested working-set config before filesystem/Store/seeding work');
+ const fixture=readFileSync(new URL('../../crates/mw-server/tests/native_load_fixture.rs',import.meta.url),'utf8').replace(/\s+/g,'');
+ assert.ok(fixture.includes('prime_prepared_mail(&client,&base,&principals[0]'));
+ const startup=fixture.indexOf('prepared_experiment["startup"]=prime_prepared_mail'),handoff=fixture.indexOf('write_private(&handoff.0,&data)');
+ assert.ok(startup>=0&&handoff>startup);
+ assert.ok(!fixture.includes('configure_prepared_mail(')&&!fixture.includes('configure_prepared_mail_at_revision('));
+ const capacity=fixture.indexOf('options.max_accounts>=count'),directory=fixture.indexOf('letdir=std::env::temp_dir().join');
+ assert.ok(capacity>=0&&directory>capacity,'reject undersized requested working-set config before filesystem/Store/seeding work');
 });
 function status(){return {entries:1,accounts:1,pendingBuilds:0,invalidatedEntries:0,budgetBytes:64*1048576,maxEntries:256,maxAccounts:128,idleSeconds:30,enabled:true,...Object.fromEntries(['chargedBytes','admittedJobs','activePreparers','eligibleCandidates','readyCandidateHits','candidateMisses','completedBuilds','evictions','seedCalls','seededRows','rawResults','compatibilityValueResults','handledInvalidationHints','invalidationErrors','invalidationPollCalls','invalidationAckCalls'].map(k=>[k,0]))};}
 const experiment=()=>({enabled:true,requested:defaults,resolvedPolicy:defaults,startup:{verified:true,attempts:2,elapsedMs:250,primedPrincipals:1,measuredRequests:0}});

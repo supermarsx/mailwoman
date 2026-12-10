@@ -918,7 +918,7 @@ settings-row-action-down = Descendre { $name }
 settings-permissions-push-account-help = Choisissez la boîte à configurer. L’autorisation du navigateur est partagée, mais l’inscription et la suppression concernent uniquement le compte sélectionné.
 
 cache-preloadHeaders = Précharger les en-têtes des messages
-cache-preloadHeaders-help = Charger destinataires, adresses de livraison, dates et en-têtes de réponse avec les listes. Activé par défaut ; sans télécharger les corps ni les pièces jointes.
+cache-preloadHeaders-help = Charger destinataires, adresses de livraison, dates et en-têtes de réponse avec les listes.
 
 settings-folder-icon-stethoscope = Stéthoscope
 settings-folder-icon-pill = Médicaments

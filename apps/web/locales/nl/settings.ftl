@@ -937,7 +937,7 @@ settings-row-action-down = { $name } omlaag verplaatsen
 settings-permissions-push-account-help = Kies de mailbox. De browsertoestemming wordt gedeeld, maar registratie en verwijdering gelden alleen voor het geselecteerde account.
 
 cache-preloadHeaders = Berichtkoppen vooraf laden
-cache-preloadHeaders-help = Ontvangers, bezorgadressen, datums en antwoordkoppen met berichtenlijsten laden. Standaard ingeschakeld; berichtinhoud en bijlagen worden niet gedownload.
+cache-preloadHeaders-help = Ontvangers, bezorgadressen, datums en antwoordkoppen met berichtenlijsten laden.
 
 settings-folder-icon-stethoscope = Stethoscoop
 settings-folder-icon-pill = Medicijnen

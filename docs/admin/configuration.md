@@ -406,7 +406,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.cache.idledelayms"></a>`mail.cache.idleDelayMs` | mail | global+domain+user | 1500 | plain |  | yes | Browser session mail cache: idleDelayMs |
 | <a id="mail.cache.maxconcurrency"></a>`mail.cache.maxConcurrency` | mail | global+domain+user | 1 | plain |  | yes | Browser session mail cache: maxConcurrency |
 | <a id="mail.cache.maxqueued"></a>`mail.cache.maxQueued` | mail | global+domain+user | 8 | plain |  | yes | Browser session mail cache: maxQueued |
-| <a id="mail.cache.preloadheaders"></a>`mail.cache.preloadHeaders` | mail | global+domain+user | true | plain |  | yes | Preload message envelope headers with message lists |
+| <a id="mail.cache.preloadheaders"></a>`mail.cache.preloadHeaders` | mail | global+domain+user | false | plain |  | yes | Preload message envelope headers with message lists |
 | <a id="mail.cache.preloadmessages"></a>`mail.cache.preloadMessages` | mail | global+domain+user | true | plain |  | yes | Preload message bodies into the bounded browser cache during idle, hover and focus |
 | <a id="mail.cache.excludedfolders"></a>`mail.cache.excludedFolders` | mail | global+domain+user | ["role:trash","role:junk"] | plain |  | yes | Browser session mail cache: excludedFolders |
 | <a id="mail.notices.enabled"></a>`mail.notices.enabled` | mail | global+domain+user | true | plain |  | yes | Enable separate post-signature message notices |

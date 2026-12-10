@@ -914,7 +914,7 @@ settings-row-action-down = Sposta { $name } in basso
 settings-permissions-push-account-help = Scegli la casella da configurare. Il permesso del browser è condiviso, ma registrazione e rimozione riguardano solo l’account selezionato.
 
 cache-preloadHeaders = Precarica le intestazioni dei messaggi
-cache-preloadHeaders-help = Carica destinatari, indirizzi di consegna, date e intestazioni di risposta con gli elenchi. Attivo per impostazione predefinita; senza scaricare corpi o allegati.
+cache-preloadHeaders-help = Carica destinatari, indirizzi di consegna, date e intestazioni di risposta con gli elenchi.
 
 settings-folder-icon-stethoscope = Stetoscopio
 settings-folder-icon-pill = Medicinali

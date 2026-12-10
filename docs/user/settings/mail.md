@@ -145,7 +145,7 @@ The **Prefetching** card loads messages ahead of time, which uses more data. It 
 | Label | What it does | Default | Setting |
 |---|---|---|---|
 | **Enable speculative preloading** | Prepares likely next folders before you open them. | On | [`mail.cache.prefetchEnabled`](/admin/settings#mail.cache.prefetchEnabled) |
-| **Preload message headers** | Fetches recipients, delivery addresses, dates and reply headers with message lists. Bodies and attachment files are not downloaded. | On | [`mail.cache.preloadHeaders`](/admin/settings#mail.cache.preloadHeaders) |
+| **Preload message headers** | Fetches additional recipient, delivery and reply headers with message lists. With preloading off, the reader loads those details when you open the message. | Off | [`mail.cache.preloadHeaders`](/admin/settings#mail.cache.preloadHeaders) |
 | **Preload when pointing at a folder** | Prepares a folder when the pointer rests on it for the delay below. | On | [`mail.cache.hoverEnabled`](/admin/settings#mail.cache.hoverEnabled) |
 | **Preload when a folder receives keyboard focus** | Does the same for keyboard focus. | On | [`mail.cache.focusEnabled`](/admin/settings#mail.cache.focusEnabled) |
 | **Pointer and focus delay (milliseconds)** | 0 to 10000. | 200 | [`mail.cache.dwellMs`](/admin/settings#mail.cache.dwellMs) |

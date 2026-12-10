@@ -918,7 +918,7 @@ settings-row-action-down = { $name } nach unten verschieben
 settings-permissions-push-account-help = Wählen Sie das Postfach aus. Die Browserberechtigung wird geteilt, Registrierung und Entfernung gelten jedoch nur für das ausgewählte Konto.
 
 cache-preloadHeaders = Nachrichtenkopfzeilen vorladen
-cache-preloadHeaders-help = Empfänger, Zustelladressen, Datumsangaben und Antwortkopfzeilen mit den Listen laden. Standardmäßig aktiviert; keine Nachrichteninhalte oder Anhänge herunterladen.
+cache-preloadHeaders-help = Empfänger, Zustelladressen, Datumsangaben und Antwortkopfzeilen mit den Listen laden.
 
 settings-folder-icon-stethoscope = Stethoskop
 settings-folder-icon-pill = Medikamente

@@ -275,8 +275,9 @@ pub fn build(
         ),
         "Email/get" => {
             let first: Vec<String> = ids.iter().take(2).cloned().collect();
+            // The standalone diagnostic still exercises the opt-in read contract.
             let props = if representative {
-                &constants.default_header_properties
+                &constants.read_contract.properties
             } else {
                 &constants.minimal_header_properties
             };

@@ -3528,7 +3528,7 @@ and allocator overhead is not included in that number.
 `mail.cache.maxQueued` — Waiting speculative requests,1–64. Default: `8`.
 
 <a id="mail.cache.preloadHeaders"></a>
-`mail.cache.preloadHeaders` — Fetch envelope, delivery and reply headers with folder/search lists, including speculative folder reads. Does not fetch message bodies or attachment files. Default: `true`.
+`mail.cache.preloadHeaders` — Fetch additional recipient, delivery and reply headers with folder and search lists, including speculative folder reads. The reader loads those details on open when header preloading is off. Default: `false`.
 
 <a id="privacy.bodyImageCacheEnabled"></a>
 `privacy.bodyImageCacheEnabled` — Enable private browser caching of message-body images. Default: `true`. See [Body image browser cache](body-image-browser-cache.md).
@@ -4640,7 +4640,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.cache.idledelayms"></a>[`mail.cache.idleDelayMs`](#mail.cache.idleDelayMs) | integer, 100 to 60,000 | `1500` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.maxconcurrency"></a>[`mail.cache.maxConcurrency`](#mail.cache.maxConcurrency) | integer, 1 to 4 | `1` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.maxqueued"></a>[`mail.cache.maxQueued`](#mail.cache.maxQueued) | integer, 1 to 64 | `8` | server, domain, user |  | Applied by the web app only. |
-| <a id="mail.cache.preloadheaders"></a>[`mail.cache.preloadHeaders`](#mail.cache.preloadHeaders) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.cache.preloadheaders"></a>[`mail.cache.preloadHeaders`](#mail.cache.preloadHeaders) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.preloadmessages"></a>[`mail.cache.preloadMessages`](#mail.cache.preloadMessages) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.excludedfolders"></a>[`mail.cache.excludedFolders`](#mail.cache.excludedFolders) | list of up to 100 strings, each up to 256 characters | `["role:trash","role:junk"]` | server, domain, user |  | Applied by the web app only. |
 | [`mail.notices.enabled`](#mail.notices.enabled) | on or off | `true` | server, domain, user |  | Applied by the web app only. |

@@ -5,7 +5,7 @@ export const MAIL_CACHE_FIELDS = [
  ['persistLists',true],['listRetentionSeconds',2592000,3600,94608000],['deltaUpdates',true],
  ['freshSeconds',30,0,3600],['maxAgeSeconds',300,1,86400],
  ['maxEntries',32,1,512],['maxBytes',16777216,65536,268435456],
- ['prefetchEnabled',true],['preloadHeaders',true],['hoverEnabled',true],['focusEnabled',true],
+ ['prefetchEnabled',true],['preloadHeaders',false],['hoverEnabled',true],['focusEnabled',true],
  ['dwellMs',200,0,10000],['idleEnabled',true],['idleDelayMs',1500,100,60000],
  ['maxConcurrency',1,1,4],['maxQueued',8,1,64],['preloadMessages',true],
 ] as const;
@@ -20,7 +20,7 @@ export interface MailCachePolicy {
 export const DEFAULT_MAIL_CACHE_POLICY:MailCachePolicy={
  persistLists:true,listRetentionSeconds:2592000,deltaUpdates:true,
  enabled:true,refreshOnOpen:true,mailboxes:true,messages:true,keepIndefinitely:false,freshSeconds:30,maxAgeSeconds:300,maxEntries:32,maxBytes:16777216,
- prefetchEnabled:true,preloadHeaders:true,hoverEnabled:true,focusEnabled:true,dwellMs:200,idleEnabled:true,idleDelayMs:1500,
+ prefetchEnabled:true,preloadHeaders:false,hoverEnabled:true,focusEnabled:true,dwellMs:200,idleEnabled:true,idleDelayMs:1500,
  maxConcurrency:1,maxQueued:8,preloadMessages:true,excludedFolders:['role:trash','role:junk'],
 };
 /** Unknown/unloaded effective policy never authorizes speculative work.

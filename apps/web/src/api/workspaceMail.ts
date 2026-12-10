@@ -126,7 +126,7 @@ export async function workspaceMessages(target:WorkspaceMailbox,boxes:Mailbox[],
   const filter={...baseFilter,...(restricted?{inMailboxes:included}:{})};
   const response=await jmap(target,[
     ['Email/query',{accountId,filter,position,limit,calculateTotal:true,sort:messageSort(order,'none')},'query'],
-    ['Email/get',{accountId,'#ids':{resultOf:'query',name:'Email/query',path:'/ids'},properties:[...new Set([...listHeaderProperties(),'sentAt'])]},'rows'],
+    ['Email/get',{accountId,'#ids':{resultOf:'query',name:'Email/query',path:'/ids'},properties:listHeaderProperties()},'rows'],
     ['Email/query',{accountId,filter:{...filter,notKeyword:'$seen'},limit:1,calculateTotal:true},'unread'],
   ],signal);
   const query=responseFor<{ids:string[];position:number;total?:number}>(response,'query');

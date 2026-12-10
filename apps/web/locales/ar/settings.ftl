@@ -940,7 +940,7 @@ settings-row-action-down = نقل { $name } لأسفل
 settings-permissions-push-account-help = اختر صندوق البريد المراد إعداده. إذن المتصفح مشترك، لكن التسجيل والإزالة يطبّقان على الحساب المحدد فقط.
 
 cache-preloadHeaders = تحميل رؤوس الرسائل مسبقًا
-cache-preloadHeaders-help = جلب المستلمين وعناوين التسليم والتواريخ ورؤوس الرد مع قوائم الرسائل. مفعّل افتراضيًا؛ لا ينزّل محتوى الرسائل أو المرفقات.
+cache-preloadHeaders-help = جلب المستلمين وعناوين التسليم والتواريخ ورؤوس الرد مع قوائم الرسائل.
 
 settings-folder-icon-stethoscope = سماعة طبية
 settings-folder-icon-pill = الأدوية

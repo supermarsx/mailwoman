@@ -2736,7 +2736,7 @@ admin-settings-key-mail-row-actions = Disposizione delle azioni rapide
 admin-settings-help-mail-row-actions = Scegli e ordina le azioni rapide o inseriscile in Altro. Le azioni nascoste restano disponibili nel menu contestuale del messaggio.
 
 admin-settings-key-mail-cache-preload-headers = Precarica le intestazioni dei messaggi
-admin-settings-help-mail-cache-preload-headers = Carica destinatari, indirizzi di consegna, date e intestazioni di risposta con gli elenchi. Attivo per impostazione predefinita; senza scaricare corpi o allegati.
+admin-settings-help-mail-cache-preload-headers = Carica destinatari, indirizzi di consegna, date e intestazioni di risposta con gli elenchi.
 
 admin-settings-key-mail-notices-enabled = Abilita avvisi
 admin-settings-help-mail-notices-enabled = Contenuto riutilizzabile aggiunto dopo la firma, separatamente. I modelli appartengono a questo account. Il testo è obbligatorio; HTML facoltativo viene ripulito prima dell’invio.

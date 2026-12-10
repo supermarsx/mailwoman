@@ -2603,7 +2603,7 @@ admin-settings-key-notifications-incoming-only-matching-rules = Only notify matc
 admin-settings-help-notifications-incoming-only-matching-rules = Notify only mail matching a Notify rule; matching mute rules, quiet hours and muted folders still take priority.
 
 admin-settings-key-mail-cache-preload-headers = Preload message headers
-admin-settings-help-mail-cache-preload-headers = Fetch recipients, delivery addresses, dates and reply headers with message lists. Enabled by default; message bodies and attachment files are not downloaded.
+admin-settings-help-mail-cache-preload-headers = Fetch additional recipient, delivery and reply headers with message lists.
 
 admin-settings-key-mail-notices-enabled = Enable notices
 admin-settings-help-mail-notices-enabled = Reusable content added after the signature, independently of it. Templates belong to this account. Text is required for plain text and encrypted mail; optional HTML is sanitized before sending.

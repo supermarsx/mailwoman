@@ -31,8 +31,13 @@ it.each([
  const calls=jmap.mock.calls.flatMap(([request])=>request.methodCalls);
  const headers=calls.find(call=>call[2]==='sync-headers')![1],body=calls.find(call=>call[2]==='sync-bodies')![1];
  expect(headers['mailwomanBodyUse']).toBe(false);expect(body['mailwomanBodyUse']).toBe(false);
+ expect(headers['properties']).toContain('sentAt');
+ expect(headers['properties']).not.toContain('header:X-Original-To:asAddresses:all');
  expect(body['ids']).toEqual(['m1']);expect(body['accountId']).toBe(owner.id);
- if(scenario.fetchBodies){expect(body['fetchHTMLBodyValues']).toBe(true);expect(body['fetchTextBodyValues']).toBe(true);expect(body['maxBodyValueBytes']).toBe(1000000);expect(body['properties']).toContain('bodyValues');}
+ if(scenario.fetchBodies){
+  expect(body['fetchHTMLBodyValues']).toBe(true);expect(body['fetchTextBodyValues']).toBe(true);expect(body['maxBodyValueBytes']).toBe(1000000);
+  expect(body['properties']).toEqual(expect.arrayContaining(['bodyValues','replyTo','messageId','header:X-Original-To:asAddresses:all']));
+ }
  else {expect(body['fetchHTMLBodyValues']).toBeUndefined();expect(body['fetchTextBodyValues']).toBeUndefined();expect(body['properties']).toEqual(['id','attachments','bodyStructure']);}
  expect(jmap).toHaveBeenCalledWith(expect.anything(),{signal,pace:'background'});
 });

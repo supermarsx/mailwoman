@@ -2742,7 +2742,7 @@ admin-settings-key-mail-row-actions = Anordnung der Schnellaktionen
 admin-settings-help-mail-row-actions = Wählen und ordnen Sie Schnellaktionen oder legen Sie sie unter Mehr ab. Ausgeblendete Aktionen bleiben im Kontextmenü der Nachricht verfügbar.
 
 admin-settings-key-mail-cache-preload-headers = Nachrichtenkopfzeilen vorladen
-admin-settings-help-mail-cache-preload-headers = Empfänger, Zustelladressen, Datumsangaben und Antwortkopfzeilen mit den Listen laden. Standardmäßig aktiviert; keine Nachrichteninhalte oder Anhänge herunterladen.
+admin-settings-help-mail-cache-preload-headers = Empfänger, Zustelladressen, Datumsangaben und Antwortkopfzeilen mit den Listen laden.
 
 admin-settings-key-mail-notices-enabled = Hinweise aktivieren
 admin-settings-help-mail-notices-enabled = Wiederverwendbarer Inhalt nach der Signatur, unabhängig davon. Vorlagen gehören zu diesem Konto. Text ist erforderlich; optionales HTML wird vor dem Senden bereinigt.

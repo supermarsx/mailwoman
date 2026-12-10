@@ -1021,7 +1021,7 @@ pub static REGISTRY: &[SettingDef] = &[
     def!(
         "mail.cache.preloadHeaders",
         Kind::Bool,
-        r#"true"#,
+        r#"false"#,
         GDU,
         "mail",
         "Preload message envelope headers with message lists"

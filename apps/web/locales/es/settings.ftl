@@ -918,7 +918,7 @@ settings-row-action-down = Bajar { $name }
 settings-permissions-push-account-help = Elige el buzón que deseas configurar. El permiso del navegador es compartido, pero el registro y la eliminación solo afectan a la cuenta seleccionada.
 
 cache-preloadHeaders = Precargar cabeceras de mensajes
-cache-preloadHeaders-help = Obtener destinatarios, direcciones de entrega, fechas y cabeceras de respuesta con las listas. Activado por defecto; no descarga cuerpos ni adjuntos.
+cache-preloadHeaders-help = Obtener destinatarios, direcciones de entrega, fechas y cabeceras de respuesta con las listas.
 
 settings-folder-icon-stethoscope = Estetoscopio
 settings-folder-icon-pill = Medicamentos

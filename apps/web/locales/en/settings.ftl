@@ -1041,7 +1041,7 @@ settings-alert-notifications-incoming-only-matching-rules = Only notify matching
 settings-alert-help-notifications-incoming-only-matching-rules = Notify only mail matching a Notify rule. Matching mute rules, quiet hours and muted folders still take priority.
 
 cache-preloadHeaders = Preload message headers
-cache-preloadHeaders-help = Fetch recipients, delivery addresses, dates and reply headers with message lists. Enabled by default; message bodies and attachment files are not downloaded.
+cache-preloadHeaders-help = Fetch additional recipient, delivery and reply headers with message lists.
 
 settings-folder-icon-stethoscope = Stethoscope
 settings-folder-icon-pill = Medicine

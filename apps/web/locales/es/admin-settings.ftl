@@ -2742,7 +2742,7 @@ admin-settings-key-mail-row-actions = Disposición de las acciones rápidas
 admin-settings-help-mail-row-actions = Elige las acciones rápidas, ordena su posición o colócalas en Más. Las acciones ocultas siguen disponibles en el menú contextual del mensaje.
 
 admin-settings-key-mail-cache-preload-headers = Precargar cabeceras de mensajes
-admin-settings-help-mail-cache-preload-headers = Obtener destinatarios, direcciones de entrega, fechas y cabeceras de respuesta con las listas. Activado por defecto; no descarga cuerpos ni adjuntos.
+admin-settings-help-mail-cache-preload-headers = Obtener destinatarios, direcciones de entrega, fechas y cabeceras de respuesta con las listas.
 
 admin-settings-key-mail-notices-enabled = Activar avisos
 admin-settings-help-mail-notices-enabled = Contenido reutilizable añadido después de la firma, de forma independiente. Las plantillas pertenecen a esta cuenta. El texto es obligatorio; el HTML opcional se sanea antes del envío.

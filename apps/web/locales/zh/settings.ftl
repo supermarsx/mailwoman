@@ -927,7 +927,7 @@ settings-row-action-down = 下移 { $name }
 settings-permissions-push-account-help = 选择要配置的邮箱。浏览器权限是共享的，但注册和移除仅适用于所选账户。
 
 cache-preloadHeaders = 预加载邮件标头
-cache-preloadHeaders-help = 随邮件列表获取收件人、投递地址、日期和回复标头。默认启用；不下载正文或附件文件。
+cache-preloadHeaders-help = 随邮件列表获取收件人、投递地址、日期和回复标头。
 
 settings-folder-icon-stethoscope = 听诊器
 settings-folder-icon-pill = 药品

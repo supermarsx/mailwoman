@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareFixtureRequests,CLIENT_HOT_GROUPS} from './fixture-requests.mjs';
-import {DEFAULT_HEADER_PROPERTIES,MINIMAL_HEADER_PROPERTIES} from './fixture-properties.mjs';
+import {DEFAULT_HEADER_PROPERTIES,MINIMAL_HEADER_PROPERTIES,PRELOADED_HEADER_PROPERTIES} from './fixture-properties.mjs';
 
 function principals(){return Array.from({length:4},(_,index)=>({cookie:`mw_session=private-${index}; mw_csrf=csrf-${index}`,accountId:`private-account-${index}`,ownerAccountId:`private-account-${index}`,messageIds:[`private-message-${index}-a`,`private-message-${index}-b`],clientAddress:`198.18.0.${index+1}`}));}
 
@@ -25,7 +25,7 @@ test('local representative partitions preserve the global workload proof and exa
  const input={principals:seeded,clientSimulation:{mode:'fixture-loopback-trusted-proxy',clientCount:2},engineMode:'native',representative:true,workloadProfile:profile};
  const prepared=prepareFixtureRequests(input);
  assert.equal(prepared.groups.mixed.length,5);assert.equal(prepared.groups.representative.length,10);assert.equal(prepared.firstRequests.length,10);assert.equal(profile.seededMessages,20000);
- assert.deepEqual(JSON.parse(prepared.firstRequests[3].body).methodCalls[0][1].properties,DEFAULT_HEADER_PROPERTIES);
+ assert.deepEqual(JSON.parse(prepared.firstRequests[3].body).methodCalls[0][1].properties,PRELOADED_HEADER_PROPERTIES);
  assert.ok(prepared.groups.representative.every(spec=>spec.serializePrincipal===true));
  assert.throws(()=>prepareFixtureRequests({...input,principals:seeded.map(p=>({...p,attachmentSampleBytes:4}))}),/global profile/);
  assert.throws(()=>prepareFixtureRequests({...input,engineMode:'proxy'}));

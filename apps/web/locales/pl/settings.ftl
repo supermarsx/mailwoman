@@ -939,7 +939,7 @@ settings-row-action-down = Przenieś { $name } w dół
 settings-permissions-push-account-help = Wybierz skrzynkę do skonfigurowania. Uprawnienie przeglądarki jest wspólne, ale rejestracja i usuwanie dotyczą tylko wybranego konta.
 
 cache-preloadHeaders = Wczytuj nagłówki wiadomości z wyprzedzeniem
-cache-preloadHeaders-help = Pobieraj odbiorców, adresy doręczenia, daty i nagłówki odpowiedzi wraz z listami. Domyślnie włączone; bez pobierania treści i załączników.
+cache-preloadHeaders-help = Pobieraj odbiorców, adresy doręczenia, daty i nagłówki odpowiedzi wraz z listami.
 
 settings-folder-icon-stethoscope = Stetoskop
 settings-folder-icon-pill = Leki

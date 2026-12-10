@@ -912,7 +912,7 @@ settings-row-action-down = Mover { $name } para baixo
 settings-permissions-push-account-help = Escolha a caixa de correio a configurar. A permissão do navegador é partilhada, mas o registo e a remoção aplicam-se apenas à conta selecionada.
 
 cache-preloadHeaders = Pré-carregar cabeçalhos das mensagens
-cache-preloadHeaders-help = Obter destinatários, endereços de entrega, datas e cabeçalhos de resposta com as listas. Ativado por predefinição; não descarrega corpos nem anexos.
+cache-preloadHeaders-help = Obter destinatários, endereços de entrega, datas e cabeçalhos de resposta com as listas.
 
 settings-folder-icon-stethoscope = Estetoscópio
 settings-folder-icon-pill = Medicamentos

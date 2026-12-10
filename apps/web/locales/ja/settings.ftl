@@ -908,7 +908,7 @@ settings-row-action-down = { $name } を下へ移動
 settings-permissions-push-account-help = 設定するメールボックスを選択してください。ブラウザーの権限は共有されますが、登録と解除は選択したアカウントにのみ適用されます。
 
 cache-preloadHeaders = メッセージヘッダーを先読み
-cache-preloadHeaders-help = 一覧とともに宛先、配信先、日時、返信ヘッダーを取得します。既定で有効です。本文や添付ファイルはダウンロードしません。
+cache-preloadHeaders-help = 一覧とともに宛先、配信先、日時、返信ヘッダーを取得します。
 
 settings-folder-icon-stethoscope = 聴診器
 settings-folder-icon-pill = 薬
