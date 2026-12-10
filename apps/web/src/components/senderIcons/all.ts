@@ -5,6 +5,10 @@
 import {REGIONAL_SENDER_ICONS} from './regional.ts';
 import {EXPANDED_SENDER_ICONS} from './expanded.ts';
 import {SENDER_ICONS,type SenderIcon} from './catalog.ts';
+import {CONSUMER_ICONS} from './consumer.ts';
+import {ENTERPRISE_ICONS} from './enterprise.ts';
+import {HEALTH_INDUSTRY_ICONS} from './healthIndustry.ts';
+import {INFRASTRUCTURE_ICONS} from './infrastructure.ts';
 
 const CIVIC_PATH='M12 2 2 7v2h20V7L12 2ZM4 11h3v8H4v-8Zm6.5 0h3v8h-3v-8Zm6.5 0h3v8h-3v-8ZM2 21h20v2H2v-2Z';
 const government=(name:string,domains:string[]):SenderIcon=>({id:'government',name,domains,paths:[CIVIC_PATH]});
@@ -32,4 +36,8 @@ const GOVERNMENT_ICONS=[
  government('Canada government',['gc.ca']),
  government('Australia government',['gov.au']),
 ];
-export const ALL_SENDER_ICONS:readonly SenderIcon[]=[...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS,...GOVERNMENT_ICONS];
+export const ALL_SENDER_ICONS:readonly SenderIcon[]=[
+ ...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS,
+ ...CONSUMER_ICONS,...ENTERPRISE_ICONS,...HEALTH_INDUSTRY_ICONS,...INFRASTRUCTURE_ICONS,
+ ...GOVERNMENT_ICONS,
+];

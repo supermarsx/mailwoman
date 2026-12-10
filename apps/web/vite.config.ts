@@ -263,7 +263,11 @@ export default defineConfig({
     sourcemap: process.env['MW_SOURCEMAP'] === 'hidden' ? 'hidden' : false,
     // Small font subsets must remain same-origin files: the shell deliberately
     // permits font-src 'self', never data: font payloads in generated CSS.
-    assetsInlineLimit: (filePath) => /\.(?:woff2?|ttf|otf|ftl)(?:\?|$)/i.test(filePath) ? false : undefined,
+    assetsInlineLimit: (filePath) => {
+      // Load bundled sender favicons only when the matching sender is shown.
+      if (/[\\/]senderIcons[\\/]assets[\\/]exp-[^\\/]+\.webp$/i.test(filePath)) return false;
+      return /\.(?:woff2?|ttf|otf|ftl)(?:\?|$)/i.test(filePath) ? false : undefined;
+    },
     // t52w: the chunk layout is explicit and layered (scripts/chunkPlan.ts);
     // scripts/check-load-budget.mjs (`pnpm run size`) holds it to load-budget.json.
     rollupOptions: {

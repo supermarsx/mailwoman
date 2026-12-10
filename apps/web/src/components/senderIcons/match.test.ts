@@ -3,10 +3,35 @@ import {it,expect} from 'vitest';
 import {SENDER_ICONS} from './catalog.ts';
 import {REGIONAL_SENDER_ICONS} from './regional.ts';
 import {EXPANDED_SENDER_ICONS} from './expanded.ts';
+import {CONSUMER_ICONS} from './consumer.ts';
+import {ENTERPRISE_ICONS} from './enterprise.ts';
+import {HEALTH_INDUSTRY_ICONS} from './healthIndustry.ts';
+import {INFRASTRUCTURE_ICONS} from './infrastructure.ts';
+import {BRANDS} from '../../brands/registry.generated.ts';
 import {senderDomainIcon} from './match.ts';
 import {loadSenderIcons} from './match.ts';
 // The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
 await Promise.all([loadSenderIcons()]);
+
+it('matches the new bundled marks on the actual sender lookup and rejects suffix spoofs',()=>{
+ for(const icon of [...CONSUMER_ICONS,...ENTERPRISE_ICONS,...HEALTH_INDUSTRY_ICONS,...INFRASTRUCTURE_ICONS]){
+  expect(icon.asset,icon.id).toBeTruthy();
+  for(const domain of icon.domains){
+   const match=senderDomainIcon(`sender@mail.${domain}`);
+   expect(match?.asset||match?.paths.length,domain).toBeTruthy();
+   expect(senderDomainIcon(`sender@${domain}.evil.test`),domain).toBeUndefined();
+  }
+ }
+});
+
+it('can display artwork for at least 20 health brands',()=>{
+ const branded=BRANDS.filter(brand=>brand.category==='health'&&(!brand.noMark||
+  brand.hosts.some(domain=>{
+   const icon=senderDomainIcon(`sender@${domain}`);
+   return icon?.asset||icon?.paths.length;
+  })));
+ expect(branded.length).toBeGreaterThanOrEqual(20);
+});
 it('matches every bundled domain and its mail subdomains without network lookup',()=>{
  expect(SENDER_ICONS.length).toBeGreaterThanOrEqual(80);
  for(const icon of [...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS])for(const domain of icon.domains){
