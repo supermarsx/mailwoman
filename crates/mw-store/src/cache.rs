@@ -169,6 +169,20 @@ pub struct OwnedMailboxPage {
     pub counters: crate::SessionStateCounters,
 }
 
+/// Message coordinates and local metadata observed with an owned mailbox page.
+/// Header envelopes are loaded separately so a warm page can use its cache.
+pub struct OwnedMailboxListPage {
+    pub page: OwnedMailboxPage,
+    pub messages: Vec<OwnedMailboxListMessage>,
+    pub zero_access: bool,
+}
+
+pub struct OwnedMailboxListMessage {
+    pub message: Message,
+    pub meta: Option<crate::StoredMeta>,
+    pub data_revision: Option<String>,
+}
+
 pub struct AccountMailboxSnapshot {
     pub username: String,
     pub mailboxes: Vec<Mailbox>,
@@ -2720,6 +2734,87 @@ impl Store {
     ) -> Result<Option<OwnedMailboxPage>, StoreError> {
         self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, true)
             .await
+    }
+
+    /// Fetch the ordered page, its current owned message rows, posture and
+    /// counters in one statement. The mailbox border and message ownership
+    /// are checked in SQL. Even an empty window yields a row for the counters.
+    pub async fn owned_mailbox_list_page(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Option<OwnedMailboxListPage>, StoreError> {
+        static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let rows = q(SQL.get_or_init(|| format!(
+            "WITH owned AS (
+                SELECT m.id, CAST(m.total AS BIGINT) AS state, CAST(m.unread AS BIGINT) AS unread,
+                       CAST(CASE WHEN z.account_id IS NULL OR z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access
+                FROM mailboxes m LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id
+                WHERE m.account_id=?1 AND m.id=?2
+            ), page AS (
+                SELECT stable_id,account_id,mailbox_id,uid,uidvalidity,message_id,thread_id,internaldate,size,flags_json,blob_ref,cache_revision
+                FROM messages WHERE account_id=?1 AND mailbox_id=(SELECT id FROM owned)
+                ORDER BY internaldate DESC NULLS LAST, uid DESC, stable_id LIMIT ?3 OFFSET ?4
+            )
+            SELECT * FROM (
+                SELECT 'page' AS family, '' AS type, owned.state, owned.unread, owned.zero_access,
+                       p.stable_id,p.account_id,p.mailbox_id,p.uid,p.uidvalidity,p.message_id,p.thread_id,p.internaldate,
+                       p.size,p.flags_json,p.blob_ref,p.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,d.data_revision
+                FROM owned LEFT JOIN page p ON 1=1 LEFT JOIN message_meta mm ON mm.stable_id=p.stable_id
+                LEFT JOIN mail_data_rows d ON d.stable_id=p.stable_id AND d.account_id=p.account_id
+                UNION ALL SELECT family,type,state,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL
+                FROM ({}) counters WHERE EXISTS (SELECT 1 FROM owned)
+            ) result ORDER BY internaldate DESC NULLS LAST, uid DESC NULLS LAST, stable_id, family, type",
+            crate::state_counters::session_states_sql(),
+        )))
+        .bind(account_id)
+        .bind(mailbox_id)
+        .bind(limit.max(0))
+        .bind(offset.max(0))
+        .fetch_all(&self.backend)
+        .await?;
+        let mut counters = Vec::new();
+        let mut ids = Vec::new();
+        let mut messages = Vec::new();
+        let mut mailbox = None;
+        for row in rows {
+            if row.get_string("family") == "page" {
+                let zero_access = row.get_i64("zero_access") != 0;
+                let total = row.get_i64("state").max(0) as u64;
+                let unread = (!zero_access)
+                    .then(|| {
+                        row.get_opt_i64("unread")
+                            .and_then(|value| u64::try_from(value).ok())
+                    })
+                    .flatten();
+                mailbox = Some((total, unread, zero_access));
+                if row.get_opt_string("stable_id").is_some() {
+                    let (id, (message, meta)) = Self::message_with_meta_from_row(&row);
+                    ids.push(id);
+                    messages.push(OwnedMailboxListMessage {
+                        message,
+                        meta,
+                        data_revision: row.get_opt_string("data_revision"),
+                    });
+                }
+            } else {
+                counters.push(row);
+            }
+        }
+        Ok(
+            mailbox.map(|(total, unread, zero_access)| OwnedMailboxListPage {
+                page: OwnedMailboxPage {
+                    ids,
+                    total,
+                    unread,
+                    counters: crate::state_counters::read_session_states(counters),
+                },
+                messages,
+                zero_access,
+            }),
+        )
     }
 
     async fn owned_mailbox_message_page_inner(

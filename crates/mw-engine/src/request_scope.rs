@@ -52,6 +52,9 @@ pub(crate) const SHARES_STATE: [&str; 7] = [
 pub(crate) struct RequestFrame {
     account: String,
     state: Mutex<Option<FrameState>>,
+    /// The request begins with an eligible mailbox query and its adjacent
+    /// metadata get. Snapshot rows may be consumed only by that get.
+    pub(crate) reads_mailbox_page: bool,
     /// Whether the code running now may fill or reuse the frame: true while a
     /// [`SHARES_STATE`] method runs and for the closing `sessionState`, false
     /// while any other method runs (it then reads fresh, as before).
@@ -61,6 +64,12 @@ pub(crate) struct RequestFrame {
 struct FrameState {
     counters: Arc<mw_store::SessionStateCounters>,
     mailbox: Option<MailboxCounts>,
+    message_page: Option<MailboxMessagePage>,
+}
+
+pub(crate) struct MailboxMessagePage {
+    pub(crate) messages: Vec<mw_store::OwnedMailboxListMessage>,
+    pub(crate) zero_access: bool,
 }
 
 struct MailboxCounts {
@@ -74,10 +83,11 @@ tokio::task_local! {
 }
 
 impl RequestFrame {
-    pub(crate) fn new(account: &str) -> Arc<Self> {
+    pub(crate) fn new(account: &str, reads_mailbox_page: bool) -> Arc<Self> {
         Arc::new(Self {
             account: account.to_owned(),
             state: Mutex::new(None),
+            reads_mailbox_page,
             open: AtomicBool::new(false),
         })
     }
@@ -117,6 +127,7 @@ impl RequestFrame {
         *self.state.lock().expect("request frame lock") = Some(FrameState {
             counters,
             mailbox: None,
+            message_page: None,
         });
     }
 
@@ -131,7 +142,50 @@ impl RequestFrame {
         *self.state.lock().expect("request frame lock") = Some(FrameState {
             counters: Arc::new(counters),
             mailbox: Some(MailboxCounts { id, total, unread }),
+            message_page: None,
         });
+    }
+
+    pub(crate) fn put_mailbox_list(
+        &self,
+        id: String,
+        snapshot: mw_store::OwnedMailboxListPage,
+    ) -> (Vec<String>, u64) {
+        let mw_store::OwnedMailboxListPage {
+            page,
+            messages,
+            zero_access,
+        } = snapshot;
+        *self.state.lock().expect("request frame lock") = Some(FrameState {
+            counters: Arc::new(page.counters),
+            mailbox: Some(MailboxCounts {
+                id,
+                total: page.total,
+                unread: page.unread,
+            }),
+            message_page: Some(MailboxMessagePage {
+                messages,
+                zero_access,
+            }),
+        });
+        (page.ids, page.total)
+    }
+
+    /// Consume the page once. A changed reference, reordered IDs or an
+    /// envelope revision retry falls through to the fresh Store reader.
+    pub(crate) fn take_mailbox_messages(&self, ids: &[String]) -> Option<MailboxMessagePage> {
+        let page = self
+            .state
+            .lock()
+            .expect("request frame lock")
+            .as_mut()?
+            .message_page
+            .take()?;
+        page.messages
+            .iter()
+            .map(|row| &row.message.stable_id)
+            .eq(ids.iter())
+            .then_some(page)
     }
 
     pub(crate) fn mailbox_total(&self, mailbox: &str) -> Option<(u64, u64)> {

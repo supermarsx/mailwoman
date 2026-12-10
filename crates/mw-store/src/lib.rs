@@ -280,7 +280,8 @@ pub use v9_tail::{
 
 pub use cache::{
     Account, AccountKind, AccountMailboxSnapshot, IngestThread, Mailbox, MailboxUpsert, Message,
-    MessageLocation, MessageMoveCoordinates, MessageUpsert, NewAccount, OwnedMailboxPage,
+    MessageLocation, MessageMoveCoordinates, MessageUpsert, NewAccount, OwnedMailboxListMessage,
+    OwnedMailboxListPage, OwnedMailboxPage,
 };
 pub use redact::Redacted;
 pub use seal::{SealError, ServerKey};

@@ -82,7 +82,7 @@ impl Engine {
         Ok(())
     }
 
-    fn apply_auth(
+    pub(crate) fn apply_auth(
         emails: &mut [Option<Value>],
         cached: &std::collections::HashMap<String, Vec<u8>>,
     ) {

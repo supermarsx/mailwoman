@@ -1206,9 +1206,9 @@ fn list_batch(account: &str, inbox: &str, page: usize) -> Vec<Value> {
 /// the shortcut's limit-1 id comes with its folder read (before: an index
 /// top-1). The index work both replaced is not SQL and does not show here.
 /// The planner's trigger check is reused for 5 s, so warm runs do not repeat it.
-// The listing fetches the page, total, and request state together.
-const LIST_BATCH_GENERIC: usize = 7;
-const LIST_BATCH_SHORTCUT: usize = 6;
+// The listing fetches page IDs, owned rows, total and state together.
+const LIST_BATCH_GENERIC: usize = 6;
+const LIST_BATCH_SHORTCUT: usize = 5;
 
 async fn list_batch_budget(hot: &Hot, backend: &str) {
     let inbox = hot
@@ -1245,6 +1245,11 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         for f in families(&after) {
             eprintln!("t50hp-e26 {backend} list-batch   {f}");
         }
+        assert_eq!(after.matching("p.flags_json").len(), 1, "{after:#?}");
+        assert!(
+            after.matching("SELECT m.stable_id,m.account_id").is_empty(),
+            "{after:#?}"
+        );
         assert!(
             before.len() <= LIST_BATCH_GENERIC,
             "{backend} generic list batch: {:#?}",
@@ -1266,7 +1271,41 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
             json!(SEEDED),
             "{response}"
         );
+
+        // A later window requests no total. Its response is identical to
+        // resolving the IDs through the ordinary query and then using explicit
+        // IDs for the get. Only the exact result reference shares the rows.
+        let mut continued = list_batch(&hot.a, &inbox, page);
+        continued[0][1]["calculateTotal"] = json!(false);
+        continued[0][1]["position"] = json!(3);
+        let (fused, fused_reads) = hot.warm(&hot.a, continued.clone()).await;
+        let ids = fused["methodResponses"][0][1]["ids"].clone();
+        assert!(fused["methodResponses"][0][1].get("total").is_none());
+        continued[1][1].as_object_mut().unwrap().remove("#ids");
+        continued[1][1]["ids"] = ids;
+        let (ordinary, ordinary_reads) = hot.warm(&hot.a, continued).await;
+        assert_eq!(
+            fused, ordinary,
+            "{backend}: the fused page changed the response"
+        );
+        assert_eq!(
+            fused_reads.matching("p.flags_json").len(),
+            1,
+            "{fused_reads:#?}"
+        );
+        assert!(ordinary_reads.matching("p.flags_json").is_empty());
+        assert!(
+            fused_reads.len() < ordinary_reads.len(),
+            "{fused_reads:#?} ordinary {ordinary_reads:#?}"
+        );
     }
+    let mut filtered = list_batch(&hot.a, &inbox, 5);
+    filtered[0][1]["filter"]["hasKeyword"] = json!("$seen");
+    let (filtered, statements) = hot.warm(&hot.a, filtered).await;
+    assert_eq!(filtered["methodResponses"][0][1]["ids"], json!([]));
+    assert_eq!(filtered["methodResponses"][1][1]["list"], json!([]));
+    assert!(statements.matching("p.flags_json").is_empty());
+
     let mut count_only = list_batch(&hot.a, &inbox, 25);
     count_only[2][1]["limit"] = json!(0);
     let (response, statements) = hot.warm(&hot.a, count_only).await;
@@ -1331,6 +1370,67 @@ async fn list_batch_unread_count_statements_postgres() {
         return;
     };
     list_batch_budget(&hot, "postgres").await;
+}
+
+#[tokio::test]
+async fn list_snapshot_discards_changed_revision_or_posture_before_cache_reads() {
+    let hot = Hot::sqlite().await;
+    let inbox = hot
+        .store()
+        .list_mailboxes(&hot.a)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.role.as_deref() == Some("inbox"))
+        .unwrap()
+        .id;
+    let calls = list_batch(&hot.a, &inbox, 5);
+    hot.warm(&hot.a, calls.clone()).await;
+    for change in ["flags", "pin", "posture"] {
+        let frame = crate::request_scope::RequestFrame::new(&hot.a, true);
+        crate::request_scope::RequestFrame::scope(Arc::clone(&frame), async {
+            frame.begin_method("Email/query");
+            let page = hot.engine.email_query(&hot.a, &calls[0][1]).await;
+            let ids = &page["ids"];
+            let first = ids[0].as_str().unwrap();
+            match change {
+                "flags" => hot.store().set_flags(first, r#"["Seen"]"#).await.unwrap(),
+                "pin" => hot
+                    .store()
+                    .upsert_message_meta(
+                        first,
+                        &mw_store::StoredMeta {
+                            pinned: true,
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap(),
+                _ => hot.set_zero_access(&hot.a, true).await,
+            }
+            frame.begin_method("Email/get");
+            let get = json!({"accountId":hot.a,"ids":ids,"properties":header_props()});
+            let (response, reads) = counted(&hot.threads, hot.engine.email_get(&hot.a, &get)).await;
+            assert_eq!(response["list"][0]["id"], first, "{response}");
+            assert_eq!(response["list"][0]["keywords"]["$seen"], true, "{response}");
+            if change == "pin" {
+                assert_eq!(response["list"][0]["pinned"], true, "{response}");
+            }
+            assert_eq!(
+                reads.matching("SELECT m.stable_id,m.account_id").len(),
+                1,
+                "{reads:#?}"
+            );
+            if change == "posture" {
+                assert_eq!(reads.against("message_list_envelope"), 1, "{reads:#?}");
+                assert_eq!(response["list"][0]["mailwomanAuth"], Value::Null);
+            }
+        })
+        .await;
+        if change != "posture" {
+            hot.warm(&hot.a, calls.clone()).await;
+        }
+    }
 }
 
 // ── t50hp-e31: statements per planner route (measurement) ───────────────────

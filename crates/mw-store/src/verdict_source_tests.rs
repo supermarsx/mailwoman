@@ -141,6 +141,57 @@ async fn contract(store: Store) {
         .unwrap()[0]
         .clone()
         .unwrap();
+    let page = store
+        .owned_mailbox_list_page(&a, &before.mailbox_id, 10, 0)
+        .await
+        .unwrap()
+        .unwrap();
+    let data_revision = page.messages[0].data_revision.as_deref();
+    let rows = [(id.as_str(), before.cache_revision.as_str(), data_revision)];
+    let (posture, verdicts) = store
+        .security_verdicts_for_list_snapshot(&a, &rows)
+        .await
+        .unwrap();
+    assert_eq!(posture, Some(false));
+    assert_eq!(
+        verdicts.get(&id).map(Vec::as_slice),
+        Some(b"derived".as_slice())
+    );
+    assert_eq!(
+        store
+            .security_verdicts_for_list_snapshot(&b, &rows)
+            .await
+            .unwrap(),
+        (None, HashMap::new())
+    );
+    let mut incomplete = rows.to_vec();
+    incomplete.push(("missing", "revision", None));
+    assert_eq!(
+        store
+            .security_verdicts_for_list_snapshot(&a, &incomplete)
+            .await
+            .unwrap(),
+        (None, HashMap::new())
+    );
+    store
+        .upsert_message_meta(
+            &id,
+            &crate::StoredMeta {
+                pinned: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .security_verdicts_for_list_snapshot(&a, &rows)
+            .await
+            .unwrap(),
+        (None, HashMap::new())
+    );
+    let updated = store.get_message(&id).await.unwrap();
+    assert_eq!(updated.cache_revision, before.cache_revision);
     store.set_flags(&id, "[\"\\Seen\"]").await.unwrap();
     let destination = store
         .upsert_mailbox(&MailboxUpsert {
@@ -295,12 +346,37 @@ async fn contract(store: Store) {
             .unwrap()
             .is_empty()
     );
+    let restored_row = store.get_message(&id).await.unwrap();
+    let page = store
+        .owned_mailbox_list_page(&a, &restored_row.mailbox_id, 10, 0)
+        .await
+        .unwrap()
+        .unwrap();
+    let rows = [(
+        id.as_str(),
+        restored_row.cache_revision.as_str(),
+        page.messages[0].data_revision.as_deref(),
+    )];
+    assert_eq!(
+        store
+            .security_verdicts_for_list_snapshot(&a, &rows)
+            .await
+            .unwrap(),
+        (Some(true), HashMap::new()),
+    );
     store.set_zeroaccess_enabled(&a, false).await.unwrap();
     q("DELETE FROM messages WHERE stable_id=?1")
         .bind(&id)
         .execute(&store.backend)
         .await
         .unwrap();
+    assert_eq!(
+        store
+            .security_verdicts_for_list_snapshot(&a, &rows)
+            .await
+            .unwrap(),
+        (None, HashMap::new()),
+    );
     assert!(!store.security_verdict_source_current(&next).await.unwrap());
     assert!(
         store

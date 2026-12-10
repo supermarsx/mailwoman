@@ -190,7 +190,10 @@ impl Engine {
     ) -> Value {
         // One request-scoped state frame per JMAP request (t34-e12): read
         // methods share one joint state read; see `request_scope`.
-        let frame = crate::request_scope::RequestFrame::new(account_id);
+        let reads_mailbox_page = mailbox_header_batch(account_id, request)
+            && self.v6_hooks().has_cache()
+            && self.posture_from_store_sql();
+        let frame = crate::request_scope::RequestFrame::new(account_id, reads_mailbox_page);
         crate::request_scope::RequestFrame::scope(
             std::sync::Arc::clone(&frame),
             self.handle_jmap_request(account_id, request, sieve, &frame),
@@ -900,6 +903,30 @@ impl Engine {
         let sort = search_index::sort_from_comparator(comparator.as_ref());
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
+
+        if anchor.is_none()
+            && (1..=200).contains(&sql_limit)
+            && let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
+                .filter(|frame| frame.reads_mailbox_page && frame.get().is_none())
+            && let QueryRoute::Sql(mailbox) = query_route(&filter, custom_sort)
+            && let Ok(Some(snapshot)) = self
+                .store()
+                .owned_mailbox_list_page(
+                    account_id,
+                    &mailbox,
+                    sql_limit,
+                    position.min(i64::MAX as u64) as i64,
+                )
+                .await
+        {
+            let (ids, total) = frame.put_mailbox_list(mailbox, snapshot);
+            return Ok(QueryPage {
+                ids,
+                position,
+                total: want_total.then_some(total),
+                total_truncated: false,
+            });
+        }
 
         if want_total
             && anchor.is_none()
@@ -2559,6 +2586,7 @@ impl Engine {
             index_allowed,
             auth_sources,
             posture,
+            verified_list_auth,
         } = assembly;
         if body_use {
             let ids = auth_sources.keys().map(String::as_str).collect::<Vec<_>>();
@@ -2576,20 +2604,15 @@ impl Engine {
         }
         // The cached authentication summary a list row needs for a brand logo;
         // only when the request names it, and never computed here.
-        let wants_auth = args
-            .get("properties")
-            .and_then(Value::as_array)
-            .is_some_and(|named| {
-                named
-                    .iter()
-                    .any(|p| p == crate::security::list_auth::AUTH_PROPERTY)
-            });
-        if wants_auth
-            && let Err(e) = self
+        if let Some(auth) = verified_list_auth {
+            Self::apply_auth(&mut assembled, &auth);
+        } else if requests_list_auth(args) {
+            if let Err(e) = self
                 .fill_auth(account_id, &mut assembled, &auth_sources, posture)
                 .await
-        {
-            return server_fail(&e);
+            {
+                return server_fail(&e);
+            }
         }
 
         // `list` is positional against the request: a repeated id is answered
@@ -2677,6 +2700,7 @@ impl Engine {
                 index_allowed: false,
                 auth_sources: HashMap::new(),
                 posture: None,
+                verified_list_auth: None,
             });
         }
         let mut unique: Vec<String> = Vec::with_capacity(stable_ids.len());
@@ -2726,7 +2750,53 @@ impl Engine {
         // posture read here plus two in `fill_auth`.
         let sql_posture = self.posture_from_store_sql();
         let has_cache = self.v6_hooks().has_cache();
-        let (rows, zero_access, list_headers) = if fill.defer_legacy_repairs && !has_cache {
+        let list_page = if fill.metadata_only && !fill.prepared_only && has_cache && sql_posture {
+            crate::request_scope::RequestFrame::current(account_id)
+                .and_then(|frame| frame.take_mailbox_messages(&unique))
+        } else {
+            None
+        };
+        let mut verified_list_auth = None;
+        let list_page = if let Some(page) = list_page {
+            // The ordinary inbox already needs verdicts. Use that round trip
+            // before any cache or index access to recheck the owned rows and
+            // live posture. A change between the two methods discards the
+            // request snapshot and takes the ordinary fresh-read path.
+            let witnesses = page
+                .messages
+                .iter()
+                .map(|row| {
+                    (
+                        row.message.stable_id.as_str(),
+                        row.message.cache_revision.as_str(),
+                        row.data_revision.as_deref(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            match self
+                .store()
+                .security_verdicts_for_list_snapshot(account_id, &witnesses)
+                .await
+            {
+                Ok((Some(zero_access), auth)) if zero_access == page.zero_access => {
+                    verified_list_auth = Some(auth);
+                    Some(page)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let (rows, zero_access, list_headers) = if let Some(page) = list_page {
+            (
+                page.messages
+                    .into_iter()
+                    .map(|row| Some((row.message, row.meta)))
+                    .collect(),
+                sql_posture.then_some(page.zero_access),
+                None,
+            )
+        } else if fill.defer_legacy_repairs && !has_cache {
             let snapshot = self
                 .store()
                 .get_account_list_message_headers(account_id, &unique)
@@ -3108,6 +3178,7 @@ impl Engine {
             index_allowed,
             auth_sources,
             posture: row_posture.or_else(|| cache_postures.get(account_id).copied()),
+            verified_list_auth,
         })
     }
 
@@ -7738,6 +7809,59 @@ fn membership_properties_only(args: &Value) -> bool {
         })
 }
 
+fn requests_list_auth(args: &Value) -> bool {
+    args.get("properties")
+        .and_then(Value::as_array)
+        .is_some_and(|properties| {
+            properties
+                .iter()
+                .any(|property| property == crate::security::list_auth::AUTH_PROPERTY)
+        })
+}
+
+/// Recognize a read-only mailbox page followed immediately by the header get
+/// that references it. The SQL planner still checks the query's sort and
+/// filter, and the frame matches the resolved IDs before consuming any rows.
+fn mailbox_header_batch(account: &str, request: &Value) -> bool {
+    let Some(calls) = request.get("methodCalls").and_then(Value::as_array) else {
+        return false;
+    };
+    if !matches!(calls.as_slice(), [_, _] | [_, _, _])
+        || request.get("createdIds").is_some()
+        || calls
+            .iter()
+            .any(|call| call[1]["accountId"].as_str() != Some(account))
+    {
+        return false;
+    }
+    let query = &calls[0];
+    let get = &calls[1];
+    let reference = &get[1]["#ids"];
+    query[0] == "Email/query"
+        && query[2].is_string()
+        && get[0] == "Email/get"
+        && reference["resultOf"] == query[2]
+        && reference["name"] == "Email/query"
+        && reference["path"] == "/ids"
+        && get[1].as_object().is_some_and(|args| {
+            args.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "accountId"
+                        | "#ids"
+                        | "properties"
+                        | "mailwomanBodyUse"
+                        | "fetchAllBodyValues"
+                        | "fetchHTMLBodyValues"
+                        | "fetchTextBodyValues"
+                )
+            })
+        })
+        && metadata_envelope_only(&get[1])
+        && requests_list_auth(&get[1])
+        && calls.get(2).is_none_or(|call| call[0] == "Email/query")
+}
+
 fn mailbox_only_patch(patch: &Value) -> bool {
     patch.as_object().is_some_and(|fields| {
         !fields.is_empty()
@@ -8300,6 +8424,8 @@ struct EmailAssembly {
     /// rows (t34-e12). `None` when no requested row was owned, so nothing was
     /// established; a consumer then reads it live.
     posture: Option<crate::v6::AccountPosture>,
+    /// An owned-page witness already validated with the requested verdicts.
+    verified_list_auth: Option<HashMap<String, Vec<u8>>>,
 }
 
 /// What [`Engine::build_emails`] adds to the stored envelope.

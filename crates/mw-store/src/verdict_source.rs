@@ -5,9 +5,9 @@ use crate::{
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-// Six finite query shapes per dialect; no caller data enters these strings.
+// Seven finite query shapes per dialect; no caller data enters these strings.
 fn fixed_sql(kind: usize, dialect: Dialect, build: impl FnOnce() -> String) -> &'static str {
-    static QUERIES: [OnceLock<String>; 12] = [const { OnceLock::new() }; 12];
+    static QUERIES: [OnceLock<String>; 14] = [const { OnceLock::new() }; 14];
     QUERIES[kind * 2 + usize::from(dialect == Dialect::Postgres)]
         .get_or_init(build)
         .as_str()
@@ -212,15 +212,55 @@ impl Store {
         if rows.is_empty() {
             return Ok(HashMap::new());
         }
+        let rows = serde_json::to_string(rows).expect("bounded string tuples");
+        Ok(self.read_verdicts(account, rows, exact, false).await?.1)
+    }
+
+    /// Validate every source revision and current posture while loading the
+    /// list's requested verdicts. No posture is returned when any row has
+    /// disappeared, changed, or ceased to belong to the account.
+    pub async fn security_verdicts_for_list_snapshot(
+        &self,
+        account: &str,
+        rows: &[(&str, &str, Option<&str>)],
+    ) -> Result<(Option<bool>, HashMap<String, Vec<u8>>), StoreError> {
+        if rows.len() > 200
+            || account.len() > 1024
+            || rows.iter().any(|(id, rev, data_rev)| {
+                id.len() > 1024
+                    || rev.len() > 128
+                    || data_rev.is_some_and(|value| value.len() > 128)
+            })
+        {
+            return Err(StoreError::Invalid("verdict batch limit exceeded"));
+        }
+        if rows.is_empty() {
+            return Ok((None, HashMap::new()));
+        }
+        let rows = serde_json::to_string(rows).expect("bounded string tuples");
+        self.read_verdicts(account, rows, true, true).await
+    }
+
+    async fn read_verdicts(
+        &self,
+        account: &str,
+        rows: String,
+        exact: bool,
+        verify_page: bool,
+    ) -> Result<(Option<bool>, HashMap<String, Vec<u8>>), StoreError> {
         let input = match self.backend.dialect() {
             Dialect::Sqlite => {
-                "SELECT json_extract(value,'$[0]') AS id,json_extract(value,'$[1]') AS revision FROM json_each(?2)"
+                "SELECT json_extract(value,'$[0]') AS id,json_extract(value,'$[1]') AS revision,json_extract(value,'$[2]') AS data_revision FROM json_each(?2)"
             }
             Dialect::Postgres => {
-                "SELECT value->>0 AS id,value->>1 AS revision FROM json_array_elements(?2::json)"
+                "SELECT value->>0 AS id,value->>1 AS revision,value->>2 AS data_revision FROM json_array_elements(?2::json)"
             }
         };
-        let kind = 4 + usize::from(exact);
+        let kind = if verify_page {
+            6
+        } else {
+            4 + usize::from(exact)
+        };
         let exact = if exact {
             "AND m.cache_revision=r.revision"
         } else {
@@ -234,29 +274,57 @@ impl Store {
         // Materialize only eligible IDs and metadata lengths before the
         // aggregate guard; no verdict BLOB is selected into this CTE.
         let sql = fixed_sql(kind, self.backend.dialect(), || {
+            if verify_page {
+                return format!(
+                    "WITH requested AS ({input}), owned AS (
+                         SELECT m.stable_id,m.content_revision,
+                                CAST(CASE WHEN z.account_id IS NULL OR z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access
+                         FROM requested r JOIN messages m ON m.stable_id=r.id AND m.account_id=?1 AND m.cache_revision=r.revision
+                         JOIN accounts a ON a.id=m.account_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id
+                         LEFT JOIN mail_data_rows d ON d.stable_id=m.stable_id AND d.account_id=m.account_id
+                         WHERE d.data_revision IS NOT DISTINCT FROM r.data_revision
+                     ), fence AS (
+                         SELECT MAX(zero_access) AS zero_access FROM owned
+                         HAVING COUNT(*)=(SELECT COUNT(*) FROM requested)
+                     ), eligible AS (
+                         SELECT o.stable_id,octet_length(v.verdict_json) AS bytes
+                         FROM owned o JOIN security_verdicts v ON v.email_id=o.stable_id AND v.account_id=?1 AND v.source_revision=o.content_revision
+                         WHERE EXISTS (SELECT 1 FROM fence WHERE zero_access=0)
+                     ), budget AS (SELECT CASE WHEN COALESCE(SUM(bytes),0)<=?4 THEN 1 ELSE 0 END AS ok FROM eligible)
+                     SELECT e.stable_id,CASE WHEN e.bytes<=?3 AND ({shape}) THEN v.verdict_json ELSE NULL END AS verdict_json,
+                            CAST(0 AS BIGINT) AS oversized,CAST(NULL AS BIGINT) AS zero_access
+                         FROM budget CROSS JOIN eligible e JOIN security_verdicts v ON v.email_id=e.stable_id AND v.account_id=?1 WHERE budget.ok=1
+                     UNION ALL SELECT '',NULL,CAST(0 AS BIGINT),zero_access FROM fence
+                     UNION ALL SELECT '',NULL,CAST(1 AS BIGINT),NULL FROM budget WHERE ok=0"
+                );
+            }
             format!(
                 "WITH requested AS ({input}), eligible AS (SELECT DISTINCT m.stable_id,octet_length(v.verdict_json) AS bytes FROM requested r JOIN messages m ON m.stable_id=r.id AND m.account_id=?1 JOIN accounts a ON a.id=m.account_id JOIN security_verdicts v ON v.email_id=m.stable_id AND v.account_id=m.account_id AND v.source_revision=m.content_revision LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE (z.account_id IS NULL OR z.enabled=0) {exact}), budget AS (SELECT CASE WHEN COALESCE(SUM(bytes),0)<=?4 THEN 1 ELSE 0 END AS ok FROM eligible) SELECT '' AS stable_id,NULL AS verdict_json,CAST(1 AS BIGINT) AS oversized FROM budget WHERE ok=0 UNION ALL SELECT e.stable_id,CASE WHEN e.bytes<=?3 AND ({shape}) THEN v.verdict_json ELSE NULL END,CAST(0 AS BIGINT) FROM budget CROSS JOIN eligible e JOIN security_verdicts v ON v.email_id=e.stable_id AND v.account_id=?1 WHERE budget.ok=1"
             )
         });
         let found = q(sql)
             .bind(account)
-            .bind(serde_json::to_string(rows).expect("bounded string tuples"))
+            .bind(rows)
             .bind(MAX_VERDICT as i64)
             .bind((8 * 1024 * 1024) as i64)
             .fetch_all(&self.backend)
             .await?;
         let mut output = HashMap::new();
+        let mut posture = None;
         for row in found {
             if row.get_i64("oversized") != 0 {
                 return Err(StoreError::Corrupt(
                     "verdict batch byte budget exceeded".into(),
                 ));
             }
+            if verify_page && let Some(zero_access) = row.get_opt_i64("zero_access") {
+                posture = Some(zero_access != 0);
+            }
             if let Some(bytes) = row.get_opt_blob("verdict_json") {
                 output.insert(row.get_string("stable_id"), bytes);
             }
         }
-        Ok(output)
+        Ok((posture, output))
     }
 }
 #[cfg(test)]

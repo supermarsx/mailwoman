@@ -12,8 +12,16 @@ into header preloading, and lists still request the expiry fields when their
 expiry policy uses them.
 
 The ordinary `Email/query` and referenced `Email/get` batch shares the
-revision-keyed header cache. Without a header cache, the Store reads row
-ownership, metadata, posture and compact envelopes in one query. A legacy page
+revision-keyed header cache. When a supported newest-first mailbox query
+immediately precedes its referenced metadata get, the Store reads the page's
+owned rows, metadata, counts and state together. The get consumes the
+snapshot once and only for the exact ordered IDs. The verdict read confirms all
+row and metadata revisions and current zero-access posture before the get uses the header
+cache or search index. A change discards the snapshot and triggers the ordinary
+fresh read. Header-cache misses still check current envelope revisions before
+use. Without a header cache, the
+Store reads row ownership, metadata, posture and compact envelopes in one
+query. A legacy page
 can fetch missing projections from the stored envelopes in one additional
 query. The lean list schedules projection and attachment repair as bounded
 background work. Explicit reader and header requests can still repair the
