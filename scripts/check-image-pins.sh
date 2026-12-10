@@ -97,7 +97,7 @@ check_script() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
     line="${line%$'\r'}"
-    [[ "$line" =~ ^[[:space:]]*(CADDY_IMAGE|POSTGRES_IMAGE|VALKEY_IMAGE)=(.*)$ ]] || continue
+    [[ "$line" =~ ^[[:space:]]*(CADDY_IMAGE|POSTGRES_IMAGE|POSTGRES_19_IMAGE|VALKEY_IMAGE)=(.*)$ ]] || continue
     # `CADDY_IMAGE=$CADDY_IMAGE` (writing the state file) copies the value; it sets no default.
     [[ "${BASH_REMATCH[2]}" =~ ^\"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\"?$ ]] && continue
     [[ "$line" != *CADDY_IMAGE=* ]] || found=1

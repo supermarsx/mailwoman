@@ -189,11 +189,18 @@ bash deploy.sh deploy --full-stack                                       # exist
 bash deploy.sh deploy --full-stack --domain mail.example.org --mode engine   # first installation with Caddy
 ```
 
-The same command starts a first full-stack installation or migrates an existing SQLite installation managed by this script. It runs Mailwoman with PostgreSQL 16 and Valkey 8, plus Caddy when `--domain` is used. Mail servers stay external.
+The same command starts a first full-stack installation or migrates an existing SQLite installation managed by this script. The default is PostgreSQL 16 and Valkey 8, plus Caddy when `--domain` is used. Mail servers stay external.
+
+Use the following commands to select PostgreSQL 19 for a fresh installation or an existing SQLite deployment. The option enables the full stack and saves the official PostgreSQL 19.0 image by digest.
+
+```sh
+bash deploy.sh deploy --postgres-major 19 --dry-run
+bash deploy.sh deploy --postgres-major 19
+```
 
 - PostgreSQL holds the data. Valkey runs with no persistence and a 256 MB memory limit, and the app connects to it as `MW_REDIS_URL`. With the built-in cache defaults no cache class stores anything in it; see [Cache](cache.md).
 - PostgreSQL and Valkey publish no host ports and share an internal network with the app; the app also keeps its normal network for upstream mail and the proxy. The app starts after both pass their health checks.
-- `STACK=full`, `POSTGRES_IMAGE` and `VALKEY_IMAGE` (both pinned by digest) are saved in `deploy.env`.
+- `STACK=full`, `POSTGRES_MAJOR`, and the digest-pinned images are saved in `deploy.env`. Later deploys keep that database major.
 - The database and cache passwords are generated once into `app.env` as `MW_STACK_DB_PASSWORD` and `MW_STACK_CACHE_PASSWORD`. Do not change them on an existing PostgreSQL volume.
 - Remove any `MW_REDIS_URL` from `app.env` first; the full stack manages it.
 - Disk encryption on the host is your responsibility; selecting PostgreSQL does not encrypt its volume.
@@ -218,7 +225,7 @@ Both enable Secure cookies and leave TLS to your proxy. Do not pass `--domain`, 
 
 ### What the migration does
 
-On an existing SQLite installation managed by this script, `deploy --full-stack`:
+On an existing SQLite installation managed by this script, `deploy --full-stack` or `deploy --postgres-major 19`:
 
 1. Prepares the images and checks that the app image supports complete migration (`migrate-store --complete`); otherwise it stops before touching the app.
 2. Stops the app and takes a checksummed snapshot of SQLite, uploads and configuration.
@@ -229,6 +236,30 @@ On an existing SQLite installation managed by this script, `deploy --full-stack`
 The app is unavailable while the copy and migration run. Make sure there is room for the snapshot, the original volume, the working copy and the PostgreSQL data. A migration error resumes the previous app; a failed start uses the normal automatic rollback unless you passed `--no-auto-rollback`. `--skip-backup` is refused for a migration.
 
 Full-stack snapshots include a PostgreSQL custom-format dump inside `data.tar`, covered by the same checksums and optional encryption. Restore and rollback create fresh app and PostgreSQL volumes, restore the dump and start the app; Valkey starts empty. Returning from `STACK=full` to `single` is refused; restoring a snapshot taken before the migration is the way back.
+
+### Upgrade PostgreSQL to a new major version
+
+Existing PostgreSQL installations keep their applied major. The deployment script refuses to switch an existing PostgreSQL volume between major versions. PostgreSQL 16 mounts at `/var/lib/postgresql/data`, and PostgreSQL 19 mounts at `/var/lib/postgresql` with its files under `19/docker`. [Official image volume layout](https://hub.docker.com/_/postgres#pgdata)
+
+For a planned move from PostgreSQL 16 to 19, provision a separate PostgreSQL 19 cluster and rehearse a dump and restore. During cutover, stop only Mailwoman and take a final consistent snapshot while the source PostgreSQL service is available. Keep the original application and database volumes for recovery.
+
+```sh
+state=.deploy.local
+project=$(sed -n 's/^PROJECT=//p' "$state/active/deploy.env")
+docker compose --project-name "$project" --env-file /dev/null \
+  --project-directory "$state/active" -f "$state/active/compose.yaml" stop mailwoman
+bash deploy.sh backup --state-dir "$state"
+```
+
+Set `snapshot` to the finished snapshot directory, or its decrypted copy. Set `postgres19_url` to the target connection URL, with the original database role available on the target. Restore into an empty database using the PostgreSQL 19 client.
+
+```sh
+(cd "$snapshot" && sha256sum -c SHA256SUMS) &&
+  tar -xOf "$snapshot/data.tar" .deploy-postgres.dump |
+    pg_restore --exit-on-error --single-transaction --dbname="$postgres19_url"
+```
+
+For the new application instance, keep the same Mailwoman server key and upload storage. Set `MW_DB_PATH` to the new database URL in a self-managed deployment and check sign-in, application data and uploads before directing writes to it. `deploy.sh` manages its own database URL. Its restore and rollback commands use the PostgreSQL image saved in the snapshot. [PostgreSQL 19 migration notes](https://www.postgresql.org/docs/release/19.0/) · [Mailwoman PostgreSQL backend](postgres.md)
 
 ## Configuration and exposure
 
@@ -257,7 +288,8 @@ The state directory is `.deploy.local` beside the script, or the path given with
 | `MODE` | `proxy` (JMAP) or `engine` (IMAP/POP3 + SMTP). | `proxy` |
 | `UPSTREAM_DEFAULT` | The mail server users sign in to: an `http(s)://` JMAP URL in proxy mode, an `imaps://`, `imap://`, `pop3s://` or `pop3://` URL in engine mode. Passed to the app as `MW_UPSTREAM_DEFAULT`. | empty |
 | `STACK` | `single` (SQLite) or `full` (PostgreSQL and Valkey). | `single` |
-| `POSTGRES_IMAGE`, `VALKEY_IMAGE` | Full-stack images. | `postgres:16` and `valkey/valkey:8`, pinned by digest |
+| `POSTGRES_MAJOR` | Managed database major. Use `--postgres-major 19` when creating a PostgreSQL 19 store. | `16` |
+| `POSTGRES_IMAGE`, `VALKEY_IMAGE` | Full-stack images. The PostgreSQL image must declare the selected major and its official data layout. | `postgres:16` or `postgres:19.0`, and `valkey/valkey:8`, pinned by digest |
 | `PROXY_PREFIX` | First three octets of Caddy's private `/24` network. Fixed after the first deploy. | `172.30.70` |
 | `PROXY_NETWORK` | Docker network for `network` exposure. | empty |
 | `CADDY_IMAGE` | Caddy image. | `caddy:2.11.7-alpine`, pinned by digest |

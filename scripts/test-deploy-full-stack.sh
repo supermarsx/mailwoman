@@ -4,6 +4,10 @@
 # shellcheck disable=SC2034
 set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+if (($# == 0)); then
+    bash "$0" 16
+    exec bash "$0" 19
+fi
 work=$(mktemp -d)
 project="mw-stack-test-$$"
 trap 'docker compose -p "$project" -f "$work/active/compose.yaml" down --remove-orphans >/dev/null 2>&1 || true; docker volume rm "${project}_postgres" "${project}_restored_postgres" "${project}_app" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
@@ -18,13 +22,39 @@ source <(awk '/^write_config\(\)/ { copy=1 } /^validate_app_env\(\)/ { copy=0 } 
 source <(awk '/^indent\(\)/ { copy=1 } /^verify\(\)/ { copy=0 } copy { print }' "$ROOT/deploy.sh")
 compose() { local directory=$1; shift; docker compose -p "$project" --env-file /dev/null --project-directory "$directory" -f "$directory/compose.yaml" "$@"; }
 PROJECT=$project STACK=full MODE=proxy EXPOSURE=local PUBLIC_URL=http://localhost:18182 PORT=18182
-POSTGRES_IMAGE=postgres:16 VALKEY_IMAGE=valkey/valkey:8 POSTGRES_VOLUME=${project}_postgres DATA_VOLUME=${project}_app
+POSTGRES_MAJOR=$1
+case "$POSTGRES_MAJOR" in
+    16) POSTGRES_IMAGE=postgres:16 ;;
+    19) POSTGRES_IMAGE=$(sed -n 's/^POSTGRES_19_IMAGE=//p' "$ROOT/deploy.sh") ;;
+    *) die 'expected PostgreSQL major 16 or 19' ;;
+esac
+VALKEY_IMAGE=valkey/valkey:8 POSTGRES_VOLUME=${project}_postgres DATA_VOLUME=${project}_app
 GEOIP_FILE=dbip-country-lite.mmdb
 CPU_LIMIT='' MEMORY_LIMIT='' PROXY_NETWORK='' PROXY_SUBNETS='' UPSTREAM_DEFAULT='' IMAGE_DIGEST='' CADDY_ID=''
 PROXY_PREFIX=172.30.70 CADDY_IMAGE=caddy:2-alpine CADDY_PROTOCOLS='h1 h2 h3' DOMAIN='' ACME_CA='' ACME_CA_ROOT=''
 SIGNATURE_IDENTITY='' SIGNATURE_ISSUER='' IMAGE_REPOSITORY='' BACKUP_KEEP='' BACKUP_KEEP_DAYS='' BACKUP_RECIPIENT=''
 BACKUP_HOOK='' BACKUP_TARGETS_FILE='' ALERT_HOOK='' STATE=$work ACTIVE=$work/active TIMEOUT=120 HELPER_CONTAINER=''
 mkdir -p "$ACTIVE"
+if [[ $POSTGRES_MAJOR == 19 ]]; then
+    # CLI coverage on private, synthetic state without starting app containers.
+    cli="$work/cli"
+    bash "$ROOT/deploy.sh" init --no-pull --state-dir "$cli" --project "$project"
+    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --postgres-major 19 2>&1)
+    grep -Fq 'Full stack: PostgreSQL 19' <<<"$preview" || die 'SQLite conversion preview did not opt in to PostgreSQL 19'
+    mkdir "$cli/active"
+    sed -e 's/^STACK=single$/STACK=full/' -e '/^POSTGRES_MAJOR=/d' "$cli/deploy.env" > "$cli/active/deploy.env"
+    touch "$cli/active/release.env"
+    if preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --postgres-major 19 2>&1); then
+        die 'in-place PostgreSQL 16 to 19 was not refused'
+    fi
+    grep -Fq 'Applied PostgreSQL major is 16' <<<"$preview" || die 'major switch guard gave no actionable cause'
+    bash "$ROOT/deploy.sh" init --no-pull --state-dir "$work/cli19" --project "$project" --postgres-major 19
+    grep -xq 'POSTGRES_MAJOR=19' "$work/cli19/deploy.env" || die 'PostgreSQL 19 was not saved'
+    grep -Fxq "POSTGRES_IMAGE=$POSTGRES_IMAGE" "$work/cli19/deploy.env" || die 'PostgreSQL 19 image was not pinned'
+    if preview=$(POSTGRES_MAJOR=16 stack_prepare 2>&1); then die 'PostgreSQL image major mismatch was not refused'; fi
+    grep -Fq 'does not declare the PostgreSQL 16 data layout' <<<"$preview" ||
+        die 'image layout guard gave no actionable cause'
+fi
 printf 'MW_SERVER_KEY=%064d\n' 0 > "$ACTIVE/app.env"
 stack_secrets "$ACTIVE/app.env"
 cp "$ACTIVE/app.env" "$work/original.env"
@@ -35,12 +65,13 @@ IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$POSTGRES_IMAGE")
 docker volume create "$DATA_VOLUME" >/dev/null
 render "$ACTIVE"
 compose "$ACTIVE" config --format json > "$work/config.json"
-python3 - "$work/config.json" <<'PY'
+python3 - "$work/config.json" "$POSTGRES_MAJOR" <<'PY'
 import json,sys
 c=json.load(open(sys.argv[1])); s=c['services']; app=s['mailwoman']
 assert set(s)=={'mailwoman','postgres','valkey'}
 assert set(c['volumes'])=={'app_data','postgres_data'}, 'Caddy resources must be absent without managed HTTPS'
 assert not s['postgres'].get('ports') and not s['valkey'].get('ports')
+assert s['postgres']['volumes'][0]['target'] == ('/var/lib/postgresql' if sys.argv[2] == '19' else '/var/lib/postgresql/data')
 assert c['networks']['store']['internal']
 assert set(app['networks'])=={'default','store'}
 assert app['environment']['MW_DB_PATH'].startswith('postgres://')
@@ -92,6 +123,9 @@ compose "$ACTIVE" up -d --wait --wait-timeout "$TIMEOUT" postgres valkey
 [[ $(compose "$ACTIVE" exec -T postgres psql -U mailwoman -d mailwoman -Atc 'SHOW idle_in_transaction_session_timeout') == 10min ]] || die 'PostgreSQL did not start with the rendered settings'
 [[ $(compose "$ACTIVE" exec -T postgres psql -U mailwoman -d mailwoman -Atc 'SHOW synchronous_commit') == on ]] || die 'synchronous_commit must stay on'
 compose "$ACTIVE" exec -T postgres psql -U mailwoman -d mailwoman -v ON_ERROR_STOP=1 -c "CREATE TABLE fixture (content text NOT NULL); INSERT INTO fixture VALUES ('backup retained');" >/dev/null
+compose "$ACTIVE" up -d --force-recreate --wait --wait-timeout "$TIMEOUT" postgres
+value=$(compose "$ACTIVE" exec -T postgres psql -U mailwoman -d mailwoman -Atc 'SELECT content FROM fixture')
+[[ $value == 'backup retained' ]] || die 'PostgreSQL data did not persist across container replacement'
 mkdir "$work/backup"
 tar -cf "$work/backup/data.tar" --files-from /dev/null
 stack_dump "$work/backup"
@@ -116,4 +150,4 @@ python3 - "$work/network.json" <<'PY'
 import json,sys
 c=json.load(open(sys.argv[1])); assert set(c['services']['mailwoman']['networks'])=={'proxy','store'}
 PY
-printf 'PASS: stable secrets, private sidecars, health readiness, complete PostgreSQL backup/restore, host and Docker-network BYO proxy topology without Caddy, managed HTTPS control\n'
+printf 'PASS: PostgreSQL %s volume persistence and backup/restore, stable secrets, private sidecars, readiness, external proxy and managed HTTPS topology\n' "$POSTGRES_MAJOR"

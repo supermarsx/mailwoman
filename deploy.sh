@@ -25,7 +25,11 @@ PORT=8080
 PORT_SET=false
 MODE=proxy
 STACK=single
+POSTGRES_MAJOR=16
 POSTGRES_IMAGE=postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
+POSTGRES_16_IMAGE=$POSTGRES_IMAGE
+POSTGRES_19_IMAGE=postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+REQUESTED_POSTGRES_MAJOR=
 VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2
 POSTGRES_VOLUME=
 MIGRATE_STACK=false
@@ -141,6 +145,9 @@ Options:
   --full-stack      Include PostgreSQL and Valkey; migrate an existing SQLite
                     installation automatically (offline backup, verify, cut over)
                     Keeps the configured proxy/exposure; Caddy is optional
+  --postgres-major 16|19
+                    Full stack with the selected PostgreSQL major (default: 16).
+                    Select 19 for a fresh stack or an existing SQLite deployment.
   --mode MODE       proxy for JMAP; engine for IMAP/POP3 + SMTP (init only)
   --http-protocols LIST  Caddy protocols: 'h1', 'h1 h2', or 'h1 h2 h3' (default)
   --proxy-prefix IP First 3 octets of a private /24 for Caddy, e.g. 172.30.71
@@ -284,6 +291,11 @@ while (($#)); do
         --port) need_value "$@"; PORT=$2; REQUESTED[PORT]=$2; PORT_SET=true; INIT_OPTIONS=true; shift ;;
         --proxy-network) need_value "$@"; PROXY_NETWORK=$2; REQUESTED[PROXY_NETWORK]=$2; INIT_OPTIONS=true; shift ;;
         --full-stack) STACK=full; REQUESTED[STACK]=full; INIT_OPTIONS=true ;;
+        --postgres-major)
+            need_value "$@"
+            [[ $2 == 16 || $2 == 19 ]] || die "--postgres-major must be 16 or 19"
+            REQUESTED_POSTGRES_MAJOR=$2
+            STACK=full; REQUESTED[STACK]=full; INIT_OPTIONS=true; shift ;;
         --mode) need_value "$@"; MODE=$2; REQUESTED[MODE]=$2; INIT_OPTIONS=true; shift ;;
         --http-protocols) need_value "$@"; CADDY_PROTOCOLS=$2; REQUESTED[CADDY_PROTOCOLS]=$2; INIT_OPTIONS=true; shift ;;
         --proxy-prefix) need_value "$@"; PROXY_PREFIX=$2; REQUESTED[PROXY_PREFIX]=$2; INIT_OPTIONS=true; shift ;;
@@ -439,7 +451,7 @@ read_config() {
     # Settings a deploy.env may leave out (older files, or ones edited by hand) are
     # empty unless this file sets them, never left over from a file read earlier.
     if [[ ${file##*/} == deploy.env ]]; then
-        STACK=single; POSTGRES_IMAGE=postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97; VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2; PROXY_NETWORK=; ACME_CA=; ACME_CA_ROOT=; MEMORY_LIMIT=; CPU_LIMIT=; SIGNATURE_IDENTITY=; SIGNATURE_ISSUER=; UPSTREAM_DEFAULT=; IMAGE_REPOSITORY=
+        STACK=single; POSTGRES_MAJOR=16; POSTGRES_IMAGE=$POSTGRES_16_IMAGE; VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2; PROXY_NETWORK=; ACME_CA=; ACME_CA_ROOT=; MEMORY_LIMIT=; CPU_LIMIT=; SIGNATURE_IDENTITY=; SIGNATURE_ISSUER=; UPSTREAM_DEFAULT=; IMAGE_REPOSITORY=
         BACKUP_KEEP=; BACKUP_KEEP_DAYS=; BACKUP_RECIPIENT=; BACKUP_HOOK=; BACKUP_TARGETS_FILE=; ALERT_HOOK=
     elif [[ ${file##*/} == release.env ]]; then
         # Written before the image digest was recorded: render falls back to IMAGE_ID.
@@ -452,7 +464,7 @@ read_config() {
         [[ $seen != *"|$key|"* ]] || die "Duplicate $key in $file"
         seen+="$key|"
         case "$key" in
-            STACK|POSTGRES_IMAGE|VALKEY_IMAGE|POSTGRES_VOLUME|PROJECT|EXPOSURE|DOMAIN|PUBLIC_URL|PORT|MODE|PROXY_PREFIX|PROXY_NETWORK|CADDY_IMAGE|CADDY_PROTOCOLS|ACME_CA|ACME_CA_ROOT|MEMORY_LIMIT|CPU_LIMIT|SIGNATURE_IDENTITY|SIGNATURE_ISSUER|UPSTREAM_DEFAULT|IMAGE_REPOSITORY|BACKUP_KEEP|BACKUP_KEEP_DAYS|BACKUP_RECIPIENT|BACKUP_HOOK|BACKUP_TARGETS_FILE|ALERT_HOOK|IMAGE_ID|IMAGE_DIGEST|DATA_VOLUME|CADDY_ID)
+            STACK|POSTGRES_MAJOR|POSTGRES_IMAGE|VALKEY_IMAGE|POSTGRES_VOLUME|PROJECT|EXPOSURE|DOMAIN|PUBLIC_URL|PORT|MODE|PROXY_PREFIX|PROXY_NETWORK|CADDY_IMAGE|CADDY_PROTOCOLS|ACME_CA|ACME_CA_ROOT|MEMORY_LIMIT|CPU_LIMIT|SIGNATURE_IDENTITY|SIGNATURE_ISSUER|UPSTREAM_DEFAULT|IMAGE_REPOSITORY|BACKUP_KEEP|BACKUP_KEEP_DAYS|BACKUP_RECIPIENT|BACKUP_HOOK|BACKUP_TARGETS_FILE|ALERT_HOOK|IMAGE_ID|IMAGE_DIGEST|DATA_VOLUME|CADDY_ID)
                 printf -v "$key" '%s' "$value" ;;
             *) die "Unknown setting $key in $file" ;;
         esac
@@ -463,6 +475,7 @@ validate_config() {
     local a b c
     [[ $PROJECT =~ ^[a-z][a-z0-9_-]{0,39}$ ]] || die "Invalid project name"
     [[ $STACK == single || $STACK == full ]] || die "STACK must be single or full"
+    [[ $POSTGRES_MAJOR == 16 || $POSTGRES_MAJOR == 19 ]] || die "POSTGRES_MAJOR must be 16 or 19"
     [[ $POSTGRES_IMAGE =~ ^[a-zA-Z0-9][a-zA-Z0-9./_:@-]+$ && $VALKEY_IMAGE =~ ^[a-zA-Z0-9][a-zA-Z0-9./_:@-]+$ ]] || die "Invalid stack image reference"
     [[ $MODE == proxy || $MODE == engine ]] || die "Mode must be proxy or engine"
     if [[ ! $PORT =~ ^[0-9]{1,5}$ ]] || ((10#$PORT < 1 || 10#$PORT > 65535)); then die "Invalid port"; fi
@@ -528,6 +541,7 @@ PUBLIC_URL=$PUBLIC_URL
 PORT=$PORT
 MODE=$MODE
 STACK=$STACK
+POSTGRES_MAJOR=$POSTGRES_MAJOR
 POSTGRES_IMAGE=$POSTGRES_IMAGE
 VALKEY_IMAGE=$VALKEY_IMAGE
 PROXY_PREFIX=$PROXY_PREFIX
@@ -549,6 +563,18 @@ BACKUP_HOOK=$BACKUP_HOOK
 BACKUP_TARGETS_FILE=$BACKUP_TARGETS_FILE
 ALERT_HOOK=$ALERT_HOOK
 EOF
+}
+
+# Legacy releases omitted POSTGRES_MAJOR and always used the PostgreSQL 16 layout.
+guard_applied_postgres_major() {
+    local active=$1 applied_major
+    [[ $STACK == full && -f $active/release.env ]] || return 0
+    [[ -f $active/deploy.env && ! -L $active/deploy.env ]] || die "Missing or symlinked applied PostgreSQL configuration"
+    grep -qx 'STACK=full' "$active/deploy.env" || return 0
+    applied_major=$(sed -n 's/^POSTGRES_MAJOR=//p' "$active/deploy.env")
+    applied_major=${applied_major:-16}
+    [[ $POSTGRES_MAJOR == "$applied_major" ]] ||
+        die "Applied PostgreSQL major is $applied_major. Moving to $POSTGRES_MAJOR requires a separate database migration; see docs/deploy/script.md."
 }
 
 validate_app_env() {
@@ -735,6 +761,10 @@ else
         if [[ -n $PUBLIC_URL ]]; then EXPOSURE=external; else PUBLIC_URL=http://localhost:$PORT; fi
     fi
 fi
+if [[ -n $REQUESTED_POSTGRES_MAJOR && $REQUESTED_POSTGRES_MAJOR != "$POSTGRES_MAJOR" ]]; then
+    POSTGRES_MAJOR=$REQUESTED_POSTGRES_MAJOR
+    if [[ $POSTGRES_MAJOR == 19 ]]; then POSTGRES_IMAGE=$POSTGRES_19_IMAGE; else POSTGRES_IMAGE=$POSTGRES_16_IMAGE; fi
+fi
 validate_config
 if $PREBUILT; then
     IMAGE="${IMAGE_REPOSITORY:-ghcr.io/supermarsx/mailwoman}:master"
@@ -746,9 +776,10 @@ if [[ -n $IMAGE_TAG ]]; then
     PULL=true
 fi
 if $DRY_RUN; then
+    if [[ $ACTION == deploy || $ACTION == init ]]; then guard_applied_postgres_major "$STATE/active"; fi
     log "Dry run: $ACTION; project=$PROJECT; mode=$MODE; stack=$STACK; exposure=$EXPOSURE"
     log "State: $STATE; URL: $PUBLIC_URL"
-    if [[ $STACK == full ]]; then log "Full stack: PostgreSQL and Valkey on an internal network; an existing SQLite deployment is backed up and copied completely before cutover."; fi
+    if [[ $STACK == full ]]; then log "Full stack: PostgreSQL $POSTGRES_MAJOR and Valkey on an internal network; an existing SQLite deployment is backed up and copied completely before cutover."; fi
     case "$EXPOSURE" in
         external) log "Bring-your-own HTTPS proxy: no Caddy; upstream http://127.0.0.1:$PORT." ;;
         network) log "Bring-your-own HTTPS proxy: no Caddy or host port; upstream http://$PROJECT:8080 on Docker network $PROXY_NETWORK." ;;
@@ -779,6 +810,7 @@ if [[ $ACTION != status && $ACTION != check && $ACTION != logs && $ACTION != doc
     mkdir "$STATE/.lock" 2>/dev/null || die "Another deployment operation holds $STATE/.lock; remove this empty lock only after verifying no operation is running"
     LOCKED=true
 fi
+if [[ $ACTION == deploy || $ACTION == init ]]; then guard_applied_postgres_major "$ACTIVE"; fi
 
 build_local_image() {
     local source_revision git_revision legacy_revision

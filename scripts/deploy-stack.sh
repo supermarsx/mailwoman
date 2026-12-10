@@ -67,8 +67,16 @@ stack_postgres_settings() {
 ' idle_in_transaction_session_timeout=10min log_lock_waits=on log_checkpoints=on         log_autovacuum_min_duration=10s
 }
 
+stack_postgres_mount() {
+    case "$POSTGRES_MAJOR" in
+        16) printf '%s\n' /var/lib/postgresql/data ;;
+        19) printf '%s\n' /var/lib/postgresql ;;
+        *) die "Unsupported managed PostgreSQL major: $POSTGRES_MAJOR" ;;
+    esac
+}
+
 stack_render() {
-    local directory=$1 db_password cache_password public_network=default extra_network='  default: {}' postgres_command setting host caddy=0 shares valkey_mib
+    local directory=$1 db_password cache_password public_network=default extra_network='  default: {}' postgres_command postgres_mount setting host caddy=0 shares valkey_mib
     if [[ $EXPOSURE == network ]]; then public_network=proxy; extra_network=; fi
     # shellcheck disable=SC2153 # STACK is a deploy.sh global, not a misspelt local
     [[ $STACK == full ]] || return 0
@@ -84,6 +92,7 @@ stack_render() {
     postgres_command="[postgres"
     while IFS= read -r setting; do postgres_command+=", -c, '$setting'"; done < <(stack_postgres_settings)
     postgres_command+="]"
+    postgres_mount=$(stack_postgres_mount)
     cat > "$directory/stack.yaml" <<EOF
 services:
   mailwoman:
@@ -105,7 +114,7 @@ services:
       POSTGRES_DB: mailwoman
       POSTGRES_PASSWORD: '$db_password'
       POSTGRES_INITDB_ARGS: '--data-checksums --auth-host=scram-sha-256'
-    volumes: ['postgres_data:/var/lib/postgresql/data']
+    volumes: ['postgres_data:$postgres_mount']
     networks: [store]
     security_opt: [no-new-privileges:true]
     shm_size: 128m
@@ -158,7 +167,18 @@ EOF
 
 stack_prepare() {
     [[ $STACK == full ]] || return 0
+    local image_environment image_volumes postgres_mount postgres_data
     if ! docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>&1; then docker pull "$POSTGRES_IMAGE"; fi
+    postgres_mount=$(stack_postgres_mount)
+    postgres_data=$postgres_mount
+    if [[ $POSTGRES_MAJOR == 19 ]]; then postgres_data="$postgres_mount/19/docker"; fi
+    image_environment=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$POSTGRES_IMAGE")
+    image_volumes=$(docker image inspect --format '{{range $mount, $_ := .Config.Volumes}}{{println $mount}}{{end}}' "$POSTGRES_IMAGE")
+    if ! grep -Fxq "PG_MAJOR=$POSTGRES_MAJOR" <<<"$image_environment" ||
+        ! grep -Fxq "PGDATA=$postgres_data" <<<"$image_environment" ||
+        ! grep -Fxq "$postgres_mount" <<<"$image_volumes"; then
+        die "POSTGRES_IMAGE does not declare the PostgreSQL $POSTGRES_MAJOR data layout ($postgres_data, volume $postgres_mount). Use the matching official image or a compatible mirror."
+    fi
     if ! docker image inspect "$VALKEY_IMAGE" >/dev/null 2>&1; then docker pull "$VALKEY_IMAGE"; fi
     docker volume create --label "mailwoman.deploy.project=$PROJECT" "$POSTGRES_VOLUME" >/dev/null
 }
