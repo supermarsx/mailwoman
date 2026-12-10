@@ -20,7 +20,10 @@ beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw
 const inlineCompose=vi.hoisted(()=>vi.fn());
 vi.mock('./Compose.tsx',()=>({Compose:(props:{initial:ComposeInitial})=>{inlineCompose(props.initial);return null;}}));
 vi.mock('./security/SpamScore.tsx', () => ({ SpamScore: () => <div data-testid="reader-spam-score-slot" /> }));
-vi.mock('./security/DeliveryStatus.tsx', () => ({ DeliveryStatus: () => null }));
+vi.mock('./security/DeliveryStatus.tsx', () => ({
+  DeliveryStatus: (props: {emailId: string}) => props.emailId === 'delivery-report'
+    ? <section aria-label="Delivery status"><details><summary>Failed recipient</summary></details></section> : null,
+}));
 
 // Reply / Reply all / Forward from the reader toolbar: what the composer is
 // handed. The reader's own requests outside the app client (security verdict,
@@ -333,8 +336,27 @@ describe('Reader: Reply, Reply all, Forward', () => {
     send({type:'mw-reader-scroll',revision,y:70});expect(details).toBeVisible();
     expect(within(details).getByTitle('carol@example.org')).toBeVisible();
     send({type:'mw-reader-scroll',revision,y:96,maxY:96});expect(details).not.toBeVisible();
-    send({type:'mw-reader-scroll',revision,y:0,maxY:0});expect(details).not.toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:0,maxY:0});expect(details).toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:35,maxY:96});expect(details).toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:80,maxY:160});expect(details).not.toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Show header'}));expect(details).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Hide header'}));
+    send({type:'mw-reader-scroll',revision,y:0,maxY:0});expect(details).not.toBeVisible();
+  });
+
+  it('keeps delivery report details in the scrolling content when the header compacts', async () => {
+    await openReader(mkEmail('delivery-report', {subject:'Undelivered mail'}));
+    const report = await screen.findByRole('region', {name:'Delivery status'});
+    const header = screen.getByTestId('reader-header-details');
+    const reader = header.closest<HTMLElement>('.reader')!;
+    expect(reader.querySelector('header')).not.toContainElement(report);
+    const recipient = within(report).getByText('Failed recipient').closest('details')!;
+    recipient.open = true;
+    reader.scrollTop = 90;
+    fireEvent.scroll(reader);
+    expect(header).not.toBeVisible();
+    expect(report).toBeVisible();
+    expect(recipient.open).toBe(true);
   });
 
   it('offers quick reply only after opt-in and preserves the standard reply metadata', async () => {

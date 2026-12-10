@@ -964,7 +964,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     const initial = settings()['reader.autoHideHeader'];
     return scroll?.value !== false && !(initial?.locked && !autoHideHeader());
   };
-  const [headerState, setHeaderState] = createSignal<'initial' | 'expanded' | 'collapsed'>('initial');
+  const [headerState, setHeaderState] = createSignal<'initial' | 'expanded' | 'collapsed' | 'scroll-collapsed'>('initial');
   const [headerFocused, setHeaderFocused] = createSignal(false);
   let headerDetails: HTMLDivElement | undefined;
   const headerDetailsId = createUniqueId();
@@ -973,7 +973,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     setHeaderState('initial');
     setHeaderFocused(headerDetails?.contains(headerDetails.ownerDocument.activeElement) ?? false);
   }));
-  const headerCollapsed = () => !headerFocused() && (headerState() === 'initial' ? autoHideHeader() : headerState() === 'collapsed');
+  const headerCollapsed = () => !headerFocused() && (headerState() === 'initial' ? autoHideHeader() : headerState() !== 'expanded');
   const headerToggle = () => autoHideHeader() || headerState() !== 'initial';
   const [listHeaders,setListHeaders]=createSignal<{scope:string;url:string;raw:string}|null>(null);
   const messageHeaderUrl=()=>{
@@ -1696,7 +1696,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     parentViewport: '.workspace-pane',
     active: () => props.active !== false,
     scope: receiptDocumentKey,
-    onDirection: down => { if (scrollHeader()) setHeaderState(down ? 'collapsed' : 'expanded'); },
+    onDirection: down => { if (scrollHeader()) setHeaderState(down ? 'scroll-collapsed' : 'expanded'); },
+    onFit: () => { if (headerState() === 'scroll-collapsed') setHeaderState('expanded'); },
   });
 
   return (
@@ -1794,7 +1795,6 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   engine={policy().inlineParts === true} downloadUrl={app.downloadUrl()}/>}
               </Show>
               </div>
-              <Show when={app.accountId()&&badgeVisible('delivery',true)}><DeliveryStatus accountId={app.accountId()!} emailId={email().id} enabled={policy().inlineParts === true} proxyUrl={privacy.state === 'ready' && policy().inlineParts !== true && email().blobId && app.downloadUrl() ? buildDownloadUrl(app.downloadUrl()!, {accountId:app.accountId()!,blobId:email().blobId!,name:'message.eml',mime:'message/rfc822'}) : undefined}/></Show>
               </div>
               <Show when={app.accountId()&&policy().inlineParts===true}><ReadReceipt accountId={app.accountId()!} emailId={email().id} active={props.active!==false} fullView={props.view!==undefined} displayed={receiptDisplayed()?.key===receiptDocumentKey()&&receiptDisplayed()?.html===bodySrcdoc()&&!showDecrypt()}/></Show>
 
@@ -1819,6 +1819,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
               <ReaderReplyState drafts={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
               <Show when={!switching()}><AutoTagSection email={email()} /></Show>
             </header>
+            <Show when={app.accountId()&&badgeVisible('delivery',true)}><DeliveryStatus accountId={app.accountId()!} emailId={email().id} enabled={policy().inlineParts === true} proxyUrl={privacy.state === 'ready' && policy().inlineParts !== true && email().blobId && app.downloadUrl() ? buildDownloadUrl(app.downloadUrl()!, {accountId:app.accountId()!,blobId:email().blobId!,name:'message.eml',mime:'message/rfc822'}) : undefined}/></Show>
             <div class="reader__content" aria-busy={!contentPresented()}>
               <Show when={!contentPresented()}><div class="reader__loading-overlay" data-testid="reader-content-loading"><MessageLoading variant={String(settings()['reader.loading']?.value??'skeleton')} delayMs={Number(settings()['reader.loadingDelayMs']?.value??150)} message={t('mail-reader-loading')} active={!bodyReady()||!frameReady()||loadingIndicatorShown()} onVisible={()=>setLoadingIndicatorShown(true)}/></div></Show>
               <div class="reader__content-stage" style={{visibility:contentPresented()?'visible':'hidden'}} inert={!contentPresented()}>
