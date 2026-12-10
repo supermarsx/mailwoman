@@ -10,6 +10,7 @@ vi.mock('virtual:mailwoman-admin-manual', () => ({
   adminManualPages: [
     { slug: 'admin/index', title: 'Administrator manual', section: 'admin', headings: ['Overview'] },
     { slug: 'reference/settings', title: 'Settings reference', section: 'reference', headings: ['Account lookups'] },
+    { slug: 'engineering/history/record', title: 'Old engineering record', section: 'engineering', headings: [], searchable: false },
   ],
   loadAdminManualPage: vi.fn(),
 }));
@@ -19,6 +20,7 @@ const articles: Record<string, readonly ManualNode[]> = {
   'admin/index': [
     { tag: 'h1', children: ['Administrator manual'] },
     { tag: 'a', attrs: { href: '#/documentation/reference/settings?anchor=lookups' }, children: ['Lookups section'] },
+    { tag: 'a', attrs: { href: '#/documentation/engineering/history/record' }, children: ['Archive record'] },
     { tag: 'a', attrs: { href: 'https://example.com/settings' }, children: ['External reference'] },
     { tag: 'a', attrs: { href: 'javascript:throw(1)' }, children: ['Blocked link'] },
     { tag: 'script', children: ['Blocked markup'] },
@@ -29,6 +31,7 @@ const articles: Record<string, readonly ManualNode[]> = {
     { tag: 'h1', children: ['Settings reference'] },
     { tag: 'h2', attrs: { id: 'lookups' }, children: ['Account lookups'] },
   ],
+  'engineering/history/record': [{ tag: 'h1', children: ['Old engineering record'] }],
 };
 
 function openManual(path = '/admin#/documentation') {
@@ -43,6 +46,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Documentation', () => {
+  it('opens archived articles through links and leaves them out of the documentation index', async () => {
+    openManual();
+    const index = within(screen.getByRole('navigation', { name: 'Documentation' }));
+    expect(index.queryByRole('link', { name: 'Old engineering record' })).toBeNull();
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Search documentation' }), { target: { value: 'old engineering record' } });
+    expect(index.queryByRole('link', { name: 'Old engineering record' })).toBeNull();
+    fireEvent.click(await screen.findByRole('link', { name: 'Archive record' }));
+    expect(await screen.findByRole('heading', { name: 'Old engineering record' })).toBeVisible();
+  });
+
   it('loads one article at a time and filters the index by heading text', async () => {
     const { navigate } = openManual();
     expect(await screen.findByRole('heading', { name: 'Administrator manual' })).toBeVisible();

@@ -23,10 +23,9 @@ The workflow publishes the built `.vitepress/dist` artifact. Publishing the
 `master` branch's `/docs` folder runs Jekyll instead, bypasses the manual theme,
 and can replace a themed deployment after an unrelated app commit.
 
-- **Sidebar**: groups and page order are set in `.vitepress/sidebar.mjs`, labelled by
-  each page's `# heading`. A page missing from that list still appears: in "More"
-  under Administering for `admin/` and `deploy/`, in Engineering notes for loose
-  top-level pages.
+- **Sidebar** groups and page order are set in `.vitepress/sidebar.mjs`. Add contributor
+  guides to the Engineering notes index and research records to the Performance research index.
+  Unlisted `admin/` and `deploy/` guides appear under **Administering → More**.
 - **Theme**: `.vitepress/theme/style.css` maps the web app's colour tokens
   (`apps/web/src/theme/tokens.ts`) onto VitePress's variables. The fonts (Jost,
   JetBrains Mono) are self-hosted in `.vitepress/theme/fonts/`; the site makes no
@@ -117,17 +116,7 @@ and can replace a themed deployment after an unrelated app commit.
 
 ## For contributors
 
-- **[`engineering-practices.md`](./engineering-practices.md)** — the rules this
-  project arrived at by getting them wrong first: why a check that cannot see the
-  thing returns a clean-looking answer, the shared-tree git and `cargo fmt` rules,
-  why a struct holding a secret writes its own `Debug`, the flake policy, the
-  retired migration number, and how to write an assertion that means something.
-  **Read this before your first change.**
-- [`testing/coverage.md`](./testing/coverage.md),
-  [`testing/mutation.md`](./testing/mutation.md) — the coverage ratchet and
-  mutation harness.
-- [`engineering/`](./engineering/a11y-manual-checklist.md): history and UI internals, including the accessibility checklist and build history,
-  [`i18n.md`](./i18n.md).
+- [Engineering notes](./engineering/index.md) collects contributor practices, testing guides, web application references and the project archive.
 - [Performance](./perf/index.md) covers deployment tuning, client and server request paths, benchmarks, builds and bundle size.
 
 ## Project-level
@@ -138,4 +127,3 @@ and can replace a themed deployment after an unrelated app commit.
   **release history**, where each entry records what a release was believed to
   deliver at the time, with later corrections appended rather than rewritten.
 - [`../security.md`](https://github.com/supermarsx/mailwoman/blob/master/security.md) — reporting a vulnerability.
-- [Engineering history notes](./ROADMAP-1.0.md).

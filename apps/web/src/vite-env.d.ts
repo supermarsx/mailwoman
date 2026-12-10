@@ -11,6 +11,7 @@ declare module 'virtual:mailwoman-admin-manual' {
     title: string;
     section: string;
     headings: readonly string[];
+    searchable?: false;
   }[];
   export function loadAdminManualPage(slug: string): Promise<readonly ManualNode[]>;
 }

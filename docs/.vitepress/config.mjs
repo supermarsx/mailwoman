@@ -48,7 +48,7 @@ export default defineConfig({
    {text:'Reference',link:'/reference/cli',activeMatch:'^/reference/'},
    {text:'Project',items:[
     {text:'Documentation map',link:'/README'},
-    {text:'Engineering practices',link:'/engineering-practices'},
+    {text:'Engineering notes',link:'/engineering/'},
     {text:'Specification (spec.md)',link:`${repo}/blob/master/spec.md`},
     {text:'Versioning & releases',link:`${repo}/blob/master/versioning.md`},
     {text:'Security policy',link:`${repo}/blob/master/security.md`},

@@ -17,6 +17,7 @@ test('builds lazy articles, local screenshots and cross-links from the manual so
 
 [Settings](./settings.md#mail.option) [Old settings](/admin/old)
 [Local](#set-up-mail) [Invalid](javascript:alert)
+[Archive](./archive.md)
 
 ![Settings screenshot](/screenshots/settings.webp){.mw-shot}
 ![External tracking image](https://external.test/pixel.png)
@@ -25,17 +26,22 @@ test('builds lazy articles, local screenshots and cross-links from the manual so
 `);
     writeFileSync(join(root, 'admin', 'settings.md'), '# Settings\n\n<a id="mail.option"></a>');
     writeFileSync(join(root, 'admin', 'old.md'), '---\nredirect: /admin/settings#mail.option\n---\n');
+    writeFileSync(join(root, 'admin', 'archive.md'), '---\r\nsearch: false\r\n---\r\n# Old engineering record\r\n');
 
     const { pages, assets } = buildAdminManual(root, '/assets/admin-manual/');
-    assert.deepEqual(pages.map(page => page.slug), ['admin/index', 'admin/settings']);
+    assert.deepEqual(pages.map(page => page.slug), ['admin/index', 'admin/archive', 'admin/settings']);
     const index = pages[0]!;
     assert.deepEqual(index.headings, ['Set up mail']);
     const htmlData = assets.get(index.path)!.bytes.toString();
     assert.match(htmlData, /#\/documentation\/admin\/settings\?anchor=mail\.option/);
     assert.match(htmlData, /#\/documentation\/admin\/index\?anchor=set-up-mail/);
+    assert.match(htmlData, /#\/documentation\/admin\/archive/);
     assert.match(htmlData, /\/assets\/admin-manual\/settings-[0-9a-f]{16}\.webp/);
     assert.doesNotMatch(htmlData, /"tag":"script"|"href":"javascript:|"src":"https:|\.mw-shot/);
-    assert.match(assets.get(pages[1]!.path)!.bytes.toString(), /"id":"mail\.option"/);
+    const archive = pages[1]!;
+    assert.equal(archive.searchable, false);
+    assert.ok(assets.has(archive.path));
+    assert.match(assets.get(pages[2]!.path)!.bytes.toString(), /"id":"mail\.option"/);
     assert.equal(Array.from(assets.values()).filter(asset => asset.type === 'image/webp').length, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });

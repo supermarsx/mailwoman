@@ -1,246 +1,120 @@
 # Engineering practices
 
-Rules this project arrived at by getting them wrong first. Each one is here
-because it cost something real, and each is stated with the incident that
-produced it — a rule whose reason has been forgotten is a rule someone deletes
-during a refactor.
+Use these rules when changing the code or verifying a fix.
 
-They are not style preferences. Most of them exist because a check reported
-success while the thing it was supposed to check was untrue.
+<a id="_1-a-check-that-cannot-see-the-thing-returns-a-clean-looking-answer"></a>
 
----
+## Check that the test can detect the failure
 
-## 1. A check that cannot see the thing returns a clean-looking answer
+Run a negative control before trusting a passing result. Confirm that a search
+includes every equivalent call site and that a test observes the event or data
+it is meant to check. For performance regressions, prefer counts such as
+statements, calls or state transitions when they express the invariant. For
+example, checking that a query count stays constant as a page grows catches an
+N+1 regression even when both counts fit under a generous limit.
 
-**This is the single shape behind nearly every false pass found on this
-project.** It keeps arriving in new disguises, so it is written down as a
-first-class rule rather than as a list of past bugs.
+<a id="the-same-shape-at-the-level-of-a-measurement"></a>
 
-Instances, all real:
+### Measure the failing configuration
 
-* A dependency sweep grepped for `Client::builder()`. Most production clients
-  were `reqwest::Client::new()` — the same thing, the same ambient-proxy
-  exposure, and **invisible to that grep**. It reported 10 sites where there
-  were 21.
-* A Windows process-liveness filter matched on the command line containing a
-  path. `cargo` had been invoked with *relative* arguments, so its command line
-  never contained one. The filter returned `0` and was read as "the build
-  died"; `0` actually meant compilation had finished — the opposite.
-* A test worktree that shares `target/` with the main tree overwrites test
-  binaries and yields a **silent false pass**, with tests vanishing from the
-  count rather than failing.
-* A coverage ignore-regex was not anchored to a package root, so it also
-  excluded a production `build.rs` — half a crate could not trip the ratchet.
+Reproduce the conditions that expose the problem, including the relevant cache
+state and test suite scope. Check which timeout or budget applies before
+changing it.
 
-**The rule: any check must be shown capable of failing, or capable of matching,
-before a clean result from it is believed.** Write the negative control first.
+<a id="_2-verify-the-file-not-the-commit-you-were-handed"></a>
 
-Corollaries:
+## Verify the current file
 
-* **Artifact counts are not a progress metric.** Cargo replaces intermediates,
-  so the count goes down as well as up. Live `rustc` processes are the signal.
-* **Prefer an instrument that is load-independent.** A statement count, a node
-  identity, a commit count and a call count all mean the same thing on a busy
-  machine as on an idle one. Elapsed time does not.
-* **Assert a constant, not a bound.** `stmts(get(50)) == stmts(get(5))` catches
-  an N+1 that `stmts < 150` passes at 100.
+Read the behavior in the current revision. Use `git log --oneline -- <path>` to
+check changes to a file even when the working tree is clean. Verify historical
+warnings against the current code before repeating them.
 
-### The same shape at the level of a measurement
+<a id="_3-a-struct-that-holds-a-secret-unsealed-writes-its-own-debug"></a>
 
-A check can also see something real, accurately, and still be looking at the
-wrong thing — and nothing in the output will say so.
+## Redact secrets in Debug output
 
-A flaky spec was measured at 333 ms against a 1 028 ms budget, giving a
-plausible 3.1× margin and an obvious "widen the budget" fix, comment and all.
-That measurement came from a **single-file cold run, which is not the
-configuration in which the test fails**; warmed, the same work takes under
-50 ms. The fix would have passed CI and left the real cause — a contended
-dynamic import inside a 1 s assertion ceiling — in place, ready to fail again on
-a busier day.
+Implement `Debug` by hand for stored and request types that hold plaintext
+credentials. Render the secret as `<redacted>`. In a redaction test, first
+verify that the underlying value is present, then verify that the formatted
+output conceals it.
 
-**Measure in the configuration where the thing actually fails**, and be
-suspicious of a number that arrived without a control.
+<a id="audit-log-is-append-only-by-design"></a>
 
----
+### Write safe audit events
 
-## 2. Verify the file, not the commit you were handed
+Keep credentials and message content out of audit events at the point where
+they are emitted. Audit maintenance implements retention and privacy operations
+on specific data. Take care that each event is safe to persist when it is
+created.
 
-`git status` cannot distinguish "committed and clean" from "never started" —
-after a pathspec commit the tree looks identical either way. Use
-`git log --oneline -- <path>`.
+<a id="_4-shared-tree-rules"></a>
 
-The same applies to reading code: checking the commit someone named you tells
-you what was true at that commit, not what is true now. A hazard note was once
-committed warning about a bug that had already been fixed **four commits
-earlier in the same tree**, because only the named commit was checked.
+## Shared-tree rules
 
-**A prominent warning that is wrong is worse than no warning**: the next reader
-either wastes time confirming it, or learns to skim past that kind of comment.
+- Commit with an explicit pathspec using `git commit -- <paths>`. Avoid
+  `git add .` and `git commit -a`.
+- Avoid `git stash`, `git commit --amend`, and `git reset` in a shared checkout.
+- Format your own Rust files with `rustfmt`. Use `cargo fmt -p <crate>` when
+  you own changes throughout the crate. Keep `cargo fmt --all` out of shared
+  checkouts.
+- `cargo fmt --all --check` is read-only. Check the reported paths before
+  attributing a failure to your change.
 
----
+<a id="_4a-running-the-gate"></a>
 
-## 3. A struct that holds a secret unsealed writes its own `Debug`
+## Running the gate
 
-A `#[derive(Debug)]` over a type holding a plaintext credential is invisible at
-the call site, silent at review, and leaks into **every `tracing` event, panic
-payload and error body that ever formats the value**.
-
-Three types needed this in a single release (`ProxyAuth`, `EgressProxyRow`,
-`BridgeOauthTokenRow`), and the only reason any of them was caught is that
-someone happened to be looking.
-
-Write the `Debug` by hand and render the secret as `<redacted>`. Request types
-matter as much as stored ones — a request struct is what an extractor rejection
-or a `?` in a handler is most likely to render.
-
-**When you test a redaction, assert first that the value is really there.**
-"Absent" and "redacted" are indistinguishable in rendered output, and only one
-of them is the property you want: a type that had quietly stopped storing the
-secret would sail through every redaction assertion.
-
-### `audit_log` is append-only *by design*
-
-There is no update or delete method, deliberately. A secret written into
-`detail_json` can therefore **never** be redacted — not "hard to redact":
-impossible, by construction, in the table specifically built to be permanent.
-Audit events carry no secret material. Say so at the emission site.
-
----
-
-## 4. Shared-tree rules
-
-Several lanes may work in one checkout at once. Anything that writes files it
-was not asked to write is banned:
-
-* Commit with an **explicit pathspec** (`git commit -- <paths>`). Never `-a`,
-  never `git add .`.
-* Never `git stash`, `git commit --amend`, or `git reset` — each destroys or
-  rewrites work that may not be yours.
-* **`cargo fmt --all` is banned.** It rewrites every file in the workspace,
-  including peers' uncommitted work. Use `cargo fmt -p <your-crate>`, or
-  `rustfmt` on your own files. Note that `-p` still formats the whole crate, so
-  it is only safe when you are the sole writer in that crate.
-* **`cargo fmt --all --check` is fine** — it only reports — but it is *also*
-  whole-tree, so a peer's WIP can make your `--check` fail for reasons that are
-  not yours. **Read the reported paths before assuming the diff is yours.**
-
-`git add .` and `git stash` were banned long before `cargo fmt --all` was, which
-is the point: the same hazard walked in through a different door and went
-unnoticed for three releases.
-
----
-
-## 4a. Running the gate
-
-Use the aliases; they exist so the flags cannot be forgotten.
-
-```
-cargo gate        # test --workspace -- --test-threads=1
-cargo gate-core   # the lean core gate CI's `rust` job runs
-cargo lint        # clippy --all-targets -- -D warnings
+```sh
+cargo gate
+cargo gate-core
+cargo lint
 cargo fmt --all --check
 ```
 
-**`--test-threads=1` is not a preference.** The default-parallel workspace run
-shares one `_sqlx_migrations` table across test binaries and flakes. The alias is
-the gate of record; a bare `cargo test --workspace` is not.
+`cargo gate` runs the full workspace tests. `cargo gate-core` runs the lean
+CI gate with the desktop and mobile shells excluded. Both aliases pass
+`--test-threads=1` to avoid contention over shared test migration state.
+`cargo lint` runs Clippy across all targets of the lean workspace with warnings
+treated as errors. Use the full workspace gate for integration verification
+after focused test runs.
 
-Two things the gate has taught, both from releases where it caught something the
-lane runs had not:
+Give every concurrent test worktree a separate `CARGO_TARGET_DIR` so runs
+cannot overwrite one another's binaries. When debugging a run that opened an
+unexpected database, check for stale fixtures from prior runs.
 
-* **The full-workspace test run is the true integration gate.** A build-only
-  integration check is not enough — one release shipped a latent date-dependent
-  bug that every lane's own `-p <crate>` run had passed, and only the full run
-  at release time exposed it.
-* **A worktree must never point `CARGO_TARGET_DIR` at the shared `target/`.**
-  Sharing it overwrites test binaries and produces a **silent false pass**, with
-  tests vanishing from the count rather than failing. Use a private target
-  directory outside the repo, or work in the main tree.
+<a id="_5-flake-policy-no-blanket-retry"></a>
 
-Before gating, sweep `%TEMP%/mw-*`: PID reuse can re-open a previous run's
-database.
+## Flake policy
 
----
+Keep retries off for the web test suite. Reproduce the failure, identify which
+timeout applies, and remove avoidable work from the assertion. For example, put
+a deferred module import in test setup if the assertion is about behavior after
+the module is present. If the tested work itself needs more time, adjust that
+test's timeout and preserve its workload.
 
-## 5. Flake policy: no blanket `retry`
+<a id="_6-migrations-a-retired-number-stays-retired"></a>
 
-There is deliberately **no `retry`** configured in the web suite, and adding one
-would be a mistake worth arguing about first. A retry converts every
-nondeterminism into a silent pass — the same defect as a test that passes for
-the wrong reason, installed as policy, applied to the whole suite, and hiding
-the next one too. A flake nobody can see is a flake nobody fixes.
+## Migrations
 
-Instead: **diagnose the mechanism, then match the fix to it.** Two specs flaked
-in one release and looked identical from the outside — green in isolation, red
-under load — with genuinely different causes:
+Keep version `0024` vacant in SQLite and PostgreSQL. SQLx can apply a newly
+added `0024` after `0025` on an existing database while running the same files
+in numeric order on a fresh install. The migration tombstone test keeps
+`0024` absent and verifies that the two dialects have the same version set.
 
-| spec | mechanism | fix |
-|---|---|---|
-| a 2000-row list lifecycle test | the **test timeout**: 2 382 ms of real work against the 5 000 ms default | a per-test timeout, row count untouched |
-| a composer test | the **find timeout**, a different ceiling: `findBy*` gives up after 1 000 ms regardless of `testTimeout`, and the await was a real dynamic import | import the chunk in `beforeAll`, budgets unchanged |
+<a id="_7-writing-an-assertion-that-means-something"></a>
 
-The second is the cautionary one: **raising `testTimeout` would have done
-nothing for it.** The obvious knob was the wrong knob.
+## Writing an assertion that means something
 
-Rules that follow:
-
-* Measure the real cost against **the budget that actually applies**, in the
-  configuration where it actually fails.
-* **Prefer removing the cost from the budget over widening the budget.**
-* Never widen a budget globally.
-* **Never shrink the work being measured.** The 2000 rows are what make that
-  test's bound meaningful; a smaller list would pass for a leaking
-  implementation too.
-
----
-
-## 6. Migrations: a retired number stays retired
-
-Migration **`0024` is permanently retired and must never be filled**, in either
-dialect, by any lane. `0025` was created before it; `0024` was never created at
-all.
-
-This matters because it does **not** fail loudly. `sqlx` applies any
-resolved-but-unapplied migration **regardless of version order** —
-`validate_applied_migrations` only raises on an *applied* migration missing from
-disk, or a checksum change to an applied one. So a file added at `0024` would
-run **after** `0025` on every existing database and **before** it on every fresh
-one. Fresh installs and upgrades would diverge permanently, and nothing would
-error on either path.
-
-A permanent hole is safe. A re-used number is a silent ordering fork.
-
-A tombstone test asserts `0024` is absent from both migration directories, and
-that both dialects contain the identical set of version numbers. It deliberately
-does **not** assert contiguity — that would fail today for the very reason the
-test exists, and a test weakened on the day it is written teaches everyone to
-weaken tests.
-
----
-
-## 7. Writing an assertion that means something
-
-Collected from the reviews that caught each of these:
-
-* **Success is an allowlist, not the absence of a known failure.** A `!failure`
-  check means every variant added later arrives pre-approved as healthy.
-* **Pair every "it does the right thing" with a control showing the harness
-  could have observed the wrong thing.** "No offline transition was announced"
-  also holds for a client that never announces one; "the query ended" also holds
-  for one that ends on every page.
-* **A count asserted before a property** stops a run that measured nothing from
-  passing as a run that found nothing wrong — assert `sites >= 30` before
-  asserting no offences, and `created > 0` before asserting creates equal
-  revokes.
-* **Assert what is absent, not just what is present.** `'password' in body ===
-  false` fails for `''`, for `null` and for a mask alike, where a truthiness
-  check passes for at least one of them.
-* **Write characterization tests before the refactor, not after.** Written
-  after, they characterise the new behaviour — which is the whole failure mode.
-* **Make a test double that cannot be called, when "this path does not call it"
-  is the property.** A stub that returns `Ok(vec![])` lets a future change start
-  using the collaborator silently; a double whose every method panics turns
-  "serving this request touches no backend" from a claim into an **assertion**,
-  and the failure names the method that broke it.
-* **Run the assertion against the unfixed code first and record that it fails.**
-  An assertion that passes before the fix is not evidence of the fix.
+- Assert an expected successful result explicitly.
+- Show that the harness can observe the unwanted result. Pair absence checks
+  with a control that produces the event or state.
+- Assert that the test observed fixtures or operations before checking
+  properties of that set.
+- Check whether a field is present when the requirement is omission. A
+  truthiness check accepts empty strings and `null`.
+- Write characterization tests against the existing behavior before a
+  refactor.
+- For a path that must avoid a dependency, use a test double that fails when
+  called.
+- For a bug fix, confirm that the new regression test fails on the unfixed
+  code.

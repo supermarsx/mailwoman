@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Session completion ledger
 
 Updated 2026-10-26. This ledger covers the requests made in this session. Assignment is not completion. A checkpoint commit preserves work; it does not establish runtime acceptance. Root coordinates shared files, reviews evidence and commits each coherent change. No production deployment or push has been performed in this continuation.

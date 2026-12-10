@@ -1,3 +1,7 @@
+---
+search: false
+---
+
 # Mailwoman V0 — Build Summary
 
 **Release:** `26.1` (rolling `YY.N` — see [versioning.md](https://github.com/supermarsx/mailwoman/blob/master/versioning.md)) · **Date:** 2026-07-12 · **Repo:** https://github.com/supermarsx/mailwoman

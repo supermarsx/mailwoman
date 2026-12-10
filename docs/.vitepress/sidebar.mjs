@@ -1,7 +1,7 @@
 // The manual's sidebar. Groups and page order are set here (task flow, not
-// alphabetical); labels are each page's own `# heading`. A page that is not
-// listed still shows up in the catch-all "More" group of its area, so a new
-// page is never lost. Stubs with `redirect:` front matter are always left out.
+// alphabetical); labels are each page's own `# heading`. Admin and deployment
+// guides have a "More" group. Engineering and Performance use curated lists.
+// Stubs with `redirect:` front matter are always left out.
 import {existsSync,readdirSync,readFileSync} from 'node:fs';
 import {resolve,relative,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -106,19 +106,20 @@ const integrations=()=>group('Integrations and protocols',[...list(['integration
 const security=()=>group('Security model',dirItems('security',['security/audit-prep']));
 const changelog=()=>group('Changelog',dirItems('changelog').sort((a,b)=>b.text.localeCompare(a.text,undefined,{numeric:true})));
 
-const performance=()=>group('Performance',dirItems('perf'));
+const performance=()=>group('Performance',[
+ ...list(['perf/index']),
+ group('Request paths',list(['perf/database-pools','perf/cache-coherence','perf/web-bootstrap',
+  'perf/lazy-mailbox-panes','perf/list-projection-batching','perf/public-asset-compression'])),
+ ...list(['perf/research']),
+]);
 
-// Engineering notes (collapsed, last).
-const engineering=()=>{
- const loose=readdirSync(root,{withFileTypes:true}).filter(e=>e.isFile()&&e.name.endsWith('.md')&&!isOverview(e.name))
-  .map(e=>resolve(root,e.name)).filter(f=>!isStub(f)&&!used.has(rel(f)))
-  .map(f=>({text:title(f),link:linkOf(f)})).sort((a,b)=>a.text.localeCompare(b.text));
- const sub=(t,d,except)=>{const i=dirItems(d,except);return i.length?[group(t,i)]:[];};
- return group('Engineering notes',[
-  ...dirItems('engineering'),...loose,
-  ...sub('Testing','testing'),...sub('Security audit preparation','security/audit-prep'),
- ]);
-};
+const engineering=()=>group('Engineering notes',[
+ ...list(['engineering/index']),
+ group('Contributing',list(['engineering-practices','testing/coverage','testing/mutation','engineering/a11y-manual-checklist'])),
+ group('Web application',list(['i18n','ui-loading','ui-icons','engineering/brand-logos',
+  'engineering/ui-linked-context','engineering/session-activity'])),
+ ...list(['engineering/history/index']),
+]);
 
 export function buildSidebar(){
  used.clear();
@@ -128,7 +129,7 @@ export function buildSidebar(){
   ...startPages,...dirItems('getting-started').filter(i=>!i.link||!placed.has(pageOf(i.link))),
   {text:'Documentation map',link:'/README'}],false);
  used.add('README.md');used.add('index.md');
- // Groups that claim pages run before the catch-alls (Administering's More, Engineering).
+ // List reference pages explicitly apart from Administering's More group.
  const u=using(),a=administering(),s=security(),i=integrations(),r=reference(),c=changelog(),e=engineering();
  return [start,u,a,s,i,r,performance(),c,e].filter(g=>g.items.length);
 }

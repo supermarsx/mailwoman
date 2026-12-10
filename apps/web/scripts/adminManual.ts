@@ -7,7 +7,7 @@ import { defaultTreeAdapter as tree, parseFragment, type DefaultTreeAdapterTypes
 import type { Plugin } from 'vite';
 
 type ManualNode = string | { tag: string; attrs?: Record<string, string>; children?: ManualNode[] };
-type Source = { slug: string; body: string; title: string; redirect?: string };
+type Source = { slug: string; body: string; title: string; redirect?: string; searchable?: false };
 const manualUrl = 'https://supermarsx.github.io/mailwoman/';
 const sourceUrl = 'https://github.com/supermarsx/mailwoman/blob/master/';
 const root = fileURLToPath(new URL('../../../docs/', import.meta.url));
@@ -42,7 +42,8 @@ function readSource(file: string, directory: string): Source {
   const redirect = /^redirect:\s*['"]?([^\s'"]+)/m.exec(front?.[1] ?? '')?.[1];
   const title = (/^#\s+(.+)$/m.exec(body)?.[1] ?? /^title:\s*(.+)$/m.exec(front?.[1] ?? '')?.[1] ?? slug.split('/').at(-1)!)
     .trim().replace(/^['"]|['"]$/g, '').replace(/[`*_]/g, '');
-  return { slug, body, title, ...(redirect ? { redirect } : {}) };
+  const searchable = !/^search:[ \t]*false[ \t]*(?:#.*)?\r?$/m.test(front?.[1] ?? '');
+  return { slug, body, title, ...(redirect ? { redirect } : {}), ...(!searchable ? { searchable } : {}) };
 }
 
 function decoded(value: string): string {
@@ -158,7 +159,8 @@ export function buildAdminManual(directory: string, prefix: string) {
     const content = parseFragment(html).childNodes.flatMap(convert);
     const path = asset(source.slug.replaceAll('/', '-'), 'json', Buffer.from(JSON.stringify(content)), 'application/json');
     const section = dirname(source.slug).split(sep)[0]!.split('/')[0]!;
-    return { slug: source.slug, title: source.title, section: section === '.' ? 'manual' : section, headings, path };
+    return { slug: source.slug, title: source.title, section: section === '.' ? 'manual' : section, headings, path,
+      ...(source.searchable === false ? { searchable: false as const } : {}) };
   });
   pages.sort((a, b) => a.title.localeCompare(b.title, 'en') || a.slug.localeCompare(b.slug, 'en'));
   return { inputs, assets, pages };

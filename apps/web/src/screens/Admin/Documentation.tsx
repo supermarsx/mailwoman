@@ -10,7 +10,7 @@ import * as css from './documentation.css.ts';
 
 const DEFAULT_PAGE = 'admin/index';
 const pages = new Map(adminManualPages.map(page => [page.slug, page]));
-const searchable = adminManualPages.map(page => ({
+const searchable = adminManualPages.filter(page => page.searchable !== false).map(page => ({
   page, text: searchText([page.title, page.slug, page.section, ...page.headings].join(' ')),
 }));
 const tags = [

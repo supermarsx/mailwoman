@@ -1,14 +1,9 @@
 # Accessibility — manual verification checklist (WCAG 2.2 AA)
 
-Companion to the automated `axe-core` gate (`.github/workflows/a11y.yml` →
-`apps/web/e2e/a11y.spec.ts`). axe catches ~30–40% of WCAG issues — the machine-checkable
-ones (contrast, ARIA required-children/parent, names/roles, labels). **This checklist is
-the other 60%**: the things only a human with a screen reader, a keyboard, and the OS
-accessibility switches can confirm. Run it before a release that touches UI (SPEC §24 /
-`docs/ROADMAP-1.0.md` L21).
-
-Scope: the audited screens are login/consent, admin sign-in, the mailbox + **Ribbon**, the
-**Settings** dialog + menus, the **Calendar month grid**, and the reader **Security panel**.
+Run these checks before a release that changes the interface, alongside the
+automated `axe-core` checks in `apps/web/e2e/a11y.spec.ts`. Cover sign-in and
+consent, admin sign-in, the mailbox and ribbon, settings and menus, the calendar
+month grid, and the message security panel.
 
 ## How to run
 
@@ -18,8 +13,7 @@ Scope: the audited screens are login/consent, admin sign-in, the mailbox + **Rib
   `Esc`. Nothing may require a pointer.
 - **OS switches:** reduced motion, high contrast / forced colors, and a 200% browser zoom.
 
-Mark each item Pass / Fail / N-A. A Fail routes to the owning web area (e1 mail · e2 pim ·
-e3 shell/settings · e4 crypto) — the same routing the axe gate uses.
+Mark each item Pass, Fail or Not applicable. File failures with the steps needed to reproduce them.
 
 ---
 
@@ -93,12 +87,12 @@ e3 shell/settings · e4 crypto) — the same routing the axe gate uses.
 
 ### Sign-off
 
-| Area (owner) | Keyboard | SR | Reduced motion | Forced colors | Target/zoom | RTL |
+| Area | Keyboard | Screen reader | Reduced motion | Forced colors | Target/zoom | RTL |
 |---|---|---|---|---|---|---|
-| Mailbox + Ribbon (e1) | | | | | | |
-| Calendar grid (e2) | | | | | | |
-| Shell / Settings / Admin (e3) | | | | | | |
-| Security / crypto (e4) | | | | | | |
-| Login / Consent (e3) | | | | | | |
+| Mailbox and ribbon | | | | | | |
+| Calendar grid | | | | | | |
+| Shell, settings and admin | | | | | | |
+| Security panel | | | | | | |
+| Sign-in and consent | | | | | | |
 
 Reviewer: __________________  Date: __________  Build/tag: __________
