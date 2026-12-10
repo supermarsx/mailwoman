@@ -2171,8 +2171,8 @@ describe('session mail cache integration',()=>{
    expect(mail.mailCacheStats().entries).toBe(1);
   });
  });
- it('restores the server body before painting prefetched inline media and coalesces renewed opens',async()=>{
-  const message=email('media',{htmlBody:[part('body','text/html')],bodyValues:{body:{value:'<p>Hello</p><img src="cid:logo">'}}});
+ it.each(['cid:logo','https://example.test/image.png'])('restores the server body before publishing cached HTML media (%s)',async source=>{
+  const message=email('media',{htmlBody:[part('body','text/html')],bodyValues:{body:{value:`<p>Hello</p><img src="${source}">`}}});
   await withInbox([message],async(mail,{jmap})=>{
    await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{
     'mail.cache.prefetchEnabled':{value:true,source:'user',locked:false},'mail.cache.preloadMessages':{value:true,source:'user',locked:false},
@@ -2187,9 +2187,45 @@ describe('session mail cache integration',()=>{
    expect((jmap.mock.calls[0]![0] as JmapRequest).methodCalls[0]![1]['mailwomanBodyUse']).toBe(true);
    expect(mail.sanitizedHtml()).toBeNull();
    finish({methodResponses:[['Email/get',{accountId:'acct1',list:[{id:'media'}]},'body-use']],sessionState:'s'});
-   await opening;expect(mail.sanitizedHtml()).toContain('cid:logo');
+   await opening;expect(mail.sanitizedHtml()).toContain('Hello');
    jmap.mockClear();await mail.openMessage('media');
    expect(jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls).some(call=>call[2]==='body-use')).toBe(false);
+  });
+ });
+ it('opens a cached text body without waiting for a shared background retention renewal',async()=>{
+  const message=email('text',{textBody:[part('body','text/plain')],bodyValues:{body:{value:'Ready to read'}}});
+  await withInbox([message],async(mail,{jmap})=>{
+   await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+    'mail.cache.prefetchEnabled':{value:true,source:'user',locked:false},
+    'mail.cache.dwellMs':{value:0,source:'user',locked:false},
+    'mail.cache.refreshOnOpen':{value:false,source:'user',locked:false},
+   }})});
+   mail.clearMailCache();
+   const stop=mail.prefetchMessage('text','hover');
+   await vi.waitFor(()=>expect(mail.mailCacheStats().entries).toBe(1));stop();
+   let reject!: (error:Error)=>void;
+   jmap.mockClear();
+   jmap.mockImplementationOnce(()=>new Promise<JmapResponse>((_,refuse)=>{reject=refuse;}));
+   const reader=mail.createReaderView();
+   await Promise.all([mail.openMessage('text'),reader.openMessage('text')]);
+   expect(reader.sanitizedHtml()).toContain('Ready to read');
+   expect(reader.readLoading()).toBe(false);
+   await vi.waitFor(()=>expect(jmap).toHaveBeenCalledOnce());
+   expect((jmap.mock.calls[0]![0] as JmapRequest).methodCalls[0]![2]).toBe('body-use');
+   expect(jmap.mock.calls[0]![1]).toMatchObject({pace:'background'});
+   reject(new Error('retention temporarily unavailable'));
+   await new Promise(resolve=>setTimeout(resolve,0));
+   expect(reader.error()).toBeUndefined();
+   expect(reader.sanitizedHtml()).toContain('Ready to read');
+   reader.dispose();
+   jmap.mockClear();
+   jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(()=>undefined));
+   await mail.openMessage('text');
+   await vi.waitFor(()=>expect(jmap).toHaveBeenCalledOnce());
+   const renewal=(jmap.mock.calls[0]![1] as JmapCallOptions).signal;
+   expect(renewal?.aborted).toBe(false);
+   await mail.logout();
+   expect(renewal?.aborted).toBe(true);
   });
  });
  it('prefetches full messages without opening, marking read, receipt, or signing operations',async()=>{

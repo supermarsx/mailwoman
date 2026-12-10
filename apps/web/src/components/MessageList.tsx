@@ -66,7 +66,7 @@ import {messageDialogEnabled} from './properties/policy.ts';
 import {priorityOf} from './messagePriority.ts';
 import {mailFeature} from '../state/mailFeatures.ts';
 import { classifyRowClick, dblClickOpensTab } from './messageOpen.ts';
-import { noteFolderSelected, noteMailboxList } from '../perf/clientTiming.ts';
+import { noteFolderSelected, noteMailboxList } from '../perf/clientTimingHooks.ts';
 import type { Density } from '../theme/contract.css.ts';
 import type { Email, EmailAddress, Id } from '../api/jmap-types.ts';
 import { EVENTS_VIEW_ID } from '../api/jmap.ts';

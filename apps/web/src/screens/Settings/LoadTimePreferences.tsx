@@ -8,7 +8,8 @@ import { loadCatalog, t } from '../../i18n';
 import { useSetting } from './useSetting.ts';
 import { SettingRow } from './layout/SettingRow.tsx';
 import { SettingsCard } from './layout/SettingsCard.tsx';
-import { KIND_SETTING, type TimingKind } from '../../perf/clientTiming.ts';
+import type { TimingKind } from '../../perf/clientTiming.ts';
+import { KIND_SETTING } from '../../perf/clientTimingHooks.ts';
 
 function KindSwitch(props: { kind: TimingKind }): JSX.Element {
   const setting = useSetting<boolean>(KIND_SETTING[props.kind], true);

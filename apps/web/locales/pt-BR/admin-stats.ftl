@@ -80,3 +80,7 @@ admin-ct-empty-table = Nenhum tempo de carregamento de navegador foi relatado ne
 admin-ct-failed = Não foi possível carregar os tempos de carregamento do cliente.
 admin-ct-disabled = A coleta dos tempos de carregamento do cliente está desativada. Os números abaixo são de antes de ela ser desativada.
 admin-ct-note = Somente de navegadores com login, { $rate }% das sessões amostradas, anônimas e agregadas. O tempo até ficar utilizável vai do início da navegação até a lista de mensagens mostrar as primeiras linhas. Os números são estimativas, dentro de cerca de { $error }% do valor real.
+admin-ct-metric-messageReadableCold = Mensagem legível, pela rede
+admin-ct-metric-messageReadableCached = Mensagem legível, do cache ou pré-carregada
+admin-ct-metric-messageImagesCold = Carregamento de imagens concluído, mensagem pela rede
+admin-ct-metric-messageImagesCached = Carregamento de imagens concluído, mensagem do cache ou pré-carregada

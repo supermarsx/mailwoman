@@ -78,3 +78,7 @@ admin-ct-empty-table = この期間にブラウザーの読み込み時間は報
 admin-ct-failed = クライアントの読み込み時間を読み込めませんでした。
 admin-ct-disabled = クライアントの読み込み時間の収集はオフになっています。以下の数値は、オフにする前のものです。
 admin-ct-note = サインイン済みのブラウザーのみが対象で、セッションの { $rate }% をサンプリングし、匿名かつ集計済みです。操作可能になるまでの時間は、ナビゲーション開始からメッセージリストに最初の行が表示されるまでです。数値は推定値で、真の値との差は約 { $error }% 以内です。
+admin-ct-metric-messageReadableCold = 閲覧可能、ネットワークから取得
+admin-ct-metric-messageReadableCached = 閲覧可能、キャッシュまたはプリフェッチから取得
+admin-ct-metric-messageImagesCold = 画像の読み込み終了、メールはネットワークから取得
+admin-ct-metric-messageImagesCached = 画像の読み込み終了、メールはキャッシュまたはプリフェッチから取得

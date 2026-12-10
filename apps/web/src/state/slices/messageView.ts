@@ -1,6 +1,7 @@
 import { createEffect, createRoot, createSignal, on, onCleanup, type Accessor } from 'solid-js';
 import type { Email } from '../../api/jmap-types.ts';
-import { beginMessageLoad } from '../../perf/clientTiming.ts';
+import type { MessageLoad } from '../../perf/clientTiming.ts';
+import { beginMessageLoad } from '../../perf/clientTimingHooks.ts';
 
 /** A change to the open message that this window did not make (t39 L8): it was
  *  moved (to `mailboxIds`) or no longer exists on the server. The reader keeps
@@ -13,6 +14,7 @@ export interface MessageView {
   openEmail: Accessor<Email | null>;
   sanitizedHtml: Accessor<string | null>;
   readLoading: Accessor<boolean>;
+  readTiming?: Accessor<MessageLoad | undefined>;
   /** The id being loaded (null when idle): lets the reader show a loading frame, not the empty state. */
   pendingId: Accessor<string | null>;
   error: Accessor<unknown>;
@@ -50,6 +52,7 @@ export function createMessageView(options: MessageViewOptions): MessageView {
     const [openEmail, setEmail] = createSignal<Email | null>(null);
     const [sanitizedHtml, setHtml] = createSignal<string | null>(null);
     const [readLoading, setLoading] = createSignal(false);
+    const [readTiming, setTiming] = createSignal<MessageLoad>();
     const [pendingId, setPending] = createSignal<string | null>(null);
     const [error, setError] = createSignal<unknown>();
     const [remoteChange, setRemoteChange] = createSignal<RemoteChange | null>(null);
@@ -72,7 +75,7 @@ export function createMessageView(options: MessageViewOptions): MessageView {
       const run=():void => {timer=undefined;if(!disposed && active && request===generation && account===options.account()) options.markRead(email.id);};
       if(delay===0) run();else timer=setTimeout(run,delay);
     }
-    function closeMessage(): void {generation++;loading?.abort();loading=undefined;cancelRead();setEmail(null);setHtml(null);setLoading(false);setPending(null);setError(undefined);setRemoteChange(null);}
+    function closeMessage(): void {generation++;loading?.abort();loading=undefined;cancelRead();readTiming()?.cancel();setTiming(undefined);setEmail(null);setHtml(null);setLoading(false);setPending(null);setError(undefined);setRemoteChange(null);}
     // Close on an account CHANGE only. An effect's first run is deferred when the
     // view is created inside another computation (the workspace restore runs in
     // one), so closing on that first run discarded the load `openMessage` had
@@ -80,7 +83,7 @@ export function createMessageView(options: MessageViewOptions): MessageView {
     createEffect(on(options.account, closeMessage, {defer:true}));
     onCleanup(cancelRead);
     return {
-      openEmail,sanitizedHtml,readLoading,pendingId,error,
+      openEmail,sanitizedHtml,readLoading,readTiming,pendingId,error,
       async openMessage(id) {
         if(disposed) return;
         const account=options.account();if(!account) {closeMessage();return;}
@@ -88,15 +91,15 @@ export function createMessageView(options: MessageViewOptions): MessageView {
         if(keptUnread!==id) keptUnread=null;
         // Retain a body during a same-message refresh, but never show another message's body.
         const refresh=openEmail()?.id===id;
-        if(!refresh) {setEmail(null);setHtml(null);setRemoteChange(null);}
-        // Load-time measurement (perf/clientTiming.ts): this intent to the painted body. A same-message refresh is not an open.
-        const probe=refresh?undefined:beginMessageLoad();
+        if(!refresh) {readTiming()?.cancel();setTiming(beginMessageLoad());setEmail(null);setHtml(null);setRemoteChange(null);}
+        const probe=refresh?undefined:readTiming();
         const cached=options.cached?.(account,id);
-        if(cached){setEmail(cached.email);setHtml(cached.html);setLoading(false);setPending(null);if(cached.email) probe?.done(true);}
+        if(cached){if(cached.email) probe?.done(true);setEmail(cached.email);setHtml(cached.html);setLoading(false);setPending(null);}
         try {
           const value=await options.load(account,id,controller.signal);
           if(disposed || request!==generation || account!==options.account()) return;
-          setEmail(value.email);setHtml(value.html);scheduleRead();if(value.email) probe?.done(false);
+          if(value.email) probe?.done(false);
+          setEmail(value.email);setHtml(value.html);scheduleRead();
         } catch(reason) {if(!disposed && request===generation && account===options.account()) {if(cached){setEmail(null);setHtml(null);}setError(() => reason);}}
         finally {if(!disposed && request===generation) {loading=undefined;setLoading(false);setPending(null);}}
       },

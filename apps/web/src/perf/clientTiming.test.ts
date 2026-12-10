@@ -163,13 +163,50 @@ describe('folder loads',()=>{
 });
 
 describe('message loads',()=>{
- it('measures an opened message to its painted body, cold and cached, in one batch',async()=>{
+ it('keeps the existing cold and cached data timing in one batch',async()=>{
   let t=1000;const h=deps({now:()=>t});const c=new ClientTiming(h.deps);await armed(c,h);
   t=2000;const cold=c.beginMessage();t=2700;cold.done(false);
   t=3000;const warm=c.beginMessage();t=3012;warm.done(true);
   h.later.forEach(fn=>fn());await flush();
   expect(h.sent).toEqual([{device:'desktop',metrics:[{name:'messageLoadCold',ms:700},{name:'messageLoadCached',ms:12}]}]);
   expect(h.measures.map(m=>m.name)).toEqual(['mw:message','mw:message']);
+ });
+ it('separates data availability, the painted reader and settled images for each cache cohort',async()=>{
+  let t=1000;
+  const h=deps({now:()=>t,policy:async()=>({enabled:true,sampleRatePercent:100,messageLoads:true,progressiveMessageLoads:true})});
+  const c=new ClientTiming(h.deps);await armed(c,h);
+  t=2000;const cold=c.beginMessage();t=2200;cold.done(false);
+  t=2300;cold.images({total:2,pending:1});cold.presented();
+  t=3000;cold.images({total:2,pending:0});cold.images({total:2,pending:0});cold.presented();
+  t=4000;const warm=c.beginMessage();t=4001;warm.done(true);
+  t=4002;warm.images({total:1,pending:0});
+  t=4010;warm.presented();
+  h.later.forEach(fn=>fn());await flush();
+  expect(h.sent[0]!.metrics).toEqual([
+   {name:'messageLoadCold',ms:200},{name:'messageReadableCold',ms:300},{name:'messageImagesCold',ms:1000},
+   {name:'messageLoadCached',ms:1},{name:'messageReadableCached',ms:10},{name:'messageImagesCached',ms:10},
+  ]);
+  expect(h.measures.map(row=>row.name)).toEqual([
+   'mw:message','mw:message-readable','mw:message-images','mw:message','mw:message-readable','mw:message-images',
+  ]);
+ });
+ it('drops stale paints and excludes later image actions on a message opened without images',async()=>{
+  const paints:Array<()=>void>=[];
+  const h=deps({afterPaint:fn=>paints.push(fn),policy:async()=>({enabled:true,sampleRatePercent:100,messageLoads:true,progressiveMessageLoads:true})});
+  const c=new ClientTiming(h.deps);await armed(c,h);
+  const abandoned=c.beginMessage();abandoned.done(false);abandoned.presented();abandoned.images({total:2,pending:0});
+  abandoned.cancel();
+  const current=c.beginMessage();current.done(true);current.presented();
+  current.images({total:0,pending:0});current.images({total:1,pending:0});
+  paints.forEach(fn=>fn());h.later.forEach(fn=>fn());await flush();
+  expect(h.sent[0]!.metrics.map(row=>row.name)).toEqual(['messageLoadCached','messageReadableCached']);
+ });
+ it('keeps progressive stages local until the server advertises support',async()=>{
+  const h=deps();const c=new ClientTiming(h.deps);await armed(c,h);
+  const open=c.beginMessage();open.done(true);open.presented();open.images({total:1,pending:0});
+  h.later.forEach(fn=>fn());await flush();
+  expect(h.sent[0]!.metrics.map(row=>row.name)).toEqual(['messageLoadCached']);
+  expect(h.measures.map(row=>row.name)).toContain('mw:message-images');
  });
  it('a superseded open is dropped, and done twice counts once',async()=>{
   let t=1000;const h=deps({now:()=>t});const c=new ClientTiming(h.deps);await armed(c,h);

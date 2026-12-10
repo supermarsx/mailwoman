@@ -759,7 +759,7 @@ Measure how long a folder takes to show its message list, split by whether it ca
 <a id="observability.clientTiming.messageLoads"></a>
 ### Message load times (`observability.clientTiming.messageLoads`)
 
-Measure how long a message takes to show its headers and sanitised body, split by whether it was cached or prefetched, or came from the network. On by default; same scopes and behaviour as folder load times.
+Measure when message data is available, when the readable body appears, and when image loads finish. Each measurement distinguishes cached or prefetched messages from messages fetched over the network. On by default with the same scopes and controls as folder load times.
 
 <a id="observability.client.enabled"></a>
 ### Browser error reports (`observability.client.enabled`)

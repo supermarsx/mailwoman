@@ -193,7 +193,7 @@ async fn one_session_cannot_flood_the_aggregate() {
     );
 }
 
-const INTERACTIONS: &str = r#"{"device":"desktop","metrics":[{"name":"folderLoadCold","ms":420},{"name":"folderLoadCached","ms":18},{"name":"messageLoadCold","ms":900},{"name":"messageLoadCached","ms":25},{"name":"messageLoadCold","ms":1500}]}"#;
+const INTERACTIONS: &str = r#"{"device":"desktop","metrics":[{"name":"folderLoadCold","ms":420},{"name":"folderLoadCached","ms":18},{"name":"messageLoadCold","ms":900},{"name":"messageLoadCached","ms":25},{"name":"messageLoadCold","ms":1500},{"name":"messageReadableCold","ms":1800},{"name":"messageReadableCached","ms":100},{"name":"messageImagesCold","ms":1900},{"name":"messageImagesCached","ms":240}]}"#;
 
 #[tokio::test]
 async fn folder_and_message_loads_are_on_by_default_and_a_person_can_opt_out() {
@@ -213,6 +213,7 @@ async fn folder_and_message_loads_are_on_by_default_and_a_person_can_opt_out() {
     let before = policy(c.clone(), server.clone()).await;
     assert_eq!(before["folderLoads"], true);
     assert_eq!(before["messageLoads"], true);
+    assert_eq!(before["progressiveMessageLoads"], true);
 
     // A batched interaction beacon is accepted; its own bucket allows more than the page-load one.
     for _ in 0..10 {

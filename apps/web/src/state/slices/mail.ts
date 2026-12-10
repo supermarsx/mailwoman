@@ -102,7 +102,8 @@ import { settings, settingsLoadStatus, settingsConfirmed, loadSettings, writeSet
 import { mailFeature } from '../mailFeatures.ts';
 import { effectiveRecallSeconds } from '../sendDelay.ts';
 import { recallQueued, sendQueuedNow, type QueuedSend } from '../queuedSend.ts';
-import { beginMessageLoad } from '../../perf/clientTiming.ts';
+import type { MessageLoad } from '../../perf/clientTiming.ts';
+import { beginMessageLoad } from '../../perf/clientTimingHooks.ts';
 import { prefetchSanitized, sanitizeStrip, setSanitizeFallbacks } from '../../sanitize/index.ts';
 import {eligibleSmartArchiveFolders,needsSmartArchiveReview,planSmartArchive,replacesArchive,selectedSmartArchiveGroups,smartArchivePolicy,type SmartArchiveStrategy} from '../smartArchive.ts';
 import {requestSmartArchive} from '../smartArchiveRequest.ts';
@@ -295,6 +296,7 @@ export interface MailSlice {
   openEmail: Accessor<Email | null>;
   sanitizedHtml: Accessor<string | null>;
   readLoading: Accessor<boolean>;
+  readTiming?: Accessor<MessageLoad | undefined>;
   accountId: Accessor<string | null>;
   sentMailboxId: Accessor<Id | null>;
   draftsMailboxId: Accessor<Id | null>;
@@ -543,11 +545,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const [legacyOpenEmail, setOpenEmail] = createSignal<Email | null>(null);
   const [legacySanitizedHtml, setSanitizedHtml] = createSignal<string | null>(null);
   const [legacyReadLoading, setReadLoading] = createSignal(false);
+  const [legacyReadTiming, setReadTiming] = createSignal<MessageLoad>();
+  function cancelLegacyReadTiming(): void {
+    legacyReadTiming()?.cancel();
+    setReadTiming(undefined);
+  }
   const readerViews = new Set<MessageView>();
   const [activeReader, setActiveReaderSignal] = createSignal<MessageView | null>(null);
   const openEmail = (): Email | null => activeReader() ? activeReader()!.openEmail() : legacyOpenEmail();
   const sanitizedHtml = (): string | null => activeReader() ? activeReader()!.sanitizedHtml() : legacySanitizedHtml();
   const readLoading = (): boolean => activeReader()?.readLoading() ?? legacyReadLoading();
+  const readTiming = (): MessageLoad | undefined => {
+    const active = activeReader();
+    return active ? active.readTiming?.() : legacyOpenEmail() ? legacyReadTiming() : undefined;
+  };
   const cacheOwner=()=>{const owner=preferenceAccount();return owner?.id===accountId()?owner:null;};
   // t120: the folder list on screen, for the current account: a kept snapshot
   // (display only, until the live list replaces it in place) or the live list.
@@ -573,10 +584,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   let firstPageKey:{source:PageSource;key:string}|null=null;
   const readCache=createMailReadCache<CachedMailRead>({policy:readMailCachePolicy,currentOwner:cacheOwner,persistent:persistentMailStore<CachedMailRead>(),persistenceResolved:settingsAreConfirmed,
     canPrefetch:()=>!switchingMailbox()&&!isOffline()&&!listLoading()&&!loadingMore()});
+  const bodyUseRequests=new Map<string,number>();
+  const pendingBodyUse=new Map<string,{controller:AbortController;renewal:Promise<void>}>();
+  let bodyUseGeneration=0;
+  function resetBodyUse():void {
+    bodyUseGeneration++;
+    bodyUseRequests.clear();
+    for(const entry of pendingBodyUse.values())entry.controller.abort();
+    pendingBodyUse.clear();
+  }
   const stopCacheAuthority=observePreferenceAccount(()=>{
     treeFrom=null;rowsKept=false;firstListPending=true;snapshotOpen=null;recordedPolicy=null;keptPreferences=null;syncedPreferences=null;firstPageKey=null;
     clearTimeout(sidebarWriteTimer);sidebarWriteTimer=undefined;sidebarStored={shape:'',at:0};
     readCache.syncPolicy();
+    resetBodyUse();
     relocations.clear();
     eventsCountRead?.controller.abort();
     eventsCountRead=undefined;
@@ -585,7 +606,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
   const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner?.storageAuthority)void sidebarStore.removeAll({id:owner.id,storageAuthority:owner.storageAuthority}).catch(()=>undefined);void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
-  if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
+  if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();resetBodyUse();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);
   function cachedMessage(id:Id):Extract<CachedMailRead,{kind:'message'}>|undefined {
     const owner=cacheOwner();if(!owner)return;
@@ -602,20 +623,24 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     return {...value,html};
   }
   async function fetchFullMessage(account:string,id:Id,signal:AbortSignal,background=false):Promise<CachedMailRead> {
+    const bodyUseScope=bodyUseGeneration;
     const response=await jmapCall(emailGetFull(account,id,1_000_000,!background),background?{signal,pace:'background'}:{signal});
     const email=responseFor<EmailGetResponse>(response,'g').list[0]??null;
     if(email&&missingBodyValues(email)){
       if(background)throw new SpeculativeBodyMissing();
       throw new Error(t('common-error-retry-help'));
     }
-    if(email&&!background)rememberBodyUse(account,id);
+    if(email&&!background&&!signal.aborted&&bodyUseScope===bodyUseGeneration)rememberBodyUse(account,id);
     const body=email?extractHtmlBody(email):'';
-    // The reader's own mode, warmed at low priority so opening the message finds it cached.
+    // Queue the awaited fallback before warming the reader mode. On a
+    // one-worker device the low-priority warmup can otherwise start first.
+    const stripped=email?sanitizeStrip(body):null;
     if(body)prefetchSanitized({op:'reader',html:body,blockTrackers:false,cleanLinks:true});
-    return {kind:'message',email,html:email?await sanitizeStrip(body):null};
+    return {kind:'message',email,html:await stripped};
   }
   async function loadFullMessage(account:string,id:Id,signal:AbortSignal):Promise<Extract<CachedMailRead,{kind:'message'}>> {
     const owner=cacheOwner();
+    const bodyUseScope=bodyUseGeneration;
     let fetched=false;
     const fetch=(s:AbortSignal)=>{fetched=true;return fetchFullMessage(account,id,s);};
     const reload=()=>owner?readCache.load(owner,messageCacheKey(id),'message',fetch,{signal,force:true}):fetch(signal);
@@ -632,11 +657,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(value.email&&(missingBodyValues(value.email)||(!fetched&&missingAttachmentMetadata(value.email)))&&!isOffline()&&!signal.aborted){
       const refreshed=await reload();if(refreshed.kind!=='message')throw new Error(t('common-error-retry-help'));value=refreshed;
     }
-    if(!fetched&&value.email&&!isOffline()&&!signal.aborted)await renewBodyUse(account,id,signal);
+    if(!fetched&&value.email&&!isOffline()&&!signal.aborted&&bodyUseScope===bodyUseGeneration&&!bodyUseFresh(account,id)){
+      if(needsBodyForResources(value.email))await renewBodyUse(account,id);
+      else setTimeout(()=>{
+        if(!signal.aborted&&bodyUseScope===bodyUseGeneration&&!isOffline())void renewBodyUse(account,id).catch(()=>undefined);
+      },0);
+    }
     return value;
   }
-  const bodyUseRequests=new Map<string,number>();
-  const pendingBodyUse=new Map<string,Promise<void>>();
   class SpeculativeBodyMissing extends Error{}
   function missingBodyValues(email:Email):boolean{
     return [...(email.htmlBody??[]),...(email.textBody??[])].some(part=>part.size>0&&part.partId!==null&&typeof email.bodyValues?.[part.partId]?.value!=='string');
@@ -645,6 +673,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const parts=(email as Email & {attachments?: {blobId?: string | null}[]}).attachments;
     if (!Array.isArray(parts) || parts.length === 0) return email.hasAttachment === true;
     return parts.some(part=>typeof part?.blobId !== 'string' || part.blobId.length === 0);
+  }
+  function needsBodyForResources(email:Email):boolean {
+    // The stripped fallback hides some remote references that the full reader
+    // can still authorize. Inspect the raw HTML part before publishing it.
+    for(const part of email.htmlBody??[]){
+      const body=part.partId===null?undefined:email.bodyValues?.[part.partId]?.value;
+      if(body!==undefined)return /<(?:img|source|video|audio)\b|\b(?:src|srcset|poster|background)\s*=|url\s*\(/i.test(body);
+    }
+    return false;
   }
   function bodyUseFresh(account:string,id:Id):boolean{
     const previous=bodyUseRequests.get(JSON.stringify([account,id]));
@@ -661,20 +698,24 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(value?.email&&!isOffline()&&(missingBodyValues(value.email)||missingAttachmentMetadata(value.email)))return;
     // The bounded CID/remote-content authorizer needs a server-side source.
     // Paint resource-free cached text immediately; hydrate media after renewal.
-    if(value?.html&&!isOffline()&&account&&!bodyUseFresh(account,id)&&/<(?:img|source|video|audio)\b|\b(?:src|background)\s*=|url\s*\(/i.test(value.html))return;
+    if(value?.email&&!isOffline()&&account&&!bodyUseFresh(account,id)&&needsBodyForResources(value.email))return;
     return value;
   }
-  async function renewBodyUse(account:string,id:Id,signal:AbortSignal):Promise<void>{
-    if(signal.aborted)return;
+  async function renewBodyUse(account:string,id:Id):Promise<void>{
     const key=JSON.stringify([account,id]);
     if(bodyUseFresh(account,id))return;
-    const pending=pendingBodyUse.get(key);if(pending)return pending;
+    const pending=pendingBodyUse.get(key);if(pending)return pending.renewal;
+    const scope=bodyUseGeneration;
+    const controller=new AbortController();
     // Shared intent may serve several panes; closing one must not abort another.
     // Transport deadlines still bound this small request.
-    const renewed=jmapCall(emailBodyUse(account,id),{pace:'background'}).then(()=>{
+    const renewal=jmapCall(emailBodyUse(account,id),{signal:controller.signal,pace:'background'}).then(response=>{
+      if(controller.signal.aborted||scope!==bodyUseGeneration)return;
+      const result=responseFor<EmailGetResponse>(response,'body-use');
+      if(!result.list.some(email=>email.id===id))throw new Error(t('common-error-retry-help'));
       rememberBodyUse(account,id);
-    }).finally(()=>{if(pendingBodyUse.get(key)===renewed)pendingBodyUse.delete(key);});
-    pendingBodyUse.set(key,renewed);return renewed;
+    }).finally(()=>{if(pendingBodyUse.get(key)?.controller===controller)pendingBodyUse.delete(key);});
+    pendingBodyUse.set(key,{controller,renewal});return renewal;
   }
   function prefetchMailbox(id:Id,trigger:PrefetchTrigger):()=>void {
     const owner=cacheOwner(),account=accountId(),box=mailboxById().get(id);
@@ -2671,6 +2712,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       setSearch('');
       cancelMarkRead();
       clearSelection();
+      cancelLegacyReadTiming();
       setOpenEmail(null);
       setSanitizedHtml(null);
       const acct = accountId();
@@ -2707,11 +2749,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     return promise;
   }
 
-  async function readFromCache(id: Id, current:()=>boolean): Promise<void> {
+  async function readFromCache(id: Id, current:()=>boolean, probe?: MessageLoad): Promise<void> {
     const saved=await restoredMessage(id);if(!current())return;
     const cached = saved?.email??messages().find((m) => m.id === id) ?? null;
     const html=cached !== null ? await sanitizeStrip(extractHtmlBody(cached)) : null;
     if(!current())return;
+    if(cached)probe?.done(true);
     setOpenEmail(cached);
     setSanitizedHtml(html);
     if (cached !== null) scheduleMarkRead(cached);
@@ -2724,23 +2767,27 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     cancelMarkRead();const generation=++legacyReadGeneration;legacyReadController?.abort();
     const controller=new AbortController();legacyReadController=controller;const current=captureMailAuthority();
     const refresh=openEmail()?.id===id;
-    const cached=refresh?{email:openEmail()!,html:sanitizedHtml()}:cachedForReader(id);setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);
-    // Load-time measurement (perf/clientTiming.ts): this intent to the painted body.
-    const probe=refresh?undefined:beginMessageLoad();if(cached?.email)probe?.done(true);
+    if(!refresh){legacyReadTiming()?.cancel();setReadTiming(beginMessageLoad());}
+    const probe=refresh?undefined:legacyReadTiming();
+    const cached=refresh?{email:openEmail()!,html:sanitizedHtml()}:cachedForReader(id);
+    if(cached?.email)probe?.done(true);
+    setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);
     try{
-      if(isOffline()&&client.offlineReads!==true){if(!cached)await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted);return;}
+      if(isOffline()&&client.offlineReads!==true){if(!cached)await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted,probe);return;}
       const value=await loadFullMessage(acct,id,controller.signal);
       if(generation!==legacyReadGeneration||!current())return;
-      setOpenEmail(value.email);setSanitizedHtml(value.html);if(value.email){probe?.done(false);scheduleMarkRead(value.email);}
+      if(value.email)probe?.done(false);
+      setOpenEmail(value.email);setSanitizedHtml(value.html);if(value.email)scheduleMarkRead(value.email);
     }catch(error){
       if(generation!==legacyReadGeneration||!current()||controller.signal.aborted)return;
-      if(error instanceof NetworkError){if(cached){setOpenEmail(cached.email);setSanitizedHtml(cached.html);}else await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted);}
-      else{readCache.clear();setOpenEmail(null);setSanitizedHtml(null);throw error;}
+      if(error instanceof NetworkError){if(cached){setOpenEmail(cached.email);setSanitizedHtml(cached.html);}else await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted,probe);}
+      else{readCache.clear();cancelLegacyReadTiming();setOpenEmail(null);setSanitizedHtml(null);throw error;}
     }finally{if(generation===legacyReadGeneration){legacyReadController=undefined;setReadLoading(false);}}
   }
 
   function closeMessage(): void {
     legacyReadGeneration++;legacyReadController?.abort();legacyReadController=undefined;
+    cancelLegacyReadTiming();
     cancelMarkRead();
     setOpenEmail(null);
     setSanitizedHtml(null);
@@ -3349,6 +3396,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     installLinkedMailbox(null);
     setPrimaryMailboxAuthority(undefined);
     suspendAccountPreferences();
+    cancelLegacyReadTiming();
     for (const view of readerViews) view.closeMessage();
     try {
       // A restart answers 502/503/504 or refuses the connection; neither says the
@@ -3550,6 +3598,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       let opening:Promise<void>|undefined;
       batch(()=>{
         suspendAccountPreferences();
+        cancelLegacyReadTiming();
         for(const view of readerViews)view.closeMessage();
         setActiveReader(null);cancelMarkRead();clearUndoNotices();clearUndoHistory();beginListRequest();
         setMailboxes([]);setMessages([]);setSelectedMailboxId(null);setSelectionRaw(new Set<Id>());
@@ -3601,6 +3650,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     openEmail,
     sanitizedHtml,
     readLoading,
+    readTiming,
     accountId,
     sentMailboxId: () => roleOf(mailboxes(), 'sent'),
     draftsMailboxId: () => roleOf(mailboxes(), 'drafts'),

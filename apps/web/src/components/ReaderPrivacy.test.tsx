@@ -424,10 +424,38 @@ describe('Reader signed privacy pipeline',()=>{
     expect(requests).toContainEqual({emailId:'m1',urls:['https://cdn.example.test/image.png'],parts:['m1.2']});
     expect(JSON.stringify(requests)).not.toContain('Private body');expect(frame()?.srcdoc).not.toContain('/api/image-proxy');
   });
-  it('retains known inline MIME parts when a metadata response omits the extension',async()=>{
+  it('makes the body readable while signing is still pending',async()=>{
+    let finish!: (response: Response) => void;
+    signOverride=()=>new Promise(resolve=>{finish=resolve;});
+    const url='https://cdn.example.test/image.png';
+    await open([message('m1',`<p>Readable first</p><img src="${url}" alt="An image">`)]);
+    await waitFor(()=>expect(frame()?.closest('.reader__content')).toHaveAttribute('aria-busy','false'));
+    expect(frame()?.srcdoc).toContain('Readable first');
+    expect(frame()?.srcdoc).not.toContain('/api/rc/i/m1.signature');
+    expect(requests).toHaveLength(1);
+    finish(json({images:[{url,src:'/api/rc/i/m1.signature'}],parts:[],files:[],refused:[]}));
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+    expect(frame()?.closest('.reader__content')).toHaveAttribute('aria-busy','false');
+  });
+  it('lets the final frame load direct images when an inline part is pending',async()=>{
+    policy.mode='direct';policy.allowDirect=true;
+    let finish!: (response: Response) => void;
+    signOverride=()=>new Promise(resolve=>{finish=resolve;});
+    const url='https://cdn.example.test/direct.png';
+    await open([message('m1',`<p>Direct images</p><img src="${url}"><img src="cid:logo@test">`)]);
+    await waitFor(()=>expect(frame()?.closest('.reader__content')).toHaveAttribute('aria-busy','false'));
+    expect(frame()?.srcdoc).not.toContain(`src="${url}"`);
+    await waitFor(()=>expect(finish).toBeDefined());
+    finish(json({images:[],parts:[{blobId:'m1.2',src:'/api/rc/p/part.signature'}],files:[],refused:[]}));
+    await waitFor(()=>expect(frame()?.srcdoc).toContain(`src="${url}"`));
+    expect(frame()?.srcdoc).toContain('/api/rc/p/part.signature');
+  });
+  it('uses the inline MIME mapping already supplied with the message',async()=>{
     const original=globalThis.fetch;
+    let metadataRequests=0;
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
       if(init?.body&&String(init.body).includes('rc-parts')){
+        metadataRequests++;
         const body=JSON.parse(String(init.body)) as {methodCalls:[string,unknown,string][]};
         return json({sessionState:'s',methodResponses:body.methodCalls.map(([method,,tag])=>[method,{accountId:'acct1',state:'s',list:[{id:'m1',mailwomanInlineParts:[]}],notFound:[]},tag])});
       }
@@ -437,6 +465,7 @@ describe('Reader signed privacy pipeline',()=>{
     Object.assign(email,{attachments:[{partId:'2',blobId:'m1.2',cid:' <logo@test> ',type:'image/png',name:'logo.png',size:24}]});
     await open([email]);await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/p/part.signature'));
     expect(requests).toContainEqual({emailId:'m1',urls:[],parts:['m1.2']});
+    expect(metadataRequests).toBe(0);
   });
   it('resolves inline images through standard nested MIME metadata when the extension is missing',async()=>{
     const original=globalThis.fetch;let standard=0;

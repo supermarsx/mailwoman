@@ -21,7 +21,7 @@ pub const MAX_MS: u64 = 120_000;
 /// The `Cold`/`Cached` pairs split a folder or message load by whether it was
 /// served from the browser's own cache (cached or prefetched) or waited on the
 /// network. No folder or message identity is part of the key.
-pub const METRICS: [&str; 11] = [
+pub const METRICS: [&str; 15] = [
     "timeToUsable",
     "ttfb",
     "dcl",
@@ -33,6 +33,10 @@ pub const METRICS: [&str; 11] = [
     "folderLoadCached",
     "messageLoadCold",
     "messageLoadCached",
+    "messageReadableCold",
+    "messageReadableCached",
+    "messageImagesCold",
+    "messageImagesCached",
 ];
 pub const DEVICES: [&str; 3] = ["desktop", "mobile", "unknown"];
 /// Upper bound on rows returned for one range.

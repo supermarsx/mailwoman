@@ -80,3 +80,7 @@ admin-ct-empty-table = In questo periodo non sono stati segnalati tempi di caric
 admin-ct-failed = Impossibile caricare i tempi di caricamento del client.
 admin-ct-disabled = La raccolta dei tempi di caricamento del client è disattivata. I dati qui sotto risalgono a prima della disattivazione.
 admin-ct-note = Solo da browser con accesso effettuato, { $rate }% delle sessioni campionate, anonime e aggregate. Il tempo all'utilizzabilità va dall'inizio della navigazione fino a quando l'elenco dei messaggi mostra le prime righe. I dati sono stime, entro circa il { $error }% del valore reale.
+admin-ct-metric-messageReadableCold = Messaggio leggibile, dalla rete
+admin-ct-metric-messageReadableCached = Messaggio leggibile, dalla cache o dal precaricamento
+admin-ct-metric-messageImagesCold = Caricamento delle immagini terminato, messaggio dalla rete
+admin-ct-metric-messageImagesCached = Caricamento delle immagini terminato, messaggio dalla cache o dal precaricamento

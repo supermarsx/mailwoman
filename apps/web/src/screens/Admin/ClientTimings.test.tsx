@@ -30,6 +30,17 @@ it('shows median and p95 tiles, a chart, a device table and the sampling note',a
  expect(screen.getByTestId('ct-by-device')).toHaveTextContent('Mobile');
  expect(screen.queryByTestId('ct-disabled')).not.toBeInTheDocument();
 });
+it('shows actual reader and image-settlement timings when the server has samples',async()=>{
+ const data=history();
+ data.metrics.messageReadableCold={all:stat(30,975,3300),devices:{mobile:stat(30,975,3300)},series:[]};
+ data.metrics.messageImagesCached={all:stat(25,150,950),devices:{desktop:stat(25,150,950)},series:[]};
+ vi.mocked(loadClientTiming).mockResolvedValue(data);
+ renderInShell(()=><ObservabilityStats/>,{loadDashboard:dashboardReturning({kind:'ok',data:engineDashboard()})});
+ expect(await screen.findByTestId('chart-client-messageReadableCold')).toBeInTheDocument();
+ expect(screen.getByTestId('chart-client-messageImagesCached')).toBeInTheDocument();
+ expect(screen.getByTestId('ct-by-device')).toHaveTextContent('Message readable, from the network');
+ expect(screen.queryByTestId('chart-client-messageImagesCold')).not.toBeInTheDocument();
+});
 it('withholds a percentile below the minimum sample count and says why',async()=>{
  vi.mocked(loadClientTiming).mockResolvedValue(history());
  renderInShell(()=><ObservabilityStats/>,{loadDashboard:dashboardReturning({kind:'ok',data:engineDashboard()})});

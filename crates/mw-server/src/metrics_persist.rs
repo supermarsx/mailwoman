@@ -292,6 +292,10 @@ pub(crate) fn client_metric(name: &str) -> Option<&'static str> {
         "folderLoadCached" => "clientTiming.folderLoadCached",
         "messageLoadCold" => "clientTiming.messageLoadCold",
         "messageLoadCached" => "clientTiming.messageLoadCached",
+        "messageReadableCold" => "clientTiming.messageReadableCold",
+        "messageReadableCached" => "clientTiming.messageReadableCached",
+        "messageImagesCold" => "clientTiming.messageImagesCold",
+        "messageImagesCached" => "clientTiming.messageImagesCached",
         _ => return None,
     })
 }

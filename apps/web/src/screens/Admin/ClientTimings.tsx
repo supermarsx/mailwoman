@@ -7,7 +7,7 @@
 // (within one bin, about 22% worst case), which the note says.
 
 import {createResource,For,Show,type JSX} from 'solid-js';
-import {loadClientTiming,CLIENT_TIMING_DEVICES,CLIENT_TIMING_METRICS,type ClientTimingHistory,type ClientTimingMetric,type ClientTimingStats} from '../../api/admin/clientTiming.ts';
+import {loadClientTiming,CLIENT_TIMING_DEVICES,CLIENT_TIMING_METRICS,PROGRESSIVE_MESSAGE_METRICS,type ClientTimingHistory,type ClientTimingMetric,type ClientTimingStats} from '../../api/admin/clientTiming.ts';
 import {t} from '../../i18n';
 import {formatDateTime,formatTime} from '../../i18n/format.ts';
 import {resourceValue} from '../../components/resourceValue.ts';
@@ -47,7 +47,9 @@ function reason(stat:ClientTimingStats,min:number):string {
  return stat.count===0?t('admin-ct-no-samples'):t('admin-ct-few-samples',{count:stat.count,min});
 }
 
-function Tile(props:{value:ClientTimingHistory;metric:ClientTimingMetric;stat:'p50Ms'|'p95Ms'|'p99Ms'}):JSX.Element {
+type BaseMetric=Exclude<ClientTimingMetric,(typeof PROGRESSIVE_MESSAGE_METRICS)[number]>;
+
+function Tile(props:{value:ClientTimingHistory;metric:BaseMetric;stat:'p50Ms'|'p95Ms'|'p99Ms'}):JSX.Element {
  const all=()=>props.value.metrics[props.metric].all;
  return <StatTile testId={`ct-${props.metric}-${props.stat}`}
   label={t('admin-ct-tile',{metric:metricLabel(props.metric),stat:t(props.stat==='p50Ms'?'admin-stats-series-p50':props.stat==='p95Ms'?'admin-stats-series-p95':'admin-stats-series-p99')})}
@@ -57,7 +59,7 @@ function Tile(props:{value:ClientTimingHistory;metric:ClientTimingMetric;stat:'p
 
 /** The feature sets: app load (page), folder loads, message loads. */
 export type ClientTimingGroup='page'|'folder'|'message';
-const GROUP_METRICS:Record<ClientTimingGroup,readonly ClientTimingMetric[]>={
+const GROUP_METRICS:Record<ClientTimingGroup,readonly BaseMetric[]>={
  page:['timeToUsable','fcp','lcp','load'],
  folder:['folderLoadCold','folderLoadCached'],
  message:['messageLoadCold','messageLoadCached'],
@@ -81,7 +83,7 @@ function axisTime(value:ClientTimingHistory):(s:number)=>string {
 
 function MetricCard(props:{value:ClientTimingHistory;metric:ClientTimingMetric;testId:string;title:string}):JSX.Element {
  const value=()=>props.value;
- const series=()=>value().metrics[props.metric].series;
+ const series=()=>value().metrics[props.metric]?.series??[];
  const p50=()=>series().map(p=>p.p50Ms);const p95=()=>series().map(p=>p.p95Ms);const p99=()=>series().map(p=>p.p99Ms??null);
  const f=()=>formatMsSet([...p50(),...p95(),...p99()]);
  const labels=()=>({p50:t('admin-stats-series-p50'),p95:t('admin-stats-series-p95'),p99:t('admin-stats-series-p99')});
@@ -104,6 +106,9 @@ export function ClientTimingCharts(props:{timing:ClientTimingController}):JSX.El
   <MetricCard value={value()} metric="folderLoadCached" testId="chart-client-folder-cached" title={t('admin-ct-chart-folder-cached')}/>
   <MetricCard value={value()} metric="messageLoadCold" testId="chart-client-message-cold" title={t('admin-ct-chart-message-cold')}/>
   <MetricCard value={value()} metric="messageLoadCached" testId="chart-client-message-cached" title={t('admin-ct-chart-message-cached')}/>
+  <For each={PROGRESSIVE_MESSAGE_METRICS}>{metric=><Show when={value().metrics[metric]?.all.count}>
+   <MetricCard value={value()} metric={metric} testId={`chart-client-${metric}`} title={metricLabel(metric)}/>
+  </Show>}</For>
  </>}</Show>;
 }
 
@@ -111,7 +116,7 @@ export function ClientTimingCharts(props:{timing:ClientTimingController}):JSX.El
 export function ClientTimingTables(props:{timing:ClientTimingController}):JSX.Element {
  return <Show when={props.timing.data()}>{value=>{
   const rows=()=>CLIENT_TIMING_METRICS.flatMap(metric=>CLIENT_TIMING_DEVICES.flatMap(device=>{
-   const s=value().metrics[metric].devices[device];
+   const s=value().metrics[metric]?.devices[device];
    return s&&s.count>0?[{metric,device,stat:s}]:[];
   }));
   const ms=(n:number|null)=>n===null?absent():formatMs(n);

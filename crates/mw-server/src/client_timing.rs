@@ -128,7 +128,12 @@ pub(crate) enum Kind {
 pub(crate) fn kind_of(metric: &str) -> Kind {
     match metric {
         "folderOpen" | "folderLoadCold" | "folderLoadCached" => Kind::Folder,
-        "messageLoadCold" | "messageLoadCached" => Kind::Message,
+        "messageLoadCold"
+        | "messageLoadCached"
+        | "messageReadableCold"
+        | "messageReadableCached"
+        | "messageImagesCold"
+        | "messageImagesCached" => Kind::Message,
         _ => Kind::PageLoad,
     }
 }
@@ -489,6 +494,7 @@ pub(crate) async fn client_view(state: &AppState, session: &mw_store::Session) -
         "sampleRatePercent": policy.sample_rate_percent,
         "folderLoads": policy.enabled && folder_loads,
         "messageLoads": policy.enabled && message_loads,
+        "progressiveMessageLoads": true,
     })
 }
 
@@ -866,6 +872,10 @@ mod tests {
             "folderLoadCached",
             "messageLoadCold",
             "messageLoadCached",
+            "messageReadableCold",
+            "messageReadableCached",
+            "messageImagesCold",
+            "messageImagesCached",
         ] {
             assert_eq!(v[m]["all"]["count"], 0, "{m}");
         }

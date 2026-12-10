@@ -220,6 +220,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/realtime\/loginMailSummary\.ts$/, 'core-lazy'],
   [/^src\/worker\/networkCore\.ts$/, 'core-lazy'],
   [/^src\/observability\/e2eHook\.tsx$/, 'core-lazy'],
+  [/^src\/perf\/clientTiming\.ts$/, 'core-lazy'],
   [/^src\/brands\/paths\.[a-z]+\.generated\.ts$/, 'brand-paths'],
   [/^src\/brands\/registry\.generated\.ts$/, 'brand-index'],
   // The bundled sender icon list (paths and small inlined images, about 180 KB br):

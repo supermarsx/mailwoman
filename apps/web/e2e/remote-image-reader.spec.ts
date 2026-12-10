@@ -18,16 +18,18 @@ test.afterAll(async()=>{if(!server)return;if('closeAllConnections' in server.htt
 for(const cacheEnabled of [true,false])test(`rapid message navigation avoids duplicate loads and honors zero retries with image cache ${cacheEnabled}`,async({page})=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
  const batches:string[]=[],imageRequests=new Map<string,number>(),frames:string[]=[];let blockedRequests=0;
+ let releaseSigning!:()=>void;
+ const signingGate=new Promise<void>(resolve=>{releaseSigning=resolve;});
  await page.route('https://blocked.example.test/**',route=>{blockedRequests++;return route.abort();});
  await page.addInitScript(()=>addEventListener('message',event=>{const data=event.data;if(data?.type==='mw-reader-frame'){const html=String(data.html??'');let hash=0;for(let i=0;i<html.length;i++)hash=(hash*31+html.charCodeAt(i))|0;console.debug('IMAGE_FRAME_TRACE',JSON.stringify({revision:data.revision,swap:data.swap,body:/m[0-2] image/.exec(html)?.[0],size:html.length,hash}));}}));
  page.on('console',message=>{if(message.text().startsWith('IMAGE_FRAME_TRACE'))frames.push(message.text());});
  try{
  const messages=Array.from({length:3},(_,index)=>({id:`m${index}`,subject:`Image burst ${index}`,mailboxIds:{inbox:true},from:[{name:'Sender',email:'sender@example.test'}],to:[],receivedAt:'2026-11-28T10:00:00Z',preview:'Image fixture',keywords:{},hasAttachment:false}));
- await page.route('**/api/**',route=>{
+ await page.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path==='/api/rc/batch'){batches.push(path);return route.fulfill({json:{results:[]}});}
   if(path==='/api/rc/policy')return route.fulfill({json:{mode:'proxy',trackers:true,cleanLinks:true,allowDirect:false,bodyImageCacheEnabled:cacheEnabled,imageRetryAttempts:0,locked:{mode:false,trackers:false,cleanLinks:false}}});
-  if(path==='/api/rc/sign'){const data=route.request().postDataJSON() as {urls:string[]};return route.fulfill({json:{images:data.urls.filter(url=>new URL(url).hostname==='images.example.test').map(url=>({url,src:`/api/rc/i/${url.split('/').at(-1)}`})),parts:[],files:[],refused:data.urls.filter(url=>new URL(url).hostname==='blocked.example.test').map(url=>({url,reason:'blocked_host'}))}});}
+  if(path==='/api/rc/sign'){const data=route.request().postDataJSON() as {emailId:string;urls:string[]};if(data.emailId==='m0')await signingGate;return route.fulfill({json:{images:data.urls.filter(url=>new URL(url).hostname==='images.example.test').map(url=>({url,src:`/api/rc/i/${url.split('/').at(-1)}`})),parts:[],files:[],refused:data.urls.filter(url=>new URL(url).hostname==='blocked.example.test').map(url=>({url,reason:'blocked_host'}))}});}
   if(path.startsWith('/api/rc/i/')){imageRequests.set(path,(imageRequests.get(path)??0)+1);if(path.endsWith('-7'))return route.fulfill({status:503,body:'Image proxy busy'});return route.fulfill({contentType:'image/png',headers:{'cache-control':'private, no-store','cross-origin-resource-policy':'cross-origin'},body:png});}
   if(path==='/api/rc/stats')return route.fulfill({json:{decodedTrackersReplaced:0,limited:false,windowSecs:3600,imagesLoaded:7,imagesFailed:1}});
   if(path==='/api/remote-images/grants')return route.fulfill({json:{list:[]}});
@@ -39,15 +41,21 @@ for(const cacheEnabled of [true,false])test(`rapid message navigation avoids dup
  await page.route('**/api/rc/frame*',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}</style></head><body><script>${bridge}</script></body></html>`}));
  await page.route('**/fixture-jmap',route=>{
   const request=route.request().postDataJSON() as JmapRequest;
-  return route.fulfill({json:{sessionState:'s',methodResponses:request.methodCalls.map(([method,args,tag])=>[method,method==='Mailbox/get'?{accountId:'acct1',state:'s',list:[{id:'inbox',name:'Inbox',role:'inbox',parentId:null,sortOrder:0,totalEmails:3,unreadEmails:3}],notFound:[]}:method==='Email/query'?{accountId:'acct1',queryState:'q',position:0,total:3,ids:messages.map(message=>message.id)}:method==='Email/get'?{accountId:'acct1',state:'s',list:messages.filter(message=>!Array.isArray(args['ids'])||args['ids'].includes(message.id)).map(message=>args['fetchHTMLBodyValues']?{...message,htmlBody:[{partId:'body',blobId:'body-blob',size:100,type:'text/html'}],bodyValues:{body:{value:Array.from({length:8},(_,index)=>index===0?`<img alt="${message.id} image 0" width="40" height="40" src="https://blocked.example.test/${message.id}-fallback" srcset="https://blocked.example.test/${message.id}-fallback 1x, https://images.example.test/${message.id}-0 2x">`:`<img alt="${message.id} image ${index}" width="40" height="40" src="https://images.example.test/${message.id}-${index}">`).join('')}}}:message),notFound:[]}:{list:[]},tag])}});
+  return route.fulfill({json:{sessionState:'s',methodResponses:request.methodCalls.map(([method,args,tag])=>[method,method==='Mailbox/get'?{accountId:'acct1',state:'s',list:[{id:'inbox',name:'Inbox',role:'inbox',parentId:null,sortOrder:0,totalEmails:3,unreadEmails:3}],notFound:[]}:method==='Email/query'?{accountId:'acct1',queryState:'q',position:0,total:3,ids:messages.map(message=>message.id)}:method==='Email/get'?{accountId:'acct1',state:'s',list:messages.filter(message=>!Array.isArray(args['ids'])||args['ids'].includes(message.id)).map(message=>args['fetchHTMLBodyValues']?{...message,htmlBody:[{partId:'body',blobId:'body-blob',size:100,type:'text/html'}],bodyValues:{body:{value:`<p>Body for ${message.id}</p>`+Array.from({length:8},(_,index)=>index===0?`<img alt="${message.id} image 0" width="40" height="40" src="https://blocked.example.test/${message.id}-fallback" srcset="https://blocked.example.test/${message.id}-fallback 1x, https://images.example.test/${message.id}-0 2x">`:`<img alt="${message.id} image ${index}" width="40" height="40" src="https://images.example.test/${message.id}-${index}">`).join('')}}}:message),notFound:[]}:{list:[]},tag])}});
  });
  await page.goto(origin);await page.getByText('Image burst 0',{exact:true}).click();
- const images=()=>page.frameLocator('iframe.reader__frame').frameLocator('iframe').locator('img');
+ const body=page.frameLocator('iframe.reader__frame').frameLocator('iframe');
+ await expect(page.locator('.reader__content')).toHaveAttribute('aria-busy','false');
+ await expect(body.getByText('Body for m0')).toBeVisible();
+ await expect(body.getByRole('img',{name:'m0 image 1'})).toBeVisible();
+ expect(imageRequests.size).toBe(0);
+ releaseSigning();
+ const images=()=>body.locator('img');
  await expect.poll(()=>images().evaluateAll(nodes=>nodes.filter(node=>(node as HTMLImageElement).naturalWidth>0).length).catch(()=>0)).toBe(7);
  const first=page.frameLocator('iframe.reader__frame').frameLocator('iframe').getByAltText('m0 image 0');await expect(first).toHaveAttribute('src',/\/api\/rc\/i\/m0-0/);await expect(first).not.toHaveAttribute('data-mw-ph',/.+/);expect(blockedRequests).toBe(0);
  await page.getByText('Image burst 1',{exact:true}).click();await page.getByText('Image burst 2',{exact:true}).click();
  await expect.poll(()=>images().evaluateAll(nodes=>nodes.filter(node=>(node as HTMLImageElement).naturalWidth>0&&node.getAttribute('alt')?.startsWith('m2')).length).catch(()=>0)).toBe(7);
  expect(batches).toEqual([]);expect(imageRequests.size).toBeGreaterThanOrEqual(16);expect([...imageRequests.entries()].filter(([,count])=>count>1)).toEqual([]);
  await page.waitForTimeout(1500);expect(blockedRequests).toBe(0);expect(batches).toEqual([]);expect([...imageRequests.entries()].filter(([,count])=>count>1)).toEqual([]);
- }finally{await test.info().attach('image-loads',{body:Buffer.from(JSON.stringify({batches,frames,imageRequests:[...imageRequests]},null,2)),contentType:'application/json'});}
+ }finally{releaseSigning();await test.info().attach('image-loads',{body:Buffer.from(JSON.stringify({batches,frames,imageRequests:[...imageRequests]},null,2)),contentType:'application/json'});}
 });

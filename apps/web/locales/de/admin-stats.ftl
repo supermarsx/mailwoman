@@ -80,3 +80,7 @@ admin-ct-empty-table = In diesem Zeitraum wurden keine Ladezeiten von Browsern g
 admin-ct-failed = Die Ladezeiten im Client konnten nicht geladen werden.
 admin-ct-disabled = Die Erfassung der Ladezeiten im Client ist ausgeschaltet. Die folgenden Zahlen stammen aus der Zeit davor.
 admin-ct-note = Nur von angemeldeten Browsern, { $rate } % der Sitzungen als Stichprobe, anonym und aggregiert. Die Zeit bis zur Nutzbarkeit läuft vom Navigationsbeginn, bis die Nachrichtenliste ihre ersten Zeilen zeigt. Die Zahlen sind Schätzungen mit einer Abweichung von etwa { $error } % vom wahren Wert.
+admin-ct-metric-messageReadableCold = Nachricht lesbar, aus dem Netz
+admin-ct-metric-messageReadableCached = Nachricht lesbar, aus Cache oder Vorabladen
+admin-ct-metric-messageImagesCold = Nachrichtenbilder abgeschlossen, Nachricht aus dem Netz
+admin-ct-metric-messageImagesCached = Nachrichtenbilder abgeschlossen, Nachricht aus Cache oder Vorabladen

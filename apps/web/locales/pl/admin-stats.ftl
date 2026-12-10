@@ -84,3 +84,7 @@ admin-ct-empty-table = W tym okresie nie zgłoszono czasów ładowania z przegl�
 admin-ct-failed = Nie udało się wczytać czasów ładowania po stronie klienta.
 admin-ct-disabled = Zbieranie czasów ładowania po stronie klienta jest wyłączone. Poniższe wartości pochodzą sprzed jego wyłączenia.
 admin-ct-note = Tylko z zalogowanych przeglądarek, próbkowanych jest { $rate }% sesji, anonimowo i zbiorczo. Czas do użyteczności liczony jest od początku nawigacji do chwili, gdy lista wiadomości pokaże pierwsze wiersze. Wartości są szacunkowe, w granicach około { $error }% rzeczywistej wartości.
+admin-ct-metric-messageReadableCold = Wiadomość gotowa do odczytu, z sieci
+admin-ct-metric-messageReadableCached = Wiadomość gotowa do odczytu, z pamięci podręcznej lub wstępnie pobrana
+admin-ct-metric-messageImagesCold = Zakończono ładowanie obrazów, wiadomość z sieci
+admin-ct-metric-messageImagesCached = Zakończono ładowanie obrazów, wiadomość z pamięci podręcznej lub wstępnie pobrana

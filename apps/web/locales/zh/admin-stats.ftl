@@ -78,3 +78,7 @@ admin-ct-empty-table = 此期间没有报告任何浏览器加载时间。
 admin-ct-failed = 无法加载客户端加载时间。
 admin-ct-disabled = 客户端加载时间的收集已关闭。下方数据来自其关闭之前。
 admin-ct-note = 仅来自已登录的浏览器，抽样 { $rate }% 的会话，匿名且经过汇总。可用时间从导航开始，直到邮件列表显示第一批行。数据为估计值，与真实值相差约 { $error }% 以内。
+admin-ct-metric-messageReadableCold = 邮件可读，来自网络
+admin-ct-metric-messageReadableCached = 邮件可读，来自缓存或预取
+admin-ct-metric-messageImagesCold = 图片加载结束，邮件来自网络
+admin-ct-metric-messageImagesCached = 图片加载结束，邮件来自缓存或预取

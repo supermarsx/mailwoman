@@ -12,8 +12,9 @@
 // Interactions are measured too, from the user's intent to the painted result, and
 // batched into one beacon every few seconds (same endpoint, same shape):
 //   folderLoadCold / folderLoadCached   pick a folder -> its list is painted
-//   messageLoadCold / messageLoadCached open a message -> headers and sanitised
-//                                       body are painted
+//   messageLoadCold / messageLoadCached open a message -> reader data is set
+//   messageReadableCold / Cached        open a message -> readable frame is painted
+//   messageImagesCold / Cached          open a message -> requested images settle
 // "Cached" means the browser already held the data (read cache or prefetch);
 // "cold" waited on the network. Each is also a performance.measure (`mw:folder`,
 // `mw:message`) for DevTools. No folder or message id, name or kind is sent.
@@ -31,17 +32,14 @@ import { withBase } from '../api/basePath.ts';
 import { loadClientPolicy, clientPolicy } from '../api/policy.ts';
 import { settings } from '../api/settings.ts';
 import { takeRateReport } from '../api/rateAware.ts';
+import { KIND_SETTING } from './clientTimingHooks.ts';
 
 export type TimingMetric =
   | 'timeToUsable' | 'ttfb' | 'dcl' | 'load' | 'fcp' | 'lcp' | 'folderOpen'
-  | 'folderLoadCold' | 'folderLoadCached' | 'messageLoadCold' | 'messageLoadCached';
+  | 'folderLoadCold' | 'folderLoadCached' | 'messageLoadCold' | 'messageLoadCached'
+  | 'messageReadableCold' | 'messageReadableCached' | 'messageImagesCold' | 'messageImagesCached';
 /** The two interaction feature sets; each has its own admin default and user switch. */
 export type TimingKind = 'folder' | 'message';
-/** Registry keys (`crates/mw-server/src/client_timing.rs`): GDU booleans, default on. */
-export const KIND_SETTING: Readonly<Record<TimingKind, string>> = {
-  folder: 'observability.clientTiming.folderLoads',
-  message: 'observability.clientTiming.messageLoads',
-};
 export interface TimingSample { name: TimingMetric; ms: number }
 export interface TimingPayload { device?: 'desktop' | 'mobile'; metrics: TimingSample[] }
 
@@ -63,7 +61,7 @@ export interface Deps {
   whenSettled(fn: () => void): void;
   /** Run `fn` when the page is being hidden or closed. */
   onHide(fn: () => void): void;
-  policy(): Promise<{ enabled: boolean; sampleRatePercent: number; folderLoads?: boolean; messageLoads?: boolean }>;
+  policy(): Promise<{ enabled: boolean; sampleRatePercent: number; folderLoads?: boolean; messageLoads?: boolean; progressiveMessageLoads?: boolean }>;
   /** The person's own switch for a feature set (live: Settings can change it any time). */
   kindEnabled(kind: TimingKind): boolean;
   /** Run `fn` after the next frame has been painted. */
@@ -180,8 +178,14 @@ export function collectLoadMetrics(deps: Deps, usableMs: number | null): TimingS
   return out;
 }
 
-/** Handle for one message open. */
-export interface MessageLoad { done(cached: boolean): void }
+/** Handle for one message open. Share it only with the view that owns that open. */
+export interface MessageLoad {
+  done(cached: boolean): void;
+  presented(): void;
+  images(progress: {total: number; pending: number}): void;
+  cancel(): void;
+}
+const noopMessage: MessageLoad = { done() {}, presented() {}, images() {}, cancel() {} };
 /** Most samples held for one beacon (the server accepts 16) and how long they wait. */
 const MAX_QUEUE = 12;
 const BATCH_MS = 5000;
@@ -197,15 +201,16 @@ export class ClientTiming {
   private queue: TimingSample[] = [];
   private queueTimer = false;
   private kinds: Record<TimingKind, boolean> = { folder: false, message: false };
+  private progressiveMessages = false;
   private decision: Promise<boolean> | null = null;
 
   constructor(private readonly deps: Deps) {}
 
   /** The list has shown rows for the first time this page load. */
-  markUsable(): void {
+  markUsable(at?: number): void {
     try {
       if (this.usableMs !== null || !this.deps.supported()) return;
-      this.usableMs = round(this.deps.now());
+      this.usableMs = round(at ?? this.deps.now());
       if (this.usableMs === null || this.deps.privacySignal()) return;
       // Ask now, so the decision is known when the page is hidden.
       this.decision = this.decide();
@@ -257,37 +262,59 @@ export class ClientTiming {
   }
 
   /**
-   * The user asked for a message. Call `done(cached)` when its headers and
-   * sanitised body are set; a newer `beginMessage` makes an older one a no-op.
+   * Capture data availability separately from frame presentation and image
+   * completion. Newer opens supersede measurements still waiting to paint.
    */
   beginMessage(): MessageLoad {
-    const noop: MessageLoad = { done: () => {} };
     try {
-      if (!this.armed || !this.deps.kindEnabled('message')) return noop;
       const seq = ++this.messageSeq;
+      if (!this.armed || !this.deps.kindEnabled('message')) return noopMessage;
       const start = this.deps.now();
+      let cached: boolean | undefined;
+      let readable = false;
+      let imagesFinished = false;
+      let imagesReady = false;
+      const current = () => seq === this.messageSeq;
+      const stage = (name: TimingMetric, measure: string, progressive = false): void => {
+        try {
+          this.deps.afterPaint(() => {
+            if (current()) this.record('message', name, measure, start, progressive);
+          });
+        } catch { /* Measurement must not reach the reader. */ }
+      };
+      const recordImages = () => stage(cached ? 'messageImagesCached' : 'messageImagesCold', 'mw:message-images', true);
       return {
-        done: (cached) => {
-          try {
-            if (seq !== this.messageSeq) return;
-            this.messageSeq++;
-            this.deps.afterPaint(() => this.record('message', cached ? 'messageLoadCached' : 'messageLoadCold', 'mw:message', start));
-          } catch {
-            // ignore
-          }
+        done: (fromCache) => {
+          if (!current() || cached !== undefined) return;
+          cached = fromCache;
+          stage(cached ? 'messageLoadCached' : 'messageLoadCold', 'mw:message');
         },
+        presented: () => {
+          if (!current() || cached === undefined || readable) return;
+          readable = true;
+          stage(cached ? 'messageReadableCached' : 'messageReadableCold', 'mw:message-readable', true);
+          if (imagesReady) recordImages();
+        },
+        images: ({total, pending}) => {
+          if (!current() || cached === undefined || imagesFinished || pending !== 0 || !Number.isSafeInteger(total) || total < 0) return;
+          imagesFinished = true;
+          if (total === 0) return;
+          imagesReady = true;
+          if (readable) recordImages();
+        },
+        cancel: () => { if (current()) this.messageSeq++; },
       };
     } catch {
-      return noop;
+      return noopMessage;
     }
   }
 
-  private record(kind: TimingKind, name: TimingMetric, measure: string, start: number): void {
+  private record(kind: TimingKind, name: TimingMetric, measure: string, start: number, progressive = false): void {
     try {
       const end = this.deps.now();
       this.deps.measure(measure, start, end);
       const ms = round(end - start);
-      if (ms === null || !this.kinds[kind] || !this.deps.kindEnabled(kind)) return;
+      if (ms === null || !this.kinds[kind] || !this.deps.kindEnabled(kind) || progressive && !this.progressiveMessages) return;
       if (this.queue.length >= MAX_QUEUE) return;
       this.queue.push({ name, ms });
       if (!this.queueTimer) {
@@ -310,6 +337,7 @@ export class ClientTiming {
         const on = p.enabled && p.sampleRatePercent > 0 && this.deps.random() * 100 < p.sampleRatePercent;
         // An older server sends no flags and would refuse the new names: off.
         this.kinds = { folder: on && p.folderLoads === true, message: on && p.messageLoads === true };
+        this.progressiveMessages = p.progressiveMessageLoads === true;
         return on;
       },
       () => false,
@@ -333,30 +361,4 @@ export class ClientTiming {
     this.sent = true;
     await Promise.all([this.post(load, keepalive), this.drain(keepalive)]);
   }
-}
-
-let shared: ClientTiming | null = null;
-function instance(): ClientTiming | null {
-  try {
-    shared ??= new ClientTiming(browserDeps());
-    return shared;
-  } catch {
-    return null;
-  }
-}
-
-/** The mailbox list's state changed; call from an effect in the list component. */
-export function noteMailboxList(loading: boolean, rowCount: number): void {
-  instance()?.noteList(loading, rowCount);
-}
-export function noteFolderSelected(): void {
-  instance()?.noteFolderSelected();
-}
-/** A message open began; call `.done(cached)` when its headers and body are set. */
-export function beginMessageLoad(): MessageLoad {
-  return instance()?.beginMessage() ?? { done: () => {} };
-}
-/** Tests: forget the page's state. */
-export function resetClientTiming(): void {
-  shared = null;
 }

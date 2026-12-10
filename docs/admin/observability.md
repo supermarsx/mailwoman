@@ -55,7 +55,9 @@ The measures are:
 | **Page load** | Until the page finished loading. |
 | **First contentful paint**, **Largest contentful paint** | The browser's own paint timings. |
 | **Folder load, from the network**, **Folder load, from cache** | From choosing a folder until its message list is on screen. "From cache" means rows were shown at once from the browser's read cache. |
-| **Message load, from the network**, **Message load, from cache or prefetch** | From opening a message until its headers and body are on screen. "From cache or prefetch" covers a message that was already prefetched or read. |
+| **Message load, from the network**, **Message load, from cache or prefetch** | From opening a message until its headers and body data are available. "From cache or prefetch" covers a message that was already prefetched or read. |
+| **Readable message** | From opening a message until its readable body is visible. Cached and network opens are reported separately. |
+| **Message images settled** | From opening a message until the reader reports that its image loads finished or failed. Messages without image loads contribute no sample. Cached and network opens are reported separately. |
 
 What a report contains: a device class (**Desktop**, **Mobile** or **Unknown**) and up to 16 pairs of a metric name and a whole number of milliseconds. It contains no URL, folder or message name, subject, address, account, session, IP address or user agent. The server adds each value to a counter and keeps, per hour, metric and device class, a count, a sum and a histogram of 48 bins; nothing is stored per person or per session.
 

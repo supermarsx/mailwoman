@@ -135,7 +135,7 @@ import type { ReaderAddressContext } from '../viewers/readerAddressContext.ts';
 import { resourceValue } from './resourceValue.ts';
 import { useReaderZoom } from './readerZoom.ts';
 import {replyImageDecision,senderDomain,hasQuoteImages} from './compose/replyImagePolicy.ts';
-import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy } from '../api/remote-content.ts';
+import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy, type ReaderReferences, type SignedContent } from '../api/remote-content.ts';
 import { settings,settingsConfirmed,writeSetting } from '../api/settings.ts';
 import { themeCssVars } from '../theme/themeCssVars.ts';
 import { MessageLoading } from './MessageLoading.tsx';
@@ -1026,9 +1026,23 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,input.decrypted,input.decryptedSafe,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.fallback,plainTextOf(email),parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
     return {...input,key};
   },undefined,{equals:(before,after)=>before?.key===after?.key});
+  type ReaderBody = {
+    blocked: boolean; restored: boolean; original: boolean; scope: string; emailId: string; account: string;
+    html: string; sanitized: string; refs: ReaderReferences; cidParts: Record<string,string>;
+    policy: RemotePolicy; failed: boolean; images: number; imageSources: SignedContent['images'];
+    originalReview: typeof import('../viewers/originalHtml.ts')['reviewOriginalLinks'] | undefined;
+    originalReport: ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']> | undefined;
+  };
+  const [bodyPreview,setBodyPreview]=createSignal<{key:string;body:ReaderBody}>();
+  let bodyRequest:AbortController|undefined;
+  let completedBodyScope:string|undefined;
+  onCleanup(()=>bodyRequest?.abort());
   const [readerBody, {mutate:mutateReaderBody,refetch:retryReaderBody}] = createResource(
     bodyInput,
-    async k => {
+    async (k):Promise<ReaderBody> => {
+      bodyRequest?.abort();
+      const request = bodyRequest = new AbortController();
+      const current = () => !request.signal.aborted && bodyInput()?.key === k.key;
       let html = k.decrypted ?? k.fallback ?? ''; let effective = k.policy; let failed = false;
       try { if (k.decrypted === null) html = await sanitizeBody({ op: 'reader', html: extractHtmlBody(k.email), blockTrackers: false, cleanLinks: true }); }
       catch { effective = BLOCKED_POLICY; failed = true; html = `<pre>${escapeHtml(plainTextOf(k.email))}</pre>`; }
@@ -1050,7 +1064,6 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       let originalHelpers:typeof import('../viewers/originalHtml.ts')|undefined;
       if(k.original){try{originalHelpers=await import('../viewers/originalHtml.ts');original=originalHelpers.prepareOriginalHtml(k.decrypted??extractHtmlBody(k.email),k.policy);html=original.html;effective={...k.policy,mode:k.policy.mode==='direct'?'proxy':k.policy.mode,allowDirect:false};}catch{failed=true;effective=BLOCKED_POLICY;}}
       const cancelled = () => ({ blocked: false, restored:false, original:false,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:undefined as ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']>|undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: '', sanitized: '', refs: { urls: [], cids: [], trackers: 0, files: [], links: [] },cidParts:{} as Record<string,string>, policy: BLOCKED_POLICY, failed: false, images: 0, imageSources:EMPTY_SIGNED.images });
-      const current = () => app.accountId() === k.account && emailId() === k.email.id && maxsec.effectiveMode(sender()) === k.securityMode && htmlRenderScope()===k.scope;
       if (!current()) return cancelled();
       const refs = original?.refs??(blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : readerReferences(html)); const cidParts: Record<string,string> = Object.create(null);
       let visitedParts=0;
@@ -1068,35 +1081,64 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       // Some backends omit the extension in a later response. Retain owned
       // metadata already present on this exact message rather than blanking it.
       collect(k.email as unknown as Record<string,unknown>);
-      if (refs.cids.length) {
+      const rules = JSON.parse(k.hostRules) as ImageHostLists;
+      // A blocked host never loads (even in direct mode). Trusted hosts load in ask mode.
+      if (effective.mode === 'direct' && rules.blocked.length > 0) effective = { ...effective, mode: 'proxy', allowDirect: false };
+      const loadsAll = effective.mode === 'proxy' || (effective.mode === 'ask' && k.granted);
+      const full = k.securityMode === 'full-sanitized';
+      const urls = !k.imagesOff && full && (loadsAll || effective.mode === 'ask')
+        ? refs.urls.filter(url => { const host = imageHostOf(url); const state = host ? imageHostState(host, rules) : 'ask'; return state !== 'block' && (loadsAll || state === 'allow'); })
+        : [];
+      const result = (signed:SignedContent, imagePolicy=effective):ReaderBody => ({
+        blocked, restored, original:!!original, originalReview:originalHelpers?.reviewOriginalLinks,
+        originalReport:original&&originalHelpers?originalHelpers.originalHtmlReport(original):undefined,
+        scope:k.scope, emailId:k.email.id, account:k.account, sanitized, refs, cidParts:{...cidParts},
+        policy:effective, failed, images:signed.images.length, imageSources:signed.images,
+        html:original&&originalHelpers
+          ? originalHelpers.renderOriginalHtml(original,signed,effective,cidParts,remoteServerBase(),full)
+          : rewriteReaderContent(html,signed,imagePolicy,cidParts,undefined,window.innerWidth,window.devicePixelRatio),
+      });
+      if (full && !k.original && (urls.length || refs.cids.length) &&
+          (completedBodyScope !== k.scope || bodyPresented() !== presentationScope())) {
+        // The final frame is the sole network image loader, including in direct mode.
+        setBodyPreview({key:k.key,body:result(EMPTY_SIGNED,{...effective,allowDirect:false})});
+      }
+      if (full && refs.cids.some(id=>!cidParts[id])) {
         const readParts=async(properties:string[]):Promise<void>=>{
-          const response = await jmapClient.jmap({ using: [CAP_CORE, CAP_MAIL], methodCalls: [['Email/get', { accountId: k.account, ids: [k.email.id], properties: ['id',...properties], bodyProperties: ['partId','blobId','cid','subParts','type'] }, 'rc-parts']] });
+          const response = await jmapClient.jmap({ using: [CAP_CORE, CAP_MAIL], methodCalls: [['Email/get', { accountId: k.account, ids: [k.email.id], properties: ['id',...properties], bodyProperties: ['partId','blobId','cid','subParts','type'] }, 'rc-parts']] },{signal:request.signal});
           collect(responseFor<{ list: Record<string,unknown>[] }>(response, 'rc-parts').list.find(message=>message['id']===k.email.id));
         };
         try { await readParts(effective.inlineParts?['mailwomanInlineParts']:['bodyStructure','attachments']); } catch { /* Standard metadata and the already loaded message can still resolve its parts. */ }
-        if(effective.inlineParts&&refs.cids.some(id=>!cidParts[id])){
+        if(current()&&effective.inlineParts&&refs.cids.some(id=>!cidParts[id])){
           try{await readParts(['bodyStructure','attachments']);}catch{/* The unresolved references below expose Retry. */}
         }
         if(refs.cids.some(id=>!cidParts[id]))failed=true;
       }
       if (!current()) return cancelled();
-      const rules = JSON.parse(k.hostRules) as ImageHostLists;
-      // A blocked host never loads (not even directly); a trusted host loads while images are on "ask".
-      if (effective.mode === 'direct' && rules.blocked.length > 0) effective = { ...effective, mode: 'proxy', allowDirect: false };
-      const loadsAll = effective.mode === 'proxy' || (effective.mode === 'ask' && k.granted);
-      const urls = !k.imagesOff && k.securityMode === 'full-sanitized' && (loadsAll || effective.mode === 'ask')
-        ? refs.urls.filter(url => { const host = imageHostOf(url); const state = host ? imageHostState(host, rules) : 'ask'; return state !== 'block' && (loadsAll || state === 'allow'); })
-        : [];
-      const parts = k.securityMode === 'full-sanitized' ? [...new Set(refs.cids.map(id => cidParts[id]).filter((id): id is string => Boolean(id)))] : [];
+      const parts = full ? [...new Set(refs.cids.map(id => cidParts[id]).filter((id): id is string => Boolean(id)))] : [];
       let signed = EMPTY_SIGNED;
-      if (urls.length || parts.length) { try { signed = await signContent(k.email.id, { urls, parts }, k.account); } catch { failed = true; } }
+      if (urls.length || parts.length) { try { signed = await signContent(k.email.id, { urls, parts }, k.account, { signal:request.signal }); } catch { failed = true; } }
       if (!current()) return cancelled();
       // The frame is the sole image loader. A parallel batch warmup duplicates
       // its requests and can keep retrying after this message is no longer shown.
-      return { blocked, restored, original:!!original,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:original&&originalHelpers?originalHelpers.originalHtmlReport(original):undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: original&&originalHelpers?originalHelpers.renderOriginalHtml(original,signed,effective,cidParts,remoteServerBase(),k.securityMode==='full-sanitized'):rewriteReaderContent(html, signed, effective, cidParts, undefined, window.innerWidth, window.devicePixelRatio), sanitized, refs,cidParts, policy: effective, failed, images: signed.images.length, imageSources:signed.images };
+      const body=result(signed);
+      completedBodyScope=k.scope;
+      return body;
     },
   );
-  const currentBody = () => { const body = readerBody.state === 'ready' || readerBody.state === 'refreshing' ? readerBody.latest : undefined; return body?.emailId === emailId() && body.account === app.accountId() && body.scope===htmlRenderScope() ? body : undefined; };
+  const pendingBody = () => {
+    const preview=bodyPreview();
+    return readerBody.loading && preview?.key===bodyInput()?.key ? preview?.body : undefined;
+  };
+  createEffect(()=>{
+    const input=bodyInput();
+    if(!input)bodyRequest?.abort();
+    if(!readerBody.loading||bodyPreview()?.key!==input?.key)setBodyPreview(undefined);
+  });
+  const currentBody = () => {
+    const body = pendingBody() ?? (readerBody.state === 'ready' || readerBody.state === 'refreshing' ? readerBody.latest : undefined);
+    return body?.emailId === emailId() && body.account === app.accountId() && body.scope===htmlRenderScope() ? body : undefined;
+  };
   // A quarantine verdict remains visible in the notice after safe HTML is restored.
   // Only unresolved quarantine suppresses the normal image and link controls.
   const bodyAllowsContent=():boolean=>{const body=currentBody();return !!body&&(body.original||!body.blocked||body.restored);};
@@ -1150,7 +1192,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   // Keep consent scoped to identity/content/policy, rather than that transient
   // loading state; rendering remains inert until the current result is ready.
   const linkConsentScope=()=>JSON.stringify([linkAuthority()?.generation,receiptDocumentKey(),htmlRenderScope(),maxsec.effectiveMode(sender()),resourceValue(privacy)??null]);
-  const linksReady=()=>linkAccountCurrent()&&bodyAllowsContent()&&resourceValue(privacy)!==undefined&&!privacy.loading&&!readerBody.loading&&currentBody()!==undefined;
+  const linksReady=()=>linkAccountCurrent()&&bodyAllowsContent()&&resourceValue(privacy)!==undefined&&!privacy.loading&&(!readerBody.loading||pendingBody()!==undefined)&&currentBody()!==undefined;
   const linkSender=()=>app.openEmail()?.from?.length===1?normalizeTrustedLinkSender(sender()):null;
   const senderLinksTrusted=()=>linkAccountCurrent()&&settingsConfirmed()&&linkSender()!==null&&isTrustedLinkSender(linkSender()!,settings());
   const domainLinksTrusted=()=>linkAccountCurrent()&&settingsConfirmed()&&linkSender()!==null&&isTrustedLinkSenderDomain(linkSender()!,settings());
@@ -1503,6 +1545,14 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const bodyReady = (): boolean => bodySrcdoc() !== null;
   const contentPresented=():boolean=>showDecrypt()||frameFailed()||bodyReady()&&bodyPresented()===presentationScope();
   createEffect(()=>{if(contentPresented())setLoadingIndicatorShown(false);});
+  createEffect(()=>{
+    const timing=props.view ? props.view.readTiming?.() : app.readTiming?.();
+    if(!timing||props.active===false||showDecrypt()||frameFailed()||!bodyReady()||bodyPresented()!==presentationScope())return;
+    timing.presented();
+    // The preview has no signed sources. Measure images from the final frame.
+    const progress=currentImageProgress();
+    if(!readerBody.loading&&progress)timing.images(progress);
+  });
   /** The body frame is created once and re-used: the document it was last given stays (hidden, `suspended`) while the next message loads. */
   const frameHtml = createMemo<string | null>((previous) => bodyReady() ? bodySrcdoc() : chromeEmail() !== null ? previous : null, null);
   const frameKey = createMemo<string | undefined>((previous) => bodyReady() ? receiptDocumentKey() : previous);
@@ -1563,6 +1613,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   }
   const remoteLoad = createRemoteImageLoad({
     source: () => {
+      if (pendingBody()) return null;
       const body = currentBody(); const account = app.accountId();
       if (props.active === false || !body || (body.blocked&&!body.restored&&!body.original) || account === null || !fullMode()) return null;
       const p = body.policy;
