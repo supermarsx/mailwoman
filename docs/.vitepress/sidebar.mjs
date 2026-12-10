@@ -68,7 +68,7 @@ const administering=()=>{
  const upgrade=dirItems('deploy/upgrade-notes');
  const groups=[
   group('The admin console',list(['admin/index','admin/client-access','admin/server-metadata','admin/hosting'])),
-  group('Install and upgrade',[...list(['deploy/README','deploy/script','deploy/packaging','deploy/compose-formats','deploy/reverse-proxy']),
+  group('Install and upgrade',[...list(['deploy/README','deploy/script','deploy/tenancy','deploy/packaging','deploy/compose-formats','deploy/reverse-proxy']),
    ...(proxy.length?[group('Reverse-proxy recipes',proxy)]:[]),
    ...list(['deploy/acme','deploy/postgres','deploy/cache','deploy/push','deploy/websocket','deploy/backups','deploy/shells','deploy/desktop','deploy/mobile-android']),
    ...(upgrade.length?[group('Upgrade notes',upgrade)]:[])]),

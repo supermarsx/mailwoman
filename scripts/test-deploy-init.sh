@@ -52,6 +52,25 @@ cmp "$work/first/deploy.env" "$work/single-original.env" || fail 'dry-run change
 cmp "$work/first/app.env" "$work/explicit.env" || fail 'dry-run changed credentials'
 printf 'PASS: full-stack bootstrap, stable private credentials, and migration dry-run without writes\n'
 
+# Dedicated tenants can share one host and keep independent credentials and ports.
+bash "$ROOT/deploy.sh" init --full-stack --no-pull --state-dir "$work/acme" \
+    --project mailwoman-acme --public-url https://mail.acme.example --port 18185 > "$work/acme.log" 2>&1
+bash "$ROOT/deploy.sh" init --full-stack --no-pull --state-dir "$work/bravo" \
+    --project mailwoman-bravo --public-url https://mail.bravo.example --port 18186 > "$work/bravo.log" 2>&1
+for tenant in acme bravo; do
+    grep -qx "PROJECT=mailwoman-$tenant" "$work/$tenant/deploy.env" || fail 'wrong tenant project'
+    grep -qx "PUBLIC_URL=https://mail.$tenant.example" "$work/$tenant/deploy.env" || fail 'wrong tenant origin'
+    grep -qx 'POSTGRES_MAJOR=19' "$work/$tenant/deploy.env" || fail 'wrong PostgreSQL default'
+done
+grep -qx 'PORT=18185' "$work/acme/deploy.env" || fail 'wrong Acme port'
+grep -qx 'PORT=18186' "$work/bravo/deploy.env" || fail 'wrong Bravo port'
+for key in MW_SERVER_KEY MW_ADMIN_PASSWORD MW_STACK_DB_PASSWORD MW_STACK_CACHE_PASSWORD; do
+    first=$(value "$work/acme" "$key")
+    second=$(value "$work/bravo" "$key")
+    [[ -n $first && -n $second && $first != "$second" ]] || fail "tenant isolation failed for $key"
+done
+printf 'PASS: dedicated tenant projects have distinct origins, ports, and credentials\n'
+
 # Existing SQLite deployments can migrate behind either BYO proxy shape. No
 # --domain, Caddy installation, public listener or Docker daemon is required.
 for exposure in external network; do

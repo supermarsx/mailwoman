@@ -452,6 +452,14 @@ pub static CATALOGUE: &[Knob] = &[
         "canonical external origin (cookies, WebAuthn, OAuth)",
     ),
     boot(
+        "MW_REQUIRE_PUBLIC_AUTHORITY",
+        Gr::Listener,
+        Plain,
+        R::Boot,
+        "false",
+        "reject requests addressed to an authority other than MW_PUBLIC_URL, except health probes",
+    ),
+    boot(
         "MW_COOKIE_SECURE",
         Gr::Listener,
         Plain,

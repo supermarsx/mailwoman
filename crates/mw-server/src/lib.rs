@@ -118,6 +118,7 @@ mod health_access;
 mod http_telemetry;
 mod public_asset_cache;
 mod public_asset_compression;
+mod public_authority;
 mod request_history;
 pub mod server_key;
 pub mod sharing;
@@ -1286,6 +1287,7 @@ async fn build_app_inner(
     product_build_info: ProductBuildInfo,
 ) -> anyhow::Result<(Router, PushHandle)> {
     tls::install_crypto_provider();
+    let public_authority = public_authority::PublicAuthority::from_env()?;
     // Refuse the `MW_ADMIN_*` variables nothing applies, check the ones the security
     // policy overlay applies, and set the admin cookie name (t29-e6).
     webhooks::reject_legacy_inbound_secret()?;
@@ -1661,7 +1663,12 @@ async fn build_app_inner(
     // V8 SSO (t9-e3): the shared one-shot pending-flow store (replay/CSRF binding)
     // plus the provider source (store-built in prod; mock in the unit gate).
     let sso_pending = Arc::new(sso::PendingFlows::new(sso::PENDING_TTL));
-    Ok((router(state, mcp_router, v7, sso_source, sso_pending), push))
+    let app = router(state, mcp_router, v7, sso_source, sso_pending);
+    let app = match public_authority {
+        Some(authority) => authority.protect(app),
+        None => app,
+    };
+    Ok((app, push))
 }
 
 /// Seed the snapshots before accepting traffic, then keep them current without

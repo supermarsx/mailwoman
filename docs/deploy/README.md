@@ -12,6 +12,7 @@ Mailwoman is the webmail client and its server; it does not receive or deliver m
 | Docker image | You run containers your own way (Compose, a hosting panel, an orchestrator). | [Docker](#docker) below |
 | Helm chart | Kubernetes. | [Packaging](packaging.md) |
 | Binaries under systemd | A Linux server without containers. | [systemd](#systemd) below |
+| Dedicated tenant stacks | Each organization has its own Mailwoman, PostgreSQL, workers, and public origin. | [Dedicated tenant deployments](tenancy.md) |
 
 Every method runs the same two programs: `mailwoman` (the server, which also serves the web app) and `mw-render` (a worker the server starts to process untrusted message content).
 
