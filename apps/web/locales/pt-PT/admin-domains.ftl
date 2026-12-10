@@ -115,6 +115,8 @@ domain-list-no-match = Nenhum domínio corresponde a esta pesquisa.
 domain-list-status = Estado
 domain-list-connections = Ligações
 domain-list-actions = Ações
+domain-list-connections-enabled = Ligações ativadas ({ $active } de { $total })
+domain-list-actions-for = Ações para { $name }
 
 domain-policy-how-title = Como estas regras decidem o acesso
 domain-policy-how = Estas regras controlam o início de sessão nas caixas de correio deste domínio. O serviço de correio tem de aceitar primeiro as credenciais. Um domínio desativado recusa o início de sessão; caso contrário, qualquer regra correspondente da lista de bloqueios prevalece, mesmo que uma regra da lista de permissões também corresponda.

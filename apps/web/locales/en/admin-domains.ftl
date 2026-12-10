@@ -112,6 +112,8 @@ domain-list-no-match = No domains match this search.
 domain-list-status = Status
 domain-list-connections = Connections
 domain-list-actions = Actions
+domain-list-connections-enabled = Connections enabled ({ $active } of { $total })
+domain-list-actions-for = Actions for { $name }
 
 domain-policy-how-title = How these rules decide access
 domain-policy-how = These rules control mailbox sign-in for this domain. The mail service must accept the credentials first. A disabled domain refuses sign-in; otherwise, any matching blocklist rule wins, even if an allowlist rule also matches.

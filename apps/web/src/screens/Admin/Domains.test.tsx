@@ -74,6 +74,49 @@ describe('Admin Domains editor', () => {
     await screen.findByText('No domains match this search.');
     expect(screen.queryByRole('link', { name: domain.name })).toBeNull();
   });
+  it('summarizes configured connections without claiming disabled connections are enabled', async () => {
+    const listed: DomainDetail = {
+      ...domain,
+      preferred: true,
+      upstream: {
+        version: 2,
+        backends: [
+          { id: 'mail', protocol: 'imap', role: 'mail', endpoint: domain.upstream.imap! },
+          { id: 'sending', protocol: 'smtp', role: 'submission', enabled: false },
+        ],
+      },
+    };
+    renderDomains(service({ list: vi.fn(async () => [listed]) }));
+    const link = await screen.findByRole('link', { name: domain.name });
+    const row = link.closest('tr')!;
+    expect(within(row).getByText('Preferred')).toBeVisible();
+    const details = within(row).getByText(/Connections enabled/).closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    expect(details.querySelector('summary')).toHaveTextContent(/1.*of.*2/);
+    fireEvent.click(details.querySelector('summary')!);
+    await waitFor(() => expect(details).toHaveAttribute('open'));
+    expect(within(details).getByText(/mail\.example\.com:993/)).toBeVisible();
+  });
+  it('stacks domain details and keeps the existing actions together at phone width', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      const api = service({ list: vi.fn(async () => [{ ...domain, aliases: ['alias.example.net'] }]) });
+      renderDomains(api);
+      const list = await screen.findByRole('list', { name: 'Domains' });
+      expect(screen.queryByRole('table', { name: 'Domains' })).toBeNull();
+      expect(within(list).getByText('Connections')).toBeVisible();
+      expect(within(list).getByText('Domain aliases')).toBeVisible();
+      expect(within(list).getByText('alias.example.net')).toBeVisible();
+      const actions = within(list).getByRole('group', { name: /Actions for.*example\.com/ });
+      expect(within(actions).getByRole('link', { name: 'Edit' })).toBeVisible();
+      expect(within(actions).getByRole('link', { name: 'Clone' })).toBeVisible();
+      fireEvent.click(within(actions).getByRole('button', { name: 'Disable domain' }));
+      expect(await screen.findByRole('alertdialog')).toBeVisible();
+      expect(api.enable).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('previews a structured upstream change and applies it with the read ETag', async () => {
     const api = service(); await open(api);
     fireEvent.input(screen.getByRole('textbox', { name: 'IMAP Host' }), { target: { value: 'new.example.com' } });

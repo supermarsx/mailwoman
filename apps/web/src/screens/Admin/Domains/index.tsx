@@ -10,15 +10,13 @@ import { useShell } from '../shell/context.ts';
 import { AdminProblemError } from '../shell/adminApi.ts';
 import { ConfirmDialog } from '../shell/ConfirmDialog.tsx';
 import * as css from '../admin.css.ts';
-import * as ux from '../shell/ux.css.ts';
-import { DataTable } from '../shell/DataTable.tsx';
+import { DomainList } from './DomainList.tsx';
 import { GuidedDomain } from './GuidedDomain.tsx';
 import { BackendEditor } from './BackendEditor.tsx';
 import {DomainOverview} from './DomainOverview.tsx';
 import { BackendList } from './BackendList.tsx';
 import {AliasEditor} from './AliasEditor.tsx';
 import {AliasTable} from './AliasTable.tsx';
-import * as pages from './pages.css.ts';
 import { TransportFields } from './TransportFields.tsx';
 import { AuthFields } from './AuthFields.tsx';
 import { Icon } from '../../../components/Icon.tsx';
@@ -143,20 +141,15 @@ export function Domains(props: { service?: DomainsApi }): JSX.Element {
       <p class={css.note}>{t('domain-editor-intro')}</p>
       <Show when={status()?.blockedAccounts.total}><section class={css.card} aria-label={t('domain-editor-blocked-title')}><h3>{t('domain-editor-blocked-title')}</h3><p>{t('domain-editor-blocked-count', { count: status()!.blockedAccounts.total })}</p><For each={status()!.blockedAccounts.byDomain}>{row => <div class={css.listRow}><div><strong>{row.domain}</strong><p>{t('domain-editor-blocked-domain-count', { count: row.accounts })}</p><Show when={row.seenHost}><p>{t('domain-editor-import-host', { host: row.seenHost! })}</p></Show></div><Show when={canWrite()}><a class="btn" href={hrefFor(sectionPath('domains', [row.domain]))} onClick={e => { e.preventDefault(); void shell.router.navigate(sectionPath('domains', [row.domain])); }}>{t('domain-editor-configure', { name: row.domain })}</a></Show></div>}</For></section></Show>
       <Show when={!selected() && !creating()}>
-        <Show when={canWrite()}><div class={ux.pageActions}>
-          <button type="button" class="btn btn--primary" onClick={() => void shell.router.navigate(sectionPath('domains', ['new']))}><Icon name="plus" /> {t('domain-list-quick-add')}</button>
-          <button type="button" class="btn" onClick={() => void shell.router.navigate(sectionPath('domains', ['new', 'guided']))}><Icon name="settings" /> {t('domain-list-guided-add')}</button>
-        </div></Show>
-        <DataTable caption={t('admin-domains-title')} rows={rows().filter(row => [row.name, ...(row.aliases ?? [])].some(value => value.toLowerCase().includes(filter().trim().toLowerCase())))} rowKey={row => row.name}
-          state={!ready() ? 'loading' : 'ready'} emptyText={filter() ? t('domain-list-no-match') : t('admin-domains-empty')}
-          search={{ label: t('domain-list-search'), value: filter(), onSearch: setFilter }}
-          columns={[
-            { id: 'domain', header: t('admin-domains-name'), cell: d => <a class={pages.domainLink} href={hrefFor(sectionPath('domains', [d.name]))} onClick={e => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); if (!busy()) select(d.name); }}><Icon name="domains" /><span>{d.name}</span></a> },
-            { id: 'aliases', header: t('domain-editor-aliases'), cell: d => <Show when={d.aliases?.length} fallback={<span>{t('domain-editor-none')}</span>}><ul class={pages.aliasList}><For each={d.aliases}>{alias => <li>{alias}</li>}</For></ul></Show> },
-            { id: 'status', header: t('domain-list-status'), cell: d => <div class={pages.domainStatus}><span>{d.enabled ? t('domain-editor-enabled') : t('domain-editor-disabled')}</span><Show when={d.preferred}><span class={pages.domainMeta}>{t('domain-editor-preferred')}</span></Show></div> },
-            { id: 'connections', header: t('domain-list-connections'), cell: d => <span class={pages.domainConnections}>{summary('upstream', d)}</span> },
-          ]}
-          rowActionsHeader={t('domain-list-actions')} rowActions={d => <div class={pages.domainActions}><Show when={canWrite()}><button type="button" class={`btn btn--ghost ${ux.iconAction}`} title={d.enabled ? t('domain-editor-disable') : t('domain-editor-enable')} aria-label={d.enabled ? t('domain-editor-disable') : t('domain-editor-enable')} disabled={busy()} onClick={() => void listMutation(d, 'toggle')}><Icon name={d.enabled ? 'disable' : 'enable'} /></button><a class={`btn btn--ghost ${ux.iconAction}`} title={t('domain-list-edit')} aria-label={t('domain-list-edit')} href={hrefFor(sectionPath('domains', [d.name, 'connections']))} onClick={e => { e.preventDefault(); void shell.router.navigate(sectionPath('domains', [d.name, 'connections'])); }}><Icon name="edit" /></a></Show><Show when={canUpstream() && canPolicy()}><a class={`btn btn--ghost ${ux.iconAction}`} title={t('domain-list-clone')} aria-label={t('domain-list-clone')} href={hrefFor(sectionPath('domains', [d.name, 'clone']))} onClick={e => { e.preventDefault(); setCloneName(''); void shell.router.navigate(sectionPath('domains', [d.name, 'clone'])); }}><Icon name="clone" /></a></Show><Show when={can('domains.delete')}><button type="button" class={`btn btn--ghost ${ux.iconAction}`} title={t('admin-delete')} aria-label={t('admin-delete')} disabled={busy()} onClick={() => void listMutation(d, 'delete')}><Icon name="delete" /></button></Show></div>}
+        <DomainList
+          rows={rows()} filter={filter()} onFilter={setFilter} busy={busy()}
+          canWrite={canWrite()} canClone={canUpstream() && canPolicy()} canDelete={can('domains.delete')}
+          add={guided => void shell.router.navigate(sectionPath('domains', guided ? ['new', 'guided'] : ['new']))}
+          open={select}
+          edit={name => void shell.router.navigate(sectionPath('domains', [name, 'connections']))}
+          clone={name => { setCloneName(''); void shell.router.navigate(sectionPath('domains', [name, 'clone'])); }}
+          mutate={(row, action) => void listMutation(row, action)}
+          connectionDetails={row => summary('upstream', row)}
         />
       </Show>
       <Show when={selected() || creating()}><button type="button" class="btn" onClick={() => { void shell.router.navigate(sectionPath('domains')).then(ok => { if (ok) { setSelected(undefined); setCreating(false); setName(''); } }); }}>{t('domain-editor-back-list')}</button></Show>
