@@ -136,8 +136,12 @@ mail-decrypt-failed = 解密失败
 # The line above the quoted original of a reply.
 mail-quote-attribution = { $name } 于 { $date } 写道：
 mail-quote-attribution-undated = { $name } 写道：
+mail-quote-gmail-attribution = { $date } { $time }，{ $name } 写道：
+mail-quote-apple-mail-attribution = { $date }，{ $time }，{ $name } 写道：
+mail-quote-thunderbird-attribution = { $name } 于 { $date } { $time } 写道：
 # The header block above a forwarded original.
 mail-forward-heading = ---------- 转发的邮件 ----------
+mail-forward-apple-mail-heading = 转发邮件开始：
 mail-forward-from = 发件人：{ $addr }
 mail-forward-date = 日期：{ $date }
 mail-forward-subject = 主题：{ $subject }

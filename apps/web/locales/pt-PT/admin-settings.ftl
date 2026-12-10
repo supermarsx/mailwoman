@@ -700,7 +700,7 @@ admin-settings-key-mail-external-recipient-warning = Aviso de destinatário exte
 admin-settings-help-mail-external-recipient-warning = Desativado, avisar ou exigir confirmação no editor de mensagens. Abrange Para, Cc e Bcc. É uma salvaguarda do editor de mensagens, não uma restrição de entrega no servidor.
 admin-settings-key-mail-trusted-recipient-domains = Domínios de destinatários fidedignos
 admin-settings-help-mail-trusted-recipient-domains = Até 100 domínios de destinatários exatos. O domínio da identidade de envio selecionada também é considerado fidedigno. As entradas inválidas nunca concedem confiança. Bloqueie esta definição para impedir substituições pelos utilizadores.
-admin-settings-help-mail-quote-style = Utilizar respostas com citação clássica ou cabeçalhos de mensagem ao estilo do Outlook. Isto define a predefinição do utilizador; bloqueie-a para impor o estilo. Os rascunhos existentes não são alterados.
+admin-settings-help-mail-quote-style = Defina o estilo de cabeçalho para novas respostas e reencaminhamentos. Bloqueie esta definição para impor o estilo. Os rascunhos existentes conservam o texto.
 
 admin-settings-key-signin-anti-bot-mode = Proteção contra bots no início de sessão
 admin-settings-help-signin-anti-bot-mode = Verificação de prova de trabalho alojada localmente: desativada, caixa de correio, administração ou todos. Não é contactado nenhum serviço de verificação externo.

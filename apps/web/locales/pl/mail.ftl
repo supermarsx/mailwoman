@@ -145,8 +145,12 @@ mail-decrypt-failed = Odszyfrowanie nie powiodło się
 # The line above the quoted original of a reply.
 mail-quote-attribution = { $date }, { $name } napisał(a):
 mail-quote-attribution-undated = { $name } napisał(a):
+mail-quote-gmail-attribution = Dnia { $date } o { $time } { $name } napisał(a):
+mail-quote-apple-mail-attribution = Dnia { $date }, o { $time }, { $name } napisał(a):
+mail-quote-thunderbird-attribution = { $name } napisał(a) dnia { $date } o { $time }:
 # The header block above a forwarded original.
 mail-forward-heading = ---------- Przekazana wiadomość ----------
+mail-forward-apple-mail-heading = Początek przekazanej wiadomości:
 mail-forward-from = Od: { $addr }
 mail-forward-date = Data: { $date }
 mail-forward-subject = Temat: { $subject }

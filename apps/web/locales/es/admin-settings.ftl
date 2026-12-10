@@ -625,7 +625,7 @@ admin-settings-help-mail-external-recipient-warning = Desactivado, avisar o exig
 # -- Machine translation (2026-11): added to match en ---------------------
 admin-settings-key-mail-trusted-recipient-domains = Dominios de destinatarios de confianza
 admin-settings-help-mail-trusted-recipient-domains = Hasta 100 dominios de destinatario exactos. El dominio de la identidad de envío seleccionada también es de confianza. Las entradas no válidas nunca otorgan confianza. Bloquee este ajuste para impedir que los usuarios lo sustituyan.
-admin-settings-help-mail-quote-style = Use respuestas citadas clásicas o cabeceras de mensaje al estilo de Outlook. Esto fija el valor predeterminado del usuario; bloquéelo para imponer el estilo. Los borradores existentes no cambian.
+admin-settings-help-mail-quote-style = Define el estilo de cabecera para las respuestas y los reenvíos nuevos. Bloquea este ajuste para aplicarlo a todos. Los borradores existentes conservan su texto.
 admin-settings-key-signin-anti-bot-mode = Protección contra bots en el inicio de sesión
 admin-settings-help-signin-anti-bot-mode = Verificación de prueba de trabajo autoalojada: off, mailbox, admin o all. No se contacta ningún servicio de verificación externo.
 admin-settings-key-signin-anti-bot-difficulty = Trabajo de verificación del inicio de sesión

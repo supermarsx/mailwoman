@@ -142,8 +142,12 @@ mail-decrypt-failed = Falha ao descriptografar
 # The line above the quoted original of a reply.
 mail-quote-attribution = Em { $date }, { $name } escreveu:
 mail-quote-attribution-undated = { $name } escreveu:
+mail-quote-gmail-attribution = Em { $date } às { $time }, { $name } escreveu:
+mail-quote-apple-mail-attribution = Em { $date }, às { $time }, { $name } escreveu:
+mail-quote-thunderbird-attribution = { $name } escreveu em { $date } às { $time }:
 # The header block above a forwarded original.
 mail-forward-heading = ---------- Mensagem encaminhada ----------
+mail-forward-apple-mail-heading = Início da mensagem encaminhada:
 mail-forward-from = De: { $addr }
 mail-forward-date = Data: { $date }
 mail-forward-subject = Assunto: { $subject }

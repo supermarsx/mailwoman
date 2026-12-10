@@ -12,6 +12,11 @@
 // which is on the entry chunk, and the schema's libraries are not.
 
 import { blockedImageKind } from '../../viewers/imagePlaceholders.ts';
+import type { Email, EmailAddress } from '../../api/jmap-types.ts';
+import { rawT, stripIsolates } from '../../i18n';
+import { formatDate, formatDateTime, formatTime } from '../../i18n/format.ts';
+import type { ReplyMode } from './reply.ts';
+import { isQuoteStyle, type QuoteStyle } from './quoteStyle.ts';
 
 /** What the reader displayed for the message being quoted. `html` wins when
  *  both are given; neither (an encrypted message not yet decrypted) quotes
@@ -27,6 +32,84 @@ export interface QuoteSource {
 export interface Quote {
   html: string;
   text: string;
+}
+
+type HeaderField = { label: string; value: string };
+export type MessageQuoteHeader =
+  | { kind: 'reply'; attribution: string }
+  | { kind: 'forward'; lines: [string, ...string[]] }
+  | { kind: 'outlook'; fields: [HeaderField, ...HeaderField[]] };
+
+function quoteAddresses(addresses: EmailAddress[] | null): string {
+  return stripIsolates((addresses ?? []).map(address => address.name
+    ? `${address.name} <${address.email}>`
+    : address.email).join(', '));
+}
+
+function replyAttribution(style: Exclude<QuoteStyle, 'outlook'>, author: EmailAddress | undefined, sentAt: string, date: string): string {
+  const shortName = stripIsolates(author?.name?.trim() ? author.name : author?.email ?? '');
+  const name = author && (style === 'gmail' || style === 'apple-mail') ? quoteAddresses([author]) : shortName;
+  if (!date) return rawT('mail-quote-attribution-undated', { name });
+  if (style === 'classic') return rawT('mail-quote-attribution', { date, name });
+  const time = formatTime(sentAt);
+  if (style === 'gmail') {
+    const weekdayDate = formatDate(sentAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+    return rawT('mail-quote-gmail-attribution', { date: weekdayDate, time, name });
+  }
+  if (style === 'apple-mail') return rawT('mail-quote-apple-mail-attribution', { date: formatDate(sentAt), time, name });
+  return rawT('mail-quote-thunderbird-attribution', { date: formatDate(sentAt, { dateStyle: 'short' }), time, name });
+}
+
+/** Snapshot the header when opening a draft so a later image inclusion reuses
+ * the same style, date and text that the composer originally received. */
+export function messageQuoteHeader(
+  email: Pick<Email, 'from' | 'to' | 'cc' | 'subject' | 'sentAt' | 'receivedAt'>,
+  mode: ReplyMode,
+  value: unknown,
+): MessageQuoteHeader {
+  const style = isQuoteStyle(value) ? value : 'classic';
+  const sentAt = email.sentAt ?? email.receivedAt ?? '';
+  const date = formatDateTime(sentAt);
+  if (style !== 'outlook' && mode !== 'forward') {
+    return { kind: 'reply', attribution: replyAttribution(style, email.from?.[0], sentAt, date) };
+  }
+  const from = quoteAddresses(email.from);
+  const to = quoteAddresses(email.to);
+  const cc = email.cc ?? [];
+  const subject = stripIsolates(email.subject ?? '');
+  if (style === 'outlook') {
+    return { kind: 'outlook', fields: [
+      { label: rawT('mail-quote-header-from'), value: from },
+      ...(date ? [{ label: rawT('mail-quote-header-sent'), value: date }] : []),
+      { label: rawT('mail-quote-header-to'), value: to },
+      ...(cc.length ? [{ label: rawT('mail-quote-header-cc'), value: quoteAddresses(cc) }] : []),
+      { label: rawT('mail-quote-header-subject'), value: subject },
+    ] };
+  }
+  const fromLine = rawT('mail-forward-from', { addr: from });
+  const dateLine = date ? [rawT('mail-forward-date', { date })] : [];
+  const subjectLine = rawT('mail-forward-subject', { subject });
+  const toLine = rawT('mail-forward-to', { addr: to });
+  const ccLine = cc.length ? [rawT('mail-forward-cc', { addr: quoteAddresses(cc) })] : [];
+  if (style === 'apple-mail') {
+    return { kind: 'forward', lines: [rawT('mail-forward-apple-mail-heading'), fromLine, subjectLine, ...dateLine, toLine, ...ccLine] };
+  }
+  if (style === 'thunderbird') {
+    return { kind: 'forward', lines: [rawT('mail-forward-heading'), subjectLine, ...dateLine, fromLine, toLine, ...ccLine] };
+  }
+  return { kind: 'forward', lines: [rawT('mail-forward-heading'), fromLine, ...dateLine, subjectLine, toLine, ...ccLine] };
+}
+
+export function quoteHeaderAnchor(header: MessageQuoteHeader): string {
+  if (header.kind === 'reply') return header.attribution;
+  if (header.kind === 'forward') return header.lines[0];
+  return `${header.fields[0].label} ${header.fields[0].value}`;
+}
+
+export function quoteForMessage(source: QuoteSource, header: MessageQuoteHeader): Promise<Quote> {
+  if (header.kind === 'reply') return quoteForReply(source, header.attribution);
+  if (header.kind === 'forward') return quoteForForward(source, header.lines);
+  return quoteForOutlook(source, header.fields);
 }
 
 /** Elements removed whole, with their content, before the Rust policy runs:

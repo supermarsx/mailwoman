@@ -134,7 +134,11 @@ mail-decrypt-failed = Error al descifrar
 # -- Reply and forward: text written into the outgoing message --------------
 mail-quote-attribution = El { $date }, { $name } escribió:
 mail-quote-attribution-undated = { $name } escribió:
+mail-quote-gmail-attribution = El { $date } a las { $time }, { $name } escribió:
+mail-quote-apple-mail-attribution = El { $date }, a las { $time }, { $name } escribió:
+mail-quote-thunderbird-attribution = { $name } escribió el { $date } a las { $time }:
 mail-forward-heading = ---------- Mensaje reenviado ----------
+mail-forward-apple-mail-heading = Inicio del mensaje reenviado:
 mail-forward-from = De: { $addr }
 mail-forward-date = Fecha: { $date }
 mail-forward-subject = Asunto: { $subject }

@@ -139,8 +139,12 @@ mail-decrypt-failed = Ontsleutelen mislukt
 # The line above the quoted original of a reply.
 mail-quote-attribution = Op { $date } schreef { $name }:
 mail-quote-attribution-undated = { $name } schreef:
+mail-quote-gmail-attribution = Op { $date } om { $time } schreef { $name }:
+mail-quote-apple-mail-attribution = Op { $date }, om { $time }, schreef { $name }:
+mail-quote-thunderbird-attribution = { $name } schreef op { $date } om { $time }:
 # The header block above a forwarded original.
 mail-forward-heading = ---------- Doorgestuurd bericht ----------
+mail-forward-apple-mail-heading = Begin doorgestuurd bericht:
 mail-forward-from = Van: { $addr }
 mail-forward-date = Datum: { $date }
 mail-forward-subject = Onderwerp: { $subject }

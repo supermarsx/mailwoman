@@ -186,7 +186,7 @@ Composing and replies has seven tabs. How to write and send a message is describ
 | **Recipient separator** | **Comma** or **Semicolon**. | Comma | [`mail.compose.recipientSeparator`](/admin/settings#mail.compose.recipientSeparator) |
 | **Message header (To, Cc, Subject)** | **Always show**, **Fold to a summary line**, or **Fold while I write the body**. A folded header shows one line such as To: Ana +2 and opens when you click it or a field needs attention. | Always show | [`mail.compose.headerCollapse`](/admin/settings#mail.compose.headerCollapse) |
 | **Fold the header after writing (seconds)** | When the body has had focus for this long and the header has a recipient and a subject, it folds. 0 turns this off. | 0 | [`mail.compose.headerAutoCollapseSeconds`](/admin/settings#mail.compose.headerAutoCollapseSeconds) |
-| **Reply and forward header style** | **Classic quoted reply** or **Outlook-style header**, which adds From, Sent, To, Cc and Subject above the original message. Existing drafts are unchanged. | Classic quoted reply | [`mail.quoteStyle`](/admin/settings#mail.quoteStyle) |
+| **Reply and forward header style** | Choose **Classic quoted reply**, **Outlook**, **Gmail**, **Apple Mail** or **Thunderbird**. This changes how the original message is introduced in new replies and inline forwards. Existing drafts keep their text. | Classic quoted reply | [`mail.quoteStyle`](/admin/settings#mail.quoteStyle) |
 
 ### Checks before sending
 

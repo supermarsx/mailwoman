@@ -134,7 +134,11 @@ mail-decrypt-failed = Entschlüsselung fehlgeschlagen
 # -- Reply and forward: text written into the outgoing message --------------
 mail-quote-attribution = Am { $date } schrieb { $name }:
 mail-quote-attribution-undated = { $name } schrieb:
+mail-quote-gmail-attribution = Am { $date } um { $time } schrieb { $name }:
+mail-quote-apple-mail-attribution = Am { $date }, um { $time } Uhr, schrieb { $name }:
+mail-quote-thunderbird-attribution = { $name } schrieb am { $date } um { $time }:
 mail-forward-heading = ---------- Weitergeleitete Nachricht ----------
+mail-forward-apple-mail-heading = Anfang der weitergeleiteten Nachricht:
 mail-forward-from = Von: { $addr }
 mail-forward-date = Datum: { $date }
 mail-forward-subject = Betreff: { $subject }

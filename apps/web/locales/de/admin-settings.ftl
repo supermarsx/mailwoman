@@ -625,7 +625,7 @@ admin-settings-help-mail-external-recipient-warning = Aus, warnen oder im Editor
 # -- Machine translation (2026-11): added to match en ---------------------
 admin-settings-key-mail-trusted-recipient-domains = Vertrauenswürdige Empfänger-Domains
 admin-settings-help-mail-trusted-recipient-domains = Bis zu 100 exakte Empfänger-Domains. Auch die Domain der gewählten Absenderidentität gilt als vertrauenswürdig. Ungültige Einträge schaffen nie Vertrauen. Sperren Sie diese Einstellung, um Überschreibungen durch Benutzer zu verhindern.
-admin-settings-help-mail-quote-style = Verwenden Sie klassisch zitierte Antworten oder Nachrichten-Header im Outlook-Stil. Dies legt den Standard der Benutzer fest; sperren Sie ihn, um den Stil durchzusetzen. Bestehende Entwürfe bleiben unverändert.
+admin-settings-help-mail-quote-style = Legt den Header-Stil für neue Antworten und Weiterleitungen fest. Sperren Sie diese Einstellung, um den Stil durchzusetzen. Bestehende Entwürfe behalten ihren Text.
 admin-settings-key-signin-anti-bot-mode = Bot-Schutz bei der Anmeldung
 admin-settings-help-signin-anti-bot-mode = Selbst gehostete Proof-of-Work-Prüfung: off, mailbox, admin oder all. Es wird kein externer Prüfdienst kontaktiert.
 admin-settings-key-signin-anti-bot-difficulty = Rechenaufwand der Anmeldeprüfung

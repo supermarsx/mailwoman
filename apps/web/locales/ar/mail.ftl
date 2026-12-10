@@ -146,7 +146,11 @@ mail-decrypt-failed = فشل فك التشفير
 # -- Reply and forward: text written into the outgoing message --------------
 mail-quote-attribution = في { $date }، كتب { $name }:
 mail-quote-attribution-undated = كتب { $name }:
+mail-quote-gmail-attribution = في { $date } الساعة { $time }، كتب { $name }:
+mail-quote-apple-mail-attribution = في { $date }، عند الساعة { $time }، كتب { $name }:
+mail-quote-thunderbird-attribution = كتب { $name } في { $date } الساعة { $time }:
 mail-forward-heading = ---------- رسالة مُعاد توجيهها ----------
+mail-forward-apple-mail-heading = بداية الرسالة المُعاد توجيهها:
 mail-forward-from = من: { $addr }
 mail-forward-date = التاريخ: { $date }
 mail-forward-subject = الموضوع: { $subject }

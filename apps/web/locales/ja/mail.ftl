@@ -131,7 +131,11 @@ mail-decrypt-failed = 復号に失敗しました
 # -- Reply and forward: text written into the outgoing message --------------
 mail-quote-attribution = { $date }、{ $name } さんは書きました：
 mail-quote-attribution-undated = { $name } さんは書きました：
+mail-quote-gmail-attribution = { $date } { $time } に { $name } さんは書きました：
+mail-quote-apple-mail-attribution = { $date } の { $time } に、{ $name } さんは書きました：
+mail-quote-thunderbird-attribution = { $name } さんが { $date } { $time } に書きました：
 mail-forward-heading = ---------- 転送メッセージ ----------
+mail-forward-apple-mail-heading = 転送メッセージの開始：
 mail-forward-from = 差出人：{ $addr }
 mail-forward-date = 日時：{ $date }
 mail-forward-subject = 件名：{ $subject }

@@ -78,6 +78,17 @@ it('preserves the administrator lock on the default From visibility', () => {
   expect(screen.getByRole('checkbox',{name:'Show From when composing'})).toBeDisabled();
 });
 
+it('saves each incoming-message header style through the user preference', () => {
+  render(() => <ComposePreferences />);
+  const choice = screen.getByRole('combobox', { name: t('settings-quote-style') });
+  expect(choice).toHaveValue('classic');
+  for (const style of ['gmail', 'apple-mail', 'thunderbird']) {
+    expect(within(choice).getByRole('option', { name: t(`settings-quote-${style}`) })).toHaveValue(style);
+    fireEvent.change(choice, { target: { value: style } });
+    expect(handles.save).toHaveBeenLastCalledWith('mail.quoteStyle', style);
+  }
+});
+
 it('offers the four policies for each pre-send check and saves the choice', () => {
   render(() => <ComposePreferences />);
   fireEvent.click(screen.getByRole('tab',{name:t('settings-compose-card-checks')}));

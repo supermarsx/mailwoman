@@ -3182,7 +3182,7 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "mail.quoteStyle",
-        Kind::Enum(&["classic", "outlook"]),
+        Kind::Enum(&["classic", "outlook", "gmail", "apple-mail", "thunderbird"]),
         "\"classic\"",
         GDU,
         "mail",
@@ -12788,6 +12788,20 @@ mod tests {
         assert!(validate(def, &json!(true), "/value").is_ok());
         assert!(validate(def, &json!(false), "/value").is_ok());
         assert!(validate(def, &json!("true"), "/value").is_err());
+    }
+
+    #[test]
+    fn quote_style_accepts_the_web_presets_and_keeps_the_legacy_default() {
+        let def = lookup("mail.quoteStyle").unwrap();
+        assert_eq!(def.scopes, Scopes::GlobalDomainUser);
+        assert_eq!(def.default_value(), json!("classic"));
+        for style in ["classic", "outlook", "gmail", "apple-mail", "thunderbird"] {
+            assert_eq!(
+                validate(def, &json!(style), "/value").unwrap(),
+                json!(style)
+            );
+        }
+        assert!(validate(def, &json!("unknown"), "/value").is_err());
     }
 
     #[test]

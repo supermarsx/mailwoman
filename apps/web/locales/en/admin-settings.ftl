@@ -702,7 +702,7 @@ admin-settings-key-mail-external-recipient-warning = External recipient warning
 admin-settings-help-mail-external-recipient-warning = Off, warn, or require confirmation in the composer. Covers To, Cc and Bcc. This is a composer safeguard, not a server delivery restriction.
 admin-settings-key-mail-trusted-recipient-domains = Trusted recipient domains
 admin-settings-help-mail-trusted-recipient-domains = Up to 100 exact recipient domains. The selected sending identity's domain is also trusted. Invalid entries never grant trust. Lock this setting to prevent user overrides.
-admin-settings-help-mail-quote-style = Use classic quoted replies or Outlook-style message headers. This sets the user default; lock it to enforce the style. Existing drafts are unchanged.
+admin-settings-help-mail-quote-style = Set the header style for new replies and forwards. Lock this setting to enforce it. Existing drafts keep their text.
 
 admin-settings-key-signin-anti-bot-mode = Sign-in bot protection
 admin-settings-help-signin-anti-bot-mode = Self-hosted proof-of-work verification: off, mailbox, admin, or all. No external verification service is contacted.

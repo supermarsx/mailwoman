@@ -625,7 +625,7 @@ admin-settings-help-mail-external-recipient-warning = Désactivé, avertir, ou e
 # -- Machine translation (2026-11): added to match en ---------------------
 admin-settings-key-mail-trusted-recipient-domains = Domaines de destinataires de confiance
 admin-settings-help-mail-trusted-recipient-domains = Jusqu'à 100 domaines de destinataires exacts. Le domaine de l'identité d'envoi sélectionnée est aussi de confiance. Les entrées non valides n'accordent jamais la confiance. Verrouillez ce paramètre pour empêcher les remplacements par les utilisateurs.
-admin-settings-help-mail-quote-style = Utilisez des réponses citées classiques ou des en-têtes de message de style Outlook. Cela définit la valeur par défaut des utilisateurs ; verrouillez-la pour imposer le style. Les brouillons existants ne changent pas.
+admin-settings-help-mail-quote-style = Définit le style d’en-tête pour les nouvelles réponses et les nouveaux transferts. Verrouillez ce réglage pour l’imposer. Les brouillons existants conservent leur texte.
 admin-settings-key-signin-anti-bot-mode = Protection anti-robots à la connexion
 admin-settings-help-signin-anti-bot-mode = Vérification par preuve de travail auto-hébergée : off, mailbox, admin ou all. Aucun service de vérification externe n'est contacté.
 admin-settings-key-signin-anti-bot-difficulty = Travail de vérification à la connexion

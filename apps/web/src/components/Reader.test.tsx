@@ -353,6 +353,34 @@ describe('Reader: Reply, Reply all, Forward', () => {
     });
   });
 
+  it.each([
+    ['gmail', /^On .+ at .+, Alice Example <alice@example.org> wrote:$/, '---------- Forwarded message ----------', ['From', 'Date', 'Subject', 'To', 'Cc']],
+    ['apple-mail', /^On .+, at .+, Alice Example <alice@example.org> wrote:$/, 'Begin forwarded message:', ['From', 'Subject', 'Date', 'To', 'Cc']],
+    ['thunderbird', /^Alice Example wrote on .+ at .+:$/, '---------- Forwarded message ----------', ['Subject', 'Date', 'From', 'To', 'Cc']],
+  ] as const)('uses the %s preference for replies and inline forwards', async (style, expectedReply, heading, fields) => {
+    const { onCompose } = await openReader({ ...ORIGINAL, bcc: [{ name: null, email: 'private@example.org' }] });
+    await loadSettings({ refresh: true, fetcher: async () => new Response(JSON.stringify({
+      settings: { 'mail.quoteStyle': { value: style, source: 'user', locked: false } },
+    }), { headers: { 'content-type': 'application/json' } }) });
+    try {
+      const reply = await click('Reply', onCompose);
+      const attribution = reply.bodyText.split('\n')[2];
+      expect(attribution).toMatch(expectedReply);
+      expect(reply.bodyHtml).toContain('<blockquote');
+      expect(reply.imageOffer).toMatchObject({ anchor: attribution, kind: 'reply' });
+      expect(reply.inReplyTo).toEqual(['orig@example.org']);
+      onCompose.mockClear();
+
+      const forward = await click('Forward', onCompose);
+      const lines = forward.bodyText.trimStart().split('\n');
+      expect(lines[0]).toBe(heading);
+      expect(lines.slice(1, 6).map(line => line.split(':')[0])).toEqual(fields);
+      expect(forward.bodyHtml).toContain('Alice Example &lt;alice@example.org&gt;');
+      expect(forward.bodyText).not.toContain('private@example.org');
+      expect(forward.imageOffer).toMatchObject({ anchor: heading, kind: 'tail' });
+    } finally { clearSettings(); }
+  });
+
   it('Reply all: the other To and Cc recipients, without any of the user’s own addresses', async () => {
     const { onCompose } = await openReader(ORIGINAL);
     const initial = await click('Reply all', onCompose);

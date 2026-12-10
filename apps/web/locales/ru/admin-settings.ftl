@@ -637,7 +637,7 @@ admin-settings-key-mail-trusted-recipient-domains = Доверенные дом�
 admin-settings-help-mail-trusted-recipient-domains = До 100 точных доменов получателей. Домен выбранной личности отправителя также считается доверенным. Недопустимые записи никогда не дают доверия. Заблокируйте эту настройку, чтобы пользователи не могли её переопределять.
 
 # -- Machine translation (2026-11): added to match en ---------------------
-admin-settings-help-mail-quote-style = Использовать классические ответы с цитированием или заголовки писем в стиле Outlook. Это задаёт значение по умолчанию для пользователя; заблокируйте его, чтобы принудительно применить стиль. Существующие черновики не меняются.
+admin-settings-help-mail-quote-style = Задаёт стиль заголовка для новых ответов и пересылок. Заблокируйте настройку, чтобы применять стиль принудительно. Текст существующих черновиков сохранится.
 admin-settings-key-signin-anti-bot-mode = Защита входа от ботов
 admin-settings-help-signin-anti-bot-mode = Собственная проверка proof-of-work: off, mailbox, admin или all. Внешняя служба проверки не используется.
 admin-settings-key-signin-anti-bot-difficulty = Объём работы проверки входа

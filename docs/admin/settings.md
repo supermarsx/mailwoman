@@ -2281,7 +2281,7 @@ Global password sign-in retry cooldown, 0–300 seconds, default 3. Applies to m
 <a id="mail.quoteStyle"></a>
 ### `mail.quoteStyle`
 
-Default `classic`; choose `outlook` for structured From, Sent, To, Cc and Subject headers in replies and forwards. Global, domain and user scope. Administrators can lock the default. Only newly opened compositions change; existing drafts retain their content.
+The default is `classic`. Choose `outlook` for structured From, Sent, To, Cc and Subject headers, or `gmail`, `apple-mail` or `thunderbird` for those clients' familiar attribution and inline forward formats. The setting is available globally, per domain and per user. Administrators can lock it. Newly opened replies and inline forwards use the selected style, and existing drafts retain their content.
 
 <a id="mail.externalRecipientWarning"></a>
 ### `mail.externalRecipientWarning`
@@ -4670,7 +4670,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.compose.autoaddmentionrecipients"></a>[`mail.compose.autoAddMentionRecipients`](#mail.compose.autoAddMentionRecipients) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.compose.autochiprecipients"></a>[`mail.compose.autoChipRecipients`](#mail.compose.autoChipRecipients) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.compose.recipientseparator"></a>[`mail.compose.recipientSeparator`](#mail.compose.recipientSeparator) | one of `comma`, `semicolon` | `"comma"` | server, domain, user |  | Applied by the web app only. |
-| <a id="mail.quotestyle"></a>[`mail.quoteStyle`](#mail.quoteStyle) | one of `classic`, `outlook` | `"classic"` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.quotestyle"></a>[`mail.quoteStyle`](#mail.quoteStyle) | one of `classic`, `outlook`, `gmail`, `apple-mail`, `thunderbird` | `"classic"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.quickreply"></a>[`mail.quickReply`](#mail.quickReply) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.requestreadreceipt"></a>[`mail.requestReadReceipt`](#mail.requestReadReceipt) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.requestdeliveryreceipt"></a>[`mail.requestDeliveryReceipt`](#mail.requestDeliveryReceipt) | on or off | `false` | server, domain, user |  | Applied by the web app only. |

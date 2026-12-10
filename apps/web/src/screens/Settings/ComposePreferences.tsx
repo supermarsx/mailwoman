@@ -10,6 +10,7 @@ import { isCheckPolicy, type CheckPolicy } from '../../components/compose/sendCh
 import { isRecipientSeparator, type RecipientSeparator } from '../../components/compose/recipientChips.ts';
 import { DEFAULT_HEADER_PRIORITY, HEADER_LABELS, HEADER_SOURCES, isReplyFromMode, parseHeaderPriority, type ReplyFromMode } from '../../components/compose/replyIdentity.ts';
 import { HEADER_COLLAPSE_DEFAULT, HEADER_COLLAPSE_MODES, isHeaderCollapseMode, type HeaderCollapseMode } from '../../components/compose/headerCollapse.ts';
+import { QUOTE_STYLES, isQuoteStyle, type QuoteStyle } from '../../components/compose/quoteStyle.ts';
 import { useSetting } from './useSetting.ts';
 import { SelectRow, type CardSpec, ToggleRow } from './layout/rows.tsx';
 import { SettingRow } from './layout/SettingRow.tsx';
@@ -60,7 +61,7 @@ export const COMPOSE_CARDS: readonly CardSpec[] = [
 
 export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:()=>void}): JSX.Element {
   onMount(()=>{void loadCatalog('settings');void loadCatalog('settings-policy');void loadCatalog('mentions');});
-  const quote = useSetting<'classic'|'outlook'>('mail.quoteStyle', 'classic', (v): v is 'classic'|'outlook' => v === 'classic' || v === 'outlook');
+  const quote = useSetting<QuoteStyle>('mail.quoteStyle', 'classic', isQuoteStyle);
   const showFrom = useSetting<boolean>('mail.showFrom', false);
   const replyFrom = useSetting<ReplyFromMode>('mail.replyFromMode', 'match', isReplyFromMode);
   const headerOrder = useSetting<string[]>('mail.replyFrom.headerPriority', DEFAULT_HEADER_PRIORITY.map(source => HEADER_LABELS[source]), (v): v is string[] => Array.isArray(v) && v.every(item => typeof item === 'string'));
@@ -127,7 +128,7 @@ export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:
       <SelectRow id="recipient-separator" label={t('settings-recipient-separator')} handle={separator} accept={isRecipientSeparator} options={(['comma', 'semicolon'] as const).map(v => ({ value: v, label: t(`settings-recipient-separator-${v}`) }))} />
       <SelectRow id="header-collapse" label={t('settings-header-collapse')} help={t('settings-header-collapse-help')} handle={headerCollapse} accept={isHeaderCollapseMode} options={HEADER_COLLAPSE_MODES.map(v => ({ value: v, label: t(`settings-header-collapse-${v}`) }))} />
       <SettingRow controlId="header-auto-collapse" label={t('settings-header-auto-collapse')} help={t('settings-header-auto-collapse-help')} handle={headerAutoCollapse}>{d => <input id="header-auto-collapse" class={css.input} type="number" min="0" max="60" value={headerAutoCollapse.value()} disabled={!headerAutoCollapse.entry() || headerAutoCollapse.locked() || headerAutoCollapse.saving()} aria-describedby={d()} onChange={e => { const n = e.currentTarget.valueAsNumber; if (Number.isInteger(n) && n >= 0 && n <= 60) void headerAutoCollapse.set(n); }} />}</SettingRow>
-      <SelectRow id="quote-style" label={t('settings-quote-style')} help={t('settings-quote-help')} handle={quote} accept={(v): v is 'classic' | 'outlook' => v === 'classic' || v === 'outlook'} options={[{ value: 'classic', label: t('settings-quote-classic') }, { value: 'outlook', label: t('settings-quote-outlook') }]} />
+      <SelectRow id="quote-style" label={t('settings-quote-style')} help={t('settings-quote-help')} handle={quote} accept={isQuoteStyle} options={QUOTE_STYLES.map(value => ({ value, label: t(`settings-quote-${value}`) }))} />
     </SettingsCard>},
       {id:'checks',label:'settings-compose-card-checks',cards:['compose-card-checks'],content:<SettingsCard id="compose-card-checks" title={t('settings-compose-card-checks')} description={t('settings-check-help')}>
       <For each={CHECK_ROWS}>{row => <CheckPolicyField settingKey={row.key} id={row.id} label={row.label} />}</For>

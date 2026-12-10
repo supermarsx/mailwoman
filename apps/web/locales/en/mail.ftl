@@ -184,8 +184,12 @@ mail-decrypt-failed = Decryption failed
 # The line above the quoted original of a reply.
 mail-quote-attribution = On { $date }, { $name } wrote:
 mail-quote-attribution-undated = { $name } wrote:
+mail-quote-gmail-attribution = On { $date } at { $time }, { $name } wrote:
+mail-quote-apple-mail-attribution = On { $date }, at { $time }, { $name } wrote:
+mail-quote-thunderbird-attribution = { $name } wrote on { $date } at { $time }:
 # The header block above a forwarded original.
 mail-forward-heading = ---------- Forwarded message ----------
+mail-forward-apple-mail-heading = Begin forwarded message:
 mail-forward-from = From: { $addr }
 mail-forward-date = Date: { $date }
 mail-forward-subject = Subject: { $subject }

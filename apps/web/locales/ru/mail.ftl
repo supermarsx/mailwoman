@@ -145,8 +145,12 @@ mail-decrypt-failed = Не удалось расшифровать
 # The line above the quoted original of a reply.
 mail-quote-attribution = { $date }, { $name } пишет:
 mail-quote-attribution-undated = { $name } пишет:
+mail-quote-gmail-attribution = { $date } в { $time } { $name } пишет:
+mail-quote-apple-mail-attribution = { $date }, в { $time }, { $name } пишет:
+mail-quote-thunderbird-attribution = { $name } пишет { $date } в { $time }:
 # The header block above a forwarded original.
 mail-forward-heading = ---------- Пересылаемое сообщение ----------
+mail-forward-apple-mail-heading = Начало пересылаемого сообщения:
 mail-forward-from = От: { $addr }
 mail-forward-date = Дата: { $date }
 mail-forward-subject = Тема: { $subject }

@@ -102,7 +102,7 @@ import {newCid} from './compose/inlineImages.ts';
 import type {StoredInlineImage} from './compose/drafts-store.ts';
 import { CAP_CORE, CAP_MAIL } from '../api/jmap-types.ts';
 import { CAP_CRYPTO, CAP_SECURITY } from '../api/crypto-types.ts';
-import type { Email, EmailAddress } from '../api/jmap-types.ts';
+import type { Email } from '../api/jmap-types.ts';
 import { SenderBrandMark } from '../brands/SenderBrandMark.tsx';
 import type { SecurityVerdict, SignatureVerdict } from '../api/security-types.ts';
 import {
@@ -157,8 +157,7 @@ import {
   type ComposeInitial,type ComposeImageOffer,type ImageContext,
   type ReplyMode,
 } from './compose/reply.ts';
-import type { QuoteSource } from './compose/quote.ts';
-import { stripIsolates } from '../i18n/index.ts';
+import type { MessageQuoteHeader, QuoteSource } from './compose/quote.ts';
 
 // The crypto/security JMAP surface (`SecurityVerdict/get`, `SenderControl/set`)
 // is not exposed on `AppState`, so this component drives it over its own client
@@ -247,18 +246,6 @@ function plainTextOf(email: Email, includePreview = true): string {
 
 const MessageTranslation = lazy(() => import('../modules/assist/MessageTranslation.tsx'));
 const AutomaticMessageTranslation = lazy(async () => ({default: (await import('../modules/assist/MessageTranslation.tsx')).AutomaticMessageTranslation}));
-
-function addressList(addrs: EmailAddress[] | null): string {
-  if (addrs === null || addrs.length === 0) return '';
-  return addrs.map((a) => (a.name && a.name.length > 0 ? `${a.name} <${a.email}>` : a.email)).join(', ');
-}
-
-/** A message date as the attribution line and the forwarded header show it,
- *  in the app's locale like the message list's dates. Empty when unreadable. */
-function quoteDate(iso: string | null | undefined): string {
-  if (iso === null || iso === undefined) return '';
-  return formatDateTime(iso);
-}
 
 const announced = new Set<string>();
 /** True the first time `key` is seen; the set is bounded so a long session cannot grow it. */
@@ -1285,7 +1272,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       }}:{}),
     };
   }
-  async function composeFrom(email: Email, mode: ReplyMode,preparation:{account:string;signal:AbortSignal;current:()=>boolean},forced?:{shown:{source:QuoteSource;decrypted:boolean};context:ImageContext}): Promise<ComposeInitial> {
+  async function composeFrom(email: Email, mode: ReplyMode,preparation:{account:string;signal:AbortSignal;current:()=>boolean},forced?:{shown:{source:QuoteSource;decrypted:boolean};context:ImageContext;header:MessageQuoteHeader}): Promise<ComposeInitial> {
     if (mode === 'forward' && effectiveSettings()['mail.forwardMode']?.value === 'attachment') {
       if (!email.blobId) throw new Error('Original message is unavailable');
       return {
@@ -1296,7 +1283,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         source: {emailId: email.id, keyword: '$forwarded'},
       };
     }
-    const { quoteForReply, quoteForForward, quoteForOutlook } = await import('./compose/quote.ts');
+    const { messageQuoteHeader, quoteForMessage, quoteHeaderAnchor } = await import('./compose/quote.ts');
+    const header = forced?.header ?? messageQuoteHeader(email, mode, effectiveSettings()['mail.quoteStyle']?.value);
     const shown = forced?.shown ?? displayedContent(email);
     if(forced)shown.source={...shown.source};
     let inline:StoredInlineImage[]=[];
@@ -1333,11 +1321,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         // from what the reader showed now, whichever message is on screen later.
         const policyLocked=settingsNow['mail.replyImages']?.locked===true;
         const listLocked=settingsNow['mail.replyImageTrustedDomains']?.locked===true;
-        const captured={shown:{source:{...shown.source},decrypted:shown.decrypted},context};
+        const captured={shown:{source:{...shown.source},decrypted:shown.decrypted},context,header};
         imageOffer={
           domain:domain??'',
           canTrust:domain!==null&&!policyLocked&&!listLocked,
-          anchor:'',kind:'reply',
+          anchor:quoteHeaderAnchor(header),kind:header.kind==='reply'?'reply':'tail',
           include:async(signal)=>{
             const account=preparation.account;
             let next;try{next=await composeFrom(email,mode,{account,signal,current:()=>!signal.aborted&&app.accountId()===account},captured);}finally{flushGrantRefresh();}
@@ -1352,31 +1340,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         };
       }
     }
-    const author = email.from?.[0];
-    const authorName = stripIsolates((author?.name ?? '').trim() !== '' ? author!.name! : (author?.email ?? ''));
-    const date = quoteDate(email.sentAt ?? email.receivedAt);
-    const outlook = effectiveSettings()['mail.quoteStyle']?.value === 'outlook';
-    const outlookFields = [
-      { label: rawT('mail-quote-header-from'), value: stripIsolates(addressList(email.from)) },
-      ...(date ? [{ label: rawT('mail-quote-header-sent'), value: date }] : []),
-      { label: rawT('mail-quote-header-to'), value: stripIsolates(addressList(email.to)) },
-      ...((email.cc ?? []).length ? [{ label: rawT('mail-quote-header-cc'), value: stripIsolates(addressList(email.cc ?? null)) }] : []),
-      { label: rawT('mail-quote-header-subject'), value: stripIsolates(email.subject ?? '') },
-    ];
-
     if (mode === 'forward') {
-      const lines = [
-        rawT('mail-forward-heading'),
-        rawT('mail-forward-from', { addr: stripIsolates(addressList(email.from)) }),
-        ...(date !== '' ? [rawT('mail-forward-date', { date })] : []),
-        rawT('mail-forward-subject', { subject: stripIsolates(email.subject ?? '') }),
-        rawT('mail-forward-to', { addr: stripIsolates(addressList(email.to)) }),
-        ...((email.cc ?? []).length > 0
-          ? [rawT('mail-forward-cc', { addr: stripIsolates(addressList(email.cc ?? null)) })]
-          : []),
-      ];
-      if(imageOffer){imageOffer.kind='tail';imageOffer.anchor=outlook?`${outlookFields[0]!.label} ${outlookFields[0]!.value}`:lines[0]!;}
-      const quote = outlook ? await quoteForOutlook(shown.source, outlookFields) : await quoteForForward(shown.source, lines);
+      const quote = await quoteForMessage(shown.source, header);
       const parts = (email as { attachments?: AttachmentPart[] }).attachments ?? [];
       return {
         mode,
@@ -1409,12 +1374,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       addresses: [...app.identities().map((i) => i.email), ...(app.me() !== null ? [app.me()!.username] : [])],
     };
     const recipients = replyRecipients(email, mode, own);
-    const attribution =
-      date !== ''
-        ? rawT('mail-quote-attribution', { date, name: authorName })
-        : rawT('mail-quote-attribution-undated', { name: authorName });
-    if(imageOffer){imageOffer.kind=outlook?'tail':'reply';imageOffer.anchor=outlook?`${outlookFields[0]!.label} ${outlookFields[0]!.value}`:attribution;}
-    const quote = outlook ? await quoteForOutlook(shown.source, outlookFields) : await quoteForReply(shown.source, attribution);
+    const quote = await quoteForMessage(shown.source, header);
     return {
       mode,
       to: formatAddressList(recipients.to),
