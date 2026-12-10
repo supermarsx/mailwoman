@@ -273,13 +273,12 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
       const unsupported=res.methodResponses.some(([name,args,id])=>id==='i'&&name==='error'&&args['type']==='unknownMethod');
       if(unsupported){setIdentities([]);return;}
       const result=responseFor<IdentityGetResponse>(res,'i');
-      if(options?.strict&&!Array.isArray(result.list))throw new Error('Invalid Identity/get response');
-      setIdentities(result.list??[]);
+      if(result.accountId!==acct||!Array.isArray(result.list))throw new Error('Invalid Identity/get response');
+      setIdentities([...result.list]);
     } catch (cause) {
       if(options?.strict)throw cause;
-      // Server lacks Identity/get (e.g. a bare IMAP server or the V0 mock):
-      // fall back to no configured identities rather than breaking compose.
-      if(read===identitiesRead)setIdentities([]);
+      // Keep the last confirmed choices during a temporary request failure.
+      // An unsupported method above is the confirmed empty case.
     }
   }
 

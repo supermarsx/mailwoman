@@ -8,7 +8,7 @@ import {seedOfflineHttp} from '../offline/httpCache.ts';
 import {settings,settingsConfirmed} from '../api/settings.ts';
 import {accountUiPreferences} from '../api/accountPreferences.ts';
 import {preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
-import {identityChange} from '../api/identityChanges.ts';
+import {identityChange,startIdentityChanges} from '../api/identityChanges.ts';
 import {createFamilyIncomingMail} from '../realtime/familyIncomingMail.ts';
 import {activeLinkedMailbox} from '../api/linkedMailboxSession.ts';
 import {createIncomingMail,type IncomingMail} from '../realtime/incomingMail.ts';
@@ -187,6 +187,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
   });
   startMailboxSessionActivity();
   const outbox = accountScopedSlice(ctx,createOutboxSlice);
+  onCleanup(startIdentityChanges());
   createEffect(on(identityChange,owner=>{
     if(owner&&owner===preferenceAccount())void outbox.loadIdentities({strict:true}).catch(()=>undefined);
   },{defer:true}));

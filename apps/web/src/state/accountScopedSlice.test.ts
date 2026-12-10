@@ -12,14 +12,14 @@ describe('private slice authority lifetime',()=>{
   it('clears cached identities and resolves discovery again for same-ID different realms',async()=>{
     activateAccountPreferences('same','msa1_parent_verified');
     const transport=client();
-    vi.mocked(transport.jmap).mockResolvedValueOnce({methodResponses:[['Identity/get',{list:[{id:'parent-only',email:'parent@example.org',name:'Parent'}]},'i']],sessionState:'p'});
+    vi.mocked(transport.jmap).mockResolvedValueOnce({methodResponses:[['Identity/get',{accountId:'same',list:[{id:'parent-only',email:'parent@example.org',name:'Parent'}]},'i']],sessionState:'p'});
     await createRoot(async dispose=>{try{
       const outbox=accountScopedSlice({client:transport,showToast:vi.fn()},createOutboxSlice);
       await outbox.loadIdentities();
       expect(outbox.identities()[0]?.id).toBe('parent-only');
       activateAccountPreferences('same','msa1_child_verified');
       expect(outbox.identities()).toEqual([]);
-      vi.mocked(transport.jmap).mockResolvedValueOnce({methodResponses:[['Identity/get',{list:[{id:'child-only',email:'child@example.org',name:'Child'}]},'i']],sessionState:'c'});
+      vi.mocked(transport.jmap).mockResolvedValueOnce({methodResponses:[['Identity/get',{accountId:'same',list:[{id:'child-only',email:'child@example.org',name:'Child'}]},'i']],sessionState:'c'});
       await outbox.loadIdentities();
       expect(outbox.identities()[0]?.id).toBe('child-only');
       expect(transport.session).toHaveBeenCalledTimes(2);

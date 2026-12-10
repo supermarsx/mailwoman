@@ -26,6 +26,7 @@ import { reportOffline } from '../offline/runtime.ts';
 import { clearSettings, loadSettings } from '../api/settings.ts';
 import {clearFeatures,loadFeatures} from '../state/features.ts';
 import {draftEditorState} from '../api/accountDrafts.ts';
+import { SettingsService } from '../screens/Settings/service.ts';
 
 // Resolved UI mocks can keep consecutive cases entirely in microtasks. Yield
 // to Node's event loop so Vitest can receive the task-update IPC acknowledgements
@@ -302,7 +303,8 @@ describe('Compose', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     try {
-      const app = createOwnedAppState(makeClient({ identities: IDENTITIES }));
+      const identities = [...IDENTITIES];
+      const app = createOwnedAppState(makeClient({ identities }));
       await app.login({ username: 'me@example.org', password: 'p' });
       await app.loadIdentities();
       await allowSendChecks({ 'mail.replyFrom.useVirtualIdentity': { value: true, source: 'user', locked: false }, 'realtime.actions.preferWebSocket': { value: false, source: 'user', locked: false } });
@@ -313,6 +315,11 @@ describe('Compose', () => {
       expect(fetcher.mock.calls.some(([url]) => url.includes('/api/account/identities'))).toBe(false);
       if (authorized) {
         expect(screen.getByLabelText(/^From address for this message/)).toHaveValue(alias);
+        identities.push({ ...IDENTITIES[1]!, id:'saved-alias', email:alias, name:'Saved reply profile' });
+        await app.loadIdentities({ strict:true });
+        await waitFor(() => expect(screen.queryByLabelText(/^From address for this message/)).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name:'From' }));
+        expect(await screen.findByLabelText('From')).toHaveValue('saved-alias');
       } else {
         expect(screen.queryByLabelText(/^From address for this message/)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'From' }));
@@ -330,6 +337,63 @@ describe('Compose', () => {
     // option named after each identity's signature.
     expect(within(select).getByRole('option', { name: /Work/ })).toBeInTheDocument();
     expect(within(select).getByRole('option', { name: /Personal/ })).toBeInTheDocument();
+  });
+
+  it('updates the live From snapshot after Settings saves without changing a manually selected sender', async () => {
+    let identities = IDENTITIES.map((row, index) => ({ ...row, isDefault: index === 0 }));
+    const client = makeClient();
+    const otherJmap = client.jmap;
+    client.jmap = async (body, options) => {
+      if (body.methodCalls.some(([method]) => method === 'Identity/get')) {
+        return { methodResponses: [['Identity/get', {accountId:'acct1', list: identities.map(row => ({...row}))}, 'i']], sessionState:'s' };
+      }
+      return otherJmap(body, options);
+    };
+    const service = new SettingsService(async (url, init) => {
+      if (url.endsWith('/default')) {
+        identities = identities.map(row => ({ ...row, isDefault: row.id === 'id2' }));
+        return json({ ok: true });
+      }
+      if (init?.method !== 'POST') return json({ identities });
+      const saved = JSON.parse(String(init.body)) as { id: string; email: string; name: string };
+      identities = identities.map(row => row.id === saved.id ? { ...row, ...saved } : row);
+      return json({ ok: true, id: saved.id });
+    });
+    const app = createOwnedAppState(client);
+    await app.login({username:'me@example.org',password:'p'});
+    await app.loadIdentities();
+    const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
+    const view = render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined}/></AppContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name:'From' }));
+    const select = await screen.findByLabelText('From') as HTMLSelectElement;
+    expect(select).toHaveValue('');
+    fireEvent.change(select, { target:{ value:'id1' } });
+
+    await service.upsertIdentity({ id:'id1', name:'Updated personal', email:'updated@example.org' });
+    await within(select).findByRole('option', { name:/Updated personal.*updated@example.org/ });
+    expect(within(select).queryByRole('option', { name:/Personal.*me@example.org/ })).toBeNull();
+    expect(select).toHaveValue('id1');
+    expect(await service.listIdentities()).toContainEqual(expect.objectContaining({ id:'id1', email:'updated@example.org' }));
+
+    await service.makeIdentityDefault('id2');
+    await waitFor(() => expect(select.options[0]).toHaveTextContent('work@corp.example'));
+    expect(select).toHaveValue('id1');
+    saveDraft({ id:'restored-sender', accountId:'acct1', storageAuthority:'test-storage-authority-acct1',
+      identityId:'id1', bodyFormat:'plain', bodyText:'Saved text', bodyHtml:'', to:'friend@corp.example',
+      subject:'Saved draft', savedAt:Date.now() });
+    view.unmount();
+    render(() => <AppContext.Provider value={app}><Compose resumeDraftId="restored-sender" onClose={() => undefined}/></AppContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name:'From' }));
+    const restored = await screen.findByLabelText('From');
+    await waitFor(() => expect(restored).toHaveValue('id1'));
+    expect(within(restored).getByRole('option', { name:/Updated personal.*updated@example.org/ })).toBeVisible();
+    fireEvent.change(restored, { target:{ value:'' } });
+    fireEvent.input(screen.getByLabelText('To'), { target:{value:'friend@corp.example'} });
+    fireEvent.input(screen.getByRole('textbox', { name:'Subject' }), { target:{value:'Use the new default'} });
+    fireEvent.click(screen.getByRole('button', { name:'Send' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      identity: expect.objectContaining({ id:'id2', email:'work@corp.example' }),
+    })));
   });
 
   it('confirms a custom sender with Enter and moves to To without submitting',async()=>{

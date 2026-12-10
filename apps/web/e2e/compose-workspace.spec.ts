@@ -13,6 +13,47 @@ test.describe('compose and settings workspace',()=>{
   server=await preview({build:options,preview:{host:'127.0.0.1',port:0}});origin=server.resolvedUrls!.local[0]!;
  });
  test.afterAll(async()=>{if(!server)return;if('closeAllConnections' in server.httpServer)server.httpServer.closeAllConnections();await new Promise<void>(resolve=>server.httpServer.close(()=>resolve()));});
+ test('keeps the selected From identity after an edit in another tab',async({page,context})=>{
+  let identities=[
+   {id:'personal',name:'Personal',email:'me@example.org',isDefault:true},
+   {id:'work',name:'Work',email:'work@example.org',isDefault:false},
+  ];
+  await context.route('**/api/**',async route=>{
+   const request=route.request(),path=new URL(request.url()).pathname;
+   if(path==='/api/account/identities'){
+    if(request.method()==='POST'){
+     const saved=request.postDataJSON() as {id:string;name:string;email:string};
+     identities=identities.map(row=>row.id===saved.id?{...row,...saved}:row);
+     await route.fulfill({json:{ok:true,id:saved.id}});return;
+    }
+    await route.fulfill({json:{identities}});return;
+   }
+   await route.fulfill({json:path==='/api/settings'?{settings:{'mail.showFrom':{value:true,source:'user',locked:false}}}:path==='/api/account/signatures'?{signatures:[]} : {}});
+  });
+  await page.goto(origin+'?identity-workspace');
+  const compose=page.locator('form.compose');
+  await expect(compose).toBeVisible();
+  const from=compose.locator('.compose__from-row select');
+  await from.selectOption('work');
+  await expect(from).toHaveValue('work');
+
+  const settings=await context.newPage();
+  try{
+   await settings.goto(origin+'?settings-workspace&identity-workspace');
+   await settings.getByTestId('settings-workspace-pane').evaluate((node:HTMLElement)=>{
+    node.style.height='500px';
+    node.style.width='100%';
+   });
+   await settings.getByTestId('identity-base').filter({hasText:'work@example.org'}).getByRole('button',{name:'Edit'}).click();
+   await settings.getByLabel('Display name',{exact:true}).fill('Renamed work');
+   await settings.getByLabel('Email address',{exact:true}).fill('updated@example.org');
+   await settings.getByTestId('identity-save').click();
+   await expect(settings.getByTestId('identity-list')).toContainText('updated@example.org');
+   await expect(from.locator('option[value="work"]')).toContainText('updated@example.org');
+   await expect(from.locator('option[value="work"]')).toContainText('Renamed work');
+   await expect(from).toHaveValue('work');
+  }finally{await settings.close();}
+ });
  test('compose fields and actions are compact, one header toggle works, and body clearing is undoable',async({page,browserName})=>{
   await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
   await page.goto(origin+'?compose-workspace');
@@ -87,7 +128,7 @@ test.describe('compose and settings workspace',()=>{
   await expect(format).toBeHidden();
   await expect(message.getByTestId('html-view-group')).toBeAttached();
   const order=await message.locator('[data-ribbon-group]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
-  expect(order).toEqual(['rt-group-message-format','compose-message-attach','message-compose-group-signature','compose-group-message-type','compose-group-recipients','compose-message-labels','compose-group-drafts','html-view-group']);
+  expect(order).toEqual(['message-compose-group-signature','compose-message-attach','rt-group-message-format','compose-group-message-type','compose-group-recipients','compose-message-labels','compose-group-drafts','html-view-group']);
   await expect(format.getByTestId('rt-paste').locator('xpath=ancestor::*[@data-ribbon-item][1]')).toHaveAttribute('data-ribbon-item','small');
   const editor=compose.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
   await editor.fill('Bom dia, gostaria de confirmar se podemos reunir amanhã para falar sobre os próximos passos do projeto.');

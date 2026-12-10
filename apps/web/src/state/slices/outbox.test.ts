@@ -401,7 +401,8 @@ describe('outbox slice', () => {
       await o.loadIdentities();jmap.mockRejectedValueOnce(new Error('Offline'));
       await expect(o.loadIdentities({strict:true})).rejects.toThrow('Offline');expect(o.identities()[0]?.id).toBe(IDENTITY.id);
       jmap.mockResolvedValueOnce({methodResponses:[['Identity/get',{accountId:'acct1'},'i']],sessionState:'s'});await expect(o.loadIdentities({strict:true})).rejects.toThrow('Invalid Identity/get response');expect(o.identities()[0]?.id).toBe(IDENTITY.id);
-      jmap.mockRejectedValueOnce(new Error('Offline'));await o.loadIdentities();expect(o.identities()).toEqual([]);
+      jmap.mockResolvedValueOnce({methodResponses:[['Identity/get',{accountId:'other',list:[]},'i']],sessionState:'s'});await expect(o.loadIdentities({strict:true})).rejects.toThrow('Invalid Identity/get response');
+      jmap.mockRejectedValueOnce(new Error('Offline'));await o.loadIdentities();expect(o.identities()).toEqual([IDENTITY]);
     });
   });
   it('keeps an explicitly unsupported Identity/get compatible with strict discovery',async()=>{

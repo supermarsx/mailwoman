@@ -8,13 +8,15 @@ import {Settings} from '../src/screens/Settings.tsx';
 import {createSettingsNavigation} from '../src/screens/Settings/navigation.tsx';
 import {makeContactsClient,defaultSeed} from '../src/modules/contacts/mockClient.ts';
 import {ToastRegion} from '../src/components/toast/ToastRegion.tsx';
-import {CAP_MAIL} from '../src/api/jmap-types.ts';
+import {CAP_MAIL,type Identity} from '../src/api/jmap-types.ts';
+import {apiFetch} from '../src/api/http.ts';
 import '../src/styles/app.css';
 import '../src/styles/workspace.css.ts';
 import '../src/components/detachedWorkspace.css.ts';
 import '../src/theme/themes.css.ts';
 
 const query=new URLSearchParams(location.search),outboxWorkspace=query.has('outbox-workspace');
+const identityWorkspace=query.has('identity-workspace');
 const client=makeContactsClient(defaultSeed()),jmap=client.jmap,session=client.session;
 const sendAt=new Date(Date.now()+86_400_000).toISOString();
 const submissions=[
@@ -42,6 +44,12 @@ client.jmap=async(request,options)=>{
  }
  const response=await jmap(request,options);
  for(const call of response.methodResponses){
+  if(identityWorkspace&&call[0]==='Identity/get'){
+   const profiles=await apiFetch('/api/account/identities',{cache:'no-store'});
+   const {identities}=await profiles.json() as {identities:Identity[]};
+   call[1]={accountId:'acct1',state:'s',notFound:[],list:identities};
+   continue;
+  }
   if(call[0]==='Identity/get')call[1]={accountId:'acct1',state:'s',notFound:[],list:[{id:'identity',name:'Sender',email:'me@example.org',replyTo:null,sentMailboxId:null,signatureText:'Mailwoman Team\nteam@example.org',signatureHtml:'<p><strong>Mailwoman Team</strong><br>team@example.org</p>',signatureFormat:'html'},{id:'work',name:'Work',email:'work@example.org',replyTo:null,sentMailboxId:null,signatureText:'Work Team',signatureHtml:null,signatureFormat:'plain'}]};
   if(call[0]==='Mailbox/get')call[1]={accountId:'acct1',state:'s',notFound:[],list:[{id:'inbox',name:'Inbox',role:'inbox',parentId:null,sortOrder:0,totalEmails:0,unreadEmails:0}]};
   if(call[0]==='Email/query')call[1]={accountId:'acct1',queryState:'q',position:0,total:0,ids:[]};
@@ -53,6 +61,6 @@ render(()=>{
  const app=createAppState(client),[ready,setReady]=createSignal(false);
  onMount(()=>{void app.login({username:'me@example.org',password:'fixture'}).then(async()=>{await app.loadIdentities();setReady(true);});});
  return <AppContext.Provider value={app}><Show when={ready()}><Show when={query.has('settings-workspace')} fallback={outboxWorkspace?<Suspense fallback={<p data-testid="outbox-pane-loading">Loading</p>}><Outbox/></Suspense>:<Compose onClose={()=>{}}/>}>
-  <section class="workspace-pane" data-testid="settings-workspace-pane"><div class="detached-workspace__home"><div class="detached-workspace__portal"><Settings embedded navigation={createSettingsNavigation({section:'appearance'})} onClose={()=>{}}/></div></div></section>
+  <section class="workspace-pane" data-testid="settings-workspace-pane"><div class="detached-workspace__home"><div class="detached-workspace__portal"><Settings embedded navigation={createSettingsNavigation({section:identityWorkspace?'identities':'appearance'})} onClose={()=>{}}/></div></div></section>
  </Show></Show><ToastRegion/></AppContext.Provider>;
 },document.getElementById('root')!);

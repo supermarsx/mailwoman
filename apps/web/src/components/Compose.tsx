@@ -343,6 +343,8 @@ export function Compose(props: DraftAttachmentHandlers & {
   let remoteAbort:AbortController|undefined;
 
   const [identityId, setIdentityId] = createSignal<string>('');
+  const [fromControl, setFromControl] = createSignal<HTMLSelectElement>();
+  const configuredDefaultIdentity = createMemo(() => defaultIdentity(app.identities().filter(item => item.isDefault)));
   const [identitiesLoaded, setIdentitiesLoaded] = createSignal(false);
   const [resolvingReplySender, setResolvingReplySender] = createSignal(false);
   let replySenderRequest: AbortController | undefined;
@@ -359,15 +361,18 @@ export function Compose(props: DraftAttachmentHandlers & {
   // mail.replyFromMode: a reply or forward starts from the identity the original was sent to.
   const [autoPick, setAutoPick] = createSignal<ReplyIdentityChoice | null>(null);
   let identityTouched = false;
-  let autoPicked = false;
+  let automaticVirtualSender: string | undefined;
+  let pendingVirtualSender: string | undefined;
   function cancelReplySender(): void {
     replySenderRequest?.abort();
     replySenderRequest = undefined;
+    pendingVirtualSender = undefined;
     setResolvingReplySender(false);
   }
   onCleanup(() => replySenderRequest?.abort());
   const pickIdentity = (value: string): void => {
     identityTouched = true;
+    automaticVirtualSender = undefined;
     cancelReplySender();
     setAutoPick(null);
     setIdentityId(value);
@@ -375,7 +380,19 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [importance,setImportance]=createSignal<'high'|'normal'|'low'>(((v:unknown)=>v==='high'||v==='low'?v:'normal')(settings()['mail.compose.priority.default']?.value));
   const [tagIds, setTagIds] = createSignal<string[]>([]);
   const [customFrom, setCustomFrom] = createSignal(false);
+  const identity = createMemo(() => identityId()
+    ? app.identities().find((i) => i.id === identityId()) ?? null
+    : configuredDefaultIdentity() ?? null);
+  const effectiveSenderAddress = () => customFrom() ? fromOverride() : identity()?.email ?? app.me()?.username ?? '';
   const fromSelection = () => customFrom() ? '__custom_from__' : identityId();
+  createEffect(() => {
+    // The browser may reset a select when a refreshed list replaces its
+    // option elements, even when the draft still selects the same identity.
+    app.identities();
+    const control = fromControl();
+    const selection = fromSelection();
+    if (control && control.value !== selection) control.value = selection;
+  });
   const fromHelpId = createUniqueId();
   // The composer ribbon (t38; shared with the signature editor, t49): the open
   // tab, and the slots where the editor's groups join each tab.
@@ -425,7 +442,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     if(!featSentFolder())return null;
     const folders=writableFolders(app.mailboxes());
     const choice=sentCopyFolder()===NO_SENT_COPY?{kind:'none' as const}:sentCopyFolder()?{kind:'folder' as const,folder:sentCopyFolder()}:undefined;
-    return {folders,result:resolveSentFolder({...(choice?{choice}:{}),policy:sentPolicy(),identityId:identityId(),recipients:parseRecipients([to(),cc(),bcc()].join(',')).map(r=>r.email),subject:subject(),writable:new Set(folders.keys()),sent:'sent'})};
+    return {folders,result:resolveSentFolder({...(choice?{choice}:{}),policy:sentPolicy(),identityId:customFrom()?'':identity()?.id??'',recipients:parseRecipients([to(),cc(),bcc()].join(',')).map(r=>r.email),subject:subject(),writable:new Set(folders.keys()),sent:'sent'})};
   });
   const skipSentCopy=()=>{const r=sentResolution();return r!==null&&r.result.skip;};
   const policySentCopy=()=>{const r=sentResolution();if(r===null||r.result.skip||r.result.source==='default'||r.result.fellBackFrom!==undefined)return '';return r.folders.get(r.result.folder)??'';};
@@ -743,39 +760,58 @@ export function Compose(props: DraftAttachmentHandlers & {
     }
   }
 
-  createEffect(() => {
+  createEffect(on(() => {
+    const prefs = settings();
+    return [app.identities(), identitiesLoaded(), settingsConfirmed(), prefs['mail.replyFromMode']?.value,
+      prefs['mail.replyFrom.headerPriority']?.value, prefs['mail.replyFrom.useVirtualIdentity']?.value] as const;
+  }, ([list, loaded, confirmed, configured, configuredPriority, allowVirtual]) => {
     const received = initial?.received;
-    const list = app.identities();
-    if (autoPicked || identityTouched || !received || initial?.mode === 'new' || (list.length === 0 && !identitiesLoaded()) || identityId() !== '' || customFrom() || !settingsConfirmed()) return;
-    const configured = settings()['mail.replyFromMode']?.value;
+    if (identityTouched || !received || initial?.mode === 'new' || (!list.length && !loaded) || !confirmed) return;
     const mode: ReplyFromMode = isReplyFromMode(configured) ? configured : 'match';
-    autoPicked = true;
-    const priority = parseHeaderPriority(settings()['mail.replyFrom.headerPriority']?.value);
-    const choice = chooseReplyIdentity(list, received, mode, priority);
-    if (choice.identityId !== null) {
-      setIdentityId(choice.identityId);
-      setAutoPick(choice);
+    if (mode === 'keep') {
+      cancelReplySender();
+      setAutoPick(null);
+      return;
     }
-    if (initial?.mode === 'forward' || (mode !== 'match' && mode !== 'ask') || settings()['mail.replyFrom.useVirtualIdentity']?.value !== true) return;
-    const address = virtualReplyAddress(received, priority, choice);
+    const priority = parseHeaderPriority(configuredPriority);
+    const choice = chooseReplyIdentity(list, received, mode, priority);
+    const candidate = initial.mode !== 'forward' && (mode === 'match' || mode === 'ask') && allowVirtual === true
+      ? virtualReplyAddress(received, priority, choice) : undefined;
+    const address = candidate && isMailbox(candidate) && !list.some(item => bareAddress(item.email) === candidate)
+      ? candidate : undefined;
+    if (address && automaticVirtualSender === address) return;
+    const alreadyResolving = !!address && pendingVirtualSender === address;
+    if (!alreadyResolving) cancelReplySender();
+    batch(() => {
+      if (automaticVirtualSender !== undefined) {
+        automaticVirtualSender = undefined;
+        setFromOverride('');
+        setCustomFrom(false);
+      }
+      setIdentityId(choice.identityId ?? '');
+      setAutoPick(choice.identityId === null ? null : choice);
+    });
     const owner = composerAuthority();
-    if (!address || !isMailbox(address) || list.some(item => bareAddress(item.email) === address) || !owner?.storageAuthority || !ownsDraft()) return;
+    if (!address || alreadyResolving || !owner?.storageAuthority || !ownsDraft()) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const timeout = setTimeout(() => controller.abort(), 8000);
     replySenderRequest = controller;
+    pendingVirtualSender = address;
     setResolvingReplySender(true);
     const finish = (): void => {
       clearTimeout(timeout);
       if (replySenderRequest !== controller) return;
       replySenderRequest = undefined;
+      pendingVirtualSender = undefined;
       setResolvingReplySender(false);
     };
     signal.addEventListener('abort', finish, { once: true });
     void resolveSender(address, owner, signal).then(sender => {
       if (signal.aborted || busy() || identityTouched || customFrom() || !ownsDraft() || !preferenceAccountIsCurrent(owner)) return;
-      if (!settingsConfirmed() || settings()['mail.replyFrom.useVirtualIdentity']?.value !== true || settings()['mail.replyFromMode']?.value !== configured) return;
+      if (pendingVirtualSender !== address || !settingsConfirmed() || settings()['mail.replyFrom.useVirtualIdentity']?.value !== true) return;
       batch(() => {
+        automaticVirtualSender = address;
         setAutoPick(null);
         setIdentityId('');
         setFromOverride(sender.email);
@@ -787,8 +823,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       signal.removeEventListener('abort', finish);
       finish();
     });
-  });
-  const identity = createMemo(() => app.identities().find((i) => i.id === identityId()) ?? null);
+  }));
   createEffect(()=>{
     if(!identitiesLoaded()||!identityId()||identity()||customFrom()||busy()||!ownsDraft())return;
     pickIdentity(defaultIdentity(app.identities())?.id??'');
@@ -800,9 +835,9 @@ export function Compose(props: DraftAttachmentHandlers & {
   const externalMode = () => settings()['mail.externalRecipientWarning']?.value ?? 'warn';
   const outside = createMemo(() => {
     const trusted=settings()['mail.trustedRecipientDomains']?.value;
-    return externalRecipients([to(),cc(),bcc()],identity()?.email ?? app.identities()[0]?.email ?? app.me()?.username ?? '',Array.isArray(trusted)?trusted.filter((domain):domain is string=>typeof domain==='string'):[]);
+    return externalRecipients([to(),cc(),bcc()],effectiveSenderAddress(),Array.isArray(trusted)?trusted.filter((domain):domain is string=>typeof domain==='string'):[]);
   });
-  const recipientReviewKey=()=>JSON.stringify([outside(),identity()?.email,externalMode()]);
+  const recipientReviewKey=()=>JSON.stringify([outside(),effectiveSenderAddress(),externalMode()]);
   const [reviewedRecipients,setReviewedRecipients]=createSignal('');
   // Pre-send checks (invalid recipients, empty subject, missing attachment, external
   // recipients): each has a policy; only `deny` ever stops a send.
@@ -971,10 +1006,10 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [noticeIds,setNoticeIds]=createSignal<string[]>([]);
   const noticeTemplates=()=>{const rows=settings()['mail.notices.templates']?.value;return validMessageNotices(rows)?rows:[];};
   const noticesEnabled=()=>settings()['mail.notices.enabled']?.value!==false;
-  const applicableNotices=createMemo(()=>noticesEnabled()?matchingNotices(noticeTemplates(),{identityId:identityId(),sender:customFrom()?fromOverride():identity()?.email??app.me()?.username??'',recipients:parseRecipients([to(),cc(),bcc()].join(',')).map(value=>value.email),kind:initial?.mode==='forward'?'forward':replyContext()?'reply':'new',subject:subject(),body:body(),internalDomains:Array.isArray(settings()['mail.trustedRecipientDomains']?.value)?settings()['mail.trustedRecipientDomains']!.value as string[]:[]},{mode:noticeMode(),ids:noticeIds()}):[]);
+  const applicableNotices=createMemo(()=>noticesEnabled()?matchingNotices(noticeTemplates(),{identityId:customFrom()?'':identity()?.id??'',sender:effectiveSenderAddress(),recipients:parseRecipients([to(),cc(),bcc()].join(',')).map(value=>value.email),kind:initial?.mode==='forward'?'forward':replyContext()?'reply':'new',subject:subject(),body:body(),internalDomains:Array.isArray(settings()['mail.trustedRecipientDomains']?.value)?settings()['mail.trustedRecipientDomains']!.value as string[]:[]},{mode:noticeMode(),ids:noticeIds()}):[]);
   const noticePlaintext=()=>applicableNotices().map(row=>`\n\n${row.text}`).join('');
   const signatureScope=()=>JSON.stringify([identityId(),customFrom(),fromOverride(),replyContext(),autoSignature(),applicableNotices()]);
-  const sendingSelection=()=>JSON.stringify([app.accountId(),composerAuthority()?.generation,draftId,identityId(),customFrom(),fromOverride(),replyContext()]);
+  const sendingSelection=()=>JSON.stringify([app.accountId(),composerAuthority()?.generation,draftId,identity()?.id,identity()?.email,customFrom(),fromOverride(),replyContext()]);
 
   /** "Record when this message is opened" is offered only when the server has
    *  open tracking on and the message is neither encrypted nor signed (the
@@ -1151,11 +1186,11 @@ export function Compose(props: DraftAttachmentHandlers & {
     setRemoteRevision(d.serverRevision??null);
     props.onDraftIdChange?.(draftId);
     setExpanded(true);
-    identityTouched = true;cancelReplySender();setAutoPick(null);setIdentityId(d.identityId ?? '');
+    identityTouched = true;automaticVirtualSender = undefined;cancelReplySender();setAutoPick(null);setIdentityId(d.identityId ?? '');
     setFromOverride(d.fromOverride ?? '');
     setImportance(d.importance ?? 'normal');
     setTagIds(composeLabelIds(d.tagIds));
-    setCustomFrom(Boolean(d.fromOverride));
+    setCustomFrom(d.fromOverride !== undefined);
     setInsertedSignatures(new Set(d.insertedSignatures ?? []));
     setNoticeMode(d.noticeMode??'auto');setNoticeIds(d.noticeIds??[]);
     setTo(d.to);
@@ -2242,7 +2277,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [savedAt,setSavedAt]=createSignal<Date|null>(null);
   createEffect(on(remoteStatus,status=>{if(status==='saved')setSavedAt(new Date());}));
   const headerMode=():HeaderCollapseMode=>{const value=settings()['mail.compose.headerCollapse']?.value;return isHeaderCollapseMode(value)?value:HEADER_COLLAPSE_DEFAULT;};
-  const headerSummaryText=()=>headerSummary({to:to(),cc:cc(),bcc:bcc(),subject:subject(),from:identity()?.name||identity()?.email||'',attachments:attachments().length},{to:t('mail-compose-to'),cc:t('mail-compose-cc'),bcc:t('mail-compose-bcc'),subject:t('mail-compose-subject'),noSubject:t('mail-no-subject'),attachments:count=>t('mail-header-attachments',{count})});
+  const headerSummaryText=()=>headerSummary({to:to(),cc:cc(),bcc:bcc(),subject:subject(),from:customFrom()?effectiveSenderAddress():identity()?.name||effectiveSenderAddress(),attachments:attachments().length},{to:t('mail-compose-to'),cc:t('mail-compose-cc'),bcc:t('mail-compose-bcc'),subject:t('mail-compose-subject'),noSubject:t('mail-no-subject'),attachments:count=>t('mail-header-attachments',{count})});
   const featHeaderCollapse=useComposeFeature('layout.headerCollapse'),featRibbonAutoHide=useComposeFeature('layout.ribbonAutoHide');
   const headerValidNow=()=>headerValid({to:to(),cc:cc(),bcc:bcc(),subject:subject()});
   const headerAutoSeconds=()=>{const value=settings()['mail.compose.headerAutoCollapseSeconds']?.value;return typeof value==='number'&&value>=0?value:0;};
@@ -2445,21 +2480,21 @@ export function Compose(props: DraftAttachmentHandlers & {
           <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
           <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
-            <select onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
-              <option value="" selected={fromSelection()===''}>{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option>
-              <option value="__custom_from__" selected={fromSelection()==='__custom_from__'}>{t('mail-compose-from-custom')}</option>
+            <select ref={setFromControl} onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
+              <option value="">{isolate(configuredDefaultIdentity()?.email ?? app.me()?.username ?? t('mail-compose-from-default'))}</option>
+              <option value="__custom_from__">{t('mail-compose-from-custom')}</option>
               <For each={app.identities()}>
                 {(id) => (
-                  <option value={id.id} selected={fromSelection()===id.id}>
+                  <option value={id.id}>
                     {isolate(id.name)} &lt;{id.email}&gt;{id.label ? ` (${isolate(id.label)})` : ''}
                   </option>
                 )}
               </For>
             </select>
           </label>}>
-            <div class="field compose__from-row"><span>{t('mail-compose-from')}</span><button type="button" class="compose-head__chip" data-testid="compose-from-chip" aria-label={t('mail-header-from-chip',{address:isolate(identity()?.email??app.identities()[0]?.email??'')})} onClick={()=>setFromChipOpen(true)}>{isolate(identity()?.email??app.identities()[0]?.email??'')}</button></div>
+            <div class="field compose__from-row"><span>{t('mail-compose-from')}</span><button type="button" class="compose-head__chip" data-testid="compose-from-chip" aria-label={t('mail-header-from-chip',{address:isolate(effectiveSenderAddress())})} onClick={()=>setFromChipOpen(true)}>{isolate(effectiveSenderAddress())}</button></div>
           </Show></Show>
-          <Show when={customFrom()}><label class="field compose__from"><span>{t('mail-compose-from-alias')}</span><input type="text" inputMode="email" required maxlength={320} autocomplete="off" autocapitalize="off" spellcheck={false} value={fromOverride()} onInput={event=>setFromOverride(event.currentTarget.value)} onKeyDown={event=>{
+          <Show when={customFrom()}><label class="field compose__from"><span>{t('mail-compose-from-alias')}</span><input type="text" inputMode="email" required maxlength={320} autocomplete="off" autocapitalize="off" spellcheck={false} value={fromOverride()} onInput={event=>{identityTouched=true;automaticVirtualSender=undefined;cancelReplySender();setFromOverride(event.currentTarget.value);}} onKeyDown={event=>{
             if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
             event.preventDefault();event.stopPropagation();
             const address=event.currentTarget.value.trim();

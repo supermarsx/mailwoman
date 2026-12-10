@@ -69,7 +69,9 @@ These preferences belong to the account you are signed in with. While a linked m
 
 Turn on **Use authorized aliases for replies** to keep the original delivery address as From when reply matching is enabled, the address has no saved identity, and your mailbox can send from it. The address is kept with that draft.
 
-An `X-Original-To` address selects a saved identity only when the addresses match. With aliases off, or when the address is unauthorized, the composer falls back to an available identity. Draft sender choices do not edit the identity list. Changes you save here are reflected in already open composers for this mailbox.
+An `X-Original-To` address selects a saved identity only when the addresses match. With aliases off, or when the address is unauthorized, the composer falls back to an available identity. Draft sender choices do not edit the identity list.
+
+Open drafts update their **From** choices when you save an identity for that mailbox. A draft using the default follows changes to the default sender. If you choose a specific identity, the draft keeps that selection while it is available and displays any edits to the profile.
 
 ![The Identities list with two identities, the first marked Default, and markers 1 to 4 on the buttons of the second.](/screenshots/user-settings/account-identities.webp){.mw-crop}
 
