@@ -89,6 +89,9 @@ impl Running {
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
+            // A debug build's nested request middleware needs more than the
+            // default Windows worker stack when the fixture signs in.
+            command.env("RUST_MIN_STACK", "33554432");
         }
         let mut server = Self {
             child: command.spawn().unwrap(),
