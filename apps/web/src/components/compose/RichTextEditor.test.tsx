@@ -18,9 +18,10 @@ describe('RichTextEditor (W1)', () => {
   });
   it('switches ribbon groups without changing the document',()=>{
     let html='';render(()=><RichTextEditor initialHtml="<p>Keep this</p>" ariaLabel="Body" onChange={value=>html=value}/>);
-    expect(screen.getByLabelText('Font size')).toBeVisible();
+    expect(screen.getByRole('combobox',{name:'Font size'})).toBeVisible();
     fireEvent.click(screen.getByRole('tab',{name:'Insert'}));
-    expect(screen.getByTestId('rt-link')).toBeVisible();expect(screen.getByLabelText('Font size')).not.toBeVisible();
+    expect(screen.getByTestId('rt-link')).toBeVisible();
+    expect(screen.queryByRole('combobox',{name:'Font size'})).toBeNull();
     expect(html).toBe('<p>Keep this</p>');
   });
   it('mounts an editable region with the given accessible name', () => {

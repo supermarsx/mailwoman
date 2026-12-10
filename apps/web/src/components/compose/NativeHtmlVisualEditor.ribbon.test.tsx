@@ -67,12 +67,12 @@ it('refreshes the view-only app surface without rewriting authored backgrounds o
 it('keeps a paragraph selection and its font state after undo and redo at the preceding table boundary',async()=>{
  const {api,doc}=mount('<table><tbody><tr><td>Native signature</td></tr></tbody></table><p>Editable paragraph</p>');
  const paragraph=doc.querySelector('p')!,range=doc.createRange();range.selectNodeContents(paragraph);doc.getSelection()!.removeAllRanges();doc.getSelection()!.addRange(range);fireEvent(doc,new Event('selectionchange'));
- fireEvent.change(screen.getByLabelText('Font size'),{target:{value:'18pt'}});
+ fireEvent.change(screen.getByRole('combobox',{name:'Font size'}),{target:{value:'18pt'}});
  expect(api.historyDepth().undo).toBe(1);api.undo();api.redo();
  const selection=doc.getSelection()!;
  expect(selection.toString()).toBe('Editable paragraph');
  expect(selection.getRangeAt(0).startContainer.parentElement?.closest('p')).not.toBeNull();
- expect(screen.getByLabelText('Font size')).toHaveValue('18pt');
+ expect(screen.getByRole('combobox',{name:'Font size'})).toHaveValue('18pt');
  expect((await api.capture())).toContain('18pt');
 });
 it('does not replace an old selection after an image upload when the message has since changed',async()=>{
