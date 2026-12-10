@@ -163,6 +163,7 @@ describe('switching to a mailbox whose tree is kept', () => {
       // selection. No authorize, me, session or Mailbox/get was sent; the one
       // request is the refresh of the folder's first page, which nothing waits for.
       expect(mail.mailboxes().map((value) => value.id)).toEqual(PARENT_IDS);
+      expect(mail.folderTreeVerified()).toBe(false);
       expect(mail.selectedMailboxId()).toBe('parent-inbox');
       expect(since(mark)).toEqual(['Email/query+Email/get']);
       expect(s.gate.pending()).toBe(1);
@@ -170,6 +171,7 @@ describe('switching to a mailbox whose tree is kept', () => {
       expect(mail.switchingMailboxTarget()).toBeUndefined();
       s.gate.release();
       await switching;
+      await vi.waitFor(() => expect(mail.folderTreeVerified()).toBe(true));
     });
   });
   it('shows a linked mailbox after `authorize` alone while its identity is fresh', async () => {
@@ -512,6 +514,48 @@ describe('folder click', () => {
 });
 
 describe('folder list requests at start', () => {
+  it('retains the verified tree on a transient refresh error and clears it on a refusal', async () => {
+    await withMail(async (mail, s) => {
+      expect(mail.folderTreeVerified()).toBe(true);
+      s.fail.mailboxGet=new ApiError(503, 'unavailable');
+      await expect(mail.refreshFolders()).rejects.toMatchObject({status:503});
+      expect(mail.mailboxes().map(folder=>folder.id)).toEqual(PARENT_IDS);
+      expect(mail.folderTreeVerified()).toBe(true);
+      s.fail.mailboxGet=new ApiError(403, 'forbidden');
+      await expect(mail.refreshFolders()).rejects.toMatchObject({status:403});
+      expect(mail.mailboxes()).toEqual([]);
+      expect(mail.folderTreeVerified()).toBe(false);
+    });
+  });
+
+  it('keeps the complete tree during count revalidation and publishes the refreshed tree once', async () => {
+    await withMail(async (mail, s) => {
+      const request = s.client.jmap;
+      s.client.jmap = async (body, options) => {
+        const response = await request(body, options);
+        response.methodResponses = response.methodResponses.map(call =>
+          call[0] === 'Mailbox/changes' ? ['error', {type: 'cannotCalculateChanges'}, call[2]] : call);
+        return response;
+      };
+      const seen: string[][] = [];
+      const stop = createRoot(dispose => {
+        createEffect(() => { seen.push(mail.mailboxes().map(folder => `${folder.id}:${folder.unreadEmails}`)); });
+        return dispose;
+      });
+      try {
+        s.gate.hold(name => name === 'Mailbox/get');
+        const refresh = mail.refreshCurrentMailbox();
+        await vi.waitFor(() => expect(s.gate.pending()).toBe(1));
+        s.folders.parent = [box('parent-inbox', {role: 'inbox', sortOrder: 0, unreadEmails: 9}), box('parent-new')];
+        expect(seen).toEqual([PARENT_IDS.map(id => `${id}:1`)]);
+        s.gate.release();
+        await refresh;
+        await vi.waitFor(() => expect(mail.mailboxes().map(folder => folder.id)).toEqual(['parent-inbox', 'parent-new']));
+        expect(seen).toEqual([PARENT_IDS.map(id => `${id}:1`), ['parent-inbox:9', 'parent-new:1']]);
+      } finally { stop();s.gate.release(); }
+    });
+  });
+
   it('sends one Mailbox/get when a count read and a folder reload start while the first one is out', async () => {
     const s = stub();
     await settingsWith({});

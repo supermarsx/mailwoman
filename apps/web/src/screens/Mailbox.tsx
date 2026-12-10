@@ -230,10 +230,10 @@ export function MailboxScreen(): JSX.Element {
   };
   const sidebarPreferenceLoad=createMemo<{owner:number|undefined;pending:boolean}>(previous=>{
     const owner=workspaceOwner()?.generation;
-    const switching=previous.owner!==undefined&&owner!==previous.owner;
+    const newMailbox=owner!==previous.owner;
     // Preferences shown from the kept copy of this mailbox (t120) are this mailbox's own: the tree does not wait for the request.
     const loading=settingsLoadStatus()==='loading'||(accountUiPreferenceStatus()==='loading'&&!accountUiPreferencesShown());
-    return {owner:owner??previous.owner,pending:owner!==undefined&&loading&&(switching||previous.pending)};
+    return {owner:owner??previous.owner,pending:owner!==undefined&&loading&&(newMailbox||previous.pending)};
   },{owner:undefined,pending:false});
   const sidebarPreferencesPending=()=>sidebarPreferenceLoad().pending;
   createEffect(()=>{if(!sidebarPreferencesPending()&&app.mailboxes().length>0)markSidebarTreeShown(()=>!!sidebarEl?.querySelector('[data-folder-id]'));});
@@ -245,7 +245,7 @@ export function MailboxScreen(): JSX.Element {
   const [folderDrag,setFolderDrag]=createSignal<number|null>(null);
   const [dropFolder,setDropFolder]=createSignal<string|null>(null);
   function acceptsMessageDrop(event:DragEvent,id:string):boolean {
-    if(app.listLoading())return false;
+    if(!app.folderTreeVerified()||app.listLoading())return false;
     const box=boxById().get(id);
     const ids=peekMessageDrag(event,app.accountId());
     return !!box&&box.mailwomanSearchQuery===undefined&&!!ids&&ids.every(messageId=>app.messages().some(message=>message.id===messageId));
@@ -1056,9 +1056,9 @@ export function MailboxScreen(): JSX.Element {
   const moveAbility=useRenameContext(),moveClient=createConfiguredClient();
   const folderLayout=createFolderLayout({
     folders:()=>app.mailboxes(),prefs:accountUiPreferences,update:setAccountUiPreferences,accountId:()=>app.accountId()??null,
-    serverAvailable:()=>moveAbility()?.manages===true,
+    serverAvailable:()=>app.folderTreeVerified()&&moveAbility()?.manages===true,
     moveOnServer:async(id,parent)=>{
-      const owner=preferenceAccount();if(!owner||!preferenceAccountIsCurrent(owner))return false;
+      const owner=preferenceAccount();if(!app.folderTreeVerified()||!owner||!preferenceAccountIsCurrent(owner))return false;
       const box=app.mailboxes().find(value=>value.id===id);if(!box||!canMoveFolder(box,app.mailboxes(),moveAbility(),parent))return false;
       const result=await moveFolderTo(moveClient,owner.id,id,parent,{current:()=>preferenceAccountIsCurrent(owner)});
       await app.refreshFolders().catch(()=>{});
@@ -1609,7 +1609,7 @@ export function MailboxScreen(): JSX.Element {
           </For>
         </nav>
         </div>
-        <Show when={selectedFolderIds().size>0}><FolderSelectionBar ids={selectedFolderIds()} total={visibleFolderIds().length} selectAll={()=>selectAllFolders(visibleFolderIds())} returnFocus={()=>{const id=visibleFolderIds().find(id=>selectedFolderIds().has(id))??app.selectedMailboxId()??visibleFolderIds()[0];if(id)focusFolder(id);}} onMove={ids=>setArranging(ids[0]??null)}/></Show>
+        <Show when={app.folderTreeVerified()&&selectedFolderIds().size>0}><FolderSelectionBar ids={selectedFolderIds()} total={visibleFolderIds().length} selectAll={()=>selectAllFolders(visibleFolderIds())} returnFocus={()=>{const id=visibleFolderIds().find(id=>selectedFolderIds().has(id))??app.selectedMailboxId()??visibleFolderIds()[0];if(id)focusFolder(id);}} onMove={ids=>setArranging(ids[0]??null)}/></Show>
         </div>
         {sidebarMenu.menu()}
       <Show when={viewProperties()} keyed>{id=><WorkspaceViewProperties id={id} onClose={()=>setViewProperties(undefined)}/>}</Show>

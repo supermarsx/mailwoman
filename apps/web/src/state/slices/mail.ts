@@ -282,6 +282,7 @@ export interface MailSlice {
   me: Accessor<Me | null>;
   authChecked: Accessor<boolean>;
   mailboxes: Accessor<Mailbox[]>;
+  folderTreeVerified: Accessor<boolean>;
   selectedMailboxId: Accessor<Id | null>;
   /** t78: the Events view's counts (total, unread), for its sidebar badge; `null` until read. */
   eventsCounts: Accessor<{ total: number; unread: number } | null>;
@@ -551,6 +552,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   // t120: the folder list on screen, for the current account: a kept snapshot
   // (display only, until the live list replaces it in place) or the live list.
   let treeFrom:'snapshot-ram'|'snapshot-disk'|'live'|null=null;
+  const [verifiedFolderOwner,setVerifiedFolderOwner]=createSignal<PreferenceAccount|null>(null);
+  const folderTreeVerified=()=>{
+    const owner=verifiedFolderOwner();
+    return owner!==null&&owner===preferenceAccount()&&owner.id===accountId();
+  };
   /** The list rows on screen came from a kept page and no live answer has followed yet. */
   let rowsKept=false;
   /** No live first page has been applied for this account since it became current. */
@@ -1063,14 +1069,19 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       countRead = null;
     }
   }
-  function applyCounts(res: JmapResponse, callId = COUNTS_CALL_ID): boolean {
+  function readFolderCounts(res: JmapResponse, callId: string): MailboxGetResponse | undefined {
     const found = res.methodResponses.find(m => m[0] === 'Mailbox/get' && m[2] === callId);
     const value = found?.[1] as Partial<MailboxGetResponse> | undefined;
     const list = value?.list;
     if (value?.accountId !== accountId() || !Array.isArray(list) || list.some(b =>
       !b || typeof b.id !== 'string' || !Number.isSafeInteger(b.unreadEmails) || b.unreadEmails < 0 ||
-      !Number.isSafeInteger(b.totalEmails) || b.totalEmails < 0)) return false;
-    const byId = new Map(list.map(b => [b.id, b]));
+      !Number.isSafeInteger(b.totalEmails) || b.totalEmails < 0)) return undefined;
+    return value as MailboxGetResponse;
+  }
+  function applyCounts(res: JmapResponse): boolean {
+    const value = readFolderCounts(res, COUNTS_CALL_ID);
+    if (!value) return false;
+    const byId = new Map(value.list.map(b => [b.id, b]));
     setMailboxes(boxes => boxes.map(b => {
       const fresh = byId.get(b.id);
       if (!fresh) return b;
@@ -1103,9 +1114,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       while (current() && countsDirty && countWrites === 0) {
         countsDirty = false;
         const version = countVersion;
+        const since=mailboxState;
         try {
-          const delta=mailboxState?await collectionDelta('Mailbox',acct,mailboxState,[CAP_CORE,CAP_MAIL],jmapCall):undefined;
+          const delta=since?await collectionDelta('Mailbox',acct,since,[CAP_CORE,CAP_MAIL],jmapCall):undefined;
           if(!current())return;
+          if(delta&&mailboxState!==since){countsDirty=true;continue;}
           if(delta&&delta.changed.length===0&&delta.destroyed.length===0){
             if(version===countVersion&&countWrites===0)mailboxState=delta.state;
             else countsDirty=true;
@@ -1116,26 +1129,29 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           const shared:Promise<JmapResponse>|undefined=delta?undefined:firstFoldersFor(acct);
           const response:JmapResponse=await (shared??jmapCall(request));
           if (!current()) return;
+          if(delta&&mailboxState!==since){countsDirty=true;continue;}
           if (version === countVersion && countWrites === 0) {
-            const value=responseFor<MailboxGetResponse>(response,'c0');
-            if(value.accountId!==acct||!Array.isArray(value.list))return;
-            if(applyCounts(response,'c0')){
-              const removed=new Set(delta?.destroyed??[]),fresh=new Map(value.list.map(box=>[box.id,box]));
-              markFoldersSet('network');
-              // A full list is the server's; a delta over a kept snapshot is not (the snapshot's state is never used for one).
-              if(!delta||treeFrom===null)treeFrom='live';
-              setMailboxes(boxes=>reconcileBoxes(boxes,sortMailboxes(delta?[...boxes.filter(box=>!removed.has(box.id)).map(box=>fresh.get(box.id)??box),...value.list.filter(box=>!boxes.some(old=>old.id===box.id))]:value.list)));
-              scheduleSidebarWrite();
-              mailboxState=delta?.state??value.state;
-              const selected=selectedMailboxId();
-              if(selected&&selected!==EVENTS_VIEW_ID&&!mailboxes().some(box=>box.id===selected)){
-                const fallback=mailboxes().find(box=>box.role==='inbox')??mailboxes()[0];
-                if(fallback)await selectMailbox(fallback.id);
-                else{setSelectedMailboxId(null);setMessages([]);setPageSource(null);}
+            const value=readFolderCounts(response,'c0');
+            if(!value)return;
+            let next=value.list;
+            if(delta){
+              const returned=new Set(value.list.map(box=>box.id));
+              if(delta.changed.length!==returned.size||delta.changed.some(id=>!returned.has(id))){
+                // A changed folder may have been removed before its get. Retry
+                // once from a full list instead of showing an incomplete delta.
+                mailboxState=undefined;countsDirty=true;continue;
               }
+              const byId=new Map(mailboxes().map(box=>[box.id,box]));
+              for(const id of delta.destroyed)byId.delete(id);
+              for(const box of value.list)byId.set(box.id,box);
+              next=[...byId.values()];
             }
+            await publishFolderList(sortMailboxes(next),delta?.state??value.state);
           } else countsDirty = true;
-        } catch { return; } // Retain visible counts during transient failures.
+        } catch(error) {
+          if(current())refusedFolders(error);
+          return; // Retain the tree during transient failures.
+        }
       }
     })();
     countRead = read;
@@ -2066,19 +2082,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const acct = accountId();
     const current = captureMailAuthority();
     if (acct === null || !current()) return;
-    const res = await (firstFoldersFor(acct)??jmapCall(mailboxGet(acct)));
+    let res:JmapResponse;
+    try { res = await (firstFoldersFor(acct)??jmapCall(mailboxGet(acct))); }
+    catch(error) { if(current())refusedFolders(error);throw error; }
     if (!current()) return;
     countScope();
-    mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
-    const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
-    markFoldersSet('network');
-    setLiveMailboxes(boxes);
-    const selected = selectedMailboxId();
-    // The Events view (t78) is not a folder the server lists; it stays selected.
-    if (selected && selected !== EVENTS_VIEW_ID && !boxes.some(box => box.id === selected)) {
-      const fallback = boxes.find(box => box.role === 'inbox') ?? boxes[0];
-      if (fallback) await selectMailbox(fallback.id);
-    } else if (selected && refreshSelected) await refreshCurrentList(false,true);
+    const value=responseFor<MailboxGetResponse>(res,'c0');
+    if(value.accountId!==acct||!Array.isArray(value.list)||value.notFound?.length)return;
+    const opening=publishFolderList(sortMailboxes(value.list),value.state);
+    if(opening)await opening;
+    else if(selectedMailboxId()&&refreshSelected)await refreshCurrentList(false,true);
   }
 
   function refreshFolders(): Promise<void> {
@@ -2119,11 +2132,23 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     sidebarStored={shape,at:now};
     void sidebarStore.writeSidebar(owner,snapshot).then(stored=>{if(!stored&&sidebarStored.shape===shape&&sidebarStored.at===now)sidebarStored=before;},()=>undefined);
   }
-  /** The server's folder list replaces what is shown, in place: a box that did not change keeps its object, so its row is not touched. */
-  function setLiveMailboxes(boxes:Mailbox[]):void {
-    treeFrom='live';
-    setMailboxes(previous=>reconcileBoxes(previous,boxes));
-    scheduleSidebarWrite();
+  /** Publish the full tree and its selection together, preserving unaffected rows. */
+  function publishFolderList(boxes:Mailbox[],state:string):Promise<void>|undefined {
+    const selected=selectedMailboxId();
+    return batch(()=>{
+      treeFrom='live';
+      mailboxState=state;
+      markFoldersSet('network');
+      setVerifiedFolderOwner(preferenceAccount());
+      setMailboxes(previous=>reconcileBoxes(previous,boxes));
+      scheduleSidebarWrite();
+      // Events is a virtual view and does not appear in the server folder list.
+      if(!selected||selected===EVENTS_VIEW_ID||boxes.some(box=>box.id===selected))return undefined;
+      const fallback=boxes.find(box=>box.role==='inbox')??boxes[0];
+      if(fallback)return selectMailbox(fallback.id);
+      setSelectedMailboxId(null);setMessages([]);setPageSource(null);
+      return Promise.resolve();
+    });
   }
   /** The server refused this mailbox (401, 403) or it is gone (404): nothing kept for it stays, in memory or stored. */
   function forgetSidebar():void {
@@ -2131,11 +2156,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(root)dropSidebarMailbox(root,activeLinkedMailbox()?.linkId??null);
     if(owner)void sidebarStore.removeSidebar(owner).catch(()=>undefined);
   }
-  /** The live folder list was refused: a tree that is still the kept one is not shown any longer. */
+  /** Clear this mailbox's tree when the server refuses access. */
   function refusedFolders(error:unknown):void {
     if(!(error instanceof ApiError)||![401,403,404].includes(error.status))return;
     forgetSidebar();
-    if(treeFrom!==null&&treeFrom!=='live')unmountSnapshot();
+    if(treeFrom!==null)clearSidebarTree();
   }
   function scheduleSidebarWrite():void {
     if(sidebarWriteTimer===undefined&&treeFrom==='live')sidebarWriteTimer=setTimeout(writeSidebarSnapshot,SIDEBAR_WRITE_MS);
@@ -2148,10 +2173,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   });
   if(getOwner())onCleanup(stopSyncedPreferences);
   if(getOwner())onCleanup(onPageHide(()=>{if(sidebarWriteTimer!==undefined)writeSidebarSnapshot();}));
-  /** Take a snapshot-sourced tree (and the rows that came with it) off the screen: the live answers fill them. */
-  function unmountSnapshot():void {
+  function clearSidebarTree():void {
     batch(()=>{
       treeFrom=null;
+      mailboxState=undefined;
+      countVersion++;
+      setVerifiedFolderOwner(null);
       setMailboxes([]);
       if(rowsKept){rowsKept=false;setMessages([]);setTotal(null);if(inFlight!==undefined)setListLoading(true);}
     });
@@ -2167,7 +2194,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     untrack(()=>{
       if(!memory)clearSidebarSnapshots();
       if(confirmed)recordedPolicy=null;
-      if(treeFrom==='snapshot-ram'&&!memory||treeFrom==='snapshot-disk'&&(!memory||confirmed&&!disk))unmountSnapshot();
+      if(treeFrom==='snapshot-ram'&&!memory||treeFrom==='snapshot-disk'&&(!memory||confirmed&&!disk))clearSidebarTree();
     });
   });
   /** Show `snapshot` for `authority`. Returns whether it was shown. */
@@ -2242,7 +2269,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setExactFromDomain((session.capabilities['urn:mailwoman:search'] as {exactFromDomain?:boolean}|undefined)?.exactFromDomain===true);
     const primary = session.primaryAccounts[CAP_MAIL];
     const acct = primary ?? Object.keys(session.accounts)[0] ?? null;
-    if(acct!==authority.id&&treeFrom!==null&&treeFrom!=='live')unmountSnapshot();
+    if(acct!==accountId()&&treeFrom!==null)clearSidebarTree();
     setAccountId(acct);
     if (acct === null) {
       setMailboxes([]);
@@ -2257,7 +2284,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(!current())return;
       if(!outcome.ok)throw outcome.error;
       // A failed refresh leaves the kept folders usable; a refusal removes them.
-      void reloadFolders(false).catch((error:unknown)=>{if(current())refusedFolders(error);});
+      void reloadFolders(false).catch(()=>undefined);
       return;
     }
     if(!kept&&native&&!verifiedSession)void showStoredSidebar(authority);
@@ -2269,21 +2296,13 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     finally{if(firstFolders===first)firstFolders=null;}
     if (!current()) return;
     countScope();
-    mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
-    const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
-    markFoldersSet('network');
-    setLiveMailboxes(boxes);
+    const value=responseFor<MailboxGetResponse>(res,'c0');
+    if(value.accountId!==acct||!Array.isArray(value.list)||value.notFound?.length)return;
+    const boxes = sortMailboxes(value.list);
+    const fallback=publishFolderList(boxes,value.state);
+    if(fallback){await fallback;return;}
     const opened=snapshotOpen?.owner===authority?snapshotOpen.done:null;
     if(opened===null){await openRestoredView(authority,boxes);return;}
-    // The view was opened from the snapshot. A folder the server no longer lists
-    // gives way to the inbox at once (its rows go with the selection change).
-    const selected=selectedMailboxId();
-    if(selected&&selected!==EVENTS_VIEW_ID&&!boxes.some(box=>box.id===selected)){
-      const fallback=boxes.find(box=>box.role==='inbox')??boxes[0];
-      if(fallback)await selectMailbox(fallback.id);
-      else batch(()=>{setSelectedMailboxId(null);setMessages([]);setPageSource(null);});
-      return;
-    }
     const outcome=await opened;
     if(!current())return;
     if(!outcome.ok)throw outcome.error;
@@ -3571,6 +3590,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     me,
     authChecked,
     mailboxes,
+    folderTreeVerified,
     selectedMailboxId,
     eventsCounts,
     refreshEventsCounts,

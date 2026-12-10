@@ -31,24 +31,26 @@ void loadCatalog('folder-dnd'); void loadCatalog('properties');
 export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes for the row (role, level, selected, expanded, roving tabindex), spread on the row element. */treeItem?:Record<string,string|number|boolean|undefined>;children:JSX.Element;onOpen:()=>void;onOpenTab?:()=>void;onHidden?:()=>void;onSettings:()=>void;/** Opens Settings > Retention with a rule started for this folder. */onRetention?:()=>void;onShare:()=>void;canShare:()=>boolean;onProbe:()=>void;/** Nesting level in the folder tree (0: top). */depth?:number;/** Folders picked with the marquee; a menu opened on one of several offers bulk actions. */selection?:()=>ReadonlySet<string>;/** Drag-and-drop binding of the row (the shared folder arrangement). */dnd?:{rowProps:(id:string)=>Record<string,unknown>;dropVars:(id:string)=>Record<string,string>};/** Why the folder cannot be dragged, shown as a tooltip on the row. */lockHint?:()=>string|undefined;/** Opens the Move-to dialog of the folder arrangement; absent when arranging is off. */onArrange?:()=>void}):JSX.Element {
  const [creating,setCreating]=createSignal(false),[cleaning,setCleaning]=createSignal(false);
  const app=useApp();const [empty,setEmpty]=createSignal(false);const [deleting,setDeleting]=createSignal(false);const [deletingTree,setDeletingTree]=createSignal(false),[transfer,setTransfer]=createSignal<'copy'|'move'|null>(null);const ability=useEmptyAbility(),canEmpty=useCanEmpty();
+ const snapshotOnly=()=>!app.folderTreeVerified();
  const renameContext=useRenameContext(),canRename=useCanRename();const [renaming,setRenaming]=createSignal<'inline'|'dialog'|null>(null);let row:HTMLDivElement|undefined;
  // Ask for the empty-folder and rename abilities now, so the first menu opened already has them.
- onMount(()=>{const properties=(event:KeyboardEvent)=>{if(!isPropertiesShortcut(event)||!folderDialogEnabled()||!row?.contains(document.activeElement))return;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box)return;event.preventDefault();openFolderProperties(box);};row?.addEventListener('keydown',properties);onCleanup(()=>row?.removeEventListener('keydown',properties));void loadCatalog('folder-select');void loadCatalog('folder-tabs');void loadCatalog('empty-folder');void loadCatalog('retention');void loadCatalog('rename-folder');ability();renameContext();});
+ onMount(()=>{const properties=(event:KeyboardEvent)=>{if(snapshotOnly()||!isPropertiesShortcut(event)||!folderDialogEnabled()||!row?.contains(document.activeElement))return;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box)return;event.preventDefault();openFolderProperties(box);};row?.addEventListener('keydown',properties);onCleanup(()=>row?.removeEventListener('keydown',properties));void loadCatalog('folder-select');void loadCatalog('folder-tabs');void loadCatalog('empty-folder');void loadCatalog('retention');void loadCatalog('rename-folder');ability();renameContext();});
  // Rename (t65): inline in the list, a modal on phones and in the compact rail.
- function startRename():void {const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box||!canRename(box)||renaming())return;setRenaming(prefersRenameDialog(row)?'dialog':'inline');}
+ function startRename():void {const box=app.mailboxes().find(value=>value.id===props.box.id);if(snapshotOnly()||!box||!canRename(box)||renaming())return;setRenaming(prefersRenameDialog(row)?'dialog':'inline');}
  function endRename():void {setRenaming(null);queueMicrotask(()=>row?.querySelector<HTMLElement>('.sidebar__box')?.focus());}
  // F2 on a focused folder; every other surface declines so the key does what it did.
- useActions({renameFolder:()=>{if(!row||!row.contains(document.activeElement)||renaming())return false;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box||!canRename(box))return false;startRename();return true;}});
+ useActions({renameFolder:()=>{if(snapshotOnly()||!row||!row.contains(document.activeElement)||renaming())return false;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box||!canRename(box))return false;startRename();return true;}});
  async function selectThen(run:()=>void):Promise<void>{const owner=preferenceAccount();if(!owner)return;await app.selectMailbox(props.box.id);if(preferenceAccountIsCurrent(owner)&&app.selectedMailboxId()===props.box.id)run();}
  const client=createConfiguredClient();
  function loadActivity():void {const owner=preferenceAccount(),accountId=app.accountId();if(!owner||!accountId)return;void loadFolderActivity(client,accountId,app.mailboxes().filter(value=>!value.role&&value.mailwomanSearchQuery===undefined).map(value=>value.id),()=>preferenceAccountIsCurrent(owner)&&app.accountId()===accountId);}
  const context=createContextMenu({preferenceKey:'folder',label:()=>props.box.name,scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${props.box.id}`,actions:()=>{
   const owner=preferenceAccount();if(!owner||owner.id!==app.accountId())return [];
   const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box)return [];
-  const pinned=accountUiPreferences().folderPinned??[],starred=accountUiPreferences().folderStarred??[];
-  const boxes=app.mailboxes(),subs=descendantsOf(boxes,box.id),system=isSystemFolder(box),ability=renameContext();
   const rows:ContextAction[]=[{id:'open',label:t('mail-context-open-folder'),icon:'folder',run:props.onOpen}];
   if(props.onOpenTab)rows.push({id:'open-tab',label:t('folder-tabs-open'),icon:ACTION_ICONS.openFolderTab,run:props.onOpenTab});
+  if(snapshotOnly())return rows;
+  const pinned=accountUiPreferences().folderPinned??[],starred=accountUiPreferences().folderStarred??[];
+  const boxes=app.mailboxes(),subs=descendantsOf(boxes,box.id),system=isSystemFolder(box),ability=renameContext();
   // Several folders picked with the marquee: mark all of them read at once.
   {const picked=props.selection?.()??new Set<string>();
    if(picked.size>1&&picked.has(box.id)){

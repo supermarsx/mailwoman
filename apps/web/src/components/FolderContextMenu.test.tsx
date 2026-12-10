@@ -7,6 +7,16 @@ import {AppContext} from '../state/context.ts';
 import {accountUiPreferences} from '../api/accountPreferences.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 afterEach(()=>{cleanup();localStorage.clear();});
+it('keeps navigation available on a cached folder without offering changes',async()=>{
+ const app=createAppState(makeClient());
+ const cached={...app,folderTreeVerified:()=>false};
+ render(()=><AppContext.Provider value={cached}><FolderContextMenu box={MAILBOXES[0]!} onOpen={()=>{}} onOpenTab={()=>{}} onSettings={()=>{}} onShare={()=>{}} canShare={()=>true} onProbe={()=>{}}><button>Cached folder</button></FolderContextMenu></AppContext.Provider>);
+ await app.login({username:'me@example.org',password:'p'});
+ fireEvent.contextMenu(screen.getByText('Cached folder'));
+ await screen.findByRole('menuitem',{name:'Open folder'});
+ expect(screen.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['Open folder','Open in new tab']);
+});
+
 it('opens a dedicated folder tab without selecting the main folder',async()=>{
  const app=createAppState(makeClient()),openTab=vi.fn();
  render(()=><AppContext.Provider value={app}><FolderContextMenu box={MAILBOXES[0]!} onOpen={()=>{}} onOpenTab={openTab} onSettings={()=>{}} onShare={()=>{}} canShare={()=>false} onProbe={()=>{}}><button>Folder target</button></FolderContextMenu></AppContext.Provider>);

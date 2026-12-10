@@ -279,6 +279,32 @@ describe('the folder tree while a picked mailbox is being verified',()=>{
 });
 
 describe('the folder tree after a change of mailbox',()=>{
+ it('never paints the unfiltered first tree while the account preferences are loading',async()=>{
+  startAccountUiPreferences()();
+  let answer!:(value:{preferences:{folderHidden:string[]};etag:string})=>void;
+  const stop=startAccountUiPreferences({
+   load:()=>new Promise(resolve=>{answer=resolve;}),
+   save:async(preferences,etag)=>({preferences,etag}),
+  });
+  try{
+   const app=createAppState(makeClient({emails:[mkEmail('a')],mailboxes:tree(30)}));
+   const realtime=createRealtimeController();
+   await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{}}),{headers:{'content-type':'application/json'}})});
+   await app.login({username:'me@example.org',password:'p'});
+   expect(app.mailboxes()).toHaveLength(30);
+   expect(accountUiPreferenceStatus()).toBe('loading');
+   render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><MailboxScreen/></RealtimeContext.Provider></AppContext.Provider>);
+   const sidebar=document.querySelector<HTMLElement>('aside.sidebar')!;
+   expect(sidebar).toHaveAttribute('aria-busy','true');
+   expect(sidebar.querySelector('[data-folder-id]')).toBeNull();
+   answer({preferences:{folderHidden:['f1']},etag:'"1"'});
+   await waitFor(()=>expect(buttonOf('inbox')).toBeInTheDocument());
+   expect(sidebar).toHaveAttribute('aria-busy','false');
+   expect(sidebar.querySelector('[data-folder-id="f1"]')).toBeNull();
+   expect(sidebar.querySelector('[data-folder-id="f2"]')).toBeNull();
+  }finally{stop();}
+ },120_000);
+
  it('waits for the preferences request without a kept copy, and shows the tree from the kept copy while that request is still pending',async()=>{
   // The preferences transport is the test's: the first read answers, every later one stays pending.
   startAccountUiPreferences()();
