@@ -477,7 +477,13 @@ settings-mail-modifier-selection-help = Ctrl ou Command alterna mensagens separa
 settings-mail-drag-folder = Arrastar mensagens para pastas
 settings-mail-drag-folder-help = Arraste uma mensagem selecionada para mover a seleção, ou uma mensagem não selecionada para mover apenas ela. Só são aceitas pastas desta conta. Quem usa toque ou teclado pode usar a barra de ferramentas de seleção.
 settings-search-sections = Pesquisar nas configurações
-settings-search-no-sections = Nenhuma seção de configurações correspondente.
+settings-search-results = Resultados da pesquisa
+settings-search-no-results = Nenhuma configuração correspondente.
+settings-search-result-count = { $count ->
+    [one] { $count } resultado
+   *[other] { $count } resultados
+    }
+settings-search-back = Voltar às configurações
 settings-time-local = Fuso horário local do dispositivo
 settings-time-none = Sem fuso horário de comparação
 settings-folder-counts = Contagens das pastas
@@ -1420,3 +1426,9 @@ cache-help-browser-storage = Mantenha as folhas visitadas e as pesquisas prontas
 cache-retention-indefinite-help = Desligue por padrão. Mantenha os corpos de mensagem abertos em armazenamento de navegador criptografado sem um limite de idade. As listas salvas também ignorar seu timer de retenção enquanto seu interruptor de armazenamento separado é ativado. Desligue isso remove os corpos salvos e restaura o limite de retenção da lista. Clear cached mail remove ambos.
 
 smart-archive-rule-save-existing = Salvar regra
+
+settings-compose-writing-background = Fundo de escrita
+settings-compose-writing-background-help = Escolha o fundo exibido ao escrever um rascunho.
+settings-compose-writing-background-theme = Seguir o tema
+settings-compose-writing-background-light = Claro
+settings-compose-writing-background-dark = Escuro

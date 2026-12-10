@@ -4,19 +4,40 @@ import {resolve} from 'node:path';
 import {initSync} from '../../wasm/mw-sanitize/mw_sanitize.js';
 import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
 import {NativeHtmlVisualEditor,type NativeHtmlVisualApi} from './NativeHtmlVisualEditor.tsx';
+import {clearSettings,loadSettings} from '../../api/settings.ts';
+import {AppContext} from '../../state/context.ts';
+import type {AppState} from '../../state/store.ts';
+import {defaultAppearance} from '../../theme/appearance.ts';
+import {WRITING_BACKGROUND_KEY} from './writingBackground.ts';
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 beforeAll(()=>initSync({module:readFileSync(resolve(process.cwd(),'src/wasm/mw-sanitize/mw_sanitize_bg.wasm'))}));
-function mount(html:string,upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>,reply=false){
+function mount(html:string,upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>,reply=false,app?:AppState){
  let api!:NativeHtmlVisualApi;
  const change=vi.fn();
- render(()=><NativeHtmlVisualEditor html={html} revision={0} reply={reply} owned={()=>new Set(['logo'])} {...(upload?{upload}:{})} onInput={change} onReady={value=>api=value}/>);
+ const editor=()=><NativeHtmlVisualEditor html={html} revision={0} reply={reply} owned={()=>new Set(['logo'])} {...(upload?{upload}:{})} onInput={change} onReady={value=>api=value}/>;
+ render(()=>app?<AppContext.Provider value={app}>{editor()}</AppContext.Provider>:editor());
  const frame=screen.getByTitle('Visual editor') as HTMLIFrameElement;
  const doc=frame.contentDocument!,view=frame.contentWindow as Window&{CSSStyleSheet:typeof CSSStyleSheet};
  if(!view.CSSStyleSheet.prototype.replaceSync)Object.defineProperty(view.CSSStyleSheet.prototype,'replaceSync',{value:()=>{},configurable:true});
  doc.documentElement.setAttribute('data-mw-native-document','true');fireEvent.load(frame);
  return {api,frame,doc,change};
 }
+it('keeps the native editor on the administrator writing background',async()=>{
+ clearSettings();
+ const fetcher=vi.fn(async()=>new Response(JSON.stringify({settings:{[WRITING_BACKGROUND_KEY]:{value:'dark',locked:true,source:'domain'}}}),{headers:{'content-type':'application/json'}}));
+ const app={theme:()=> 'default',appearance:()=> 'light',appearancePrefs:defaultAppearance} as unknown as AppState;
+ try {
+  await loadSettings({fetcher});
+  const {frame}=mount('<p>Draft</p>',undefined,false,app);
+  const dark=screen.getByTestId('rt-dark-background');
+  expect(frame).toHaveAttribute('data-surface','dark');
+  expect(dark).toBeDisabled();
+  await waitFor(()=>expect(dark).toHaveAttribute('title','Set by your administrator'));
+  fireEvent.click(dark);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ } finally {clearSettings();}
+});
 it('uses all shared ribbon groups and preserves CID background images alongside new shading and undo',async()=>{
  const {api,doc}=mount('<table width="480"><tbody><tr><td style="background:url(cid:logo) #fff">Native layout</td></tr></tbody></table>');
  for(const id of ['clipboard','font','paragraph','editing','view','insert','table-insert','table','table-shading'])expect(screen.getByTestId(`rt-group-${id}`)).toBeInTheDocument();
@@ -83,7 +104,7 @@ it('does not replace an old selection after an image upload when the message has
  fireEvent.change(screen.getByLabelText('Insert an image'),{target:{files:[new File(['png'],'logo.png',{type:'image/png'})]}});
  await waitFor(()=>expect(upload).toHaveBeenCalledOnce());
  paragraph.append(' Later edit');fireEvent.input(paragraph);complete([{cid:'logo',alt:'Image'}]);
- const captured=await api.capture();expect(captured).toContain('Keep this message Later edit');expect(captured).not.toContain('<img');expect(screen.getByRole('status')).toHaveTextContent('The selection changed');
+ const captured=await api.capture();expect(captured).toContain('Keep this message Later edit');expect(captured).not.toContain('<img');expect(screen.getByText(/^The selection changed/)).toHaveAttribute('role','status');
 });
 it('opens a reply with two plain blank paragraphs, caret in the first, and Enter adds ordinary ones',async()=>{
  const {quoteForReply}=await import('./quote.ts');

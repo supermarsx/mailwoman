@@ -7,7 +7,7 @@ import {ReaderAppearanceSettings,READER_CARDS} from '../ReaderAppearance.tsx';
 import {MailFeaturePreferences} from '../MailFeaturePreferences.tsx';
 import {MailInteractionPreferences} from '../MailInteractionPreferences.tsx';
 import {FolderRoles} from '../FolderRoles.tsx';
-import {SettingsNav} from '../SettingsNav.tsx';
+import {SettingsSearchResults} from '../SettingsSearchResults.tsx';
 import {SettingsNavigationContext,createSettingsNavigation} from '../navigation.tsx';
 import {clearSettings} from '../../../api/settings.ts';
 import {t} from '../../../i18n';
@@ -58,14 +58,10 @@ it('opens the dedicated Smart Archive tab from its card route',async()=>{
 });
 it('the section search lists matching settings rows from every section and opens the card',async()=>{
  const open=vi.fn();
- render(()=><SettingsNav current={()=>'reader'} query={()=>'forward header'} supported={()=>true} onSelect={()=>undefined} onOpenCard={open}/>);
+ render(()=><SettingsSearchResults id="search-results" query="forward header" supported={()=>true} onClose={()=>undefined} onSelect={open}/>);
  const hit=await screen.findByRole('button',{name:new RegExp(t('settings-quote-style'))});
  fireEvent.click(hit);
- expect(open).toHaveBeenCalledWith('compose','compose-card-addressing',hit.getAttribute('data-settings-hit'));
-});
-it('says nothing matches when neither a section nor a row does',()=>{
- render(()=><SettingsNav current={()=>'reader'} query={()=>'zzzzqq'} supported={()=>true} onSelect={()=>undefined} onOpenCard={()=>undefined}/>);
- expect(screen.getByRole('status')).toHaveTextContent(t('settings-search-no-sections'));
+ expect(open).toHaveBeenCalledWith(expect.objectContaining({section:'compose',card:'compose-card-addressing',row:hit.getAttribute('data-settings-hit')}));
 });
 it('Special folders stays visible without a collapsed disclosure when deep-linked',async()=>{
  const nav=createSettingsNavigation({section:'folders',card:'folders-card-roles'});

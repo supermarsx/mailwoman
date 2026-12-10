@@ -42,16 +42,16 @@ it('routes the final category through the caller guard and retains the previous 
  await waitFor(()=>expect(navigation.route().section).toBe('metadata'));expect(navigation.route().editor).toBeUndefined();
 });
 
-it('filters compact sections by search terms and support without offering an unreachable empty picker',()=>{
+it('keeps supported sections available in the compact picker while searching',()=>{
  const {setQuery,setSupported}=fixture('appearance',['appearance','time','metadata']);
  expect(within(open()).getAllByRole('menuitemradio')).toHaveLength(3);
  expect(screen.queryByRole('menuitemradio',{name:t('settings-notif-title')})).toBeNull();
  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
- setQuery('IANA');const matched=open();expect(within(matched).getAllByRole('menuitemradio')).toHaveLength(1);expect(within(matched).getByRole('menuitemradio',{name:t('settings-nav-regional')})).toBeVisible();
+ setQuery('IANA');const matched=open();expect(within(matched).getAllByRole('menuitemradio')).toHaveLength(3);expect(within(matched).getByRole('menuitemradio',{name:t('settings-nav-regional')})).toBeVisible();
  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
- setSupported(['appearance','metadata']);expect(trigger()).toBeDisabled();expect(screen.getAllByText('No matching settings sections.').length).toBeGreaterThan(0);
- setQuery('no-such-setting');expect(trigger()).toBeDisabled();expect(screen.queryByRole('menu')).toBeNull();
- setQuery('server metadata');expect(trigger()).toBeEnabled();expect(within(open()).getAllByRole('menuitemradio')).toHaveLength(1);
+ setSupported(['appearance','metadata']);expect(within(open()).getAllByRole('menuitemradio')).toHaveLength(2);
+ fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+ setSupported([]);expect(trigger()).toBeDisabled();expect(screen.queryByRole('menu')).toBeNull();
 });
 
 it('opens from the keyboard at the current section and restores trigger focus on Escape',()=>{

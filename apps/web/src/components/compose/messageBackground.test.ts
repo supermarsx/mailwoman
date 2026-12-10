@@ -9,11 +9,10 @@ import {
   cssColorHex,
   readableColor,
   READABLE_TARGET,
-  surfaceTone,
-  toggledBackground,
   viewColorDecorations,
   viewColorPlugin,
 } from './messageBackground.ts';
+import { surfaceTone, toggledBackground } from './writingBackground.ts';
 
 const DARK = '#1e1f22';
 const LIGHT = '#ffffff';

@@ -3462,3 +3462,6 @@ admin-settings-help-assistant-agent-enabled-default = De bestaande mailbox-vergu
 
 admin-settings-key-assistant-auto-translate-messages = Geopende berichten automatisch vertalen
 admin-settings-help-assistant-auto-translate-messages = Schakel dit in om geopende berichten te vertalen naar de taal van de app. Als delen is toegestaan, gaan het onderwerp en de berichttekst naar je ingestelde AI-provider.
+
+admin-settings-key-mail-compose-writing-background = Schrijfachtergrond in de editor
+admin-settings-help-mail-compose-writing-background = Stel de achtergrond in die gebruikers zien tijdens het schrijven van een concept. Thema volgen gebruikt de weergave van de app.

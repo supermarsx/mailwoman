@@ -3462,3 +3462,6 @@ admin-settings-help-assistant-agent-enabled-default = Permessi di posta elettron
 
 admin-settings-key-assistant-auto-translate-messages = Traduci automaticamente i messaggi all’apertura
 admin-settings-help-assistant-auto-translate-messages = Attiva l’opzione per tradurre i messaggi aperti nella lingua dell’app. Se la condivisione è consentita, l’oggetto e il corpo vengono inviati al fornitore di IA configurato.
+
+admin-settings-key-mail-compose-writing-background = Sfondo di scrittura dell’editor
+admin-settings-help-mail-compose-writing-background = Imposta lo sfondo visualizzato durante la scrittura di una bozza. Segui il tema usa l’aspetto dell’applicazione.

@@ -89,6 +89,9 @@ export const COMPOSE_EXTRA_CARDS: readonly CardSpec[] = [
 
 /** Time zones, labels and other list or form sections of the Mail and Interface groups. */
 export const MISC_SECTION_CARDS: readonly CardSpec[] = [
-  { id: 'time-card', section: 'time', title: 'settings-time-title', help: 'settings-time-help', rows: [{ id: 'time-helpers', label: 'settings-time-helpers' }] },
+  { id: 'time-card', section: 'time', title: 'settings-time-title', help: 'settings-time-help', rows: [
+    { id: 'time-helpers', label: 'settings-time-helpers' },
+    ...['displayZone', 'comparisonZone'].map(kind => ({ id: `time-${kind}`, label: `settings-time-${kind}`, help: `settings-time-${kind}-help` })),
+  ] },
   { id: 'labels-card', section: 'labels', title: 'labels-title', help: 'labels-help', rows: [] },
 ];

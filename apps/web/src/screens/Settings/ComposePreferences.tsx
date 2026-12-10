@@ -44,11 +44,13 @@ export const COMPOSE_CARDS: readonly CardSpec[] = [
     { id: 'show-from', label: 'settings-show-from', help: 'settings-show-from-help' },
     { id: 'reply-all-exclude-own', label: 'settings-reply-all-exclude-own', help: 'settings-reply-all-exclude-own-help' },
     { id: 'reply-from-mode', label: 'settings-reply-from', help: 'settings-reply-from-help' },
+    { id: 'reply-from-headers', label: 'settings-reply-from-headers', help: 'settings-reply-from-headers-help' },
     { id: 'quick-reply', label: 'mail-quick-reply', help: 'mail-quick-reply-help' },
     { id: 'auto-chip', label: 'settings-auto-chip', help: 'settings-auto-chip-help' },
     { id: 'mention-recipients', label: 'settings-mention-recipients', help: 'settings-mention-recipients-help' },
     { id: 'recipient-separator', label: 'settings-recipient-separator' },
     { id: 'header-collapse', label: 'settings-header-collapse', help: 'settings-header-collapse-help' },
+    { id: 'header-auto-collapse', label: 'settings-header-auto-collapse', help: 'settings-header-auto-collapse-help' },
     { id: 'quote-style', label: 'settings-quote-style', help: 'settings-quote-help' },
   ] },
   { id: 'compose-card-checks', section: 'compose', title: 'settings-compose-card-checks', help: 'settings-check-help', rows: [

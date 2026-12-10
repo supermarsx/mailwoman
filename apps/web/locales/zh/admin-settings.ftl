@@ -3454,3 +3454,6 @@ admin-settings-help-assistant-agent-enabled-default = 默认启用. 现有邮箱
 
 admin-settings-key-assistant-auto-translate-messages = 自动翻译打开的邮件
 admin-settings-help-assistant-auto-translate-messages = 开启后，打开的邮件会翻译成应用语言。允许共享邮件时，主题和正文会发送给你配置的 AI 服务提供商。
+
+admin-settings-key-mail-compose-writing-background = 邮件编辑器撰写背景
+admin-settings-help-mail-compose-writing-background = 设置用户撰写草稿时看到的背景。跟随主题会使用应用的外观设置。

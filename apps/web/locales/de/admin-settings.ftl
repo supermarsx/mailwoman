@@ -3468,3 +3468,6 @@ admin-settings-help-assistant-agent-enabled-default = Standardmäßig aktiviert.
 
 admin-settings-key-assistant-auto-translate-messages = Geöffnete Nachrichten automatisch übersetzen
 admin-settings-help-assistant-auto-translate-messages = Aktivieren Sie diese Option, um geöffnete Nachrichten in die App-Sprache zu übersetzen. Wenn die Freigabe erlaubt ist, werden Betreff und Nachrichtentext an Ihren konfigurierten KI-Anbieter übermittelt.
+
+admin-settings-key-mail-compose-writing-background = Schreibhintergrund im Nachrichteneditor
+admin-settings-help-mail-compose-writing-background = Legen Sie den Hintergrund beim Schreiben eines Entwurfs fest. Die Option App-Design verwenden passt ihn an das Erscheinungsbild der App an.

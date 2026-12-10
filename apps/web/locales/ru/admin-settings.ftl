@@ -3480,3 +3480,6 @@ admin-settings-help-assistant-agent-enabled-default = По умолчанию а
 
 admin-settings-key-assistant-auto-translate-messages = Автоматически переводить открытые письма
 admin-settings-help-assistant-auto-translate-messages = Включите эту настройку, чтобы переводить открытые письма на язык приложения. Если передача сообщений разрешена, тема и текст письма отправляются настроенному поставщику ИИ.
+
+admin-settings-key-mail-compose-writing-background = Фон редактора писем
+admin-settings-help-mail-compose-writing-background = Настройте фон, который виден при написании черновика. Вариант «Как в приложении» использует тему приложения.

@@ -482,7 +482,13 @@ settings-mail-modifier-selection-help = Ctrl or Command toggles separate message
 settings-mail-drag-folder = Drag messages to folders
 settings-mail-drag-folder-help = Drag a selected message to move the selection, or an unselected message to move just that message. Only folders in this account are accepted. Touch and keyboard users can use the selection toolbar instead.
 settings-search-sections = Search settings
-settings-search-no-sections = No matching settings sections.
+settings-search-results = Search results
+settings-search-no-results = No matching settings.
+settings-search-result-count = { $count ->
+    [one] { $count } result
+   *[other] { $count } results
+    }
+settings-search-back = Back to settings
 settings-time-local = Local device time zone
 settings-time-none = No comparison time zone
 
@@ -690,6 +696,11 @@ settings-compose-continue-lists = Continue lists on Enter
 settings-compose-continue-lists-help = Start the next list item when you press Enter.
 settings-compose-focus-on-typing = Focus on the message while typing
 settings-compose-focus-on-typing-help = Hide the composer headers and workspace controls while you write. Scroll up to bring them back.
+settings-compose-writing-background = Writing background
+settings-compose-writing-background-help = Choose the background you see while writing a draft.
+settings-compose-writing-background-theme = Follow theme
+settings-compose-writing-background-light = Light
+settings-compose-writing-background-dark = Dark
 settings-compose-window-tab = A workspace tab
 settings-compose-window-new = A new window
 settings-compose-window-help = If your browser blocks a new window, the composer opens in a workspace tab.

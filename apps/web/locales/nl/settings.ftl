@@ -477,7 +477,13 @@ settings-mail-modifier-selection-help = Ctrl of Command schakelt afzonderlijke b
 settings-mail-drag-folder = Berichten naar mappen slepen
 settings-mail-drag-folder-help = Sleep een geselecteerd bericht om de selectie te verplaatsen, of een niet-geselecteerd bericht om alleen dat bericht te verplaatsen. Alleen mappen in dit account worden geaccepteerd. Gebruikers van touch of toetsenbord kunnen de selectiewerkbalk gebruiken.
 settings-search-sections = Instellingen doorzoeken
-settings-search-no-sections = Geen overeenkomende instellingenonderdelen.
+settings-search-results = Zoekresultaten
+settings-search-no-results = Geen overeenkomende instellingen.
+settings-search-result-count = { $count ->
+    [one] { $count } resultaat
+   *[other] { $count } resultaten
+    }
+settings-search-back = Terug naar instellingen
 settings-time-local = Lokale tijdzone van het apparaat
 settings-time-none = Geen vergelijkingstijdzone
 settings-folder-counts = Maptellers
@@ -1410,3 +1416,9 @@ cache-help-browser-storage = Bewaar bezochte mappen en zoekopdrachten klaar om t
 cache-retention-indefinite-help = Afgesloten door standaard. Houd open berichten bodes in een versleutelde browser opslag zonder een leeftijdsgrens. Save lists ook negeren hun retention timer terwijl hun afzonderlijke opslag switch is ingeschakeld. Door dit af te zetten verwijdert bewaarde bodes en herstelt de list retention limit. Clear cached mail removes both. Additives zijn niet gedownload voor offline gebruik.
 
 smart-archive-rule-save-existing = Regel opslaan
+
+settings-compose-writing-background = Schrijfachtergrond
+settings-compose-writing-background-help = Kies de achtergrond tijdens het schrijven van een concept.
+settings-compose-writing-background-theme = Thema volgen
+settings-compose-writing-background-light = Licht
+settings-compose-writing-background-dark = Donker

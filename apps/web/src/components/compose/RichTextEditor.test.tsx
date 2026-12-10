@@ -3,6 +3,11 @@ import { createSignal } from 'solid-js';
 import { render, screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import { RichTextEditor, type RichTextApi } from './RichTextEditor.tsx';
 import { registerResource } from '../../i18n/registry.ts';
+import { clearSettings, loadSettings, type Fetcher } from '../../api/settings.ts';
+import { AppContext } from '../../state/context.ts';
+import type { AppState } from '../../state/store.ts';
+import { defaultAppearance } from '../../theme/appearance.ts';
+import { WRITING_BACKGROUND_KEY } from './writingBackground.ts';
 
 beforeAll(()=>{Object.defineProperty(Range.prototype,'getClientRects',{configurable:true,value:()=>[]});Object.defineProperty(Range.prototype,'getBoundingClientRect',{configurable:true,value:()=>({left:0,right:0,top:0,bottom:0,width:0,height:0})});});
 
@@ -131,6 +136,53 @@ it('mounts rich controls in the supplied ribbon and keeps one editable document'
 
 // t39 L12: the View group's Dark background button changes the surface only.
 describe('RichTextEditor dark background (t39 L12)', () => {
+  it('saves the ribbon selection for reopening and honors a policy lock', async () => {
+    let value = 'theme', locked = false;
+    const written: string[] = [];
+    const response = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+    const entry = () => ({ value, locked, source: locked ? 'domain' : written.length ? 'user' : 'default' });
+    const fetcher: Fetcher = async (url, init) => {
+      if (init?.method !== 'PUT') return response({ settings: { [WRITING_BACKGROUND_KEY]: entry() } });
+      expect(url).toBe(`/api/settings/${WRITING_BACKGROUND_KEY}`);
+      value = (JSON.parse(String(init.body)) as { value: string }).value;
+      written.push(value);
+      return response(entry());
+    };
+    const app = {
+      theme: () => 'default',
+      appearance: () => 'light',
+      appearancePrefs: defaultAppearance,
+      setAppearancePrefs: () => { throw new Error('The ribbon must write the shared setting'); },
+    } as unknown as AppState;
+
+    const open = () => render(() => <AppContext.Provider value={app}>
+      <RichTextEditor initialHtml="<p>Draft</p>" ariaLabel="Body" onChange={() => undefined} />
+    </AppContext.Provider>);
+    clearSettings();
+    try {
+      await loadSettings({ fetcher });
+      const current = open();
+      fireEvent.click(screen.getByTestId('rt-dark-background'));
+      await waitFor(() => expect(screen.getByTestId('rt-dark-background')).toHaveAttribute('aria-pressed', 'true'));
+      expect(written).toEqual(['dark']);
+      current.unmount();
+      clearSettings();
+      await loadSettings({ fetcher });
+      open();
+      expect(screen.getByTestId('rt-dark-background')).toHaveAttribute('aria-pressed', 'true');
+      locked = true;
+      value = 'light';
+      await loadSettings({ refresh: true, fetcher });
+      const button = screen.getByTestId('rt-dark-background');
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(written).toEqual(['dark']);
+    } finally {
+      clearSettings();
+    }
+  });
+
   it('flips the surface, shows unreadable colours readably, and leaves the HTML unchanged', async () => {
     const painted = (el: Element): string => (el as HTMLElement).dataset['tone'] === 'dark' ? 'rgb(30, 31, 34)' : 'rgb(255, 255, 255)';
     const real = window.getComputedStyle.bind(window);

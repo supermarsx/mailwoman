@@ -3,8 +3,8 @@ import type {MentionSource} from '../../modules/mentions/mentionSource.ts';
 import {createEffect,createMemo,createSignal,on,onCleanup,onMount,useContext,type JSX} from 'solid-js';
 import {attachTypingFocusGestures,type TypingFocusGestures} from './typingFocus.ts';
 import {AppContext} from '../../state/context.ts';
-import type {ComposeBackground} from '../../theme/appearance.ts';
-import {cssColorHex,readableColor,surfaceTone,toggledBackground,UNREADABLE_BELOW,contrastRatio} from './messageBackground.ts';
+import {surfaceTone,useWritingBackground} from './writingBackground.ts';
+import {cssColorHex,readableColor,UNREADABLE_BELOW,contrastRatio} from './messageBackground.ts';
 import {t} from '../../i18n/index.ts';
 import {editorBodyBytes} from './editorCounts.ts';
 import {cleanEmbeddedImageFilename, EMBEDDED_IMAGE_FILENAME} from './inlineImages.ts';
@@ -66,16 +66,15 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  const [failed,setFailed]=createSignal(false);
  const [error,setError]=createSignal(''),[version,setVersion]=createSignal(0),[historyIndex,setHistoryIndex]=createSignal(0),[historyLength,setHistoryLength]=createSignal(1),[api,setApi]=createSignal<RichTextApi|null>(null);
  const app=useContext(AppContext);
- const [localBackground,setLocalBackground]=createSignal<ComposeBackground>('theme');
+ const writingBackground=useWritingBackground();
  const [localMarkers,setLocalMarkers]=createSignal(false),[localZoom,setLocalZoom]=createSignal(100);
  const markers=()=>props.viewOptions?.markers()??localMarkers();
  const zoom=()=>props.viewOptions?.zoom()??localZoom();
  const setZoom=(value:number)=>(props.viewOptions?.setZoom??setLocalZoom)(value);
  const toggleMarkers=()=>(props.viewOptions?.setMarkers??setLocalMarkers)(!markers());
- const background=():ComposeBackground=>app?app.appearancePrefs().composeBackground:localBackground();
+ const background=writingBackground.value;
  const appTone=():'dark'|'light'=>app?.appearance()==='dark'?'dark':'light';
  const dark=()=>surfaceTone(background(),appTone())==='dark';
- const toggleBackground=()=>{const next=toggledBackground(background(),appTone());if(app)app.setAppearancePrefs({composeBackground:next});else setLocalBackground(next);};
  let history:string[]=[];
  const commands=createNativeHtmlCommands({root:()=>editor,change:()=>emit(),selection:()=>setVersion(value=>value+1),replaceNode:(from,to)=>{const original=originals.get(from);if(original)originals.set(to,original);}});
  const format=createNativeFormat(commands);
@@ -382,7 +381,7 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  onMount(()=>{const root=frame.ownerDocument.documentElement,observer=new MutationObserver(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});observer.observe(root,{attributes:true});onCleanup(()=>observer.disconnect());});
  onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark,position:viewPosition,insertHtml:value=>{restoreForInsert();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);}};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
  onCleanup(()=>{disposed=true;if(viewTimer!==undefined)clearTimeout(viewTimer);finishReady();undoListeners();});
- return <div class={css.visual}><NativeHtmlRibbon defaultFont={props.defaultFont} saveFont={props.saveFont} canSaveFont={props.canSaveFont} commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} linkDialogRequest={linkRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={setZoom} view={()=>({dark:dark(),markers:markers(),zoom:zoom()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else toggleMarkers();}}/>
+ return <div class={css.visual}><NativeHtmlRibbon defaultFont={props.defaultFont} saveFont={props.saveFont} canSaveFont={props.canSaveFont} commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} linkDialogRequest={linkRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={setZoom} view={()=>({dark:dark(),markers:markers(),zoom:zoom()})} backgroundDisabled={writingBackground.disabled} backgroundTooltip={writingBackground.tooltip} toggleView={kind=>{if(kind==='dark')void writingBackground.toggle();else toggleMarkers();}}/>
   <ComposeShortcutLayer engine={nativeFindEngine(commands)} focusBody={focusEditor} version={version}
     register={layer=>{shortcutLayer=layer;}} openFontDialog={()=>setFontRequest(value=>value+1)}
     requestLink={({selectedText,edit})=>{if(edit&&props.onLinkClick)props.onLinkClick(edit);else if(props.onLinkRequest)props.onLinkRequest(selectedText);else setLinkRequest(value=>value+1);}}/>

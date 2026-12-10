@@ -600,7 +600,10 @@ settings-mail-modifier-selection-help = Ctrl または Command で個別のメ�
 settings-mail-drag-folder = メッセージをフォルダーにドラッグ
 settings-mail-drag-folder-help = 選択済みのメッセージをドラッグすると選択全体を移動し、未選択のメッセージをドラッグするとそのメッセージだけを移動します。このアカウント内のフォルダーのみ受け付けます。タッチ操作やキーボードで操作する場合は、選択ツールバーを使用できます。
 settings-search-sections = 設定を検索
-settings-search-no-sections = 一致する設定セクションがありません。
+settings-search-results = 検索結果
+settings-search-no-results = 一致する設定がありません。
+settings-search-result-count = { $count } 件
+settings-search-back = 設定に戻る
 settings-time-local = このデバイスのタイムゾーン
 settings-time-none = 比較タイムゾーンなし
 settings-folder-counts = フォルダーの件数
@@ -1381,3 +1384,9 @@ cache-help-browser-storage = 訪問したフォルダーや検索をオープン
 cache-retention-indefinite-help = デフォルトでオフ。 開いたメッセージボディを年齢制限なしに暗号化されたブラウザストレージで保管します。 保存されたリストは、それらの別々のストレージスイッチが有効である間に、その保管タイマーを無視します。 これを削除すると、保存された体を取り除きリストの保持制限を回復します。 明確なキャッシュメールは両方削除します。 関連付属はオフライン使用にはダウンロードされません。
 
 smart-archive-rule-save-existing = ルールを保存
+
+settings-compose-writing-background = 作成画面の背景
+settings-compose-writing-background-help = 下書きの作成中に表示する背景を選びます。
+settings-compose-writing-background-theme = アプリのテーマに合わせる
+settings-compose-writing-background-light = ライト
+settings-compose-writing-background-dark = ダーク

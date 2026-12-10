@@ -3,6 +3,8 @@ import {preferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
 import {featureOn} from '../../state/features.ts';
 import {t} from '../../i18n';
 import {toast} from '../../components/toast/index.ts';
+import {WRITING_BACKGROUNDS,WRITING_BACKGROUND_KEY} from '../../components/compose/writingBackground.ts';
+import {isComposeBackground,type ComposeBackground} from '../../theme/appearance.ts';
 import {useSetting,type SettingHandle} from './useSetting.ts';
 import {SelectRow,ToggleRow,type CardSpec} from './layout/rows.tsx';
 import {SettingRow} from './layout/SettingRow.tsx';
@@ -20,12 +22,14 @@ export const COMPOSE_DEFAULTS_CARD: CardSpec = { id: 'compose-card-defaults', se
   { id: 'compose-tracking', label: 'settings-compose-open-tracking', help: 'settings-compose-open-tracking-help' },
   { id: 'compose-signature-position', label: 'settings-signature-position', help: 'settings-signature-position-help' },
   { id: 'compose-forward', label: 'settings-compose-forward' },
+  { id: 'compose-writing-background', label: 'settings-compose-writing-background', help: 'settings-compose-writing-background-help', keywords: 'dark background light background follow theme' },
   ...EDITOR_BEHAVIOR,
 ] };
 export function ComposeDefaults():JSX.Element{
  const windowMode=useSetting('mail.composeWindow','tab',(v):v is string=>v==='tab'||v==='window');
  const signaturePosition=useSetting('mail.signaturePosition','above-quote',(v):v is string=>v==='above-quote'||v==='end');
  const forward=useSetting('mail.forwardMode','inline',(v):v is string=>v==='inline'||v==='attachment');
+ const background=useSetting<ComposeBackground>(WRITING_BACKGROUND_KEY,'theme',isComposeBackground);
  const tracking=useSetting('mail.openTracking',false),trackingCap=useSetting('cap.compose.open_tracking',true);
  const trackingAllowed=()=>trackingCap.value()&&featureOn('compose.open_tracking');
  const toggles=[{handle:useSetting('mail.requestReadReceipt',false),label:'settings-compose-read-receipt'},{handle:useSetting('mail.requestDeliveryReceipt',false),label:'settings-compose-delivery-receipt'},{handle:useSetting('mail.replyCopyToOriginal',false),label:'settings-compose-reply-copy'}];
@@ -40,6 +44,7 @@ export function ComposeDefaults():JSX.Element{
    <input id="compose-tracking" type="checkbox" checked={trackingAllowed()&&tracking.value()} disabled={disabled(tracking)||!trackingAllowed()} aria-describedby={describedBy()} onChange={e=>{if(trackingAllowed())void save(tracking,e.currentTarget.checked);}}/>}</SettingRow>
   <SelectRow id="compose-signature-position" label={t('settings-signature-position')} help={t('settings-signature-position-help')} handle={signaturePosition} accept={(v):v is string=>v==='above-quote'||v==='end'} onPick={v=>void save(signaturePosition,v)} options={[{value:'above-quote',label:t('settings-signature-position-own')},{value:'end',label:t('settings-signature-position-end')}]}/>
   <SelectRow id="compose-forward" label={t('settings-compose-forward')} handle={forward} accept={(v):v is string=>v==='inline'||v==='attachment'} onPick={v=>void save(forward,v)} options={[{value:'inline',label:t('settings-compose-forward-inline')},{value:'attachment',label:t('settings-compose-forward-attachment')}]}/>
+  <SelectRow id="compose-writing-background" label={t('settings-compose-writing-background')} help={t('settings-compose-writing-background-help')} handle={background} accept={isComposeBackground} onPick={value=>void save(background,value)} options={WRITING_BACKGROUNDS.map(value=>({value,label:t(`settings-compose-writing-background-${value}`)}))}/>
   <For each={EDITOR_BEHAVIOR}>{item=><ToggleRow id={item.id} label={t(item.label)} help={t(item.help)} handle={useSetting(item.key,true)}/>}</For>
  </SettingsCard>;
 }

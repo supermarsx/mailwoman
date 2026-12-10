@@ -105,6 +105,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'mail.compose.autoPairs',
   'mail.compose.continueLists',
   'mail.compose.focusOnTyping',
+  'mail.compose.writingBackground',
   'mail.replyCopyToOriginal',
   'mail.forwardMode',
   'mail.signaturePosition',

@@ -638,6 +638,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "Hide the composer headers and workspace controls while you write. Scroll up to bring them back."
     ),
     def!(
+        "mail.compose.writingBackground",
+        Kind::Enum(&["theme", "light", "dark"]),
+        "\"theme\"",
+        GDU,
+        "mail",
+        "Writing background in the composer. This affects the editor display only."
+    ),
+    def!(
         "mail.replyCopyToOriginal",
         Kind::Bool,
         "false",
@@ -13469,6 +13477,62 @@ mod tests {
             }
         }
         assert!(missing.is_empty(), "missing: {missing:?}");
+    }
+
+    #[test]
+    fn writing_background_supports_legacy_values_and_domain_locks() {
+        let key = "mail.compose.writingBackground";
+        let def = lookup(key).unwrap();
+        assert_eq!(parse_json(def.default), json!("theme"));
+        assert!(def.user_visible());
+        for value in [json!("theme"), json!("light"), json!("dark")] {
+            assert!(validate(def, &value, "/value").is_ok());
+        }
+        assert!(validate(def, &json!("sepia"), "/value").is_err());
+        let subject = SettingSubject {
+            personal_owner: Some("verified-owner"),
+            account_id: "opaque-account",
+            domain: "example.test",
+            address: "alice@example.test",
+        };
+        let row = |scope, scope_id: &str, value, locked| SettingValueRow {
+            scope,
+            scope_id: scope_id.into(),
+            key: key.into(),
+            value,
+            locked,
+            updated_by: String::new(),
+            updated_at: 0,
+        };
+        let legacy = row(
+            SettingScope::User,
+            "verified-owner",
+            json!("dark").to_string(),
+            false,
+        );
+        let chosen = row(
+            SettingScope::User,
+            "verified-owner",
+            json!("theme").to_string(),
+            false,
+        );
+        let locked = row(
+            SettingScope::Domain,
+            "example.test",
+            json!("light").to_string(),
+            true,
+        );
+        let resolve = |values: &[SettingValueRow]| {
+            resolve_loaded(def, key, &subject, None, values, &|_| None)
+        };
+        assert_eq!(resolve(std::slice::from_ref(&legacy)).value, json!("dark"));
+        assert_eq!(
+            resolve(&[chosen.clone(), legacy.clone()]).value,
+            json!("theme")
+        );
+        let held = resolve(&[chosen, legacy, locked]);
+        assert!(held.locked());
+        assert_eq!(held.value, json!("light"));
     }
 
     #[test]

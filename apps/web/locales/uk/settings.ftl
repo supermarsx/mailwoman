@@ -479,9 +479,16 @@ settings-mail-modifier-selection-help = Ctrl або Command перемикає �
 settings-mail-drag-folder = Перетягувати листи до тек
 settings-mail-drag-folder-help = Перетягніть вибраний лист, щоб перемістити виділення, або невибраний, щоб перемістити лише його. Приймаються лише теки цього облікового запису. Користувачі сенсорних екранів і клавіатури можуть скористатися панеллю інструментів вибору.
 settings-search-sections = Пошук у налаштуваннях
+settings-search-results = Результати пошуку
+settings-search-no-results = Відповідних налаштувань немає.
+settings-search-result-count = { $count ->
+    [one] { $count } результат
+    [few] { $count } результати
+   *[other] { $count } результатів
+    }
+settings-search-back = Назад до налаштувань
 
 # -- Machine translation (2026-11): added to match en ---------------------
-settings-search-no-sections = Відповідних розділів налаштувань немає.
 settings-time-local = Часовий пояс пристрою
 settings-time-none = Без часового поясу для порівняння
 settings-folder-counts = Лічильники тек
@@ -1412,3 +1419,9 @@ cache-help-browser-storage = Зберігайте відвідувані пап�
 cache-retention-indefinite-help = За замовчуванням вимкніть. Зберігайте відкриті тіла повідомлення в зашифрованому браузері зберігання без вікової лінії. Збережені списки також ігнорують свій час зберігання, поки їх окремий переміщення зберігання є включеним. Звертаючи це вимкніть збережені тіла і відновлює ліміт зберігання списку. Збережений поштовий лист видаляє обидва. Придатки не завантажуються для офлайн використання.
 
 smart-archive-rule-save-existing = Зберегти правило
+
+settings-compose-writing-background = Тло під час написання
+settings-compose-writing-background-help = Виберіть тло, яке буде видно під час написання чернетки.
+settings-compose-writing-background-theme = За темою застосунку
+settings-compose-writing-background-light = Світле
+settings-compose-writing-background-dark = Темне

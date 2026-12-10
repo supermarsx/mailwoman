@@ -8,28 +8,13 @@
 // (the HTML that is sent or saved as a signature) is the same with the button
 // on or off. There is no option to send the dark background.
 //
-// The choice is the appearance preference `composeBackground` (synced per user
-// with the other appearance settings): `theme` until the user presses the
-// button, then `dark` or `light`. Pressing it flips what is on screen, so it
-// works the same whether the app theme is light or dark.
+// The account setting follows the theme by default. The button saves the
+// opposite of the current tone as the account's explicit light or dark choice.
 
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import type { Node as PMNode } from 'prosemirror-model';
 import { safeColor } from './richFormatting.ts';
-import type { ComposeBackground } from '../../theme/appearance.ts';
-
-export type SurfaceTone = 'dark' | 'light';
-
-/** What the surface shows: the explicit pick, or the app's appearance. */
-export function surfaceTone(pref: ComposeBackground, appearance: SurfaceTone): SurfaceTone {
-  return pref === 'theme' ? appearance : pref;
-}
-
-/** The preference after a press of the button: the opposite of what is on screen. */
-export function toggledBackground(pref: ComposeBackground, appearance: SurfaceTone): ComposeBackground {
-  return surfaceTone(pref, appearance) === 'dark' ? 'light' : 'dark';
-}
 
 type Rgb = readonly [number, number, number];
 

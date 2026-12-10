@@ -6,26 +6,26 @@ void loadCatalog('resilience');
 // section has its own glyph from components/Icon.tsx (no two share one).
 import type { IconName } from '../../components/Icon.tsx';
 
-export interface SettingsSectionEntry { id: string; label: string; icon: IconName; terms?: string }
+export interface SettingsSectionEntry { id: string; label: string; icon: IconName; terms?: string; help?: string }
 export interface SettingsCategory { id: string; label: string; sections: readonly SettingsSectionEntry[] }
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: 'account', label: 'settings-category-account', sections: [
     { id: 'linked-accounts', label: 'linked-accounts-title', icon: 'mailboxes', terms: 'mailboxes accounts switch link imap pop3 ews' },
-    { id: 'identities', label: 'settings-ident-title', icon: 'identityProvider', terms: 'from address sender name' },
-    { id: 'signatures', label: 'settings-sig-title', icon: 'signature' },
+    { id: 'identities', label: 'settings-ident-title', icon: 'identityProvider', terms: 'from address sender name', help: 'settings-ident-intro' },
+    { id: 'signatures', label: 'settings-sig-title', icon: 'signature', help: 'settings-sig-intro' },
     { id: 'security', label: 'security-center-title', icon: 'shield', terms: 'password passkey totp two factor authentication sessions encryption' },
     { id: 'privacy', label: 'privacy-title', icon: 'eyeOff', terms: 'remote images tracking telemetry analytics original html unsanitized sanitizing sanitization formatting layout' },
   ] },
   { id: 'mail', label: 'settings-category-mail', sections: [
-    { id: 'reader', label: 'reader-settings-title', icon: 'mailRead', terms: 'message reading images layout dark mode' },
+    { id: 'reader', label: 'reader-settings-title', icon: 'mailRead', terms: 'message reading images layout dark mode', help: 'reader-settings-help' },
     { id: 'compose', label: 'settings-compose-title', icon: 'compose', terms: 'editor reply quote font signature recipients cc bcc draft' },
-    { id: 'folders', label: 'settings-folders-title', icon: 'folder', terms: 'sidebar mappings count pin order icons spam trash focused inbox other tabs' },
+    { id: 'folders', label: 'settings-folders-title', icon: 'folder', terms: 'sidebar mappings count pin order icons spam trash focused inbox other tabs', help: 'settings-folders-help' },
     { id: 'retention', label: 'settings-retention-title', icon: 'archive', terms: 'delete purge trash junk archive old messages days keep clean up rules' },
-    { id: 'labels', label: 'labels-title', icon: 'tag', terms: 'tags colour color' },
+    { id: 'labels', label: 'labels-title', icon: 'tag', terms: 'tags colour color', help: 'labels-help' },
     { id: 'assistant', label: 'assist-settings-title', icon: 'assistant', terms: 'ai assistant prompts archive indexing search triggers automation' },
     { id: 'rules', label: 'settings-nav-rules', icon: 'filter', terms: 'filter automation sieve' },
-    { id: 'searches', label: 'settings-search-title', icon: 'search', terms: 'search folder' },
+    { id: 'searches', label: 'settings-search-title', icon: 'search', terms: 'search folder', help: 'settings-search-intro' },
     { id: 'receipts', label: 'receipts-title', icon: 'mailCheck', terms: 'read receipt delivery dsn' },
     { id: 'mail-transfer', label: 'mail-transfer-title', icon: 'transfer', terms: 'import export download eml mbox' },
   ] },
@@ -51,21 +51,8 @@ export function categoryOf(section: string): SettingsCategory | undefined {
   return SETTINGS_CATEGORIES.find(category => category.sections.some(entry => entry.id === section));
 }
 
-/**
- * The categories to show: sections the caller does not support are dropped,
- * sections that do not match every query term are dropped, and a category left
- * with no section is dropped. A query term may match the category name too.
- */
-export function visibleCategories(
-  supported: (section: string) => boolean,
-  query: string,
-  translate: (id: string) => string,
-): Array<{ category: SettingsCategory; sections: SettingsSectionEntry[] }> {
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  return SETTINGS_CATEGORIES.map(category => {
-    const name = translate(category.label);
-    const sections = category.sections.filter(entry => supported(entry.id)
-      && terms.every(term => `${translate(entry.label)} ${name} ${entry.terms ?? ''}`.toLocaleLowerCase().includes(term)));
-    return { category, sections };
-  }).filter(group => group.sections.length > 0);
+export function visibleCategories(supported: (section: string) => boolean): Array<{ category: SettingsCategory; sections: SettingsSectionEntry[] }> {
+  return SETTINGS_CATEGORIES
+    .map(category => ({ category, sections: category.sections.filter(entry => supported(entry.id)) }))
+    .filter(group => group.sections.length > 0);
 }

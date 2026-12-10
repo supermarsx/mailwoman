@@ -3480,3 +3480,6 @@ admin-settings-help-assistant-agent-enabled-default = Постачальні д�
 
 admin-settings-key-assistant-auto-translate-messages = Автоматично перекладати відкриті листи
 admin-settings-help-assistant-auto-translate-messages = Увімкніть цю опцію, щоб перекладати відкриті листи мовою застосунку. Якщо обмін повідомленнями дозволено, тема й текст листа надсилаються налаштованому постачальнику ШІ.
+
+admin-settings-key-mail-compose-writing-background = Тло редактора листів
+admin-settings-help-mail-compose-writing-background = Налаштуйте тло під час написання чернетки. Варіант «За темою застосунку» використовує оформлення застосунку.

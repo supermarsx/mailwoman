@@ -17,10 +17,12 @@ import { MailTransfer } from './Settings/MailTransfer.tsx';
 import { Receipts } from './Settings/Receipts.tsx';
 import { FolderPreferences } from './Settings/FolderPreferences.tsx';
 import { RetentionRules } from './Settings/RetentionRules.tsx';
-import { createSettingsNavigation, SettingsNavigationContext, type SettingsNavigation } from './Settings/navigation.tsx';
+import { createSettingsNavigation, SettingsNavigationContext, type SettingsNavigation, type SettingsRoute } from './Settings/navigation.tsx';
 import * as workspace from './Settings/workspace.css.ts';
 import { Icon } from '../components/Icon.tsx';
 import { SettingsNav } from './Settings/SettingsNav.tsx';
+import { SettingsSearchResults } from './Settings/SettingsSearchResults.tsx';
+import { tokens } from './Settings/layout/searchModel.ts';
 import { settingsCrumbs } from './Settings/settingsCrumbs.ts';
 import { Breadcrumbs } from '../components/breadcrumbs/Breadcrumbs.tsx';
 // Settings panel (plan §3 e4): the user-facing theme / density / accent / font /
@@ -41,7 +43,7 @@ import { Breadcrumbs } from '../components/breadcrumbs/Breadcrumbs.tsx';
 // the held value is applied here and by the server on every appearance write.
 // The language picker (`Settings/Language.tsx`) writes `ui.language`.
 
-import { createEffect, createSignal, For, lazy, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createSignal, createUniqueId, For, lazy, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useApp } from '../state/context.ts';
 import { t, loadCatalog } from '../i18n';
 import { createFocusTrap } from '../components/a11y';
@@ -192,6 +194,45 @@ export function Settings(props: SettingsProps): JSX.Element {
   let settingsContent:HTMLDivElement|undefined;
   useSettingsScroll(route,()=>settingsContent);
   const [sectionQuery,setSectionQuery]=createSignal('');
+  const searchActive = () => props.embedded && tokens(sectionQuery()).length > 0;
+  const resultsId = createUniqueId();
+  let searchInput: HTMLInputElement | undefined;
+  let searchResults: HTMLElement | undefined;
+  const supportsSearchSection = (section: string) => section !== 'assistant' || assistantSettingsVisible();
+  createEffect(on(navigation.route, () => setSectionQuery(''), { defer: true }));
+
+  function closeSearch(): void {
+    setSectionQuery('');
+    searchInput?.focus();
+  }
+
+  function handleSearchKey(event: KeyboardEvent): void {
+    if (!searchActive() || event.defaultPrevented || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSearch();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return;
+    const buttons = searchResults?.querySelectorAll<HTMLButtonElement>('[data-settings-search-result]');
+    const target = buttons?.[event.key === 'ArrowUp' ? buttons.length - 1 : 0];
+    if (!target) return;
+    event.preventDefault();
+    if (event.key === 'Enter') target.click();
+    else target.focus();
+  }
+
+  async function openSettingsRoute(target: SettingsRoute): Promise<void> {
+    const fromSearch = searchActive();
+    markSettingsSection(() => settingsControlShown(target.section));
+    if (!await navigation.navigate(target) || !fromSearch || target.card) return;
+    const opened = navigation.route();
+    requestAnimationFrame(() => {
+      if (navigation.route() === opened && !searchActive()) settingsContent?.focus({ preventScroll: true });
+    });
+  }
+
   const linkedSections=new Set(['assistant','product-security','linked-accounts','appearance','reader','compose','shortcuts','time','labels','signatures','identities','notifications','searches','folders','receipts','mail-transfer','packages','privacy','nextcloud','access','rules']);
   const supportedSection=(section:string):boolean=>!app.linkedMailboxId?.()||linkedSections.has(section);
   const visible=(section:string):boolean=>supportedSection(section)&&(!props.embedded || route().section===section);
@@ -269,8 +310,19 @@ export function Settings(props: SettingsProps): JSX.Element {
         </header></Show>
 
         <div class={props.embedded ? workspace.body : workspace.legacy}>
-          <Show when={props.embedded}><SettingsNav current={()=>route().section} query={sectionQuery} onQueryChange={setSectionQuery} supported={section=>section!=='assistant'||assistantSettingsVisible()} onSelect={section=>{markSettingsSection(()=>settingsControlShown(section));void navigation.navigate({section});}} onOpenCard={(section,card,row)=>{void navigation.navigate({section,card,...(row?{row}:{})}).then(opened=>{if(opened)setSectionQuery('');});}}/></Show>
-          <div class={workspace.content} ref={settingsContent} data-settings-scroll="">
+          <Show when={props.embedded}>
+            <SettingsNav current={() => route().section} query={sectionQuery} onQueryChange={setSectionQuery}
+              onQueryKeyDown={handleSearchKey} searchRef={node => { searchInput = node; }}
+              resultsId={searchActive() ? resultsId : undefined} supported={supportsSearchSection}
+              onSelect={section => void openSettingsRoute({ section })}/>
+          </Show>
+          <Show when={searchActive()}>
+            <SettingsSearchResults id={resultsId} query={sectionQuery()} supported={supportsSearchSection}
+              onSelect={hit => void openSettingsRoute({
+                section: hit.section, ...(hit.card ? { card: hit.card } : {}), ...(hit.row ? { row: hit.row } : {}),
+              })} onClose={closeSearch} ref={node => { searchResults = node; }}/>
+          </Show>
+          <div class={workspace.content} ref={settingsContent} data-settings-scroll="" hidden={searchActive()} tabIndex={-1}>
           <Show when={props.embedded}><Breadcrumbs class={workspace.crumb} testId="settings-breadcrumb" label={t('settings-breadcrumb')} loadingLabel={t('settings-crumb-loading')} items={settingsCrumbs(route()).map(c=>c.route?{label:c.label,onNavigate:()=>void navigation.navigate(c.route!)}:{label:c.label})}/></Show>
           <Show when={app.linkedMailboxId?.()&&!supportedSection(navigation.route().section)}><SettingsCard id="linked-settings-account-scope" title={t('linked-settings-primary-title')} description={t('linked-settings-primary-help')}><button type="button" class="btn" onClick={()=>void openPrimarySettings()}>{t('linked-settings-primary-open')}</button></SettingsCard></Show>
           <RetainedSettingsSection name="appearance" active={visible('appearance')} accountBound={false}>{()=> <div class={workspace.appearance}>

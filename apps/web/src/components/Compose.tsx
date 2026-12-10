@@ -42,6 +42,7 @@ import {useComposeFeature} from './compose/composeFeatures.ts';
 import {LayoutGroups} from './compose/layout/LayoutGroups.tsx';
 import {joinLayout,splitLayout,type MessageLayout} from './compose/layout/messageLayout.ts';
 import {COMPOSE_FONT_PROFILES,decodeFont,fontCss} from './compose/fontPreferences.ts';
+import {writingBackground} from './compose/writingBackground.ts';
 import {parseSentFolderPolicy,resolveSentFolder,writableFolders} from './compose/layout/sentFolder.ts';
 import {MessageOptions} from './compose/layout/MessageOptions.tsx';
 import {findSentMessages} from '../api/sentMessages.ts';
@@ -315,6 +316,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       });}}
       aria-label={t('mail-compose-body')}
       lang={composeLanguage()}
+      data-writing-background={writingBackground(app.appearancePrefs?.().composeBackground)}
       rows={compact() ? 4 : 10}
       value={body()}
       style={fontCss(!richMode() ? plainFont() : richFont() ?? {})}

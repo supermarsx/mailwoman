@@ -164,6 +164,8 @@
 .compose > .field--grow { flex:1 1 0; min-block-size:6rem; margin-block-end:0; display:flex; flex-direction:column; }
 .compose > .field--grow > :is(.compose-rt,.compose-source,textarea) { flex:1 1 0; min-block-size:0; }
 .compose > .field--grow > textarea { resize:none; }
+.compose textarea[data-writing-background="dark"] { background:#1e1f22; color:#e8e8ea; color-scheme:dark; }
+.compose textarea[data-writing-background="light"] { background:#fff; color:#1f1f1f; color-scheme:light; }
 .compose > .field--grow .compose-rt__surface { flex:1 1 0; min-block-size:0; max-block-size:none; }
 .compose > .field--grow .ProseMirror { min-block-size:100%; box-sizing:border-box; }
 

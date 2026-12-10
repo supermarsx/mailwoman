@@ -32,9 +32,9 @@ import {InRibbonSlot,RibbonPopover} from './ribbonParts.tsx';
 import {selectDocument,tableLimitPlugin} from './richCommands.ts';
 import {tableEditing,goToNextCell} from 'prosemirror-tables';
 import {COMPOSER_FONTS} from './fontCatalog.ts';
-import {SURFACE_CHANGED,cssColorHex,surfaceTone,toggledBackground,viewColorPlugin} from './messageBackground.ts';
+import {SURFACE_CHANGED,cssColorHex,viewColorPlugin} from './messageBackground.ts';
 import {AppContext} from '../../state/context.ts';
-import type {ComposeBackground} from '../../theme/appearance.ts';
+import {surfaceTone,useWritingBackground} from './writingBackground.ts';
 import './composerFonts.css';
 import { Icon, type IconName } from '../Icon.tsx';
 // ProseMirror rich-text editor for the composer (W1). Statically imports the
@@ -235,14 +235,11 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   const [linkOpen, setLinkOpen] = createSignal(false);
   const [linkUrl, setLinkUrl] = createSignal('');
   const has=(group:EditorGroup):boolean=>!(props.omitGroups??[]).includes(group);
-  // The message background while writing (t39 L12): the user's appearance
-  // preference, or a local value outside the app (tests). View only.
   const app=useContext(AppContext);
-  const [localBackground,setLocalBackground]=createSignal<ComposeBackground>('theme');
-  const background=():ComposeBackground=>app?app.appearancePrefs().composeBackground:localBackground();
+  const writingBackground=useWritingBackground();
+  const background=writingBackground.value;
   const appTone=():'dark'|'light'=>app?.appearance()==='dark'?'dark':'light';
   const darkSurface=():boolean=>surfaceTone(background(),appTone())==='dark';
-  const toggleBackground=():void=>{const next=toggledBackground(background(),appTone());if(app)app.setAppearancePrefs({composeBackground:next});else setLocalBackground(next);};
   // The surface's painted background, read once per change (not per keystroke).
   let surfaceColor:string|null=null,surfaceText:string|null=null;
   const embedded=():boolean=>props.embedded!==undefined;
@@ -696,7 +693,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     </RibbonGroup></Show>
     {/* View (t39 L12): how the body looks while writing; never part of what is sent. */}
     <Show when={has('view')}><RibbonGroup label={t('mail-compose-group-view')} priority={20} icon="eye" testId="rt-group-view">
-      <RibbonItem><button type="button" class={`compose-rt__btn ${a11y.focusable}`} aria-pressed={darkSurface()} data-testid="rt-dark-background" data-tooltip={t('mail-compose-dark-background-help')} onMouseDown={e=>e.preventDefault()} onClick={toggleBackground}><Icon name="eye"/><span class="compose-rib__text">{t('mail-compose-dark-background')}</span></button></RibbonItem>
+      <RibbonItem><button type="button" class={`compose-rt__btn ${a11y.focusable}`} aria-pressed={darkSurface()} disabled={writingBackground.disabled()} data-testid="rt-dark-background" data-tooltip={writingBackground.tooltip()} onMouseDown={e=>e.preventDefault()} onClick={()=>void writingBackground.toggle()}><Icon name="eye"/><span class="compose-rib__text">{t('mail-compose-dark-background')}</span></button></RibbonItem>
     </RibbonGroup></Show>
     <Show when={has('clipboard')}><Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={25} icon="brushCopy" testId="rt-group-painter">
       <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>

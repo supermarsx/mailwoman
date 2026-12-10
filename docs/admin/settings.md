@@ -238,8 +238,10 @@ A list, default empty, up to 100 entries, each `role:<role>` or a folder path, f
 <a id="ui.bar.workspaceTabs"></a>
 ### Workspace tabs (`ui.bar.workspaceTabs`)
 
+<a id="ui.workspace.compactTabs"></a>
 `ui.workspace.compactTabs` reduces tab height on mouse and trackpad devices. The boolean defaults to `false` and accepts global, domain, and user values.
 
+<a id="ui.workspace.hideListBarsOnScroll"></a>
 `ui.workspace.hideListBarsOnScroll` hides the search and quick actions while scrolling down a message list and restores them on upward scroll. The boolean defaults to `true` and accepts global, domain, and user values.
 
 `pinned` (default) keeps the workspace tab strip always shown. `auto` shows only a slim handle with the active tab's name until the user points at, taps or tabs to it.
@@ -2340,6 +2342,11 @@ Each setting is a global, domain, and user boolean that defaults to `true`. Admi
 - `mail.compose.autoPairs` — Automatically close quotes, parentheses, brackets and braces as you type.
 - `mail.compose.continueLists` — Start the next list item when you press Enter.
 - `mail.compose.focusOnTyping` — Hide the composer headers and workspace controls while you write. Scroll up to bring them back.
+
+<a id="mail.compose.writingBackground"></a>
+### `mail.compose.writingBackground`
+
+Set the default editor background in the Mail settings category. Choose `theme` (the default), `light`, or `dark`. Administrators can set or lock the value globally or by domain. Users can change an unlocked value under **Settings → Compose → Composer features → Writing background**, or toggle the current tone from the compose ribbon. This preference controls the writing surface. Message page colour is set in the ribbon’s Layout tab.
 
 <a id="mail.compose.autoChipRecipients"></a>
 <a id="mail.compose.recipientSeparator"></a>

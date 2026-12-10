@@ -462,7 +462,13 @@ settings-mail-modifier-selection-help = Ctrl ou Commande bascule des messages s�
 settings-mail-drag-folder = Faire glisser les messages vers des dossiers
 settings-mail-drag-folder-help = Faites glisser un message sélectionné pour déplacer la sélection, ou un message non sélectionné pour ne déplacer que celui-ci. Seuls les dossiers de ce compte sont acceptés. Les utilisateurs de l’écran tactile et du clavier peuvent utiliser la barre d’outils de sélection.
 settings-search-sections = Rechercher dans les paramètres
-settings-search-no-sections = Aucune section de paramètres correspondante.
+settings-search-results = Résultats de recherche
+settings-search-no-results = Aucun paramètre correspondant.
+settings-search-result-count = { $count ->
+    [one] { $count } résultat
+   *[other] { $count } résultats
+    }
+settings-search-back = Revenir aux paramètres
 settings-time-local = Fuseau horaire local de l’appareil
 settings-time-none = Aucun fuseau horaire de comparaison
 settings-folder-counts = Compteurs de dossiers
@@ -1391,3 +1397,9 @@ cache-help-browser-storage = Gardez les dossiers et les recherches visités prê
 cache-retention-indefinite-help = En défaut. Garder les corps de message ouverts dans le stockage de navigateur crypté sans limite d'âge. Les listes sauvées ignorent également leur timer de retenue tandis que leur interrupteur de stockage séparé est activé. En détournant cela, les corps sauvés sont supprimés et la limite de retenue de liste est restaurée. Le courrier caché clair supprime les deux. Les attachements ne sont pas téléchargés pour l'utilisation hors ligne.
 
 smart-archive-rule-save-existing = Enregistrer la règle
+
+settings-compose-writing-background = Arrière-plan de rédaction
+settings-compose-writing-background-help = Choisissez l’arrière-plan affiché lorsque vous rédigez un brouillon.
+settings-compose-writing-background-theme = Suivre le thème
+settings-compose-writing-background-light = Clair
+settings-compose-writing-background-dark = Sombre

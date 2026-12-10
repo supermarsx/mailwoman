@@ -3454,3 +3454,6 @@ admin-settings-help-assistant-agent-enabled-default = 既定で有効です。�
 
 admin-settings-key-assistant-auto-translate-messages = 開いたメッセージを自動翻訳する
 admin-settings-help-assistant-auto-translate-messages = 有効にすると、開いたメッセージがアプリの言語に翻訳されます。メッセージの共有が許可されている場合は、件名と本文が設定済みのAIプロバイダーに送信されます。
+
+admin-settings-key-mail-compose-writing-background = 作成画面の背景
+admin-settings-help-mail-compose-writing-background = 下書きの作成中に表示する背景を設定します。テーマに合わせる場合はアプリの外観が適用されます。

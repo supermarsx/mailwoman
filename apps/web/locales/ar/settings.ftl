@@ -632,7 +632,10 @@ settings-mail-modifier-selection-help = يبدّل Ctrl أو Command تحديد 
 settings-mail-drag-folder = سحب الرسائل إلى المجلدات
 settings-mail-drag-folder-help = اسحب رسالة محددة لنقل التحديد كله، أو رسالة غير محددة لنقلها وحدها. لا تُقبل إلا مجلدات هذا الحساب. يمكن لمستخدمي اللمس ولوحة المفاتيح استخدام شريط أدوات التحديد بدلًا من ذلك.
 settings-search-sections = البحث في الإعدادات
-settings-search-no-sections = لا توجد أقسام إعدادات مطابقة.
+settings-search-results = نتائج البحث
+settings-search-no-results = لا توجد إعدادات مطابقة.
+settings-search-result-count = النتائج المطابقة ({ $count })
+settings-search-back = العودة إلى الإعدادات
 settings-time-local = المنطقة الزمنية المحلية للجهاز
 settings-time-none = بلا منطقة مقارنة زمنية
 settings-folder-counts = أعداد المجلدات
@@ -1413,3 +1416,9 @@ cache-help-browser-storage = الحفاظ على المجلدات التي زر�
 cache-retention-indefinite-help = إلغاء الافتراض. الحفاظ على أجهزة الرسائل المفتوحة في تخزين المتصفح المشفر دون حد عمر. القوائم المحفوظة أيضا تجاهل وقت الاحتفاظ الخاصة بهم بينما يتم تشغيل محول التخزين منفصل. إلغاء هذا يزيل الأجهزة المحفوظة ويعيد حدود الاحتفاظ القائمة. إزالة البريد المنسد المفتوح كلاهما. لا يتم تنزيل الارتباطات للاستخدام غير المباشر.
 
 smart-archive-rule-save-existing = حفظ القاعدة
+
+settings-compose-writing-background = خلفية الكتابة
+settings-compose-writing-background-help = اختر الخلفية التي تراها أثناء كتابة المسودة.
+settings-compose-writing-background-theme = حسب المظهر
+settings-compose-writing-background-light = فاتحة
+settings-compose-writing-background-dark = داكنة

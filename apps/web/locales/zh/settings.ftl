@@ -616,7 +616,10 @@ settings-mail-modifier-selection-help = Ctrl 或 Command 可切换单独的邮�
 settings-mail-drag-folder = 将邮件拖到文件夹
 settings-mail-drag-folder-help = 拖动已选中的邮件会移动整个选择,拖动未选中的邮件只会移动该邮件。只接受此账户中的文件夹。触屏和键盘用户可改用选择工具栏。
 settings-search-sections = 搜索设置
-settings-search-no-sections = 没有匹配的设置分区。
+settings-search-results = 搜索结果
+settings-search-no-results = 没有匹配的设置。
+settings-search-result-count = { $count } 条结果
+settings-search-back = 返回设置
 settings-time-local = 本设备的时区
 settings-time-none = 无对照时区
 settings-folder-counts = 文件夹计数
@@ -1400,3 +1403,9 @@ cache-help-browser-storage = 保持已访问的文件夹和搜索准备开放。
 cache-retention-indefinite-help = 默认情况下关闭. 保持开放的消息体在加密的浏览器存储中没有年龄限制. 保存列表也忽略了他们的存储时间表,而他们的单独存储交换器是启用的. 关闭此将删除保存的体和恢复列表存储限制. 清晰的隐藏的邮件将删除两者. 附件不下载用于离线使用。
 
 smart-archive-rule-save-existing = 保存规则
+
+settings-compose-writing-background = 撰写背景
+settings-compose-writing-background-help = 选择撰写草稿时看到的背景。
+settings-compose-writing-background-theme = 跟随应用主题
+settings-compose-writing-background-light = 浅色
+settings-compose-writing-background-dark = 深色

@@ -6,6 +6,7 @@ import { fontCss, type LayoutFont } from './fontPreferences.ts';
 import { HTML_MESSAGE_FONT, stripEditorMarkers } from './htmlMessage.ts';
 import { nativeHtmlBody } from './htmlSource.ts';
 import { ensureBundledFontPreview } from './nativeFontPreview.ts';
+import { writingBackground } from './writingBackground.ts';
 import type { EditorScroll } from './draftPresentation.ts';
 import * as css from './nativeHtmlEditor.css.ts';
 
@@ -38,7 +39,7 @@ export function HtmlSourcePreview(props: HtmlSourcePreviewProps): JSX.Element {
   const [document, setDocument] = createSignal<Document>();
   const [previewRoot, setPreviewRoot] = createSignal<HTMLElement>();
   const app = useContext(AppContext);
-  const surface = () => app?.appearancePrefs().composeBackground ?? 'theme';
+  const surface = () => writingBackground(app?.appearancePrefs().composeBackground);
 
   createEffect(() => {
     const doc = document(), value = props.html, owned = props.owned(), embedded = props.embedded === true, imagePreview = props.preview;
@@ -121,6 +122,7 @@ export function HtmlSourcePreview(props: HtmlSourcePreviewProps): JSX.Element {
   createEffect(() => {
     const root = previewRoot(), font = props.defaultFont?.();
     surface();
+    app?.theme();
     if (!root) return;
     const view = frame.ownerDocument.defaultView;
     const palette = view?.getComputedStyle(frame);

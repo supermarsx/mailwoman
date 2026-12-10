@@ -479,9 +479,16 @@ settings-mail-modifier-selection-help = Ctrl или Command переключае
 settings-mail-drag-folder = Перетаскивать письма в папки
 settings-mail-drag-folder-help = Перетащите выбранное письмо, чтобы переместить выделение, или невыбранное, чтобы переместить только его. Принимаются только папки этой учётной записи. Пользователи сенсорных экранов и клавиатуры могут использовать панель инструментов выбора.
 settings-search-sections = Поиск по настройкам
+settings-search-results = Результаты поиска
+settings-search-no-results = Подходящие настройки не найдены.
+settings-search-result-count = { $count ->
+    [one] { $count } результат
+    [few] { $count } результата
+   *[other] { $count } результатов
+    }
+settings-search-back = Назад к настройкам
 
 # -- Machine translation (2026-11): added to match en ---------------------
-settings-search-no-sections = Подходящих разделов настроек нет.
 settings-time-local = Часовой пояс устройства
 settings-time-none = Без часового пояса для сравнения
 settings-folder-counts = Счётчики папок
@@ -1412,3 +1419,9 @@ cache-help-browser-storage = Защитите посещенные папки и
 cache-retention-indefinite-help = Отключите по умолчанию. Сохраните открытые тела сообщения в шифрованном браузере хранения без возрастного ограничения. Сбереженные списки также игнорируют свой временный час хранения, в то время как их отдельный переключатель хранения включен. Отключение этого удаляет сохранившиеся тела и восстанавливает лимит хранения списка. Чистый зашифрованный почта удаляет оба. Приключения не загружаются для офлайн использования.
 
 smart-archive-rule-save-existing = Сохранить правило
+
+settings-compose-writing-background = Фон при написании
+settings-compose-writing-background-help = Выберите фон, который отображается при написании черновика.
+settings-compose-writing-background-theme = Как в приложении
+settings-compose-writing-background-light = Светлый
+settings-compose-writing-background-dark = Тёмный

@@ -1573,6 +1573,17 @@ pub(crate) async fn user_layer_rows(
         if let Some(font) = prefs.get("font").and_then(Value::as_str) {
             rows.push(user_row(account_id, "appearance.font", json!(font)));
         }
+        // Old clients stored explicit writing backgrounds inside appearance.
+        // This extra row follows dedicated user values during resolution.
+        if let Some(background @ ("light" | "dark")) =
+            prefs.get("composeBackground").and_then(Value::as_str)
+        {
+            rows.push(user_row(
+                account_id,
+                "mail.compose.writingBackground",
+                json!(background),
+            ));
+        }
     }
     if let Some(policy) = mdn_key
         .as_ref()

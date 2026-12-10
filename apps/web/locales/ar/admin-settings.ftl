@@ -3484,3 +3484,6 @@ admin-settings-help-assistant-agent-enabled-default = يتم تشغيلها بش
 
 admin-settings-key-assistant-auto-translate-messages = ترجمة الرسائل المفتوحة تلقائيًا
 admin-settings-help-assistant-auto-translate-messages = اختر ترجمة الرسائل عند فتحها إلى لغة التطبيق. عندما تكون مشاركة الرسائل مسموحة، يُرسل الموضوع والنص إلى مزوّد الذكاء الاصطناعي الذي أعددته.
+
+admin-settings-key-mail-compose-writing-background = خلفية الكتابة في محرر الرسائل
+admin-settings-help-mail-compose-writing-background = حدّد الخلفية التي تظهر أثناء كتابة المسودة. يتبع خيار حسب المظهر مظهر التطبيق.

@@ -1,7 +1,6 @@
 // t39 N4: two thin browser proofs against a live server.
-//   - Settings search: typing filters the section list by name and by each
-//     section's search terms; a query that matches nothing leaves no section;
-//     clearing it brings every section back; a match opens its section.
+//   - Settings search: the results pane shows matches and their context, and
+//     a match opens its section.
 //   - The calendar's mini month (Date navigator): next/previous month move it,
 //     and choosing a day moves the main calendar to that day.
 import { test, expect, type Page } from '../csrf.ts';
@@ -20,32 +19,27 @@ async function openNav(page: Page): Promise<void> {
   if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
 }
 
-test('settings search filters sections by name and terms, and a match opens', async ({ page }) => {
+test('settings search shows contextual results and opens a match', async ({ page }) => {
   page.setDefaultTimeout(15000);
   await signIn(page);
   await openNav(page);
   await page.locator('.sidebar, #shell-nav').getByRole('button', { name: 'Settings', exact: true }).first().click();
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
-  const sections = nav.getByRole('button');
-  await expect(sections.first()).toBeVisible();
-  const all = await sections.count();
-  expect(all).toBeGreaterThan(5);
-  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  const search = nav.getByRole('searchbox', { name: 'Search settings' });
+  const results = page.getByRole('region', { name: 'Search results' });
 
   await search.fill('signature');
-  await expect(nav.getByRole('button', { name: 'Signatures', exact: true })).toBeVisible();
-  await expect.poll(() => sections.count()).toBeLessThan(all);
+  await expect(results.getByRole('button', { name: 'Signatures', exact: true }).first()).toBeVisible();
   // A search term, not a section name: "dark mode" belongs to Message display.
   await search.fill('dark mode');
-  await expect(nav.getByRole('button', { name: 'Message display', exact: true })).toBeVisible();
-  await expect.poll(() => sections.count()).toBeLessThan(all);
+  await expect(results.getByRole('button', { name: 'Message display', exact: true })).toHaveAccessibleDescription(/Mail/);
   await search.fill('qqqzzz-no-such-setting');
-  await expect(sections).toHaveCount(0);
+  await expect(results.getByRole('status')).toHaveText('No matching settings.');
   await search.fill('');
-  await expect(sections).toHaveCount(all);
+  await expect(results).toHaveCount(0);
 
   await search.fill('signature');
-  await nav.getByRole('button', { name: 'Signatures', exact: true }).click();
+  await results.getByRole('button', { name: 'Signatures', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'New signature', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('settings-search.png'), fullPage: true });

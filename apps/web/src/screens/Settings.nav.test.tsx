@@ -86,17 +86,61 @@ describe('Settings navigation categories (t66)', () => {
     expect(screen.getByRole('button',{name:'Open primary-account settings'})).toBeVisible();
   });
 
-  it('search keeps the category heading as context and drops empty categories', () => {
+  it('shows contextual search results in the settings pane and leaves section navigation available', async () => {
     const { nav } = renderEmbedded();
-    fireEvent.input(within(nav).getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'nextcloud' } });
-    expect(groupNames(nav)).toEqual(['Integrations']);
-    expect(within(within(nav).getByRole('group', { name: 'Integrations' })).getByRole('button', { name: 'Nextcloud accounts' })).toBeInTheDocument();
-    // A category name is a search term too.
-    fireEvent.input(within(nav).getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'integrations' } });
-    expect(desktopEntries(nav).map(button => button.textContent)).toEqual(['Nextcloud accounts', 'Package tracking', 'API access']);
-    fireEvent.input(within(nav).getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'zzzz' } });
-    expect(within(nav).queryAllByRole('group')).toHaveLength(0);
-    expect(within(nav).getByRole('status')).toHaveTextContent('No matching settings sections.');
+    const search = within(nav).getByRole('searchbox', { name: 'Search settings' });
+    const results = () => within(screen.getByRole('region', { name: 'Search results' }));
+    fireEvent.input(search, { target: { value: 'nextcloud' } });
+    expect(await results().findByRole('button', { name: 'Nextcloud accounts' })).toHaveAccessibleDescription(/Integrations/);
+    expect(screen.getByTestId('settings-breadcrumb')).not.toBeVisible();
+    expect(groupNames(nav)).toEqual(['Account', 'Mail', 'Interface', 'Integrations', 'About']);
+    fireEvent.input(search, { target: { value: 'integrations' } });
+    for (const name of ['Nextcloud accounts', 'Package tracking', 'API access']) expect(await results().findByRole('button', { name })).toBeVisible();
+    fireEvent.input(search, { target: { value: 'zzzz' } });
+    await waitFor(() => expect(results().getByRole('status')).toHaveTextContent('No matching settings.'));
+    fireEvent.click(results().getByRole('button', { name: 'Back to settings' }));
+    expect(search).toHaveFocus();
+    expect(screen.getByTestId('settings-breadcrumb')).toBeVisible();
+  });
+
+  it('keeps the complete results reachable by keyboard, then clears on Escape', () => {
+    const { nav } = renderEmbedded();
+    const search = within(nav).getByRole('searchbox', { name: 'Search settings' });
+    fireEvent.input(search, { target: { value: 'mail' } });
+    const pane = screen.getByRole('region', { name: 'Search results' });
+    const results = [...pane.querySelectorAll<HTMLButtonElement>('[data-settings-search-result]')];
+    expect(results.length).toBeGreaterThan(30);
+    expect(search).toHaveAttribute('aria-controls', pane.id);
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(results[0]).toHaveFocus();
+    fireEvent.keyDown(results[0]!, { key: 'End' });
+    expect(results.at(-1)).toHaveFocus();
+    fireEvent.keyDown(results.at(-1)!, { key: 'ArrowUp' });
+    expect(results.at(-2)).toHaveFocus();
+    fireEvent.keyDown(results.at(-2)!, { key: 'Escape' });
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(pane).not.toBeInTheDocument();
+  });
+
+  it('opens the exact row from the results pane and respects unsaved-change guards', async () => {
+    const { nav, navigation } = renderEmbedded();
+    const guard = vi.fn(() => false);
+    const removeGuard = navigation.beforeLeave(guard);
+    const search = within(nav).getByRole('searchbox', { name: 'Search settings' });
+    fireEvent.input(search, { target: { value: 'forward header' } });
+    const pane = screen.getByRole('region', { name: 'Search results' });
+    const quote = within(pane).getByRole('button', { name: 'Reply and forward header style' });
+    expect(quote).toHaveAccessibleDescription(/Composing and replies/);
+    fireEvent.click(quote);
+    await waitFor(() => expect(guard).toHaveBeenCalledOnce());
+    expect(navigation.route().section).toBe('appearance');
+    expect(pane).toBeVisible();
+    removeGuard();
+    fireEvent.click(quote);
+    await waitFor(() => expect(navigation.route()).toMatchObject({ section: 'compose', card: 'compose-card-addressing', row: quote.getAttribute('data-settings-hit') }));
+    expect(pane).not.toBeInTheDocument();
+    expect(search).toHaveValue('');
   });
 
   it('arrow keys move between entries across categories and skip headings', () => {
@@ -125,9 +169,10 @@ describe('Settings navigation categories (t66)', () => {
     expect(screen.getByTestId('settings-breadcrumb')).toHaveTextContent('Mail');
   });
 
-  it('visibleCategories filters by support and query', () => {
-    const groups = visibleCategories(section => section !== 'metadata', 'receipt', id => id);
+  it('visibleCategories omits unsupported sections and empty categories', () => {
+    const groups = visibleCategories(section => section === 'receipts');
     expect(groups.map(group => group.category.id)).toEqual(['mail']);
+    expect(groups.flatMap(group => group.sections.map(section => section.id))).toEqual(['receipts']);
   });
 
   it('keeps the embedded Settings label and search in navigation without a separate heading or close cross',()=>{
@@ -137,7 +182,7 @@ describe('Settings navigation categories (t66)', () => {
     const label=within(nav).getByText('Settings',{exact:true}),search=within(nav).getByRole('searchbox',{name:'Search settings'});
     expect(label).toBeVisible();expect(label.compareDocumentPosition(search)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.input(search,{target:{value:'server metadata'}});
-    expect(desktopEntries(nav).map(button=>button.textContent)).toEqual(['Server information']);
+    expect(within(screen.getByRole('region',{name:'Search results'})).getByRole('button',{name:'Server information'})).toBeVisible();
     fireEvent.click(within(nav).getByRole('button',{name:'Settings sections'}));
     expect(screen.getByRole('menuitemradio',{name:'Server information'})).toBeVisible();
   });
@@ -151,7 +196,9 @@ describe('Settings navigation categories (t66)', () => {
   });
 });
 
-it('searches Language under Regional settings rather than Appearance',()=>{
- const groups=visibleCategories(()=>true,'language',id=>id);
- expect(groups.flatMap(group=>group.sections.map(section=>section.id))).toEqual(['time']);
+it('searches for the Language control under Regional settings',async()=>{
+ const { nav } = renderEmbedded();
+ fireEvent.input(within(nav).getByRole('searchbox',{name:'Search settings'}),{target:{value:'interface language'}});
+ const results=within(screen.getByRole('region',{name:'Search results'}));
+ expect(await results.findByRole('button',{name:'Language'})).toHaveAccessibleDescription(/Regional settings/);
 });

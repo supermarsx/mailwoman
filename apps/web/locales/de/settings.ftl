@@ -462,7 +462,13 @@ settings-mail-modifier-selection-help = Strg oder Befehl schaltet einzelne Nachr
 settings-mail-drag-folder = Nachrichten in Ordner ziehen
 settings-mail-drag-folder-help = Ziehen Sie eine ausgewählte Nachricht, um die Auswahl zu verschieben, oder eine nicht ausgewählte Nachricht, um nur diese zu verschieben. Es werden nur Ordner dieses Kontos akzeptiert. Touch- und Tastaturnutzer können stattdessen die Auswahlleiste verwenden.
 settings-search-sections = Einstellungen durchsuchen
-settings-search-no-sections = Keine passenden Einstellungsbereiche.
+settings-search-results = Suchergebnisse
+settings-search-no-results = Keine passenden Einstellungen.
+settings-search-result-count = { $count ->
+    [one] { $count } Ergebnis
+   *[other] { $count } Ergebnisse
+    }
+settings-search-back = Zurück zu den Einstellungen
 settings-time-local = Lokale Zeitzone des Geräts
 settings-time-none = Keine Vergleichszeitzone
 settings-folder-counts = Ordneranzahlen
@@ -1391,3 +1397,9 @@ cache-help-browser-storage = Halten Sie besuchte Ordner und Suchanfragen bereit 
 cache-retention-indefinite-help = Off-by-default.Halten Sie offenes Nachrichten-Bereich in verschlüsselten Browser-Speicher ohne Alterskritik.Speed Lists ignorieren auch ihre Speicher Timer während ihre separate Speicher-Schalter aktiviert ist.Durch diese Off-default entfernen Sie gespeicherten Körper und erneuern Sie die Liste-Speicher-Limit.Clear cached Mail entfernt beide.Addments werden nicht für offline-Nutzung heruntergeladen.
 
 smart-archive-rule-save-existing = Regel speichern
+
+settings-compose-writing-background = Schreibhintergrund
+settings-compose-writing-background-help = Wählen Sie den Hintergrund beim Schreiben eines Entwurfs.
+settings-compose-writing-background-theme = App-Design verwenden
+settings-compose-writing-background-light = Hell
+settings-compose-writing-background-dark = Dunkel

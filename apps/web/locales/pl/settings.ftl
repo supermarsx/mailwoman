@@ -479,9 +479,16 @@ settings-mail-modifier-selection-help = Ctrl lub Command przełącza pojedyncze 
 settings-mail-drag-folder = Przeciągaj wiadomości do folderów
 settings-mail-drag-folder-help = Przeciągnij zaznaczoną wiadomość, aby przenieść zaznaczenie, lub niezaznaczoną, aby przenieść tylko ją. Akceptowane są tylko foldery tego konta. Użytkownicy dotyku i klawiatury mogą użyć paska narzędzi zaznaczenia.
 settings-search-sections = Szukaj w ustawieniach
+settings-search-results = Wyniki wyszukiwania
+settings-search-no-results = Nie znaleziono pasujących ustawień.
+settings-search-result-count = { $count ->
+    [one] { $count } wynik
+    [few] { $count } wyniki
+   *[other] { $count } wyników
+    }
+settings-search-back = Wróć do ustawień
 
 # -- Machine translation (2026-11): added to match en ---------------------
-settings-search-no-sections = Brak pasujących sekcji ustawień.
 settings-time-local = Strefa czasowa urządzenia
 settings-time-none = Brak strefy czasowej do porównania
 settings-folder-counts = Liczniki folderów
@@ -1412,3 +1419,9 @@ cache-help-browser-storage = Utrzymuj odwiedzane foldery i wyszukiwania gotowe d
 cache-retention-indefinite-help = Wyłącz podstępnie. Utrzymuj otwarty organ wiadomości w układzie szyfrowanym przeglądarki bez ograniczenia wieku. Listy zapisane również ignorują swój czas trwania podczas gdy ich oddzielny przełącznik przechowywania jest włączony. Wyłączanie tego usuwa układ zapisany i przywraca limit trwania listy. Clear cache mail usuwa zarówno.
 
 smart-archive-rule-save-existing = Zapisz regułę
+
+settings-compose-writing-background = Tło podczas pisania
+settings-compose-writing-background-help = Wybierz tło widoczne podczas pisania wersji roboczej.
+settings-compose-writing-background-theme = Zgodnie z motywem
+settings-compose-writing-background-light = Jasne
+settings-compose-writing-background-dark = Ciemne

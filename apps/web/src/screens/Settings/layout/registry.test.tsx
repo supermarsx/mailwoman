@@ -17,7 +17,9 @@ import {createSettingsNavigation} from '../navigation.tsx';
 import {loadPrefs} from '../prefs.ts';
 import {clearSettings} from '../../../api/settings.ts';
 import {t} from '../../../i18n';
-import {SETTINGS_REGISTRY,searchRegistry} from './registry.ts';
+import {createRoot} from 'solid-js';
+import {setActiveLocale} from '../../../i18n/registry.ts';
+import {SETTINGS_REGISTRY,createSettingsSearch} from './registry.ts';
 
 vi.mock('../../../state/context.ts',()=>({useApp:()=>({clearMailCache:()=>undefined})}));
 beforeEach(async()=>{await loadCatalog('assist');clearSettings();localStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({settings:{}}))));});
@@ -51,9 +53,45 @@ for(const [name,body] of Object.entries(SECTIONS)){
   }
  });
 }
-it('finds rows of other sections through the static registry',()=>{
- const hits=searchRegistry('forward header','reader');
- expect(hits.some(h=>h.section==='compose'&&h.row==='quote-style')).toBe(true);
- expect(searchRegistry('forward header','compose').some(h=>h.section==='compose')).toBe(false);
- expect(searchRegistry('','reader')).toEqual([]);
+function search(query:string, supported:(section:string)=>boolean=()=>true) {
+ return createRoot(dispose=>{
+  try {return createSettingsSearch()(query,supported);}
+  finally {dispose();}
+ });
+}
+
+it('ranks the matching setting and includes its section and card context',async()=>{
+ await Promise.all(['settings','reader','mail'].map(loadCatalog));
+ expect(search('forward header')[0]).toMatchObject({
+  kind:'row',section:'compose',row:'quote-style',card:'compose-card-addressing',
+  categoryTitle:t('settings-category-mail'),sectionTitle:t('settings-compose-title'),
+  cardTitle:t('settings-compose-card-addressing'),label:t('settings-quote-style'),description:t('settings-quote-help'),
+ });
+ expect(search('forward header',section=>section!=='compose').some(hit=>hit.section==='compose')).toBe(false);
+ expect(search('writing background')[0]).toMatchObject({kind:'row',section:'compose',row:'compose-writing-background'});
+ expect(search(' , - ')).toEqual([]);
+});
+
+it('finds settings, cards and sections through alternative terms',async()=>{
+ await Promise.all(['settings','settings-policy','reader','mail'].map(loadCatalog));
+ expect(search('how do I change draft autosave')[0]).toMatchObject({kind:'row',section:'compose',row:'draft-save-mode'});
+ expect(search('totp authenticator')[0]).toMatchObject({kind:'card',section:'security',card:'twofa-card-totp'});
+ expect(search('virtual folder')[0]).toMatchObject({kind:'section',section:'searches'});
+ expect(search('settings-card-mailing-lists')).toEqual([]);
+});
+
+it('finds sections by category without adding their unrelated rows',()=>{
+ const hits=search('integrations');
+ expect(hits.filter(hit=>hit.kind==='section').map(hit=>hit.section)).toEqual(['nextcloud','packages','access']);
+ expect(hits.some(hit=>hit.row==='search-default-scope')).toBe(false);
+});
+
+it('looks up localized labels and alternatives without exposing keyword strings',async()=>{
+ const existing=createRoot(dispose=>({find:createSettingsSearch(),dispose}));
+ setActiveLocale('pt-PT');
+ try {
+  await Promise.all(['settings','reader'].map(loadCatalog));
+  const hit=existing.find('aumentar texto',()=>true).find(result=>result.row==='reader-fontSize');
+  expect(hit).toMatchObject({label:'Tamanho da letra de leitura (px)',sectionTitle:'Apresentação das mensagens'});
+ } finally {existing.dispose();setActiveLocale('en');}
 });
