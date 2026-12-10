@@ -2346,7 +2346,7 @@ Each setting is a global, domain, and user boolean that defaults to `true`. Admi
 <a id="mail.compose.writingBackground"></a>
 ### `mail.compose.writingBackground`
 
-Set the default editor background in the Mail settings category. Choose `theme` (the default), `light`, or `dark`. Administrators can set or lock the value globally or by domain. Users can change an unlocked value under **Settings → Compose → Composer features → Writing background**, or toggle the current tone from the compose ribbon. This preference controls the writing surface. Message page colour is set in the ribbon’s Layout tab.
+Set the default editor background in the Mail settings category. Choose `theme` (the default), `light`, or `dark`. Administrators can set or lock the value globally, by domain, or for an individual user. Users can change an unlocked value under **Settings → Mail → Composing and replies → Composer features → Defaults for new messages → Writing background**, or toggle the current tone from the compose ribbon. This preference controls the writing surface. Message page colour is set in the ribbon’s Layout tab.
 
 <a id="mail.compose.autoChipRecipients"></a>
 <a id="mail.compose.recipientSeparator"></a>
