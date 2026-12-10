@@ -72,6 +72,26 @@ it('starts a plain message above the signature with a writable space and caret a
  expect(field.selectionStart).toBe(0);
 });
 it('keeps an explicit no-reply assignment empty',async()=>{const state=await open([primary({replySignatureHtml:null,replySignatureText:null,replySignatureFormat:'plain'})],initial());expect(screen.queryByTestId('compose-auto-signature')).toBeNull();expect(await send(state)).toBe('Answer');});
+it('selects an unassigned account signature from the Message ribbon without switching From',async()=>{
+ await allowSendChecks({'mail.showFrom':{value:true,source:'user',locked:false}});
+ const signature={name:'Support desk',body:'Support desk team',format:'plain',isDefault:false};
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>{
+  const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+  return url.endsWith('/api/account/signatures')?Response.json({signatures:[signature]}):new Response('{}',{status:404});
+ }));
+ const noSignature={signatureHtml:null,signatureText:null};
+ const state=await open([primary(noSignature),primary({...noSignature,id:'other',email:'other@example.org'})]);
+ const from=await screen.findByRole('combobox',{name:t('mail-compose-from')});
+ fireEvent.change(from,{target:{value:'other'}});
+ fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Support update'}});
+ fireEvent.click(screen.getByRole('button',{name:'Signature'}));
+ fireEvent.click(await screen.findByRole('menuitemradio',{name:/Support desk/}));
+ await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Support desk team'));
+ expect(await send(state)).toContain('Support desk team');
+ const creation=vi.mocked(state.client.jmap).mock.calls.flatMap(([request])=>request.methodCalls)
+  .find(([method])=>method==='EmailSubmission/set');
+ expect(creation?.[1]).toMatchObject({create:{send:{identityId:'other',envelope:{mailFrom:{email:'other@example.org'}}}}});
+});
 it('refreshes the identity in an open draft after Settings confirms an update',async()=>{
  await allowSendChecks({'mail.showFrom':{value:true,source:'user',locked:false}});
  const noSignature={signatureHtml:null,signatureText:null};

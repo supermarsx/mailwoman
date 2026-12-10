@@ -39,3 +39,4 @@ sig-position-end = メッセージの終わり
 sig-remove = 署名を削除する
 
 sig-use-identity = 新しいアドレス署名を使用する
+sig-account-library = 署名

@@ -39,3 +39,4 @@ sig-position-end = Einde bericht
 sig-remove = Handtekening verwijderen
 
 sig-use-identity = Gebruik de nieuwe adreshandtekening
+sig-account-library = Handtekeningen

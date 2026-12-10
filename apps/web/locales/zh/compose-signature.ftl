@@ -39,3 +39,4 @@ sig-position-end = 留言结束
 sig-remove = 删除签名
 
 sig-use-identity = 使用新地址签名
+sig-account-library = 签名

@@ -39,3 +39,4 @@ sig-position-end = Конец сообщения
 sig-remove = Удалить подпись
 
 sig-use-identity = Используйте новую подпись адреса
+sig-account-library = Подписи

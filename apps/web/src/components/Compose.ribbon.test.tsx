@@ -74,9 +74,9 @@ describe('composer ribbon (t38)', () => {
     expect(bar()).toHaveAttribute('data-mode', 'pinned');
     expect(screen.getByRole('tab', { name: 'Message' })).toHaveAttribute('aria-selected', 'true');
     expect(groupIds('message')).toEqual([
-      'rt-group-message-format',
-      'compose-message-attach',
       'message-compose-group-signature',
+      'compose-message-attach',
+      'rt-group-message-format',
       'compose-group-message-type',
       'compose-group-recipients',
       'compose-message-labels',

@@ -17,3 +17,4 @@ sig-failed = Could not update the signature. Please try again.
 sig-identity-changed = Your signature was edited. Replace it with the new From address signature?
 sig-use-identity = Use the new address signature
 sig-keep-edited = Keep my edited signature
+sig-account-library = Signatures

@@ -274,13 +274,17 @@ export class SettingsService {
 
   /** An upsert by name: sending it twice stores it once, so it is retried (t91). */
   async upsertSignature(sig: Signature): Promise<void> {
+    const owner=preferenceAccount();
     await okOrThrow(await postJson(this.personalRecordFetch.bind(this), withBase('/api/account/signatures'), sig, { idempotent: true }));
+    notifyIdentityChange(owner);
   }
 
   async deleteSignature(name: string): Promise<void> {
+    const owner=preferenceAccount();
     await okOrThrow(
       await this.personalRecordFetch.bind(this)(withBase(`/api/account/signatures/${encodeURIComponent(name)}`), { method: 'DELETE' }),
     );
+    notifyIdentityChange(owner);
   }
 
   /** Re-point (or, with `to` undefined, clear) every identity assignment of a signature name. */

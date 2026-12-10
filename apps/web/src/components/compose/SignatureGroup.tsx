@@ -3,7 +3,7 @@
 // position, create and edit. Insert tab, group "Signature".
 
 import {settings} from '../../api/settings.ts';
-import { createSignal, createUniqueId, For, Show, type Accessor, type JSX } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, Show, type Accessor, type JSX } from 'solid-js';
 import { RibbonGroup, RibbonItem } from '../bars/index.ts';
 import { Icon, type IconName } from '../Icon.tsx';
 import { RibbonPopover } from './ribbonParts.tsx';
@@ -26,6 +26,8 @@ export interface SignatureGroupProps {
   groups: Accessor<SignatureMenuGroup[]>;
   disabled: Accessor<boolean>;
   compact?: boolean;
+  loading?: Accessor<boolean>;
+  onOpen?: () => void;
   onEdit: (mode: 'new' | 'manage', returnTo: HTMLElement | null) => void;
   onError?: (message: string) => void;
 }
@@ -45,6 +47,7 @@ export function SignatureGroup(props: SignatureGroupProps): JSX.Element {
   const canPosition = () => positionFeature() && settings()['mail.signaturePosition']?.locked !== true;
   const c = props.controller;
   const [open, setOpen] = createSignal(false);
+  const changeOpen = (next: boolean): void => { setOpen(next); if (next) props.onOpen?.(); };
   const positionHeading = createUniqueId();
   const testId = (id: string): string => props.compact ? `message-${id}` : id;
   const editAllowed = (): boolean => canEditFlag();
@@ -58,7 +61,8 @@ export function SignatureGroup(props: SignatureGroupProps): JSX.Element {
     setOpen(false);
     void Promise.resolve().then(work).catch(fail);
   };
-  const all = (): SignatureGroupItem[] => props.groups().flatMap((g) => g.items);
+  const groups = createMemo(() => props.groups().filter(group => group.items.length > 0));
+  const all = createMemo(() => groups().flatMap(group => group.items));
   const item = (id: string, icon: IconName, text: string | (() => string), onClick: (event: MouseEvent) => void, extra: { disabled?: boolean; checked?: boolean; role?: 'menuitem' | 'menuitemradio' } = {}): JSX.Element => (
     <button type="button" role={extra.role ?? 'menuitem'} aria-checked={extra.checked === undefined ? undefined : extra.checked}
       class={`compose-rt__menuitem ${a11y.focusable}`} data-testid={testId(id)} disabled={extra.disabled === true || props.disabled() || c.busy()}
@@ -68,20 +72,27 @@ export function SignatureGroup(props: SignatureGroupProps): JSX.Element {
   );
   return (
     <Show when={on()}>
-      <RibbonGroup label={t('sig-group')} priority={props.compact ? 82 : 40} icon="signature" testId={testId('compose-group-signature')}>
-        <RibbonItem>
+      <RibbonGroup label={t('sig-group')} priority={props.compact ? 92 : 40} icon="signature" testId={testId('compose-group-signature')}>
+        <RibbonItem size={props.compact ? 'large' : 'small'}>
           <div class={css.split} data-testid={testId('compose-signature')}>
-            <button type="button" class={`compose-rt__btn ${a11y.focusable}`} data-testid={testId('signature-primary')}
-              aria-pressed={c.applied() ? 'true' : 'false'} disabled={props.disabled() || c.busy()}
-              data-tooltip={c.applied() ? t('sig-remove') : t('sig-insert')}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => run(async () => { if (!(await c.toggle())) setOpen(true); })}>
-              <Icon name={c.applied() ? 'check' : 'signature'} /><span class="compose-rib__text">{t('sig-group')}</span>
-            </button>
-            <RibbonPopover label={t('sig-options')} icon="chevronDown" iconOnly buttonClass={`compose-rt__btn ${a11y.focusable}`}
-              buttonTestId={testId('signature-menu')} disabled={props.disabled()} open={open()} onOpenChange={setOpen}>
+            <Show when={!props.compact}>
+              <button type="button" class={`compose-rt__btn ${a11y.focusable}`} data-testid={testId('signature-primary')}
+                aria-pressed={c.applied() ? 'true' : 'false'} disabled={props.disabled() || c.busy()}
+                data-tooltip={c.applied() ? t('sig-remove') : t('sig-insert')}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => run(async () => { if (!(await c.toggle())) changeOpen(true); })}>
+                <Icon name={c.applied() ? 'check' : 'signature'} /><span class="compose-rib__text">{t('sig-group')}</span>
+              </button>
+            </Show>
+            <RibbonPopover label={t('sig-options')} icon="chevronDown" iconOnly={!props.compact}
+              content={props.compact ? <><Icon name="signature"/><span class={css.triggerLabel}>
+                <span class="compose-rib__text">{t('sig-group')}</span><Icon name="chevronDown"/>
+              </span></> : undefined}
+              buttonClass={`compose-rt__btn ${a11y.focusable}${props.compact ? ' compose-rib__large' : ''}`}
+              buttonTestId={testId('signature-menu')} disabled={props.disabled() || c.busy()}
+              keepSelection focusDialog open={open()} onOpenChange={changeOpen}>
               <Show when={!props.compact || open()}><div class={`compose-rt__menu ${css.menu}`} role="menu" aria-label={t('sig-options')} data-testid={testId('signature-menu-list')}>
-                <For each={props.groups()}>{(group) => (
+                <For each={groups()}>{(group) => (
                   <section aria-label={isolate(group.name)}>
                     <h3 class={css.heading}>{isolate(group.name)}{group.current ? ` · ${t('sig-from-current')}` : ''}</h3>
                     <For each={group.items}>{(entry) => (
@@ -96,7 +107,8 @@ export function SignatureGroup(props: SignatureGroupProps): JSX.Element {
                     )}</For>
                   </section>
                 )}</For>
-                <Show when={all().length === 0}><p class={css.heading} data-testid={testId('signature-none-available')}>{t('sig-none-available')}</p></Show>
+                <Show when={props.loading?.()}><p class={css.heading} role="status">{t('common-loading')}</p></Show>
+                <Show when={all().length === 0 && !props.loading?.()}><p class={css.heading} data-testid={testId('signature-none-available')}>{t('sig-none-available')}</p></Show>
                 <Show when={c.offer()}>
                   <p class={css.heading} role="status">{t('sig-identity-changed')}</p>
                   {item('signature-accept-identity','check',t('sig-use-identity'),()=>run(()=>c.acceptOffer()))}

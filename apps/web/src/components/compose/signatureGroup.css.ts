@@ -1,8 +1,15 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 import { vars } from '../../theme/contract.css.ts';
 
-export const split = style({ display: 'inline-flex', alignItems: 'stretch' });
-export const menu = style({ minWidth: '16rem', maxWidth: '22rem', maxHeight: 'calc(70vh / var(--mw-ui-zoom, 1))', overflow: 'auto' });
+export const split = style({ display: 'inline-flex', alignItems: 'stretch', blockSize: '100%' });
+export const triggerLabel = style({
+  display: 'inline-flex', alignItems: 'center', gap: vars.space[1], maxInlineSize: '100%',
+});
+globalStyle(`${triggerLabel} > svg`, { inlineSize: '.75em', blockSize: '.75em', flexShrink: 0 });
+export const menu = style({
+  inlineSize: 'min(20rem, calc(100vw / var(--mw-ui-zoom, 1) - 2rem))',
+  maxBlockSize: 'calc(70vh / var(--mw-ui-zoom, 1))', overflow: 'auto',
+});
 export const heading = style({ margin: 0, padding: '.35rem .6rem .1rem', fontSize: '.72rem', fontWeight: 'var(--weight-bold)', opacity: 0.75 });
 export const rule = style({ margin: '.25rem 0', border: 0, borderTop: `1px solid ${vars.color.border}` });
 export const choice = style({ display: 'grid', gridTemplateColumns: '1rem 1fr auto', alignItems: 'center', columnGap: '.4rem', width: '100%', textAlign: 'start' });

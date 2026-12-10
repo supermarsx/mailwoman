@@ -18,6 +18,8 @@ import {applySignatureHtml,applySignaturePlain,ensureSignaturePlainSpacing,strip
 import {draftBodyContent,draftPlainContent} from './compose/draftBodyContent.ts';
 import {inertBody,htmlToText} from './compose/richtext.ts';
 import {SignatureManager} from './compose/SignatureManager.tsx';
+import {identityChange} from '../api/identityChanges.ts';
+import type {Signature} from '../screens/Settings/types.ts';
 import {registerLiveReplyDraft} from './compose/liveReplyDrafts.ts';
 import {htmlMessageDocument, stripEditorMarkers} from './compose/htmlMessage.ts';
 import {attachmentChecksumBlock,publicIdentityFile,liveIdentityKey,placeChecksumText,placeChecksumHtml,plainQuoteStart,htmlHasQuote} from './compose/outgoingExtras.ts';
@@ -162,7 +164,7 @@ import { ConfirmDialog } from '../screens/Admin/shell/ConfirmDialog.tsx';
 import { featureOn } from '../state/features.ts';
 import { mailFeature, mailFeatureOffTitle } from '../state/mailFeatures.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
-void loadCatalog('compose-insert'); void loadCatalog('response-templates');
+void loadCatalog('compose-insert'); void loadCatalog('response-templates'); void loadCatalog('compose-signature');
 
 // Advertised in the session only by this server's own engine (mw-engine
 // `session_json`), which is what turns `mailwomanRequestReadReceipt` into a
@@ -1005,11 +1007,44 @@ export function Compose(props: DraftAttachmentHandlers & {
   }
 
   const [signatureManager,setSignatureManager]=createSignal(false);
+  const [signatureLibrary,setSignatureLibrary]=createSignal<{generation:number;items:Signature[]}>();
+  const [signatureLibraryRequest,requestSignatureLibrary]=createSignal(0);
+  const [signatureLibraryLoading,setSignatureLibraryLoading]=createSignal(false);
+  createEffect(on([signatureLibraryRequest,identityChange,composerAuthority],([requested,,owner])=>{
+    setSignatureLibraryLoading(false);
+    if(!requested||!owner?.storageAuthority||owner.id!==app.accountId()||!ownsDraft()||isOffline())return;
+    let active=true;
+    onCleanup(()=>{active=false;});
+    setSignatureLibraryLoading(true);
+    void import('../screens/Settings/service.ts').then(({SettingsService})=>{
+      if(active&&preferenceAccountIsCurrent(owner))return new SettingsService().listSignatures();
+      return undefined;
+    }).then(items=>{
+      if(items&&active&&preferenceAccountIsCurrent(owner)&&ownsDraft())setSignatureLibrary({generation:owner.generation,items});
+    }).catch(()=>undefined).finally(()=>{if(active)setSignatureLibraryLoading(false);});
+  }));
+  const openSignatureLibrary=()=>requestSignatureLibrary(request=>request+1);
   const renderedSignatureBodies = new Set<string>();
   const renderedPlainSignatures = new Set<string>();
   const renderedSignatureCids = new Set<string>();
   let signatureReturnTo:HTMLElement|null=null;
-  const signatureGroups=createMemo<SignatureMenuGroup[]>(()=>app.identities().map(id=>({identityId:id.id,name:id.name||id.email,current:id.id===identityId(),items:signatures().filter(sig=>sig.identityId===id.id).map(sig=>({sig,isDefault:assignedSignature(id,replyContext())?.id===sig.id}))})));
+  const signatureGroups=createMemo<SignatureMenuGroup[]>(()=>{
+    const groups=app.identities().map(id=>({
+      identityId:id.id,name:id.name||id.email,current:id.id===signatureIdentity()?.id,
+      items:signatures().filter(sig=>sig.identityId===id.id).map(sig=>({sig,isDefault:assignedSignature(id,replyContext())?.id===sig.id})),
+    }));
+    const library=signatureLibrary();
+    if(library&&library.generation===composerAuthority()?.generation){
+      const items=library.items.map(template=>{
+        const html=template.format==='plain'?null:template.html??null;
+        const text=template.text??(html?htmlToText(html):template.body);
+        const sig:ComposeSignature={id:`account-signature:${template.name}`,name:template.name,text,plainText:text,html,format:template.format??(html?'html':'plain')};
+        return {sig,isDefault:template.isDefault};
+      });
+      groups.unshift({identityId:'',name:t('sig-account-library'),current:false,items});
+    }
+    return groups;
+  });
   const signatureController=createSignatureController({
     captureAuthority:()=>{const key=sendingSelection(),rich=richMode();return ()=>ownsDraft()&&sendingSelection()===key&&richMode()===rich;},
     richMode,bodyHtml,body,
@@ -2570,7 +2605,9 @@ export function Compose(props: DraftAttachmentHandlers & {
                   <Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show>
                 </RibbonGroup>
               </Show>
-            </>,after:()=><>
+              <SignatureGroup compact controller={signatureController} groups={signatureGroups} disabled={()=>busy()||!ownsDraft()}
+                onOpen={openSignatureLibrary} loading={signatureLibraryLoading}
+                onEdit={(_mode,target)=>{signatureReturnTo=target;setSignatureManager(true);}} onError={setError}/>
               <Show when={featureOn('compose.attachments')&&featAttachFile()}>
                 <RibbonGroup label={t('mail-compose-attachments')} priority={82} icon="attachment" testId="compose-message-attach">
                   <RibbonItem size="large"><button type="button" class="btn btn--ghost compose-rib__large" disabled={busy()||uploading()||uploadUrl()===null||!ownsDraft()||app.accountId()===null} onClick={()=>attachmentInput?.click()}>
@@ -2578,8 +2615,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                   </button></RibbonItem>
                 </RibbonGroup>
               </Show>
-              <SignatureGroup compact controller={signatureController} groups={signatureGroups} disabled={()=>busy()||!ownsDraft()}
-                onEdit={(_mode,target)=>{signatureReturnTo=target;setSignatureManager(true);}} onError={setError}/>
+            </>,after:()=><>
               <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} priority={62} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={84} icon="users" testId="compose-group-recipients">
                 <Show when={featureOn('contacts')}><RibbonItem><AddressBookAction cards={()=>app.contacts()} lookup={query=>app.autocompleteContacts?.(query)??Promise.resolve([])} scope={composerAuthority}
@@ -2675,6 +2711,7 @@ export function Compose(props: DraftAttachmentHandlers & {
               </>}/>
             </>,after:()=><>
               <SignatureGroup controller={signatureController} groups={signatureGroups} disabled={()=>busy()||!ownsDraft()}
+                onOpen={openSignatureLibrary} loading={signatureLibraryLoading}
                 onEdit={(_mode,target)=>{signatureReturnTo=target;setSignatureManager(true);}} onError={setError}/>
 
               {/* V7 inline Assist composer tools + dictation (plan §14.3). Each component

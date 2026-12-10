@@ -328,4 +328,7 @@
 .workspace-command-ribbon { --mw-ribbon-row:24px; --mw-ribbon-caption:16px; --mw-ribbon-pad:2px; --mw-ribbon-scroll-reserve:2px; }
 .workspace-command-ribbon .compose-ribbon__heading { min-block-size:28px; }
 .workspace-command-ribbon .compose-rib__text { line-height:1.3; }
+.compose-ribbon [data-ribbon-track] { gap:.25rem; }
+.compose-ribbon [data-ribbon-group] { padding-inline:.25rem; }
+.compose-ribbon [data-ribbon-item=large] .compose-rib__large { font-size:.8rem; }
 @media (pointer:coarse) { .workspace-command-ribbon { --mw-ribbon-row:44px; } }

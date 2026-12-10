@@ -39,3 +39,4 @@ sig-position-end = Fin du message
 sig-remove = Supprimer la signature
 
 sig-use-identity = Utiliser la nouvelle signature d'adresse
+sig-account-library = Signatures

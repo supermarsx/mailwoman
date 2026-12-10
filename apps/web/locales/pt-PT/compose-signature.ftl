@@ -20,3 +20,4 @@ sig-failed = Não foi possível atualizar a assinatura. Tente novamente.
 sig-identity-changed = A sua assinatura foi editada. Substituí-la pela assinatura do novo remetente?
 sig-use-identity = Utilizar a assinatura do novo remetente
 sig-keep-edited = Manter a assinatura editada
+sig-account-library = Assinaturas
