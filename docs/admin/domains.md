@@ -142,8 +142,13 @@ Enter the host name under **New login host** and select **Add**. A host name bel
 
 - **Test saved connections** connects to each saved endpoint and reports reachability, time taken, TLS version, certificate expiry, the greeting and the advertised capabilities. It sends no credentials and does not test the server default or EWS sign-in.
 - **Check DNS** looks up the domain's MX, SPF, DMARC and mail SRV records.
+- **Test account login** checks one mailbox against the saved upstream over a protected connection. It supports EWS, HTTPS JMAP, and password-authenticated IMAP or POP3 over TLS or STARTTLS. Mailwoman uses the password for the check and keeps no mailbox session, account enrollment, or credential record. This checks upstream authentication separately from a full Mailwoman sign-in.
 
-Apply or discard a draft first; the checks use the saved settings. Each admin session may run six checks of each kind per minute. The checks need the diagnostics permission and the upstream permission for all domains.
+Apply or discard a draft first. The checks use the saved settings and require the diagnostics and upstream permissions. Account login checks also have a per-domain limit.
+
+### Attachment policy
+
+Open **Attachment policy** within a domain to test a filename, MIME type and size against the saved server and domain rules. The preview does not upload the file or apply mailbox-specific overrides. Use the main **Attachment policy** screen to edit rules.
 
 ## Preferred domain, disabling and deleting
 

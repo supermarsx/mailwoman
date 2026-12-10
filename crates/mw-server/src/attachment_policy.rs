@@ -375,7 +375,15 @@ pub(crate) async fn effective(
     let identity = crate::settings_routes::UserSubject::resolved(&state.store, session)
         .await
         .map_err(|_| refusal("attachmentPolicyUnavailable"))?;
-    let subject = identity.as_subject();
+    effective_for_subject(&state.store, &identity.as_subject())
+        .await
+        .map_err(|_| refusal("attachmentPolicyUnavailable"))
+}
+
+async fn effective_for_subject(
+    store: &mw_store::Store,
+    subject: &mw_store::settings_policy::SettingSubject<'_>,
+) -> Result<Policy, mw_store::StoreError> {
     let mut values = serde_json::Map::new();
     let fields = [
         "previewAllowed",
@@ -390,15 +398,16 @@ pub(crate) async fn effective(
     ];
     let keys = fields.map(|field| format!("attachments.{field}"));
     let selected = settings_registry::effective_selected_for(
-        &state.store,
+        store,
         &keys.iter().map(String::as_str).collect::<Vec<_>>(),
-        &subject,
+        subject,
         &[],
     )
-    .await
-    .map_err(|_| refusal("attachmentPolicyUnavailable"))?;
+    .await?;
     for (field, value) in fields.into_iter().zip(selected) {
-        let value = value.ok_or_else(|| refusal("attachmentPolicyUnavailable"))?;
+        let value = value.ok_or_else(|| {
+            mw_store::StoreError::Corrupt("attachment policy field missing".into())
+        })?;
         values.insert(field.into(), value.value);
     }
     let boolean = |key: &str| values[key].as_bool().unwrap_or(false);
@@ -445,11 +454,12 @@ pub(crate) async fn get(
 }
 
 /// `POST /admin/attachments/simulate`: what the server's own evaluator decides for
-/// one file. Reads the stored global policy; `draft` members replace single fields
+/// one file. Reads the global or selected domain policy; `draft` members replace single fields
 /// so an unsaved edit can be tried. Changes nothing.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SimulateRequest {
+    pub domain: Option<String>,
     #[serde(default)]
     pub filename: String,
     #[serde(default)]
@@ -623,7 +633,34 @@ pub(crate) async fn simulate(
             "/filename",
         ));
     }
-    let policy = apply_draft(global_policy(&state).await?, request.draft)?;
+    let base = if let Some(domain) = request.domain.as_deref() {
+        let domain = state
+            .store
+            .canonical_policy_domain(domain)
+            .await
+            .map_err(|_| {
+                crate::admin_ctx::AdminApiError::invalid(
+                    "invalidDomain",
+                    "invalid domain",
+                    "/domain",
+                )
+            })?;
+        ctx.require_domain_for(crate::capabilities::Capability::SettingsRead, &domain)?;
+        effective_for_subject(
+            &state.store,
+            &mw_store::settings_policy::SettingSubject {
+                personal_owner: None,
+                domain: &domain,
+                account_id: "",
+                address: "",
+            },
+        )
+        .await
+        .map_err(crate::admin_ctx::AdminApiError::internal)?
+    } else {
+        global_policy(&state).await?
+    };
+    let policy = apply_draft(base, request.draft)?;
     Ok(Json(simulate_decision(
         &policy,
         &request.filename,
@@ -644,6 +681,46 @@ pub(crate) fn register(r: &mut impl crate::admin_router::AdminRegistrar) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn domain_simulation_uses_the_effective_domain_rules() {
+        use mw_store::settings_policy::{SettingScope, SettingSubject, SettingValueRow};
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
+        store
+            .put_setting_value(&SettingValueRow {
+                scope: SettingScope::Domain,
+                scope_id: "example.test".into(),
+                key: "attachments.blockedExtensions".into(),
+                value: r#"["zip"]"#.into(),
+                locked: false,
+                updated_by: "admin".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
+        for (domain, expected) in [
+            ("example.test", Some("attachmentBlocked")),
+            ("other.test", None),
+        ] {
+            let policy = effective_for_subject(
+                &store,
+                &SettingSubject {
+                    personal_owner: None,
+                    domain,
+                    account_id: "",
+                    address: "",
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                policy.decide("example.zip", "application/zip", 1).reason,
+                expected
+            );
+        }
+    }
+
     fn policy() -> Policy {
         Policy {
             preview_allowed: true,

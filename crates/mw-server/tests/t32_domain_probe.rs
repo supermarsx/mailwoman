@@ -185,6 +185,141 @@ async fn probes_only_saved_operator_targets_without_credentials_and_bounds_cost(
     task.abort();
 }
 #[tokio::test]
+async fn credential_test_checks_only_the_saved_protected_backend_without_enrolling() {
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+
+    let (base, root) = server().await;
+    let fixture = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let ca = fixture.cert.pem();
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![fixture.cert.der().clone()],
+        PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+            fixture.signing_key.serialize_der(),
+        )),
+    )
+    .unwrap();
+    let accept = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let observed = attempts.clone();
+    let fixture = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let Ok(stream) = accept.accept(stream).await else {
+                continue;
+            };
+            let mut stream = BufReader::new(stream);
+            stream
+                .get_mut()
+                .write_all(b"+OK fixture\r\n")
+                .await
+                .unwrap();
+            let mut authenticated = false;
+            loop {
+                let mut line = String::new();
+                if stream.read_line(&mut line).await.unwrap_or_default() == 0 {
+                    break;
+                }
+                let reply: &[u8] = match line.trim_end() {
+                    "USER tester@login-probe.test" => b"+OK user\r\n",
+                    "PASS fixture-good" => {
+                        observed.fetch_add(1, Ordering::SeqCst);
+                        authenticated = true;
+                        b"+OK proof\r\n"
+                    }
+                    "PASS fixture-bad" => {
+                        observed.fetch_add(1, Ordering::SeqCst);
+                        b"-ERR authentication rejected\r\n"
+                    }
+                    "STAT" if authenticated => b"+OK 0 0\r\n",
+                    "QUIT" => {
+                        let _ = stream.get_mut().write_all(b"+OK bye\r\n").await;
+                        break;
+                    }
+                    _ => b"-ERR unexpected command\r\n",
+                };
+                stream.get_mut().write_all(reply).await.unwrap();
+            }
+        }
+    });
+    let domain = format!("{base}/admin/domains/login-probe.test");
+    let url = format!("{base}/admin/diag/domain-login");
+    let response = root.put(&domain)
+        .json(&json!({"upstream":{"pop3":{"host":"127.0.0.1","port":port,"tls":"implicit","allowPrivate":true,
+            "security":{"mode":"fixed","allowed":["implicit"],"caPem":ca}}}}))
+        .send().await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    let body = |password: &str| json!({"domain":"login-probe.test","address":"tester@login-probe.test","password":password});
+    assert_eq!(
+        client()
+            .post(&url)
+            .json(&body("fixture-good"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let mismatch = root.post(&url)
+        .json(&json!({"domain":"login-probe.test","address":"tester@another.test","password":"fixture-good"}))
+        .send().await.unwrap();
+    assert_eq!(mismatch.status(), 422);
+    assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    for (password, authenticated, reason) in [
+        ("fixture-bad", false, json!("auth-rejected")),
+        ("fixture-good", true, Value::Null),
+    ] {
+        let response = root.post(&url).json(&body(password)).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response
+                .headers()
+                .get(reqwest::header::CACHE_CONTROL)
+                .unwrap(),
+            "no-store"
+        );
+        let result: Value = response.json().await.unwrap();
+        assert_eq!(result["protocol"], "pop3");
+        assert_eq!(result["authenticated"], authenticated, "{result}");
+        assert_eq!(result["reason"], reason);
+        assert!(!result.to_string().contains(password));
+    }
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    let users: Value = root
+        .get(format!("{base}/admin/users"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(users, json!([]));
+    let response = root.put(&domain)
+        .json(&json!({"upstream":{"pop3":{"host":"127.0.0.1","port":port,"tls":"none","allowPrivate":true}}}))
+        .send().await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    let result: Value = root
+        .post(&url)
+        .json(&body("fixture-good"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(result["authenticated"], false);
+    assert_eq!(result["reason"], "unsupported");
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    fixture.abort();
+}
+
+#[tokio::test]
 async fn diagnostic_permission_does_not_grant_upstream_network_authority() {
     let (base, root) = server().await;
     assert_eq!(

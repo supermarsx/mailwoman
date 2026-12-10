@@ -2,6 +2,21 @@
 # Locale: pt-PT · Module: admin-domains. Source: ../en/admin-domains.ftl
 
 domain-editor-intro = Configure como os utilizadores se ligam e iniciam sessão em cada domínio de correio.
+domain-login-test-title = Testar o início de sessão de uma conta
+domain-login-test-help = Verifique uma palavra-passe com o servidor configurado para este domínio. O teste utiliza autenticação encriptada por IMAP, POP3, JMAP ou EWS, sem criar contas ou sessões no Mailwoman nem guardar a palavra-passe.
+domain-login-test-address = Endereço da caixa de correio
+domain-login-test-password = Palavra-passe do servidor
+domain-login-test-address-invalid = Introduza um endereço completo deste domínio ou de um alias configurado.
+domain-login-test-run = Testar início de sessão
+domain-login-test-checking = A testar o início de sessão…
+domain-login-test-success = O servidor { $protocol } aceitou as credenciais em { $ms } ms.
+domain-login-test-rejected = O servidor { $protocol } recusou as credenciais.
+domain-login-test-tls = O protocolo { $protocol } não conseguiu estabelecer uma ligação TLS de confiança.
+domain-login-test-timeout = O servidor { $protocol } não respondeu a tempo.
+domain-login-test-policy = A política atual recusou a autenticação { $protocol }.
+domain-login-test-unsupported = Esta configuração { $protocol } não permite testar a palavra-passe através de uma ligação protegida.
+domain-login-test-failed = O servidor { $protocol } não concluiu o teste de autenticação.
+domain-login-test-unavailable = Guarde e ative um servidor de correio compatível para este domínio antes de testar o início de sessão.
 domain-editor-create = Criar e configurar
 domain-editor-host = Anfitrião
 domain-editor-port = Porta
@@ -103,6 +118,7 @@ domain-page-policy = Política de início de sessão
 domain-page-aliases = Aliases de domínio
 domain-page-hosts = Nomes de anfitrião de início de sessão
 domain-page-diagnostics = Diagnóstico
+domain-attachments-scope = Testa as regras de anexos guardadas no servidor e no domínio { $domain }. Esta pré-visualização não inclui as regras específicas de cada caixa de correio.
 domain-editor-overview-help = Abra uma página de configuração para alterar ligações, autenticação, regras de acesso ou mapeamentos do domínio. Cada ligação tem o seu próprio editor.
 domain-list-edit = Editar
 domain-list-clone = Clonar

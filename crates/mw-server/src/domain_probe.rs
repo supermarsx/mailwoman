@@ -23,9 +23,13 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 
+#[path = "domain_login_probe.rs"]
+mod domain_login;
+
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::POST, "/diag/upstream", C::DiagnosticsRun, upstream);
     r.admin_endpoint(Method::POST, "/diag/dns", C::DiagnosticsRun, dns);
+    domain_login::register(r);
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

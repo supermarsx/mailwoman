@@ -1568,6 +1568,60 @@ pub async fn redial_failed_initial_sync(engine: &Arc<Engine>, account_id: &str) 
     }
 }
 
+/// Authenticate to a saved mail backend without registering or modifying an account.
+pub(crate) async fn diagnostic_authenticate(
+    store: &mw_store::Store,
+    mut config: crate::domain_config::UpstreamConfig,
+    address: &str,
+    password: &str,
+) -> Result<(), LoginFailure> {
+    // This test checks inbound authentication, so submission transport is irrelevant.
+    config.smtp = None;
+    let (tls_options, _) = resolve_domain_transports(store, &mut config, address, None).await?;
+    let (endpoint, protocol) = config
+        .mail()
+        .ok_or_else(|| LoginFailure::new(LoginFailureReason::NotConfigured))?;
+    let tls = endpoint.transport_security();
+    if !matches!(tls, "implicit" | "starttls") {
+        return Err(LoginFailure::new(LoginFailureReason::Unsupported));
+    }
+    let kind = if protocol == "imap" {
+        AccountKind::Imap
+    } else {
+        AccountKind::Pop3
+    };
+    let wire_username =
+        config.auth_username(crate::domain_selection::ServiceRole::Mail, address)?;
+    let observation = Arc::new(Mutex::new(None));
+    let backend = connect_backend_unguarded(
+        kind,
+        endpoint.host.trim_matches(['[', ']']).trim_end_matches('.'),
+        endpoint.port,
+        tls,
+        (&wire_username, password),
+        &AccountPolicy::default(),
+        BackendTransport {
+            observation: observation.clone(),
+            dialer: Some(endpoint_dialer(endpoint)),
+            tls_options,
+            auth_policy: endpoint.auth_policy(protocol)?,
+        },
+    )
+    .await?;
+    // IMAP connected and authenticated above. POP3 proves the credentials on STAT.
+    if kind == AccountKind::Pop3 {
+        backend.list_mailboxes().await.map_err(|error| {
+            LoginFailure::from_backend(
+                error,
+                *observation
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner()),
+            )
+        })?;
+    }
+    Ok(())
+}
+
 /// Log in an IMAP/POP3 account: parse the URL, dial and authenticate the
 /// backend, find or create the account, cache mailbox metadata and start indexing. Returns `(account_id,
 /// username)` for the session cookie. Any failure is a uniform login error.

@@ -25,6 +25,7 @@ import { listOf, type ListName } from './Attachments/rules.ts';
 import { formatBytes } from '../../i18n';
 import { displayValue } from './Settings/value.ts';
 import * as css from './admin.css.ts';
+import { workspace } from './Domains/pages.css.ts';
 
 export function AdminAttachmentPolicy(props: { load?: typeof listAdminSettings; simulate?: typeof simulateAttachment }): JSX.Element {
   void loadCatalog('admin-settings');
@@ -69,8 +70,8 @@ export function AdminAttachmentPolicy(props: { load?: typeof listAdminSettings; 
   const format = (s: AdminSetting): string => (s.key === 'attachments.maxBytes' ? (Number(s.effective.value) > 0 ? formatBytes(Number(s.effective.value)) : t('admin-attachments-unlimited')) : displayValue(s.kind, s.effective.value));
 
   return (
-    <section class={css.section}>
-      <h2>{t('admin-attachments-title')}</h2>
+    <section class={workspace}>
+      <h2 class={css.heading}>{t('admin-attachments-title')}</h2>
       <p>{t('admin-attachments-description')}</p>
       <Show when={settings.loading && current() === undefined}><InlineLoading /></Show>
       <Show when={settings.error}><p role="alert">{describeAdminError(settings.error)}</p></Show>

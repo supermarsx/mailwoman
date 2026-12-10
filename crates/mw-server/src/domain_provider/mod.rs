@@ -147,6 +147,42 @@ pub(crate) async fn stored_selection(
     Ok(Some(selected))
 }
 
+pub(crate) async fn diagnostic_authenticate(
+    store: &mw_store::Store,
+    domain: &str,
+    address: &str,
+    password: &str,
+) -> Result<(), crate::login_failure::LoginFailure> {
+    use crate::login_failure::{LoginFailure, LoginFailureReason as Reason};
+    let selected = SelectedEws::for_login(store, address)
+        .await
+        .map_err(|_| LoginFailure::new(Reason::Policy))?
+        .ok_or_else(|| LoginFailure::new(Reason::NotConfigured))?;
+    if selected.policy_domain != domain {
+        return Err(LoginFailure::new(Reason::Policy));
+    }
+    let endpoint = selected.config.endpoint()?;
+    let current = store
+        .ews_account_for_login(endpoint.as_str(), &selected.wire_username)
+        .await
+        .map_err(|_| LoginFailure::new(Reason::Storage))?;
+    if let Some(record) = &current {
+        let identity = crate::domain_config::canonical(store, &record.login_address, None).await?;
+        if identity.domain != domain {
+            return Err(LoginFailure::new(Reason::Policy));
+        }
+    }
+    probe::authenticate(
+        store,
+        &selected,
+        &selected.wire_username,
+        password,
+        current.as_ref().map(|record| record.account_id.as_str()),
+    )
+    .await
+    .map(|_| ())
+}
+
 pub(crate) async fn login(
     engine: &std::sync::Arc<mw_engine::Engine>,
     registry: &crate::plugins::PluginRegistry,

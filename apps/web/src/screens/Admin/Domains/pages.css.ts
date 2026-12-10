@@ -1,6 +1,54 @@
 import { style,globalStyle } from '@vanilla-extract/css';
 import { vars } from '../../../theme/contract.css.ts';
 
+export const workspace = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space[5],
+  inlineSize: '100%',
+  maxInlineSize: '74rem',
+  minInlineSize: 0,
+  marginInline: 'auto',
+});
+
+export const toolbar = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: vars.space[2],
+});
+
+export const identityHeader = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space[1],
+  overflowWrap: 'anywhere',
+});
+globalStyle(`${identityHeader} > :is(h3, p)`, { margin: 0 });
+
+export const tableRegion = style({ overflowX: 'auto', minInlineSize: 0 });
+export const compactTable = style({ inlineSize: '100%', borderCollapse: 'collapse' });
+globalStyle(`${compactTable} :is(th, td)`, {
+  textAlign: 'start',
+  padding: `${vars.space[2]} ${vars.space[3]}`,
+  borderBlockEnd: `${vars.border.hair} solid ${vars.color.border}`,
+  overflowWrap: 'anywhere',
+});
+globalStyle(`${compactTable} thead th`, { color: vars.color.textDim });
+globalStyle(`${compactTable} tbody tr:last-child > *`, { borderBlockEnd: 'none' });
+
+export const policyLists = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))',
+  alignItems: 'start',
+  gap: vars.space[4],
+});
+export const policyHints = style({
+  display: 'grid',
+  gap: vars.space[2],
+});
+globalStyle(`${policyHints} summary`, { cursor: 'pointer', fontWeight: vars.weight.medium });
+globalStyle(`${policyHints} details p`, { marginBlock: `${vars.space[2]} 0` });
 export const listRow = style({
   flexWrap: 'wrap',
   gap: vars.space[4],

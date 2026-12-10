@@ -2,8 +2,8 @@
 // file name, MIME type and size under the stored global policy. Read-only: the
 // endpoint (POST /admin/attachments/simulate, settings.read) changes nothing.
 
-import { For, Show, createSignal, type JSX } from 'solid-js';
-import { formatBytes, t } from '../../../i18n';
+import { For, Show, createSignal, onMount, type JSX } from 'solid-js';
+import { formatBytes, loadCatalog, t } from '../../../i18n';
 import { adminRequest } from '../shell/adminApi.ts';
 import { describeAdminError } from '../shell/Feedback.tsx';
 import { AdminSubsection } from '../AdminSubsection.tsx';
@@ -17,7 +17,7 @@ export interface SimulationResult {
   matched: string[];
   policy?: unknown;
 }
-export interface SimulateRequest { filename: string; mime: string; size: number }
+export interface SimulateRequest { filename: string; mime: string; size: number; domain?: string }
 export const simulateAttachment = async (body: SimulateRequest): Promise<SimulationResult> =>
   (await adminRequest<SimulationResult>('/attachments/simulate', { method: 'POST', body })).data;
 
@@ -31,7 +31,8 @@ const rememberMime = (value: string): void => {
 
 const REASONS = ['downloadsDisabled', 'attachmentTooLarge', 'attachmentBlocked', 'attachmentNotAllowed', 'attachmentContainerRestricted'];
 
-export function AttachmentSimulator(props: { simulate?: typeof simulateAttachment }): JSX.Element {
+export function AttachmentSimulator(props: { simulate?: typeof simulateAttachment; domain?: string }): JSX.Element {
+  onMount(() => void loadCatalog('admin-settings'));
   const run = props.simulate ?? simulateAttachment;
   const [filename, setFilename] = createSignal('');
   const [mime, setMime] = createSignal(readMime());
@@ -63,7 +64,10 @@ export function AttachmentSimulator(props: { simulate?: typeof simulateAttachmen
     setBusy(true);
     setError(null);
     try {
-      setResult({ ...(await run({ filename: filename().trim(), mime: mime().trim(), size })), size });
+      setResult({ ...(await run({
+        filename: filename().trim(), mime: mime().trim(), size,
+        ...(props.domain ? { domain: props.domain } : {}),
+      })), size });
     } catch (err) {
       setResult(null);
       setError(describeAdminError(err));

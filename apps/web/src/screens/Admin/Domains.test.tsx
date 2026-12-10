@@ -142,9 +142,20 @@ describe('Admin Domains editor', () => {
   it('only sends policy changes and retains unknown settings', async () => {
     const api = service(); await open(api);
     await page('Sign-in policy');
+    expect(screen.getByRole('textbox', { name: 'Allowlist' })).toHaveAttribute('placeholder', '*@example.com');
+    expect(screen.getByText('Address patterns and examples')).toBeVisible();
     fireEvent.input(screen.getByRole('textbox', { name: 'Allowlist' }), { target: { value: ' alice@example.com\nalice@example.com\n' } });
     fireEvent.submit(screen.getByRole('form', { name: 'Configure example.com' })); await screen.findByRole('alertdialog');
     expect(api.save).toHaveBeenCalledWith(domain.name, { allowlist: ['alice@example.com'], dryRun: true }, '"v1"');
+  });
+  it('associates a login hostname action with its table row', async () => {
+    const api = service({ detail: vi.fn(async () => ({ ...domain, hosts: ['login.example.com', 'other.example.com'] })) });
+    await open(api);
+    await page('Login hostnames');
+    const table = screen.getByRole('table', { name: 'Login host mappings' });
+    const row = within(table).getByRole('rowheader', { name: 'other.example.com' }).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove other.example.com' }));
+    await waitFor(() => expect(api.mapping).toHaveBeenCalledWith(domain.name, 'hosts', 'other.example.com', true, '"m1"'));
   });
   it('renders proxy mode with JMAP fields and no engine protocol switch', async () => {
     const api = service({ detail: vi.fn(async () => ({ ...domain, mode: 'proxy' as const, upstream: { jmap: { sessionUrl: 'https://mail.example.com/jmap' } } })) });
@@ -249,7 +260,10 @@ describe('Admin Domains editor', () => {
     const api = service({ probe: vi.fn(async () => ({ domain: domain.name, results: [{ protocol: 'imap', host: 'mail.example.com', port: 993, tls: 'implicit', reachable: false, latencyMs: 12, tlsVersion: null, certNotAfter: null, certDaysLeft: null, greeting: null, capabilities: [], error: 'Certificate is not trusted' }], ranAt: '2026-10-25T16:00:00Z', credentialsSent: false as const })) });
     await open(api); await page('Diagnostics'); fireEvent.click(screen.getByRole('button', { name: 'Test saved connections' }));
     expect(await screen.findByText('Certificate is not trusted')).toBeInTheDocument();
-    expect(screen.getByText('Connection check failed · 12 ms')).toBeInTheDocument();
+    const probe = screen.getByRole('table', { name: 'Connection and DNS checks' });
+    const failed = within(probe).getByRole('rowheader', { name: /IMAP.*mail\.example\.com:993/ }).closest('tr')!;
+    expect(within(failed).getByText('Connection check failed')).toBeInTheDocument();
+    expect(within(failed).getByRole('cell', { name: '12 ms' })).toBeInTheDocument();
     expect(screen.queryByText(/Certificate expires/)).toBeNull();
     expect(api.probe).toHaveBeenCalledWith(domain.name); expect(api.save).not.toHaveBeenCalled();
     await page('Connections and discovery');
