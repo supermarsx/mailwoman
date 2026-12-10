@@ -1,5 +1,5 @@
 import {preferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
-import {accountDraftApi,localAccountDraft} from '../../api/accountDrafts.ts';
+import {accountDraftApi,DraftSaveError,localAccountDraft} from '../../api/accountDrafts.ts';
 import {listDrafts,type StoredDraft} from './drafts-store.ts';
 import {createSignal} from 'solid-js';
 
@@ -8,17 +8,28 @@ const providers=new Map<symbol,{owner:PreferenceAccount;id:string;read:()=>Store
 export function registerDraftPreview(owner:PreferenceAccount,id:string,read:()=>StoredDraft|null):()=>void{
  const key=Symbol();providers.set(key,{owner,id,read});return ()=>{providers.delete(key);};
 }
-export async function loadDraftPreview(owner:PreferenceAccount,id:string,signal?:AbortSignal):Promise<StoredDraft>{
+export type DraftPreviewSnapshot=StoredDraft&{previewSource:'editor'|'browser'|'account'|'recovery';accountEmailId?:string};
+
+export async function loadDraftPreview(owner:PreferenceAccount,id:string,signal?:AbortSignal):Promise<DraftPreviewSnapshot>{
  if(!preferenceAccountIsCurrent(owner))throw new Error('accountChanged');
  const live=[...providers.values()].reverse().find(value=>value.id===id&&value.owner.generation===owner.generation&&value.owner.id===owner.id&&value.owner.storageAuthority===owner.storageAuthority&&preferenceAccountIsCurrent(value.owner));
  const snapshot=live?.read();
- if(snapshot){if(snapshot.id!==id||snapshot.accountId!==owner.id||snapshot.storageAuthority!==(owner.storageAuthority??''))throw new Error('accountChanged');return snapshot;}
+ if(snapshot){if(snapshot.id!==id||snapshot.accountId!==owner.id||snapshot.storageAuthority!==(owner.storageAuthority??''))throw new Error('accountChanged');return {...snapshot,previewSource:'editor'};}
  if(!owner.storageAuthority)throw new Error('draftMissing');
  const local=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===id);
- if(local)return structuredClone(local);
- const remote=await accountDraftApi(owner,signal).load(id);
- if(!preferenceAccountIsCurrent(owner))throw new Error('accountChanged');
- return localAccountDraft(remote);
+ if(local&&!local.serverRevision&&local.serverStatus!=='uncertain')return {...structuredClone(local),previewSource:'browser'};
+ try{
+  const remote=await accountDraftApi(owner,signal).load(id);
+  if(!preferenceAccountIsCurrent(owner)||signal?.aborted)throw new Error('accountChanged');
+  const confirmed=remote.status==='saved'&&!!remote.emailId&&!!remote.revision&&remote.backingDraftPresent!==false;
+  if(local&&(!confirmed||local.serverStatus!=='saved'))return {...structuredClone(local),previewSource:'recovery'};
+  return {...localAccountDraft(remote),previewSource:confirmed?'account':'recovery',...(confirmed&&remote.emailId?{accountEmailId:remote.emailId}:{})};
+ }catch(error){
+  if(local&&preferenceAccountIsCurrent(owner)&&(error instanceof DraftSaveError?['draftNotFound','draftStateUnavailable','draftSaveFailed'].includes(error.code):error instanceof TypeError||signal?.aborted)){
+   return {...structuredClone(local),previewSource:'recovery'};
+  }
+  throw error;
+ }
 }
 const [request,setRequest]=createSignal<{id:string;owner:PreferenceAccount;message?:boolean}>();
 export const draftPreviewRequest=request;

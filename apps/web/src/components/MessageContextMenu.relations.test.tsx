@@ -78,16 +78,17 @@ describe('message menu: attachments, go to reply, go to forward',()=>{
  });
 });
 describe('classifyRelated',()=>{
- it('splits replies from forwards by citation and subject prefix, ignoring drafts and non-sent replies',()=>{
+ it('requires a Sent folder and a citation before classifying a reply or forward',()=>{
   const orig={id:'o',messageId:['A@x']};
   const r=mkEmail('r',{mailboxIds:{sent:true},inReplyTo:['a@x'],subject:'Re: hi'});
   const f=mkEmail('f',{mailboxIds:{sent:true},references:['A@x'],subject:'Fwd: hi'});
   const f2=mkEmail('f2',{mailboxIds:{sent:true},subject:'Fw: hi'});
+  const theirsForward=mkEmail('t2',{mailboxIds:{inbox:true},references:['A@x'],subject:'Fwd: hi'});
   const draft=mkEmail('d',{mailboxIds:{sent:true},inReplyTo:['A@x'],keywords:{$draft:true}});
   const theirs=mkEmail('t',{mailboxIds:{inbox:true},inReplyTo:['A@x']});
-  const out=classifyRelated(orig,[r,f,f2,draft,theirs],new Set(['sent']));
+  const out=classifyRelated(orig,[r,f,f2,draft,theirs,theirsForward],new Set(['sent']));
   expect(out.replies.map(e=>e.id)).toEqual(['r']);
-  expect(out.forwards.map(e=>e.id).sort()).toEqual(['f','f2']);
+  expect(out.forwards.map(e=>e.id)).toEqual(['f']);
  });
 });
 describe('zipStore',()=>{

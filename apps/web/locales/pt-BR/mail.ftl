@@ -16,6 +16,7 @@ mail-module-loading = Carregando { $module }…
 
 # -- Search ------------------------------------------------------------------
 mail-search = Pesquisar
+mail-show-list-chrome = Mostrar pesquisa e ações
 mail-search-label = Pesquisar e-mails
 mail-search-placeholder = Pesquisar e-mails — from:alice subject:invoice larger:1mb
 mail-search-clear = Limpar
@@ -156,6 +157,7 @@ mail-forward-cc = Cc: { $addr }
 
 # -- Composer ----------------------------------------------------------------
 mail-compose-label = Escrever mensagem
+mail-compose-focus-show-controls = Mostrar controles de composição
 mail-compose-title = Nova mensagem
 mail-compose-title-reply = Responder
 mail-compose-title-reply-all = Responder a todos
@@ -450,6 +452,8 @@ mail-remote-moved-unknown = Esta mensagem foi movida a partir de outro dispositi
 mail-remote-deleted = Esta mensagem foi excluída a partir de outro dispositivo ou aplicativo. Você pode continuar lendo esta cópia até fechá-la.
 mail-remote-dismiss = Dispensar
 mail-reply-draft = Resposta em andamento
+mail-related-reply-drafts = Rascunhos de respostas relacionadas
+mail-reply-draft-activity = Atividade
 mail-reply-draft-open = Abrir rascunho
 mail-draft-load-failed = Não foi possível abrir o rascunho. Tente novamente.
 mail-reply-images-omitted =
@@ -607,6 +611,11 @@ mail-conversation-missing = { $count } mensagem(ns) não está(ão) mais dispon�
 mail-conversation-error = Não foi possível carregar a conversa. Tente novamente.
 mail-conversation-more = Carregar mais mensagens
 mail-conversation-limit = Esta exibição é limitada a { $count } mensagens.
+mail-related-replies = Respostas relacionadas
+mail-related-forwards = Encaminhamentos relacionados
+mail-show-related-replies = Mostrar respostas relacionadas
+mail-show-related-forwards = Mostrar encaminhamentos relacionados
+mail-related-messages-more = Esta lista atingiu o limite de vínculos salvos entre mensagens.
 mail-compose-request-delivery = Solicitar notificações de entrega
 mail-compose-request-delivery-hint = Pede aos servidores de e-mail receptores que informem entrega, falha ou atraso. Isso não solicita nem comprova que alguém leu a mensagem. Os relatórios devolvidos incluem cabeçalhos, não o corpo completo.
 mail-compose-delivery-unavailable = As notificações de entrega estão indisponíveis ou desativadas pelo seu administrador para esta conta. Uma notificação solicitada explicitamente não será removida silenciosamente.
@@ -1297,6 +1306,9 @@ mail-draft-edit-failed = Não foi possível abrir o rascunho para edição
 mail-draft-edit-help = Abra este rascunho no compositor para continuar editando-o
 
 mail-draft-notice = Este é um rascunho
+mail-draft-preview-recovery = Cópia de recuperação
+mail-draft-forget-browser = Remover cópia do navegador
+mail-draft-discard-save-unconfirmed = O Mailwoman não conseguiu confirmar a remoção dos rascunhos da conta. A cópia de recuperação continua disponível.
 
 mail-file-copied = Copiado para a área de transferência.
 

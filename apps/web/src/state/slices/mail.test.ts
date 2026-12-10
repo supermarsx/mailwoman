@@ -1,4 +1,4 @@
-import {ApiError,type JmapCallOptions} from '../../api/client.ts';
+import {ApiError,NetworkError,type JmapCallOptions} from '../../api/client.ts';
 import {onMessagesMoved} from '../moveEvents.ts';
 import {onMessagesTrashed} from '../trashEvents.ts';
 import { clearSanitizeCache } from '../../sanitize/index.ts';
@@ -2394,5 +2394,18 @@ it('retains the send idempotency key after an unacknowledged submission',async()
   const input={to:'you@example.org',subject:'Only once',htmlBody:'hello',holdSeconds:0};
   await expect(mail.sendMessage(input)).rejects.toMatchObject({code:'outcomeUnknown'});await mail.sendMessage(input);
   expect(keys).toHaveLength(2);expect(keys[0]).toBeTruthy();expect(keys[1]).toBe(keys[0]);
+ });
+});
+it.each(['offline','network'] as const)('reports an actual submission failure by transport outcome (%s)',async reason=>{
+ await withInbox([email('a')],async(mail,{jmap})=>{
+  const initial=jmap.getMockImplementation()!;
+  const failure=new NetworkError('Submission transport unavailable',reason);
+  jmap.mockImplementation(async (request:JmapRequest)=>{
+   if(request.methodCalls.some(([method])=>method==='EmailSubmission/set'))throw failure;
+   return initial(request);
+  });
+  const send=mail.sendMessage({to:'you@example.org',subject:'Hi',htmlBody:'hello',holdSeconds:0});
+  if(reason==='offline')await expect(send).rejects.toBe(failure);
+  else await expect(send).rejects.toMatchObject({code:'outcomeUnknown'});
  });
 });

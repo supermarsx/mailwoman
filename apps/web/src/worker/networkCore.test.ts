@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {createNetworkCore,type NetworkReply,type NetworkRequest} from './networkCore.ts';
 import {workerHttp} from '../api/workerHttp.ts';
+import {NetworkError} from '../api/errors.ts';
 vi.mock('../api/workerHttp.ts',()=>({workerHttp:vi.fn()}));
 const me={accountId:'a',storageAuthority:'verified_owner_123456',csrfToken:'csrf'};
 const context=()=>({base:location.origin,linkId:null,owner:{accountId:'a',storageAuthority:me.storageAuthority}});
@@ -29,6 +30,16 @@ it('rejects a mismatched authority before issuing any JMAP request',async()=>{
  await core.receive('left',request('1','jmap',{context:{...context(),owner:{accountId:'a',storageAuthority:'different_authority_123456'}},body:{using:[],methodCalls:[]}}));
  expect(left.at(-1)).toMatchObject({error:{status:409,code:'accountChanged'}});
  expect(vi.mocked(workerHttp).mock.calls.every(([_base,path])=>path.endsWith('/api/me'))).toBe(true);
+});
+it.each([false,true])('keeps a failed preflight distinct from a lost submission response (%s)',async dispatched=>{
+ vi.mocked(workerHttp).mockImplementation(async(_base,path)=>{
+  if(path.endsWith('/api/me'))return json(me);
+  if(dispatched&&path.endsWith('/jmap/session'))return json({apiUrl:'/jmap/api'});
+  throw new NetworkError('Connection lost');
+ });
+ await core.receive('left',request('send','jmap',{body:{using:[],methodCalls:[['EmailSubmission/set',{accountId:'a',create:{send:{}}},'send']]}}));
+ expect(left.at(-1)).toMatchObject(dispatched?{error:{code:'outcomeUnknown'}}:{error:{name:'NetworkError'}});
+ if(!dispatched)expect(vi.mocked(workerHttp).mock.calls.every(([_base,path])=>!path.endsWith('/jmap/api'))).toBe(true);
 });
 
 it('keeps identity HTTP and permits discovery/action WS only with a fresh queued authority check',async()=>{

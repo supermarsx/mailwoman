@@ -1,5 +1,11 @@
 import {createConfirm} from './confirm.tsx';
-import {ApiError,NetworkError} from '../api/errors.ts';
+import {ApiError} from '../api/errors.ts';
+import {attachPlainShortcuts} from './compose/shortcuts/plain.ts';
+import {attachTypingFocusGestures,type TypingFocusGestures} from './compose/typingFocus.ts';
+import {autoformatFamilies,bodyKeymap} from './compose/shortcuts/features.ts';
+import {composeFeatureOn} from './compose/composeFeatures.ts';
+import {autoPairsOn,continueListsOn,officeShortcutsOn} from './compose/editingPreferences.ts';
+import {createTextareaContextMenu} from './compose/editorContextMenu.ts';
 import {matchingNotices,validMessageNotices,appendNoticeHtml,type NoticeChoice} from './compose/messageNotices.ts';
 import {notifyEvent} from '../realtime/notificationEvents.ts';
 import {isOffline} from '../offline/runtime.ts';
@@ -213,6 +219,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   ribbonMount?: HTMLElement | undefined;
   ribbonLayout?: () => JSX.Element;
   onOpenSettings?: () => void;
+  onTypingFocusChange?: (focused:boolean) => void;
   onImportDraft?: (draft:StoredDraft)=>void;
   /** Workspace metadata contains only this account-owned local draft ID. */
   resumeDraftId?: string;
@@ -297,17 +304,22 @@ export function Compose(props: DraftAttachmentHandlers & {
   /** The plain-text Body field. It is the fallback for all three ways the rich
    *  editor can be absent — plain-text mode, the chunk still loading, and the
    *  chunk failing to load at all — so it lives in one place rather than three. */
-  const plainBody = (): JSX.Element => (
-    <><textarea
+  const plainBody = (): JSX.Element => {
+    const plainMenu=createTextareaContextMenu(()=>plainArea?.isConnected?plainArea:undefined,message=>{if(message)toast.error(message);});
+    return <><textarea
       ref={area=>{plainArea=area;onMount(()=>{
         if(/^\n{2,}-- \n/.test(area.value))area.setSelectionRange(0,0);
         onCleanup(attachPlainMentions(area,mentionSource,value=>{setBody(value);setBodyHtml(plainToHtml(value));}));
+        const keymap=createMemo(()=>bodyKeymap('plain',composeFeatureOn));
+        onCleanup(attachPlainShortcuts(area,{keymap,shortcuts:officeShortcutsOn,autoPairs:autoPairsOn,continueLists:continueListsOn,families:()=>autoformatFamilies(composeFeatureOn),lang:composeLanguage}));
       });}}
       aria-label={t('mail-compose-body')}
       lang={composeLanguage()}
       rows={compact() ? 4 : 10}
       value={body()}
       style={fontCss(!richMode() ? plainFont() : richFont() ?? {})}
+      onContextMenu={event=>plainMenu.open(event,event.currentTarget)}
+      onKeyDown={event=>plainMenu.onKeyDown(event,event.currentTarget)}
       onInput={(e) => {
         // Keep `bodyHtml` in step, so an editor that mounts later (its chunk
         // arrived after the user started typing here) is seeded with this text
@@ -315,8 +327,8 @@ export function Compose(props: DraftAttachmentHandlers & {
         setBody(e.currentTarget.value);
         setBodyHtml(plainToHtml(e.currentTarget.value));
       }}
-    /></>
-  );
+    />{plainMenu.menu()}</>;
+  };
   const [richMode, setRichMode] = createSignal(true);
   // t98: a profile without rich text composes plain text only (the server refuses an HTML body).
   createEffect(() => { if (!featureOn('compose.rich_text') && richMode()) untrack(() => changeFormat('plain')); });
@@ -361,6 +373,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   let remoteWriter:ReturnType<typeof createDraftAutosave>|undefined;
   let remoteWriterId='';
   let resumedUncertain=false;
+  let resumedOperation:string|undefined;
   let resumedConfirmed:DraftEditorState|undefined;
   let remoteAbort:AbortController|undefined;
 
@@ -1201,6 +1214,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     if(!refresh){
       remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
       resumedUncertain=d.serverStatus==='uncertain';
+      resumedOperation=d.serverOperationId;
       resumedConfirmed=d.serverStatus==='saved'?draftEditorState(d):undefined;
       setRemoteStatus(resumedUncertain?'uncertain':'idle');
     }
@@ -1338,15 +1352,21 @@ export function Compose(props: DraftAttachmentHandlers & {
   async function discardDraft(id: string): Promise<boolean> {
     if(id===draftId)return discardCurrentDraft(false);
     const stored=listDrafts(app.accountId(),localDraftAuthority()).find(draft=>draft.id===id);
-    if(stored?.serverRevision){
-      const deleted=await discardRemoteDraft({id,revision:stored.serverRevision});
+    if(stored?.serverRevision||stored?.serverStatus==='uncertain'||remoteDrafts().some(draft=>draft.id===id)){
+      const deleted=await discardRemoteDraft({id,revision:stored?.serverRevision??null,status:stored?.serverStatus==='uncertain'||!stored?.serverRevision?'uncertain':undefined,operationId:stored?.serverOperationId});
       if(deleted)setDrafts(listDrafts(app.accountId(),localDraftAuthority()));
       return deleted;
     }
-    if(stored?.serverStatus==='uncertain')throw new DraftSaveError('draftSaveUncertain');
     deleteDraft(id, app.accountId(),localDraftAuthority());
     setDrafts(listDrafts(app.accountId(),localDraftAuthority()));
     return true;
+  }
+  function forgetDraftCopy(draft:StoredDraft):void{
+    if(!ownsDraft()||draftId===draft.id||app.accountId()!==draft.accountId||localDraftAuthority()!==draft.storageAuthority)return;
+    const stored=listDrafts(draft.accountId,draft.storageAuthority).find(row=>row.id===draft.id);
+    if(stored?.savedAt!==draft.savedAt||stored.serverOperationId!==draft.serverOperationId){remoteFailure('draftConflict');return;}
+    deleteDraft(draft.id,draft.accountId,draft.storageAuthority,{localOnly:true});
+    setDrafts(listDrafts(draft.accountId,draft.storageAuthority));
   }
 
   /** Open the Drafts drawer, refreshing the list from storage first (W9). */
@@ -1376,7 +1396,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   }
   function discardFailureMessage(error:unknown):string {
     const code=error instanceof DraftSaveError?error.code:'';
-    return draftFailureMessage(['draftSaveUncertain','draftConflict','draftCleanupPending'].includes(code)?code:'draftDiscardPending');
+    return code==='draftSaveUncertain'?t('mail-draft-discard-save-unconfirmed'):draftFailureMessage(['draftConflict','draftCleanupPending'].includes(code)?code:'draftDiscardPending');
   }
   async function refreshRemoteDrafts():Promise<void>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading()||isOffline())return;
@@ -1418,23 +1438,27 @@ export function Compose(props: DraftAttachmentHandlers & {
     if(!await preserveBeforeSwitch())return;
     resumeDraft(draft);
   }
-  async function discardRemoteDraft(document:Pick<AccountDraftDocument,'id'|'revision'>):Promise<boolean>{
+  async function discardRemoteDraft(document:Pick<AccountDraftDocument,'id'|'revision'>&{status?:string|undefined;operationId?:string|undefined}):Promise<boolean>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading())return false;
-    if(draftId===document.id)return discardCurrentDraft(false);
+    if(draftId===document.id)return discardCurrentDraft(false,document.operationId);
+    const stored=()=>listDrafts(owner.id,owner.storageAuthority).find(row=>row.id===document.id);
+    const before=stored();
     setRemoteLoading(true);
     try{
-      if(!(await accountDraftApi(owner,remoteAbort?.signal).discard(document.id,document.revision)).deleted)throw new Error('draftDiscardPending');
+      const api=accountDraftApi(owner,remoteAbort?.signal);
+      const result=document.status==='uncertain'?await api.discardUnconfirmed(document.id,document.revision,document.operationId):await api.discard(document.id,document.revision);
+      if(!result.deleted)throw new Error('draftDiscardPending');
       if(!ownsDraft())return false;
-      deleteDraft(document.id,owner.id,owner.storageAuthority);
+      if(stored()===before)deleteDraft(document.id,owner.id,owner.storageAuthority);
       setRemoteDrafts(rows=>rows.filter(row=>row.id!==document.id));
       void app.refreshFolders().catch(()=>undefined);
       return true;
     }catch(error){
-      remoteFailure(error instanceof DraftSaveError&&['draftConflict','draftSaveUncertain','draftCleanupPending'].includes(error.code)?error.code:'draftDiscardPending');
+      if(ownsDraft())toast.error(discardFailureMessage(error));
       return false;
     }finally{if(ownsDraft())setRemoteLoading(false);}
   }
-  async function discardCurrentDraft(showProgress=false):Promise<boolean>{
+  async function discardCurrentDraft(showProgress=false,selectedOperation?:string):Promise<boolean>{
     if(!ownsDraft()||sent||busy()||uploading()||discardCurrentBusy())return false;
     const owner=composerAuthority();
     const id=draftId;
@@ -1448,20 +1472,20 @@ export function Compose(props: DraftAttachmentHandlers & {
       // Include our own completed save. The server compares the revision and
       // treats an already-removed draft as a successful deletion.
       const expectedRevision=accountDraftRevision();
-      if(!expectedRevision&&(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||resumedUncertain)){
-        throw new DraftSaveError('draftSaveUncertain');
-      }
-      if(expectedRevision){
+      const unconfirmed=remoteStatus()==='uncertain'||remoteStatus()==='conflict';
+      const verifyAccount=expectedRevision!==null||unconfirmed;
+      if(verifyAccount){
         if(!owner?.storageAuthority)return false;
         const api=accountDraftApi(owner,remoteAbort?.signal);
-        if(!(await api.discard(id,expectedRevision)).deleted)throw new Error('draftDiscardPending');
+        const result=unconfirmed?await api.discardUnconfirmed(id,expectedRevision,writer?.operation()??resumedOperation??selectedOperation):await api.discard(id,expectedRevision);
+        if(!result.deleted)throw new Error('draftDiscardPending');
         if(!current())return false;
       }
       pendingDraft=undefined;
       sent=true;allowRecoveryClose=true;
       deleteDraft(id,draftAccount,draftAuthority?.storageAuthority);
       releaseLiveReply();
-      if(expectedRevision){
+      if(verifyAccount){
         setRemoteDrafts(rows=>rows.filter(row=>row.id!==id));
         void app.refreshFolders().catch(()=>undefined);
       }
@@ -1610,6 +1634,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const account=app.accountId();if(!account||sent||!ownsDraft())return null;
     if(!force&&pendingDraft?.id!==draftId&&!remoteRevision()&&settings()['mail.saveEmptyDrafts']?.value!==true&&
       !listDrafts(account,localDraftAuthority()).some(row=>row.id===draftId)&&!draftHasMeaningfulContent())return null;
+    const operation=remoteWriter?.operation()??resumedOperation;
     return {
       id: draftId,
       accountId: account,
@@ -1617,6 +1642,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       ...(draftSource()?{source:draftSource()!}:{}),
       ...(remoteRevision()?{serverRevision:remoteRevision()!}:{}),
       ...(['uncertain','saving','conflict'].includes(remoteStatus())?{serverStatus:'uncertain' as const}:{}),
+      ...(['uncertain','saving'].includes(remoteStatus())&&operation?{serverOperationId:operation}:{}),
       identityId: identityId(),
       importance:importance(),
       ...(featureOn('labels') && tagIds().length ? { tagIds: [...tagIds()] } : {}),
@@ -2081,10 +2107,13 @@ export function Compose(props: DraftAttachmentHandlers & {
   const featDropInline = useComposeFeature('insert.dragDropInline');
   const featDropMessages = useComposeFeature('insert.dropMessages');
   const featAttachFile = useComposeFeature('insert.attachFile');
+  const requestComposeLink = (caption:string):void => {
+    if(featLink()&&!busy())setLinkRequest({caption,href:'',title:'',newTab:false,existing:false});
+  };
   const insertKeys = (e: KeyboardEvent): void => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && featLink() && !busy()) {
+    if (!e.defaultPrevented&&officeShortcutsOn()&&(e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && featLink() && !busy()) {
       e.preventDefault();
-      setLinkRequest({ caption: insertHost.selectedText(), href: '', title: '', newTab: false, existing: false });
+      requestComposeLink(insertHost.selectedText());
     }
   };
   const dropHost: DropHost = {
@@ -2322,7 +2351,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       deleteDraft(draftId, draftAccount,draftAuthority?.storageAuthority);
       props.onClose();
     } catch (err) {
-      const uncertain=submissionStarted&&(err instanceof NetworkError||err instanceof ApiError&&err.code==='outcomeUnknown');
+      const uncertain=submissionStarted&&err instanceof ApiError&&err.code==='outcomeUnknown';
       if(uncertain){setSendOutcomeUnknown(true);setError(t('mail-outbox-uncertain-note'));}
       // The server's reason is shown as written; its internal error-class prefix is not part of it.
       else setError(err instanceof Error?err.message.replace('backend protocol error: ',''):t('mail-compose-send-failed'));
@@ -2366,8 +2395,25 @@ export function Compose(props: DraftAttachmentHandlers & {
   const noRecipients=()=>to().trim()===''&&cc().trim()===''&&bcc().trim()===''&&(attempted()||subject().trim()!==''||hasAuthoredBody());
   const lacksAttachment=createMemo(()=>policyOf('missingAttachment')!=='allow'&&attachments().length===0&&inlineImages().length===0&&!attachPublicKey()&&mentionsAttachment(body()));
   const severityOf=(id:CheckId):'danger'|'warning'=>policyOf(id)==='deny'?'danger':'warning';
-  /** Open the header (when folded) so a field in it can take focus. */
-  const revealHeader=():void=>{setAttentionTick(n=>n+1);};
+  const [typingFocused,setTypingFocused]=createSignal(false);
+  const typingFocusEnabled=()=>props.active!==false&&!compact()&&settings()['mail.compose.focusOnTyping']?.value!==false;
+  createEffect(()=>{
+    if(!typingFocusEnabled())setTypingFocused(false);
+    props.onTypingFocusChange?.(typingFocused());
+  });
+  createEffect(on(composerAuthority,()=>setTypingFocused(false),{defer:true}));
+  onCleanup(()=>props.onTypingFocusChange?.(false));
+  /** Open the header so a field in it can take focus. */
+  const revealHeader=():void=>{setTypingFocused(false);setAttentionTick(n=>n+1);};
+  const typingGestures:TypingFocusGestures={
+    typed:()=>{if(typingFocusEnabled())setTypingFocused(true);},
+    reveal:()=>{if(!typingFocused())return false;revealHeader();return true;},
+  };
+  function showTypingControls():void {
+    revealHeader();
+    const editor=editorApi();
+    if(editor)editor.focus();else plainArea?.focus({preventScroll:true});
+  }
   createEffect(on(ccBccOpen,()=>revealHeader(),{defer:true}));
   const jumpToIssue=(issue:SendIssue):void=>{revealHeader();focusIssue(issue);queueMicrotask(()=>focusIssue(issue));};
   const statusItems=createMemo<StatusItem[]>(()=>{
@@ -2405,11 +2451,12 @@ export function Compose(props: DraftAttachmentHandlers & {
       items.push({id:'identity',severity:'neutral',icon:'mail',label:via?t('mail-status-from-via',{identity:who,header}):t(`mail-status-from-${choice.reason}`,{identity:who}),detail:t(`mail-compose-from-why-${choice.reason}`,{address,identity:who})+(via?` ${t('mail-compose-from-via',{header})}`:''),testId:'compose-from-hint',actionLabel:t('mail-compose-from-change'),onAction:()=>{setFromVisibleOverride(true);revealHeader();}});
     }
     if(uploading())items.push({id:'upload',severity:'busy',icon:'attachment',label:t('mail-compose-uploading')});
+    if(busy())items.push({id:'send-progress',severity:'busy',icon:'mail',label:t('mail-compose-sending')});
     if(sendAt()!==''){const when=new Date(sendAt());if(!Number.isNaN(when.getTime()))items.push({id:'scheduled',severity:'neutral',icon:'clock',label:t('mail-compose-recall-scheduled',{when:regionalDateTime(when)})});}
     const held=app.cancelableOutbox().length;
     if(held>0)items.push({id:'recall',severity:'neutral',icon:'clock',label:t('mail-status-held',{count:held}),onClick:()=>openRecall()});
     if(!localDraftAuthority())items.push({id:'storage',severity:'warning',icon:'alert',label:t('mail-status-storage'),detail:t('mail-compose-private-storage-unavailable')});
-    if(sendOutcomeUnknown())items.push({id:'send-outcome',severity:'warning',icon:'alert',label:t('mail-outbox-uncertain'),detail:t('mail-outbox-uncertain-note')});
+    if(!busy()&&sendOutcomeUnknown())items.push({id:'send-outcome',severity:'warning',icon:'alert',label:t('mail-outbox-uncertain'),detail:t('mail-outbox-uncertain-note')});
     const status=remoteStatus();
     if(pendingDraft&&draftPersistenceState()==='unavailable'&&status!=='saved')items.push({id:'local-storage',severity:'warning',icon:'alert',label:t('mail-status-storage'),detail:t('mail-compose-encrypted-storage-unavailable')});
     const localSaved=!!pendingDraft&&draftPersistenceState()==='saved';
@@ -2479,7 +2526,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       ref={backdropEl}
       onKeyDown={(e)=>{insertKeys(e);onDialogKeyDown(e);}}
     >
-      <form id={composeId} class="compose" classList={{'compose--compact':compact()}} onSubmit={(e) => void onSubmit(e)}>
+      <form id={composeId} class="compose" classList={{'compose--compact':compact()}} data-typing-focus={typingFocused()?'true':undefined} onSubmit={(e) => void onSubmit(e)}>
         <retrySendConfirm.Dialog/>
         <ComposeDropZone host={dropHost}/>
         <Show when={!centralizedCommands()}><header class="compose__header">
@@ -2534,6 +2581,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           onOpenLocal={draft=>void openLocalDraft(draft)}
           onDiscardAccount={discardRemoteDraft}
           onDiscardLocal={discardDraft}
+          onForgetLocal={forgetDraftCopy}
           onClose={() => setDraftsOpen(false)}
         />
         <Show when={recallOpen()}>
@@ -2542,7 +2590,7 @@ export function Compose(props: DraftAttachmentHandlers & {
 
         <Show when={compact()}><section class="compose__quick-summary" aria-label={t('mail-quick-reply')}><Show when={customFrom()}><p><strong>{t('mail-compose-from')}:</strong> {isolate(fromOverride())}</p></Show><p><strong>{t('mail-compose-to')}:</strong> {to()}<Show when={cc()}>{' · '}{t('mail-compose-cc')}: {cc()}</Show><Show when={bcc()}>{' · '}{t('mail-compose-bcc')}: {bcc()}</Show></p><p>{subject()}</p><button type="button" class="btn btn--ghost" onClick={() => setExpanded(true)}>{t('mail-quick-reply-expand')}</button></section></Show>
         <Show when={!compact()}>
-          <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
+          <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse} typingFocus={typingFocused} onRevealTypingFocus={revealHeader}>
           <Show when={showFrom()}><label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
             <select onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
@@ -2981,7 +3029,7 @@ export function Compose(props: DraftAttachmentHandlers & {
             </>},
           ]}
         />
-        <div class="field field--grow">
+        <div class="field field--grow" ref={element=>onCleanup(attachTypingFocusGestures(element,typingGestures))}>
           <Show when={richMode()} fallback={plainBody()}>
             {/* The editor chunk can FAIL to arrive, not just be slow — offline, or
                 a 404 against a tab open across a redeploy. `Suspense` covers only
@@ -3015,7 +3063,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                 cold and the context offline. */}
             <AsyncBoundary fallback={() => plainBody()}>
               <Suspense fallback={plainBody()}>
-                <Show when={!sourceMode()} fallback={<Show when={htmlDraftId()} keyed>{id=><HtmlSourceEditor defaultFont={richFont} saveFont={saveFont} canSaveFont={canSaveFont} mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} ribbonTab={ribbonTab} restoreRibbonTab={setRibbonTab} presentationScope={presentationScope(id)} canSavePresentation={()=>!sent&&!discardCurrentBusy()&&ownsDraft()&&Boolean(presentationScope(id))} initialHtml={bodyHtml()} externalText={body} spellcheckLanguage={composeLanguage} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onChange={onEditorChange} onReady={setEditorApi}/>}</Show>}><RichTextEditor
+                <Show when={!sourceMode()} fallback={<Show when={htmlDraftId()} keyed>{id=><HtmlSourceEditor typingGestures={typingGestures} defaultFont={richFont} saveFont={saveFont} canSaveFont={canSaveFont} mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} ribbonTab={ribbonTab} restoreRibbonTab={setRibbonTab} presentationScope={presentationScope(id)} canSavePresentation={()=>!sent&&!discardCurrentBusy()&&ownsDraft()&&Boolean(presentationScope(id))} initialHtml={bodyHtml()} externalText={body} spellcheckLanguage={composeLanguage} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onLinkRequest={requestComposeLink} onChange={onEditorChange} onReady={setEditorApi}/>}</Show>}><RichTextEditor
                   defaultFont={richFont}
                   saveFont={saveFont}
                   canSaveFont={canSaveFont}
@@ -3030,7 +3078,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                   onChange={onEditorChange}
                   onReady={setEditorApi}
                   onContext={setEditorContext}
-                  onLinkClick={openLinkEdit}
+                  onLinkClick={openLinkEdit} onLinkRequest={requestComposeLink}
                   inline={{
                     owned: ownedCids,
                     preview: (cid) => inlineImages().find((i) => i.cid === cid)?.previewUrl ?? null,
@@ -3102,7 +3150,10 @@ export function Compose(props: DraftAttachmentHandlers & {
           </section>
         </Show>
 
-        <ComposeStatusBar items={statusItems} start={<EditorCounts text={body()} html={bodyHtml()}/>} />
+        <ComposeStatusBar items={statusItems} start={<>
+          <Show when={typingFocused()}><button type="button" class={`btn btn--ghost compose-focus-restore ${a11y.focusable}`} aria-label={t('mail-compose-focus-show-controls')} title={t('mail-compose-focus-show-controls')} onClick={showTypingControls}><Icon name="chevronUp"/></button></Show>
+          <EditorCounts text={body()} html={bodyHtml()}/>
+        </>} />
 
       </form>
       <Show when={signatureManager()}><SignatureManager document={backdropEl?.ownerDocument??document} onClose={()=>{setSignatureManager(false);queueMicrotask(()=>signatureReturnTo?.focus());void app.loadIdentities();}}/></Show>

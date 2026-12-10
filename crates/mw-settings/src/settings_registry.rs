@@ -598,6 +598,46 @@ pub static REGISTRY: &[SettingDef] = &[
         "Preferred composer location"
     ),
     def!(
+        "mail.compose.officeShortcuts",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Use keyboard shortcuts such as Ctrl+B, Ctrl+I and Ctrl+U in rich text."
+    ),
+    def!(
+        "mail.compose.formattingContextMenu",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Open text editing and formatting actions from the composer context menu."
+    ),
+    def!(
+        "mail.compose.autoPairs",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Automatically close quotes, parentheses, brackets and braces as you type."
+    ),
+    def!(
+        "mail.compose.continueLists",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Start the next list item when you press Enter."
+    ),
+    def!(
+        "mail.compose.focusOnTyping",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Hide the composer headers and workspace controls while you write. Scroll up to bring them back."
+    ),
+    def!(
         "mail.replyCopyToOriginal",
         Kind::Bool,
         "false",
@@ -4861,6 +4901,22 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "interface",
         "workspace tab strip: always shown, or auto-hidden behind a slim handle"
+    ),
+    def!(
+        "ui.workspace.compactTabs",
+        Kind::Bool,
+        "false",
+        GDU,
+        "interface",
+        "Use shorter workspace tabs with a mouse or trackpad"
+    ),
+    def!(
+        "ui.workspace.hideListBarsOnScroll",
+        Kind::Bool,
+        "true",
+        GDU,
+        "interface",
+        "Hide search and quick actions when scrolling down the message list, and show them when scrolling up"
     ),
     def!(
         "ui.bar.mailRibbon",

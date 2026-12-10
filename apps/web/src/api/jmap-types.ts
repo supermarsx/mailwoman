@@ -8,6 +8,7 @@ export type UtcDate = string;
 export const CAP_CORE = 'urn:ietf:params:jmap:core';
 export const CAP_MAIL = 'urn:ietf:params:jmap:mail';
 export const CAP_SUBMISSION = 'urn:ietf:params:jmap:submission';
+export const CAP_MAIL_RELATIONS = 'urn:mailwoman:params:jmap:mail-relations';
 
 export interface Account {
   name: string;
@@ -389,6 +390,7 @@ export interface EmailSubmission {
   mailwomanFailed?: boolean;
   /** The attempt may have delivered; never automatically retry. */
   mailwomanDeliveryUncertain?: boolean;
+  mailwomanSending?: boolean;
   /** Attempts in which the mail server accepted nothing. */
   mailwomanAttempts?: number;
   /** The latest failure. On a sent row: what went wrong filing the copy. */

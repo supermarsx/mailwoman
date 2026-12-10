@@ -174,7 +174,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/modules\/assist\/AssistantModule\.tsx$/, 'mail-lazy'],
   [/^src\/components\/Outbox\.tsx$/, 'mail-lazy'],
   [/^src\/screens\/SharingDialog\.tsx$/, 'mail-lazy'],
-  [/^src\/state\/smartArchivePlanner\.ts$/, 'core-lazy'],
+  [/^src\/state\/smartArchive(?:Planner|Remember)\.ts$/, 'core-lazy'],
   [/^src\/viewers\/attachmentInventory\.ts$/, 'core-lazy'],
   [/^src\/components\/SmartArchivePicker\.tsx$/, 'core-lazy'],
   // Fingerprint QR codes also work offline, so keep the optional encoder in
@@ -185,6 +185,8 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/modules\/contacts\/SaveContactsDialog\.tsx$/, 'dialogs'],
   [/^src\/components\/Compose\.tsx$/, 'compose'],
   [/^src\/components\/compose\/(?:quote|replyImages|htmlSource|richtext|inlineImages)\.ts$/, 'compose'],
+  [/^src\/components\/compose\/shortcuts\/(?:ComposeShortcutsHelp|FindReplaceBar)\.tsx$/, 'dialogs'],
+  [/^src\/components\/compose\/insert\/(?:BusinessCard|Calendar|Event|Shape|ScreenshotCrop|OnlinePicture|MessagePictures|PictureFile)Dialog\.tsx$/, 'dialogs'],
   [/^src\/wasm\/mw-sanitize\/mw_sanitize\.js$/, 'editor'],
   [/^src\/theme\/notoSansLightAssets\.ts$/, 'font-preview'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],

@@ -1,5 +1,6 @@
 import {setAdminLeetspeak} from '../i18n/presentation.ts';
 import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {clearSettings,loadSettings} from '../api/settings.ts';
 import { toasts, resetToasts } from './toast/index.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen } from '@solidjs/testing-library';
@@ -54,6 +55,19 @@ describe('SubTabStrip as the workspaceTabs bar (t38)', () => {
     expect(document.querySelector('[data-bar-modes],[data-bar-pin],[data-bar-auto]')).toBeNull();
     void bar.setMode('auto');
     expect(bar.calls).toEqual(['auto']);
+  });
+  it('switches the existing tab strip to compact height as soon as the preference changes',async()=>{
+    const controller=createRealtimeController();
+    controller.subTabs.open({kind:'messages',title:'Inbox'});
+    renderStrip(controller,fakeBar('pinned'));
+    const strip=document.querySelector('.subtab-strip');
+    const tab=screen.getByRole('tab',{name:'Inbox'});
+    expect(strip).not.toHaveAttribute('data-compact-tabs');
+    try{
+      await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'ui.workspace.compactTabs':{value:true,source:'user',locked:false}}})});
+      expect(strip).toHaveAttribute('data-compact-tabs','true');
+      expect(screen.getByRole('tab',{name:'Inbox'})).toBe(tab);
+    }finally{clearSettings();}
   });
   it('auto: a slim handle names the active tab; focus opens the strip and Esc closes it', () => {
     const controller = createRealtimeController({ subTabs: { openWindow: vi.fn() } });

@@ -18,7 +18,17 @@
  .reader[data-scroll-hide-images][data-scroll-hide-links] [data-reader-privacy]
 ):not(:focus-within):not(:has([aria-modal="true"],[aria-haspopup][aria-expanded="true"])) {display:none;}
 @container app-viewport (max-width:760px){
- .workspace-shell[data-mobile-list-compact="true"] > .shell__bar:not(:has(:focus-visible)),
- .workspace-shell[data-mobile-list-compact="true"] .mail-topbar:not(:has(:focus-visible)),
- .workspace-shell[data-mobile-list-compact="true"] .mail-list-search-chrome:not(:has(:focus-visible)) {display:none;}
+ .workspace-shell[data-mail-list-compact="true"] > .shell__bar:not(:focus-within) {display:none;}
 }
+.mail-list-scroll-chrome {display:grid;grid-template-rows:1fr;min-inline-size:0;flex-shrink:0;transition:grid-template-rows 180ms ease,opacity 150ms ease;}
+.mail-list-scroll-chrome__rows {min-block-size:0;min-inline-size:0;}
+.workspace-shell[data-mail-list-compact] .mail-list-scroll-chrome:not(:focus-within):not(:has([aria-expanded="true"])) {
+ grid-template-rows:0fr;opacity:0;pointer-events:none;
+}
+.workspace-shell[data-mail-list-compact] .mail-list-scroll-chrome:not(:focus-within):not(:has([aria-expanded="true"])) > .mail-list-scroll-chrome__rows {
+ overflow:clip;visibility:hidden;
+}
+.mail-list-scroll-handle {align-self:center;flex-shrink:0;}
+@media (pointer:fine) {.mail-list-scroll-handle.btn {min-block-size:24px;padding-block:0;}}
+@media (prefers-reduced-motion:reduce) {.mail-list-scroll-chrome {transition:none;}}
+:root[data-reduced-motion] .mail-list-scroll-chrome {transition:none;}

@@ -62,6 +62,7 @@ export function createAdvancedEditorTools(props:AdvancedEditorToolsProps) {
  // constructing its row: a late catalog must not recreate an open picker.
  const color=(key:'text-color'|'highlight'|'shading'|'table-shading',onColor:(value:string|null)=>void,current:()=>string|null,options:{fallback:string;emptyLabel:()=>string;contrast:ColorContrast;variant?:'ribbon'|'field'},message=false):JSX.Element=><ColorField variant={options.variant??'ribbon'} keepSelection showValue={false} label={t(`mail-editor-${key}`)} value={current()} fallback={options.fallback} emptyLabel={options.emptyLabel()} contrast={options.contrast} onChange={onColor} testId={`editor-color-${message?'message-':''}${key}`}/>;
  return {
+  clipboard,
   paste:()=>clip('paste',true),
   pasteWith:(mode:PasteMode)=>void clipboard('paste',mode),
   cut:()=>clip('cut'),

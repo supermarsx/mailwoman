@@ -16,6 +16,7 @@ const fields: {key:string; fallback:string|number|boolean; choices?:readonly str
   {key:'appearance.fontWeight',fallback:'400',choices:['300','400','500','600']},
   {key:'appearance.fontColor',fallback:'',color:true},
   {key:'appearance.lowContrast',fallback:false},
+  {key:'ui.workspace.compactTabs',fallback:false,help:'appearance-preference-workspace-compact-tabs-help'},
   {key:'mail.messageListStyle',fallback:'cards',choices:['cards','table']},
   {key:'mail.messageListOrder',fallback:'newest',choices:MESSAGE_LIST_ORDERS,help:'appearance-preference-message-order-help'},
   {key:'mail.messageListGroup',fallback:'none',choices:MESSAGE_LIST_GROUPS,choicePrefix:'appearance-preference-group-option',help:'appearance-preference-message-group-help'},

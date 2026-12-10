@@ -78,5 +78,5 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
     parent?.addEventListener('scroll', parentScroll);
     onCleanup(() => { root.removeEventListener('scroll', scroll, true); parent?.removeEventListener('scroll', parentScroll); });
   });
-  return {hidden, engaged, observe: (y: number, maxY?: number) => observe(y, 'frame', maxY), reset};
+  return {hidden, engaged, observe: (y: number, maxY?: number) => observe(y, 'frame', maxY), reset, seed};
 }

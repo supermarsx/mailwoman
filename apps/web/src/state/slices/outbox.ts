@@ -16,7 +16,7 @@ import {notifyEvent} from '../../realtime/notificationEvents.ts';
 // send-later / held), NOT the offline replay queue (`offlineQueuePending`,
 // offline/**).
 
-import { createSignal, type Accessor } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import { recallFromOutbox } from '../recallFromOutbox.ts';
 import {
   cancelSubmission,
@@ -84,10 +84,11 @@ export interface OutboxBody {
 export type RescheduleResult = { ok: true; sendAt: string } | { ok: false; kind: 'conflict' | 'refused'; reason: string };
 
 /** A submission's user-facing lifecycle state (derived from the raw row). */
-export type OutboxState = 'held' | 'scheduled' | 'holding' | 'sent' | 'canceled' | 'failed' | 'uncertain';
+export type OutboxState = 'held' | 'scheduled' | 'holding' | 'sending' | 'sent' | 'canceled' | 'failed' | 'uncertain';
 
 /** Classify a submission for the Outbox UI (§1.3). */
 export function outboxStateOf(sub: OutboxSubmission, now = Date.now()): OutboxState {
+  if (sub.mailwomanSending === true) return 'sending';
   if (sub.mailwomanDeliveryUncertain === true) return 'uncertain';
   if (sub.undoStatus === 'canceled') return sub.mailwomanFailed === true ? 'failed' : 'canceled';
   if (sub.undoStatus === 'final') return 'sent';
@@ -198,7 +199,8 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     for (const sub of subs) {
       const state = outboxStateOf(sub, now);
       const before = seenStates.get(sub.id);
-      if (seenOnce && before !== undefined && before !== state && (state === 'failed' || state === 'uncertain')) {
+      const wasInProgress=before==='held'||before==='scheduled'||before==='holding'||before==='sending';
+      if (seenOnce && wasInProgress && (state === 'failed' || state === 'uncertain')) {
         const error = sub.mailwomanLastError ?? '';
         notifyEvent('failed',state === 'uncertain' ? t('outbox-failed-uncertain-toast') : t('outbox-failed-toast', { error }),'error',`submission:${sub.id}:${state}`);
       }
@@ -261,6 +263,14 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     })().finally(() => { refreshing = undefined; setLoading(false); });
     return refreshing;
   }
+  const sending=createMemo(()=>outbox().some(sub=>sub.mailwomanSending===true));
+  createEffect(()=>{
+    if(!sending())return;
+    const timer=setInterval(()=>{
+      if(!document.hidden)void refreshOutbox().catch(()=>undefined);
+    },10_000);
+    onCleanup(()=>clearInterval(timer));
+  });
 
   let latestIdentityRead: Promise<void> | undefined;
   let identityReadVersion = 0;

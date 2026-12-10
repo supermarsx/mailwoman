@@ -25,6 +25,7 @@ mail-module-loading = Loading { $module }…
 
 # -- Search ------------------------------------------------------------------
 mail-search = Search
+mail-show-list-chrome = Show search and actions
 mail-search-label = Search mail
 mail-search-placeholder = Search mail — from:alice subject:invoice larger:1mb
 mail-search-clear = Clear
@@ -137,6 +138,8 @@ mail-reader-actions = Message actions
 mail-reply = Reply
 mail-reply-all = Reply all
 mail-reply-draft = Reply in progress
+mail-related-reply-drafts = Related reply drafts
+mail-reply-draft-activity = Activity
 mail-reply-draft-open = Open draft
 mail-draft-load-failed = The draft could not be opened. Try again.
 mail-forward = Forward
@@ -198,6 +201,7 @@ mail-forward-cc = Cc: { $addr }
 
 # -- Composer ----------------------------------------------------------------
 mail-compose-label = Compose message
+mail-compose-focus-show-controls = Show composer controls
 mail-compose-title = New message
 mail-compose-title-reply = Reply
 mail-compose-title-reply-all = Reply all
@@ -690,6 +694,11 @@ mail-conversation-missing = { $count } message(s) are no longer available.
 mail-conversation-error = The conversation could not be loaded. Try again.
 mail-conversation-more = Load more messages
 mail-conversation-limit = This view is limited to { $count } messages.
+mail-related-replies = Related replies
+mail-related-forwards = Related forwards
+mail-show-related-replies = Show related replies
+mail-show-related-forwards = Show related forwards
+mail-related-messages-more = This list reached the limit for saved message links.
 
 mail-compose-request-delivery = Request delivery notifications
 mail-compose-request-delivery-hint = Ask receiving mail servers to report delivery, failure, or delay. This does not request or prove that anyone read the message. Returned reports include headers, not the full body.
@@ -1475,6 +1484,9 @@ reader-sanitized-hosts = Remote hosts
 reader-sanitized-always = Active content such as scripts stays disabled.
 
 mail-draft-notice = This is a draft
+mail-draft-preview-recovery = Recovery copy
+mail-draft-forget-browser = Remove browser copy
+mail-draft-discard-save-unconfirmed = Mailwoman could not verify removal from account Drafts. Your recovery copy is still available.
 mail-draft-continue = Continue editing
 mail-draft-delete = Delete draft
 mail-draft-edit = Edit draft

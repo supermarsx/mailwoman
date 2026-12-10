@@ -7,7 +7,7 @@ import type {RealtimeController} from '../../realtime/controller.ts';
 import {DRAFTS_CHANGED,listDrafts,deleteDraft,isDraftSource,type DraftChange} from './drafts-store.ts';
 import {liveReplyDrafts} from './liveReplyDrafts.ts';
 
-export interface ReplyDraft {id:string;emailId:string;savedAt:number;subject?:string;serverRevision?:string|null;serverStatus?:string;fromAccount?:true}
+export interface ReplyDraft {id:string;emailId:string;savedAt:number;subject?:string;serverRevision?:string|null;serverOperationId?:string;serverStatus?:string;fromAccount?:true}
 
 const REFRESH_INTERVAL_MS=2_000;
 const WATCH_POLL_MS=30_000;
@@ -49,7 +49,7 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
       if(!current()||controller!==request||request.signal.aborted)return;
       const items=result.items.filter(draft=>draft.accountId===owner.id&&draft.storageAuthority===owner.storageAuthority);
       const byId=new Map(items.map(item=>[item.id,item]));
-      const complete=items.length===result.items.length;
+      const complete=items.length===result.items.length&&items.length<(result.maximumDrafts??Infinity);
       const missing=new Map<string,string>();
       for(const [id,revision] of revisions){
         const item=byId.get(id);
@@ -80,7 +80,7 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
   const poll=setInterval(()=>{
     if(document.hidden||!current())return;
     const observed=snapshot();
-    if(editors||observed?.items.some(item=>item.backingDraftPresent!==false&&item.emailId)
+    if(editors||observed?.items.some(item=>item.status==='uncertain'||item.backingDraftPresent!==false&&item.emailId)
       ||listDrafts(owner.id,owner.storageAuthority).some(draft=>draft.serverRevision&&observed?.revisions.get(draft.id)!==draft.serverRevision))refresh();
   },WATCH_POLL_MS);
   window.addEventListener('focus',visible);
@@ -138,7 +138,7 @@ export function createReplyDraftGroups(account:Accessor<string|null>):Accessor<R
     const localById=new Map(local.map(draft=>[draft.id,draft]));
     const serverItems=new Map(remote?.items.map(draft=>[draft.id,draft]));
     for(const draft of remote?.items??[])if(!removed.has(draft.id)&&draft.emailId&&draft.revision&&draft.backingDraftPresent!==false&&isDraftSource(draft.summary.source)&&draft.summary.source.keyword==='$answered'){
-      byId.set(draft.id,{id:draft.id,emailId:draft.summary.source.emailId,savedAt:draft.savedAt*1000,serverRevision:draft.revision,serverStatus:draft.status,fromAccount:true,...(draft.summary.subject?{subject:draft.summary.subject}:{})});
+      byId.set(draft.id,{id:draft.id,emailId:draft.summary.source.emailId,savedAt:draft.savedAt*1000,serverRevision:draft.revision,serverStatus:draft.status,fromAccount:true,...(draft.operationId?{serverOperationId:draft.operationId}:{}),...(draft.summary.subject?{subject:draft.summary.subject}:{})});
     }
     for(const draft of local){
       if(draft.source?.keyword!=='$answered')continue;
@@ -148,8 +148,10 @@ export function createReplyDraftGroups(account:Accessor<string|null>):Accessor<R
       const readAfterLocalSave=draft.serverRevision&&remote?.revisions.get(draft.id)===draft.serverRevision;
       if(draft.serverRevision&&observed?.revision===draft.serverRevision)continue;
       if(readAfterLocalSave&&(observed||remote?.missing.has(draft.id)))continue;
-      if(observed&&!draft.serverRevision&&draft.serverStatus==='uncertain')continue;
-      byId.set(draft.id,{id:draft.id,emailId:draft.source.emailId,savedAt:draft.savedAt,...(draft.subject?{subject:draft.subject}:{}),...(draft.serverRevision?{serverRevision:draft.serverRevision}:{}),...(draft.serverStatus?{serverStatus:draft.serverStatus}:{})});
+      // An unconfirmed browser recovery is still available in Local drafts.
+      // Once the account list has answered, only a backing draft belongs here.
+      if(remote&&draft.serverStatus==='uncertain')continue;
+      byId.set(draft.id,{id:draft.id,emailId:draft.source.emailId,savedAt:draft.savedAt,...(draft.subject?{subject:draft.subject}:{}),...(draft.serverRevision?{serverRevision:draft.serverRevision}:{}),...(draft.serverOperationId?{serverOperationId:draft.serverOperationId}:{}),...(draft.serverStatus?{serverStatus:draft.serverStatus}:{})});
     }
     const active=new Set<string>();
     // Live-only replies may be private. Keep an existing saved label but
@@ -157,7 +159,9 @@ export function createReplyDraftGroups(account:Accessor<string|null>):Accessor<R
     for(const draft of liveReplyDrafts(owner)){
       const observed=serverItems.get(draft.id),knownRevision=remote?.revisions.get(draft.id);
       const localRevision=localById.get(draft.id)?.serverRevision;
-      if(knownRevision&&knownRevision===localRevision&&(observed?.backingDraftPresent===false||remote?.missing.has(draft.id)))continue;
+      if(observed?.backingDraftPresent===false&&(!localRevision||localRevision===observed.revision))continue;
+      if(knownRevision&&knownRevision===localRevision&&remote?.missing.has(draft.id))continue;
+      if(remote&&localById.get(draft.id)?.serverStatus==='uncertain'&&!byId.has(draft.id))continue;
       const saved=byId.get(draft.id);
       active.add(draft.id);
       byId.set(draft.id,{...saved,id:draft.id,emailId:draft.emailId,savedAt:Math.max(draft.savedAt,saved?.savedAt??0)});
@@ -182,11 +186,14 @@ export async function discardReplyDraft(owner:PreferenceAccount,draft:ReplyDraft
  if(!preferenceAccountIsCurrent(owner)||!owner.storageAuthority)throw new Error('accountChanged');
  const live=liveReplyDrafts(owner).find(value=>value.id===draft.id&&value.emailId===draft.emailId);
  if(live){if(!await live.discard?.())throw new DraftSaveError('draftDiscardPending');return;}
- if(draft.serverStatus==='uncertain')throw new DraftSaveError('draftSaveUncertain');
  const getLocal=()=>listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
  const local=getLocal();
  if(local&&!draft.fromAccount&&(local.serverRevision!==draft.serverRevision||(!draft.serverRevision&&local.savedAt!==draft.savedAt)||local.source?.emailId!==draft.emailId||local.source.keyword!=='$answered'))throw new Error('draftConflict');
- if(draft.serverRevision!==undefined){
+ if(draft.serverStatus==='uncertain'){
+  try{
+   if(!(await accountDraftApi(owner).discardUnconfirmed(draft.id,draft.serverRevision??null,draft.serverOperationId,{emailId:draft.emailId,keyword:'$answered'})).deleted)throw new DraftSaveError('draftDiscardPending');
+  }catch(error){remoteWatches.get(owner)?.refresh();throw error;}
+ }else if(draft.serverRevision!==undefined){
   const api=accountDraftApi(owner);
   const remote=await api.load(draft.id).catch((error:unknown)=>{
    if(error instanceof DraftSaveError&&error.code==='draftNotFound')return undefined;

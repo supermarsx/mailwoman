@@ -7,12 +7,20 @@ import {useSetting,type SettingHandle} from './useSetting.ts';
 import {SelectRow,ToggleRow,type CardSpec} from './layout/rows.tsx';
 import {SettingRow} from './layout/SettingRow.tsx';
 import {SettingsCard} from './layout/SettingsCard.tsx';
+const EDITOR_BEHAVIOR=[
+  {key:'mail.compose.officeShortcuts',id:'compose-office-shortcuts',label:'settings-compose-office-shortcuts',help:'settings-compose-office-shortcuts-help'},
+  {key:'mail.compose.formattingContextMenu',id:'compose-formatting-context-menu',label:'settings-compose-formatting-context-menu',help:'settings-compose-formatting-context-menu-help'},
+  {key:'mail.compose.autoPairs',id:'compose-auto-pairs',label:'settings-compose-auto-pairs',help:'settings-compose-auto-pairs-help'},
+  {key:'mail.compose.continueLists',id:'compose-continue-lists',label:'settings-compose-continue-lists',help:'settings-compose-continue-lists-help'},
+  {key:'mail.compose.focusOnTyping',id:'compose-focus-on-typing',label:'settings-compose-focus-on-typing',help:'settings-compose-focus-on-typing-help'},
+];
 export const COMPOSE_DEFAULTS_CARD: CardSpec = { id: 'compose-card-defaults', section: 'compose', title: 'settings-compose-card-defaults', help: 'settings-compose-receipts-help', rows: [
   { id: 'compose-window', label: 'settings-compose-window', help: 'settings-compose-window-help' },
   { id: 'compose-read-receipt', label: 'settings-compose-read-receipt' }, { id: 'compose-delivery-receipt', label: 'settings-compose-delivery-receipt' }, { id: 'compose-reply-copy', label: 'settings-compose-reply-copy' },
   { id: 'compose-tracking', label: 'settings-compose-open-tracking', help: 'settings-compose-open-tracking-help' },
   { id: 'compose-signature-position', label: 'settings-signature-position', help: 'settings-signature-position-help' },
   { id: 'compose-forward', label: 'settings-compose-forward' },
+  ...EDITOR_BEHAVIOR,
 ] };
 export function ComposeDefaults():JSX.Element{
  const windowMode=useSetting('mail.composeWindow','tab',(v):v is string=>v==='tab'||v==='window');
@@ -32,5 +40,6 @@ export function ComposeDefaults():JSX.Element{
    <input id="compose-tracking" type="checkbox" checked={trackingAllowed()&&tracking.value()} disabled={disabled(tracking)||!trackingAllowed()} aria-describedby={describedBy()} onChange={e=>{if(trackingAllowed())void save(tracking,e.currentTarget.checked);}}/>}</SettingRow>
   <SelectRow id="compose-signature-position" label={t('settings-signature-position')} help={t('settings-signature-position-help')} handle={signaturePosition} accept={(v):v is string=>v==='above-quote'||v==='end'} onPick={v=>void save(signaturePosition,v)} options={[{value:'above-quote',label:t('settings-signature-position-own')},{value:'end',label:t('settings-signature-position-end')}]}/>
   <SelectRow id="compose-forward" label={t('settings-compose-forward')} handle={forward} accept={(v):v is string=>v==='inline'||v==='attachment'} onPick={v=>void save(forward,v)} options={[{value:'inline',label:t('settings-compose-forward-inline')},{value:'attachment',label:t('settings-compose-forward-attachment')}]}/>
+  <For each={EDITOR_BEHAVIOR}>{item=><ToggleRow id={item.id} label={t(item.label)} help={t(item.help)} handle={useSetting(item.key,true)}/>}</For>
  </SettingsCard>;
 }

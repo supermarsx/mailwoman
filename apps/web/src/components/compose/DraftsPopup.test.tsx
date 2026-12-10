@@ -65,6 +65,24 @@ describe('DraftsPopup', () => {
     expect(p.onOpenAccount).not.toHaveBeenCalled();
   });
 
+  it('lets the user discard a selected unconfirmed operation or remove just its browser copy', async () => {
+    const saved=local('ghost','Recovery body',400);
+    const pending={...account('ghost','Account recovery',300),status:'uncertain' as const,revision:null,operationId:'op-1'};
+    const onForgetLocal=vi.fn(),onDiscardAccount=vi.fn(async()=>false);
+    setup({localDrafts:()=>[saved],onForgetLocal,onDiscardAccount},[pending]);
+    const row=within(screen.getByTestId('drafts-popup-row-ghost'));
+    expect(row.getByText('Recovery copy')).toBeVisible();
+    fireEvent.click(row.getByRole('button',{name:/more/i}));
+    fireEvent.click(row.getByRole('menuitem',{name:'Discard'}));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Discard'}));
+    await waitFor(()=>expect(onDiscardAccount).toHaveBeenCalledWith(pending));
+    fireEvent.click(row.getByRole('button',{name:/more/i}));
+    fireEvent.click(row.getByRole('menuitem',{name:'Remove browser copy'}));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Remove browser copy'}));
+    expect(onForgetLocal).toHaveBeenCalledWith(expect.objectContaining({id:'ghost'}));
+    expect(onDiscardAccount).toHaveBeenCalledTimes(1);
+  });
+
   it('selects with Space, confirms, discards, and keeps failures with Retry', async () => {
     let fail = true;
     const p = setup({

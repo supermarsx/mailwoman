@@ -26,7 +26,7 @@ export interface OutboxStatus {
 
 export function isPendingSchedule(sub: OutboxSubmission): sub is OutboxSubmission & { sendAt: string } {
   return sub.undoStatus === 'pending' && typeof sub.sendAt === 'string'
-    && sub.mailwomanHold !== 'manual' && sub.mailwomanDeliveryUncertain !== true;
+    && sub.mailwomanHold !== 'manual' && sub.mailwomanDeliveryUncertain !== true && sub.mailwomanSending !== true;
 }
 
 export function outboxStatus(sub: OutboxSubmission, now = Date.now()): OutboxStatus {

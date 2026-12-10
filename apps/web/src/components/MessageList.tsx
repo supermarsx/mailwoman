@@ -490,6 +490,8 @@ function rowId(row: ThreadVisualRow): string {
 export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideReadingPane?:boolean; hideSelectionToggle?:boolean; hideOrderControl?:boolean; selectionMode?:()=>boolean; onSelectionModeChange?:(enabled:boolean)=>void; selectionReset?:()=>number; onOpenMessage?: (id: string) => void; onOpenMessageTab?: (id: string) => void; onCompose?: (initial:ComposeInitial)=>void;
   /** t109: a message to bring to the top once the list has loaded (a reload's scroll anchor); one that is not loaded is skipped. */
   restoreAnchor?: () => string | null;
+  /** Seed the chrome motion observer after a programmatic position change. */
+  onScrollPositionRestored?: (viewport: HTMLElement) => void;
   /** t109: the message in the top row as the user scrolls (null at the top). */
   onAnchorChange?: (id: string | null) => void } = {}): JSX.Element {
   const app = useApp();
@@ -815,7 +817,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       // being read away. Do not undo a scroll gesture made during the fetch.
       if(!jump&&scroller&&scroller.scrollTop===heldScroll&&heldId){
         const index=rows().findIndex(row=>rowId(row)===heldId);
-        if(index>=0){const delta=rowTop(index)-heldTop;if(delta){scroller.scrollTop+=delta;setScrollTop(scroller.scrollTop);}}
+        if(index>=0){const delta=rowTop(index)-heldTop;if(delta){scroller.scrollTop+=delta;props.onScrollPositionRestored?.(scroller);setScrollTop(scroller.scrollTop);}}
       }
       // New messages can fold into the same collapsed conversation or remain
       // hidden. Four pages without visual growth are enough for one automatic
@@ -874,6 +876,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     clearFocusRequest();
     const view = scroller.clientHeight || viewportH();
     scroller.scrollTop = Math.max(0, rowTop(index) - (view - rowHeight()) / 2);
+    props.onScrollPositionRestored?.(scroller);
     setScrollTop(scroller.scrollTop);
     setCursor(index);
     const host = scroller;
@@ -906,6 +909,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     if (index < 0) return; // Gone, or past the loaded pages: the list stays at the top.
     reportedAnchor = id;
     scroller.scrollTop = rowTop(index);
+    props.onScrollPositionRestored?.(scroller);
     setScrollTop(scroller.scrollTop);
     setCursor(index);
   }

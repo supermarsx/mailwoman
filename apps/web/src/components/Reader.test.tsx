@@ -14,6 +14,7 @@ import { getCryptoWorker } from '../crypto/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { initSync, sanitizeEmailHtmlReader } from '../wasm/mw-sanitize/mw_sanitize.js';
+import * as relations from './messageRelations.ts';
 beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw_sanitize_bg.wasm')) }));
 // These tests count threading downloads; spam-header fetching has its own suite.
 const inlineCompose=vi.hoisted(()=>vi.fn());
@@ -168,26 +169,46 @@ describe('Reader: Reply, Reply all, Forward', () => {
     clearSettings();await openReader({...ORIGINAL,mailboxIds:{sent:true}},{mailboxes:[{id:'sent',name:'Sent',parentId:null,role:'sent',sortOrder:0,totalEmails:1,unreadEmails:0}]});
     const receipt=await screen.findByRole('button',{name:'Receipts'});expect(receipt.closest('.reader__metadata-line')).not.toBeNull();expect(screen.queryByTestId('reader-auth-skeleton')).toBeNull();expect(screen.queryByTestId('reader-auth-badge')).toBeNull();
   });
-  it('shows Forwarded in the metadata row only for messages marked forwarded',async()=>{
+  it('opens the marked reply and forward relations from compact metadata badges',async()=>{
     const ordinary=mkEmail('ordinary');
-    const {app}=await openReader({...ORIGINAL,keywords:{$answered:true,$forwarded:true}},{additionalEmails:[ordinary]});
-    const badge=screen.getByRole('img',{name:'Forwarded'});
-    expect(badge).toHaveClass('mw-badge');
-    expect(badge.closest('.reader__metadata-line')).not.toBeNull();
-    expect(badge.nextElementSibling).toBe(screen.getByTestId('reader-spam-score-slot'));
-    const replyState=screen.getByTestId('reader-reply-state');
-    expect(replyState).toHaveTextContent('Answered');
-    expect(replyState).not.toHaveTextContent('Forwarded');
+    const sent=mkEmail('forward-sent',{subject:'Fwd: Plans',threadId:'unrelated-thread',to:[{name:'Bob',email:'bob@example.org'}]});
+    const lookup=vi.spyOn(relations,'fetchRelatedMessages').mockImplementation(async(_client,_account,_email,kind)=>({
+      messages:kind==='forwards'?[sent]:[],hasMore:false,
+    }));
+    const {app}=await openReader({...ORIGINAL,keywords:{$answered:true,$forwarded:true}},{additionalEmails:[ordinary,sent]});
+    expect(lookup).not.toHaveBeenCalled();
+    const forwarded=screen.getByRole('button',{name:'Show related forwards'});
+    const answered=screen.getByRole('button',{name:'Show related replies'});
+    expect(forwarded).toHaveTextContent('Forwarded');
+    expect(answered).toHaveTextContent('Answered');
+    expect(answered).toHaveClass('mw-badge');
+    expect(forwarded).toHaveClass('mw-badge');
+    expect(answered.closest('.reader__metadata-line')).toBe(forwarded.closest('.reader__metadata-line'));
+    expect(forwarded.nextElementSibling).toBe(screen.getByTestId('reader-spam-score-slot'));
+    expect(screen.queryByTestId('reader-reply-state')).toBeNull();
+    fireEvent.click(answered);
+    const replies=await screen.findByRole('dialog',{name:'Related replies'});
+    await waitFor(()=>expect(within(replies).queryByRole('status')).toBeNull());
+    fireEvent.click(within(replies).getByRole('button',{name:'Close'}));
+    fireEvent.click(forwarded);
+    const forwards=await screen.findByRole('dialog',{name:'Related forwards'});
+    const subject=await within(forwards).findByRole('button',{name:'Fwd: Plans'});
+    expect(within(forwards).getByRole('cell',{name:'Bob'})).toBeInTheDocument();
+    fireEvent.click(subject);
+    await waitFor(()=>expect(app.openEmail()?.id).toBe(sent.id));
+    expect(screen.queryByRole('dialog',{name:'Related forwards'})).toBeNull();
+    expect(lookup.mock.calls.map(call=>call[3])).toEqual(['replies','forwards']);
     await app.openMessage(ordinary.id);
-    await waitFor(()=>expect(screen.queryByRole('img',{name:'Forwarded'})).not.toBeInTheDocument());
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'Show related forwards'})).not.toBeInTheDocument());
+    expect(screen.queryByRole('button',{name:'Show related replies'})).not.toBeInTheDocument();
   });
   it('shows a pending reply and opens its saved draft without claiming it was already replied to',async()=>{
     const open=vi.fn();await openReader(ORIGINAL,{onOpenReplyDraft:open});
     saveDraft({id:'pending-reply',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',to:'alice@example.org',subject:'Reply',bodyHtml:'<p>Draft</p>',bodyText:'Draft',savedAt:1,source:{emailId:ORIGINAL.id,keyword:'$answered'}});
     const state=await screen.findByTestId('reader-reply-state');expect(state).toHaveTextContent('Reply in progress');expect(state).not.toHaveTextContent('Replied');
     fireEvent.click(within(state).getByRole('button',{name:'Open draft'}));expect(open).toHaveBeenCalledWith('pending-reply');
-    // The whole alert-style notice opens the draft, not only its button.
-    open.mockClear();fireEvent.click(within(state).getByTestId('reply-in-progress-notice'));expect(open).toHaveBeenCalledExactlyOnceWith('pending-reply');
+    const table=within(state).getByRole('table',{name:'Reply in progress'});
+    open.mockClear();fireEvent.click(within(table).getByRole('button',{name:'Reply'}));expect(open).toHaveBeenCalledExactlyOnceWith('pending-reply');
     deleteDraft('pending-reply','acct1','test-storage-authority-acct1');await waitFor(()=>expect(screen.queryByTestId('reader-reply-state')).toBeNull());
   });
   beforeEach(() => {

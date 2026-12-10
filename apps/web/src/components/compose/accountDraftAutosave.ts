@@ -211,7 +211,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  function dispose(){disposed=true;clearTimeout(timer);clearTimeout(retryTimer);latest=undefined;}
  return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy&&!reading?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else{if(refreshQueued)void refresh();schedule();}},seedRevision:(value:string|null,confirmed?:DraftEditorState)=>{revision=value;if(confirmed){const key=stateKey(confirmed);lastSaved=key;latest={state:structuredClone(confirmed),key};emit('saved');}},
   /** The revision this writer would present to the server now: the last confirmed save, or one read back while reconciling. */
-  revision:()=>revision,update,configure,flush,resume,dispose,refresh,markRemoved,hasConfirmedState:()=>lastSaved!=='',hasPending:()=>!!latest&&latest.key!==lastSaved,isBusy:()=>busy&&!reading};
+  revision:()=>revision,operation:()=>attempted?.operation,update,configure,flush,resume,dispose,refresh,markRemoved,hasConfirmedState:()=>lastSaved!=='',hasPending:()=>!!latest&&latest.key!==lastSaved,isBusy:()=>busy&&!reading};
 }
 function pick(value:{blobId:string;size:number}|undefined):{blobId?:string;size?:number}{return value?{blobId:value.blobId,size:value.size}:{};}
 

@@ -34,13 +34,13 @@ function listForCaller(pending:Promise<AccountDraftList>,signal?:AbortSignal):Pr
 export function draftEditorState(draft:StoredDraft):DraftEditorState{return {version:1,...(draft.noticeMode?{noticeMode:draft.noticeMode,noticeIds:draft.noticeIds??[]}:{}),...(draft.source?{source:draft.source}:{}),attachPublicKey:draft.attachPublicKey??false,includeFileHashes:draft.includeFileHashes??false,...(draft.sentMailboxId?{sentMailboxId:draft.sentMailboxId}:{}),...(draft.replyTo?{replyTo:draft.replyTo}:{}),...(draft.messageOptions?{messageOptions:draft.messageOptions}:{}),...(draft.importance?{importance:draft.importance}:{}),...(draft.tagIds?.length?{tagIds:composeLabelIds(draft.tagIds)}:{}),...(draft.editorMode?{editorMode:draft.editorMode}:{}),identityId:draft.identityId??'',...(draft.fromOverride===undefined?{}:{fromOverride:draft.fromOverride}),to:draft.to,cc:draft.cc??'',bcc:draft.bcc??'',subject:draft.subject,bodyFormat:draft.bodyFormat??'html',bodyHtml:draft.bodyHtml,bodyText:draft.bodyText,insertedSignatures:draft.insertedSignatures??[],inReplyTo:draft.inReplyTo??[],references:draft.references??[],attachments:draft.attachments??[],inline:draft.inline??[],requestReceipt:draft.requestReceipt??false,requestDeliveryReceipt:draft.requestDeliveryReceipt??false,openTracking:draft.openTracking??false,protectedContent:false};}
 export function localAccountDraft(document:AccountDraftDocument):StoredDraft{
  if(!document.state)throw new DraftSaveError('draftStateUnavailable');
- return {...document.state,serverStatus:document.status,...(document.revision?{serverRevision:document.revision}:{}),id:document.id,accountId:document.accountId,storageAuthority:document.storageAuthority,savedAt:document.savedAt*1000};
+ return {...document.state,serverStatus:document.status,...(document.revision?{serverRevision:document.revision}:{}),...(document.status==='uncertain'&&document.operationId?{serverOperationId:document.operationId}:{}),id:document.id,accountId:document.accountId,storageAuthority:document.storageAuthority,savedAt:document.savedAt*1000};
 }
 export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
  async function fetchDraft(path:string,method:string,body:BodyInit|undefined,requestSignal=signal,contentType='application/json'):Promise<Response>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   const storageAuthority=owner.storageAuthority;
-  const response=await untrack(()=>apiFetch(withBase(`/api/account/drafts${path}`),{method,headers:{'content-type':contentType,'x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':storageAuthority},...(requestSignal?{signal:requestSignal}:{}),...(body===undefined?{}:{body})}));
+  const response=await untrack(()=>apiFetch(withBase(`/api/account/drafts${path}`),{method,cache:'no-store',headers:{'content-type':contentType,'x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':storageAuthority},...(requestSignal?{signal:requestSignal}:{}),...(body===undefined?{}:{body})}));
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   return response;
  }
@@ -89,10 +89,10 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   }
   return state;
  }
- async function discard(id:string,expectedRevision:string|null):Promise<{deleted:boolean}>{
+ async function discard(id:string,expectedRevision:string|null,expectedOperationId?:string):Promise<{deleted:boolean}>{
   const path = `/${encodeURIComponent(id)}`;
   try {
-   const result = await request<{deleted:boolean}>(path,'DELETE',{expectedRevision});
+   const result = await request<{deleted:boolean}>(path,'DELETE',{expectedRevision,...(expectedOperationId?{expectedOperationId}:{})});
    if (result.deleted === true) return result;
    throw new DraftSaveError('draftDiscardPending');
   } catch (error) {
@@ -100,7 +100,7 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
    const uncertain = error instanceof TypeError
     || (error instanceof ApiError && error.code === 'outcomeUnknown')
     || (error instanceof DraftSaveError && ['draftConflict','draftDiscardPending','draftStateUnavailable','draftSaveFailed','outcomeUnknown'].includes(error.code));
-   if (!uncertain) throw error;
+   if (!uncertain || expectedOperationId&&expectedRevision===null) throw error;
    draftListCache = undefined;
    try {
     await request<AccountDraftDocument>(path);
@@ -114,7 +114,22 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
    throw error;
   }
  }
- return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard,list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
+ async function discardUnconfirmed(id:string,expectedRevision:string|null,expectedOperationId?:string,source?:StoredDraft['source']):Promise<{deleted:boolean}>{
+  const path=`/${encodeURIComponent(id)}?reconcile=false`;
+  const document=await request<AccountDraftDocument>(path).catch((error:unknown)=>{
+   if(error instanceof DraftSaveError&&error.code==='draftNotFound')return undefined;
+   throw error;
+  });
+  const sameOperation=!!expectedOperationId&&document?.operationId===expectedOperationId;
+  const recovered=document?.status==='saved'&&sameOperation;
+  if(document&&(document.id!==id||(!recovered&&document.revision!==expectedRevision)||(expectedOperationId&&!sameOperation)||
+   (source&&(document.summary.source?.emailId!==source.emailId||document.summary.source.keyword!==source.keyword))))throw new DraftSaveError('draftConflict');
+  // Keep the DELETE compare-and-swap even after a missing read, in case a
+  // different writer reserves the same draft before the discard reaches it.
+  const pending=document?.status==='uncertain'||(!document&&expectedRevision===null);
+  return discard(id,recovered?document.revision:expectedRevision,pending?expectedOperationId:undefined);
+ }
+ return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard,discardUnconfirmed,list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
   let prepared:DraftEditorState;
   try{
    prepared=await prepareParts(state);

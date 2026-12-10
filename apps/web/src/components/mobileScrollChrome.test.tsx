@@ -39,3 +39,20 @@ it('restores on the first upward movement from a saved position and ignores clam
  extent=96;scroll(80);scroll(96);expect(screen.getByText('compact')).toBeInTheDocument();
  now=500;extent=0;scroll(0);expect(screen.getByText('compact')).toBeInTheDocument();
 });
+
+it('seeds a restored list offset without reporting downward scroll',()=>{
+ let root!:HTMLDivElement;
+ const restoring=vi.fn<(node:HTMLElement)=>void>();
+ render(()=>{
+  const state=createMobileScrollChrome({root:()=>root,selector:'.list',active:()=>true,scope:()=>1});
+  restoring.mockImplementation(state.seed);
+  return <div ref={root} class="list"><output>{state.hidden()?'compact':'expanded'}</output></div>;
+ });
+ root.scrollTop=180;
+ restoring(root);
+ fireEvent.scroll(root);
+ expect(screen.getByText('expanded')).toBeInTheDocument();
+ root.scrollTop=230;
+ fireEvent.scroll(root);
+ expect(screen.getByText('compact')).toBeInTheDocument();
+});

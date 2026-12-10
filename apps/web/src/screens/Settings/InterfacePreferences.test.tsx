@@ -7,6 +7,25 @@ import {INTERFACE_CARD} from './InterfacePreferences.tsx';
 import {clearSettings, loadSettings} from '../../api/settings.ts';
 import {InterfacePreferences} from './InterfacePreferences.tsx';
 afterEach(()=>clearSettings());
+it('saves compact workspace tabs and displays the effective locked value',async()=>{
+ const entries={'ui.workspace.compactTabs':{value:false,source:'default',locked:false}};
+ const fetcher=vi.fn(async(_url:unknown,init?:RequestInit)=>{
+   if(init?.method==='PUT'){
+     entries['ui.workspace.compactTabs']={value:JSON.parse(String(init.body)).value,source:'user',locked:false};
+     return Response.json(entries['ui.workspace.compactTabs']);
+   }
+   return Response.json({settings:entries});
+ });
+ await loadSettings({fetcher});render(()=><InterfacePreferences/>);
+ const checkbox=await screen.findByRole('checkbox',{name:'Compact workspace tabs'});
+ expect(checkbox).not.toBeChecked();
+ fireEvent.click(checkbox);
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledWith('/api/settings/ui.workspace.compactTabs',expect.objectContaining({method:'PUT',body:JSON.stringify({value:true})})));
+ await waitFor(()=>expect(checkbox).toBeEnabled());
+ entries['ui.workspace.compactTabs']={value:false,source:'global',locked:true};
+ await loadSettings({refresh:true,fetcher});
+ expect(checkbox).not.toBeChecked();expect(checkbox).toBeDisabled();
+});
 it('persists message presentation options while enforcing administrator text locks',async()=>{
  const fetcher=vi.fn(async(_url:unknown,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='PUT'?{value:JSON.parse(String(init.body)).value,source:'user',locked:false}:{settings:{'appearance.fontSize':{value:18,source:'global',locked:true},'mail.messageListStyle':{value:'cards',source:'default',locked:false},'reader.attachmentsAtEnd':{value:false,source:'default',locked:false}}})));
  await loadSettings({fetcher});render(()=><InterfacePreferences/>);

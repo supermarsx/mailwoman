@@ -22,11 +22,12 @@ void loadCatalog('compose-format');
 const SIZES=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,72];
 const NATIVE_SLOT_TABS: readonly EditorTab[] = ['message', ...EDITOR_TABS];
 const tableActions:[NativeTableAction,IconName][]=[['row-before','tableRowBefore'],['row-after','tableRowAfter'],['row-delete','tableRowDelete'],['column-before','tableColumnBefore'],['column-after','tableColumnAfter'],['column-delete','tableColumnDelete'],['merge','tableMerge'],['split','tableSplit'],['header','tableHeader'],['delete','delete']];
-export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>number;ready:()=>boolean;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;history:()=>RichTextApi|null;format:NativeFormat;painter:Painter;fontDialogRequest?:()=>number;clipboard:(action:'copy'|'cut'|'paste',mode?:PasteMode)=>Promise<void>;images:(files:File[])=>void;canImages:boolean;report:(message:string)=>void;zoom:(value:number)=>void;view:()=>{dark:boolean;markers:boolean;zoom:number};toggleView:(kind:'dark'|'markers')=>void} & DefaultFontOptions):JSX.Element {
+export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>number;ready:()=>boolean;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;history:()=>RichTextApi|null;format:NativeFormat;painter:Painter;fontDialogRequest?:()=>number;linkDialogRequest?:()=>number;clipboard:(action:'copy'|'cut'|'paste',mode?:PasteMode)=>Promise<void>;images:(files:File[])=>void;canImages:boolean;report:(message:string)=>void;zoom:(value:number)=>void;view:()=>{dark:boolean;markers:boolean;zoom:number};toggleView:(kind:'dark'|'markers')=>void} & DefaultFontOptions):JSX.Element {
  void loadCatalog('color-picker');
  const own=props.ribbonSlots===undefined?createEditorRibbon():undefined;
  const slots=()=>props.ribbonSlots?.()??own?.slots()??{};
  const [rows,setRows]=createSignal(2),[columns,setColumns]=createSignal(2),[url,setUrl]=createSignal(''),[linkOpen,setLinkOpen]=createSignal(false);
+ createEffect(on(()=>props.linkDialogRequest?.(),()=>setLinkOpen(true),{defer:true}));
  const [needle,setNeedle]=createSignal(''),[replacement,setReplacement]=createSignal(''),[matchCase,setMatchCase]=createSignal(false);
  const matchesCount=()=>{props.version();return props.commands.matches(needle(),matchCase()).length;};
  const active=(name:string)=>{props.version();return props.commands.state(name);};

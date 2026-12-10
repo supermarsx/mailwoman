@@ -238,6 +238,10 @@ A list, default empty, up to 100 entries, each `role:<role>` or a folder path, f
 <a id="ui.bar.workspaceTabs"></a>
 ### Workspace tabs (`ui.bar.workspaceTabs`)
 
+`ui.workspace.compactTabs` reduces tab height on mouse and trackpad devices. The boolean defaults to `false` and accepts global, domain, and user values.
+
+`ui.workspace.hideListBarsOnScroll` hides the search and quick actions while scrolling down a message list and restores them on upward scroll. The boolean defaults to `true` and accepts global, domain, and user values.
+
 `pinned` (default) keeps the workspace tab strip always shown. `auto` shows only a slim handle with the active tab's name until the user points at, taps or tabs to it.
 
 <a id="ui.bar.mailRibbon"></a>
@@ -2321,6 +2325,21 @@ The checks are: a recipient address in To, Cc or Bcc that is not a valid mailbox
 ### `mail.compose.autoAddMentionRecipients`
 
 Global/domain/user boolean, default `false`. Selecting a person from the composer's @mention suggestions inserts the mention in every editor mode. When this setting is enabled, selection also adds the person to To unless the address is already in To, Cc or Bcc. Typing or pasting a mention does not add recipients. Users can change this under Settings → Compose → Addressing; administrators can set a default or lock the effective value through the Mail settings category.
+
+<a id="mail.compose.officeShortcuts"></a>
+<a id="mail.compose.formattingContextMenu"></a>
+<a id="mail.compose.autoPairs"></a>
+<a id="mail.compose.continueLists"></a>
+<a id="mail.compose.focusOnTyping"></a>
+### Composer editing and focus
+
+Each setting is a global, domain, and user boolean that defaults to `true`. Administrators can set or lock the values in the Mail settings category. Users can change unlocked values under Settings → Compose → Composer features.
+
+- `mail.compose.officeShortcuts` — Use keyboard shortcuts such as Ctrl+B, Ctrl+I and Ctrl+U in rich text.
+- `mail.compose.formattingContextMenu` — Open text editing and formatting actions from the composer context menu.
+- `mail.compose.autoPairs` — Automatically close quotes, parentheses, brackets and braces as you type.
+- `mail.compose.continueLists` — Start the next list item when you press Enter.
+- `mail.compose.focusOnTyping` — Hide the composer headers and workspace controls while you write. Scroll up to bring them back.
 
 <a id="mail.compose.autoChipRecipients"></a>
 <a id="mail.compose.recipientSeparator"></a>

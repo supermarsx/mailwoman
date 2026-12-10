@@ -160,8 +160,9 @@ export function buildPacks(sources: LocaleSources): Pack[] {
       const files: Record<string, string> = {};
       for (const namespace of [...merged.keys()].sort()) if (packKind(namespace) === kind) {
         // First-column comments are source documentation, not Fluent patterns.
-        // Preserve every other line, including multiline whitespace and closing braces.
-        files[namespace]=merged.get(namespace)!.split('\n').filter(line=>!line.startsWith('#')).join('\n');
+        // Build identical packs from LF and CRLF checkouts while preserving
+        // Fluent multiline whitespace and closing braces.
+        files[namespace]=merged.get(namespace)!.split(/\r?\n/).filter(line=>!line.startsWith('#')).join('\n');
       }
       packs.push({locale, kind, files});
     }

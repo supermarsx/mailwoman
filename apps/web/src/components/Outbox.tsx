@@ -40,6 +40,7 @@ const STATE_LABEL: Record<OutboxState, string> = {
   held: 'mail-outbox-held',
   scheduled: 'mail-outbox-scheduled',
   holding: 'mail-outbox-holding',
+  sending: 'outbox-status-sending',
   sent: 'mail-outbox-sent',
   canceled: 'mail-outbox-canceled',
   failed: 'mail-outbox-failed',
@@ -77,6 +78,7 @@ function originText(origin: SubmissionOrigin): string {
 
 /** The engine's last error for a row, with the attempt count when it retried. */
 function errorText(sub: OutboxSubmission): string {
+  if (sub.mailwomanSending === true) return '';
   if (sub.mailwomanDeliveryUncertain === true) return t('mail-outbox-uncertain-note');
   const error = sub.mailwomanLastError ?? '';
   if (error === '') return '';

@@ -3,10 +3,16 @@ import type {MentionSource} from '../../modules/mentions/mentionSource.ts';
 import {Portal} from 'solid-js/web';
 import {createAdvancedEditorTools} from './AdvancedEditorTools.tsx';
 import {Feature,createFormatControls,createPainter,type FormatAdapter} from './FormatControls.tsx';
-import {useComposeFeature} from './composeFeatures.ts';
+import {composeFeatureOn,useComposeFeature} from './composeFeatures.ts';
+import {autoPairsOn,continueListsOn,officeShortcutsOn} from './editingPreferences.ts';
+import {isBrowserFormatKey,isPairKey,pairForKey} from './typedPairs.ts';
+import {createEditorContextMenu} from './editorContextMenu.ts';
+import {bodyKeymap} from './shortcuts/features.ts';
+import {composeShortcutPlugin,pmShortcutCommands,type PmShortcutPluginOptions} from './shortcuts/pmPlugin.ts';
+import {ComposeShortcutLayer,type ShortcutLayerApi} from './shortcuts/ComposeShortcutLayer.tsx';
+import {pmFindEngine} from './shortcuts/pmFind.ts';
 import {createStylesGallery} from './StylesGallery.tsx';
 import {applyStyleDef,captureStyle,currentStyleId} from './richFormatCommands.ts';
-import {resolveStyle} from './styleModel.ts';
 import {fontCss,type DefaultFontOptions} from './fontPreferences.ts';
 import {DIALOG_EFFECTS,type FontSpec} from './FontDialog.tsx';
 import {currentMarkValue,currentFontSize as currentPoints} from './richFormatCommands.ts';
@@ -23,7 +29,7 @@ import {imageStyle,cleanImageLook} from './imageAttrs.ts';
 import {renderWithCanvas,selectedImage,setImageSource,transformImage,type ImageIO,type ImageOp} from './imageCommands.ts';
 import {inTable} from './tableLayout.ts';
 import {InRibbonSlot,RibbonPopover} from './ribbonParts.tsx';
-import {paragraphStyle,tableLimitPlugin} from './richCommands.ts';
+import {selectDocument,tableLimitPlugin} from './richCommands.ts';
 import {tableEditing,goToNextCell} from 'prosemirror-tables';
 import {COMPOSER_FONTS} from './fontCatalog.ts';
 import {SURFACE_CHANGED,cssColorHex,surfaceTone,toggledBackground,viewColorPlugin} from './messageBackground.ts';
@@ -206,6 +212,7 @@ export interface RichTextEditorProps extends DefaultFontOptions {
   onContext?: (context: EditorContext) => void;
   /** A click on a link: the host may open its link dialog with `edit`. */
   onLinkClick?: (edit: LinkEdit) => void;
+  onLinkRequest?: (selectedText: string) => void;
   /** Inline images; absent = the editor offers none and keeps none. */
   inline?: InlineImageSupport;
   /** Embedded images instead of inline ones (the signature editor). */
@@ -220,6 +227,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   // (dictation / Assist) mutations of the shared `body()` signal.
   let lastText = '';
   const [activeState, setActiveState] = createSignal<EditorState | null>(null);
+  const [documentVersion,setDocumentVersion]=createSignal(0);
   const [,setBodyHtml]=createSignal(props.initialHtml??'');
   const [editorError,setEditorError]=createSignal('');
   const [imageLoads,setImageLoads]=createSignal(0);
@@ -248,12 +256,54 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   function setTextStyle(name:string,value:string):void {if(!view)return;const mark=richSchema.marks[name];if(!mark)return;const {from,to,empty}=view.state.selection;let tr=view.state.tr;if(empty)tr=value?tr.addStoredMark(mark.create({value})):tr.removeStoredMark(mark);else{tr=tr.removeMark(from,to,mark);if(value)tr=tr.addMark(from,to,mark.create({value}));}view.dispatch(tr);view.focus();}
 
   const owned = (): ReadonlySet<string> | undefined => props.inline?.owned();
-  // A switched-off Format feature leaves its shortcut inert, not just its button hidden.
-  const stepOn=useComposeFeature('format.fontSizeStep'),indentOn=useComposeFeature('format.indent'),clearOn=useComposeFeature('format.clearFormatting'),supOn=useComposeFeature('format.superscript'),subOn=useComposeFeature('format.subscript'),stylesOn=useComposeFeature('format.stylesRibbon');
-  const styleCmd=(id:string,legacy?:Command):Command=>(state,dispatch,v)=>{if(!stylesOn())return legacy?legacy(state,dispatch,v):false;const def=resolveStyle(gallery.store.set(),gallery.store.custom(),id);return def?applyStyleDef(def)(state,dispatch,v):false;};
+  const indentOn=useComposeFeature('format.indent');
   const gate=(on:()=>boolean,command:Command):Command=>(state,dispatch,v)=>on()?command(state,dispatch,v):false;
   const inList:Command=(state,dispatch,v)=>enclosingList(state)?sinkItem(state,dispatch,v):false;
   const outOfList:Command=(state,dispatch,v)=>enclosingList(state)?liftItem(state,dispatch,v):false;
+  let shortcutLayer:ShortcutLayerApi|undefined;
+  const keyBindings=createMemo(()=>bodyKeymap('rich',composeFeatureOn));
+  const findEngine=pmFindEngine(()=>view?.state,tr=>view?.dispatch(tr));
+  const shortcutOptions:PmShortcutPluginOptions={
+    enabled:officeShortcutsOn,keymap:keyBindings,styleSet:()=>gallery.store.set(),
+    paste:mode=>tools.pasteWith(mode),
+    ui:{
+      requestLink:request=>shortcutLayer?.ui.requestLink(request),
+      openFontDialog:()=>fmt.openFontDialog(),
+      openFindReplace:()=>shortcutLayer?.ui.openFindReplace(),
+      report:message=>shortcutLayer?.ui.report(message),
+      dateTimeText:()=>shortcutLayer?.ui.dateTimeText()??'',
+    },
+  };
+  const textMenu=createEditorContextMenu({
+    scope:()=> 'rich',ownerDocument:()=>host?.ownerDocument,
+    commands:()=>view&&pmShortcutCommands(view,shortcutOptions),selected:()=>!(activeState()?.selection.empty??true),
+    focus:()=>view?.focus(),selectAll:()=>run(selectDocument()),clipboard:action=>tools.clipboard(action),
+  });
+  const lineBreak:Command=(state,dispatch)=>{
+    const node=state.schema.nodes['hard_break'];
+    if(!node||!state.selection.$from.parent.isTextblock)return false;
+    dispatch?.(state.tr.replaceSelectionWith(node.create()).scrollIntoView());
+    return true;
+  };
+  const splitItem=splitListItem(nListItem);
+  const enterList:Command=(state,dispatch,editor)=>
+    (!continueListsOn()&&enclosingList(state)?lineBreak:splitItem)(state,dispatch,editor);
+  function pairKey(editor:EditorView,event:KeyboardEvent):boolean {
+    if(!isPairKey(event.key)||!autoPairsOn()||editor.composing)return false;
+    const {state}=editor,{selection}=state;
+    if(!(selection instanceof TextSelection)||selection.$from.parent.type.spec.code||selection.$to.parent.type.spec.code)return false;
+    const {from,to,$from,$to}=selection;
+    const edit=pairForKey(event,from!==to,$from.parent.textBetween(Math.max(0,$from.parentOffset-1),$from.parentOffset),$to.parent.textBetween($to.parentOffset,Math.min($to.parent.content.size,$to.parentOffset+1)));
+    if(!edit)return false;
+    const tr=state.tr;
+    if(edit.kind==='move')tr.setSelection(TextSelection.create(tr.doc,to+1));
+    else {
+      tr.insertText(edit.close,to).insertText(edit.open,from);
+      tr.setSelection(TextSelection.create(tr.doc,from+1,to+1));
+    }
+    editor.dispatch(tr.scrollIntoView());
+    return true;
+  }
 
   /** The editor shows an image from its local preview, not its `cid:`. */
   function imageView(node: PMNode): NodeView {
@@ -314,6 +364,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     lastText = text;
     setBodyHtml(html);
     setActiveState(state);
+    setDocumentVersion(value=>value+1);
     props.onChange(html, text);
   }
 
@@ -336,33 +387,13 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         ...(props.mentions?[mentionPlugin(props.mentions)]:[]),
         history(),
         tableLimitPlugin(()=>setEditorError(t('mail-editor-table-limits'))),
+        composeShortcutPlugin(shortcutOptions),
         keymap({
           'Mod-z': undo,
           'Mod-y': redo,
           'Mod-Shift-z': redo,
-          'Mod-b': toggleMark(mStrong),
-          'Mod-i': toggleMark(mEm),
-          'Mod-u': toggleMark(mUnderline),
-          'Mod-Alt-0': styleCmd('normal',paragraphStyle('normal')),
-          'Mod-Shift-n': styleCmd('normal'),
-          'Mod-Alt-1': styleCmd('heading1',paragraphStyle('heading1')),
-          'Mod-Alt-2': styleCmd('heading2',paragraphStyle('heading2')),
-          'Mod-Alt-3': styleCmd('heading3',paragraphStyle('heading3')),
-          'Mod-Alt-4': styleCmd('heading4',paragraphStyle('heading4')),
-          'Mod-Alt-5': styleCmd('heading5'),
-          'Mod-Alt-6': styleCmd('heading6'),
-          'Mod-Alt-q': paragraphStyle('quote'),
-          'Mod-Alt-c': paragraphStyle('code'),
-          Enter: splitListItem(nListItem),
-          'Mod->': gate(stepOn,stepFontSizeCommand(1)),
-          'Mod-<': gate(stepOn,stepFontSizeCommand(-1)),
-          'Mod-]': gate(stepOn,stepFontSizeCommand(1,true)),
-          'Mod-[': gate(stepOn,stepFontSizeCommand(-1,true)),
-          'Mod-Space': gate(clearOn,clearFormatting('all')),
-          'Mod-d': (()=>fmt.openFontDialog()) as Command,
-          'Mod-=': gate(subOn,toggleEffect('subscript')),
-          'Mod-+': gate(supOn,toggleEffect('superscript')),
-          'Mod-\\': gate(clearOn,clearFormatting('all')),
+          Enter: enterList,
+          'Shift-Enter': lineBreak,
           Tab: chainCommands(gate(indentOn,inList),goToNextCell(1)),
           'Shift-Tab': chainCommands(gate(indentOn,outOfList),goToNextCell(-1)),
         }),
@@ -387,6 +418,15 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         'data-testid': 'compose-richtext',
       },
       nodeViews: { image: (node) => imageView(node) },
+      handleDOMEvents: {
+        contextmenu(editor,event) { textMenu.open(event,editor.dom); return event.defaultPrevented; },
+        keydown(editor,event) {
+          textMenu.onKeyDown(event,editor.dom);
+          if(event.defaultPrevented)return true;
+          if((!officeShortcutsOn()&&isBrowserFormatKey(event))||pairKey(editor,event)){event.preventDefault();return true;}
+          return false;
+        },
+      },
       // A pasted or dropped image file is uploaded and placed; pasted HTML is
       // parsed under the schema, which keeps no image it does not own.
       handlePaste(_view, event) {
@@ -711,7 +751,11 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
       <Show when={own}>{state=><Show when={props.toolbarMount} fallback={ownRibbon(state())}>{mount=><Portal mount={mount()}>{ownRibbon(state())}</Portal>}</Show>}</Show>
       <For each={COMPOSE_EDITOR_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groupsFor(tab)}</InRibbonSlot>}</Show>}</For>
       <Show when={has('font')}>{fmt.fontDialog()}</Show>
+      <ComposeShortcutLayer engine={findEngine} focusBody={()=>view?.focus()} register={layer=>{shortcutLayer=layer;}}
+        version={documentVersion} openFontDialog={()=>fmt.openFontDialog()}
+        requestLink={({selectedText,edit})=>{if(edit&&props.onLinkClick)props.onLinkClick(edit);else if(props.onLinkRequest)props.onLinkRequest(selectedText);else{own?.setTab('insert');setLinkOpen(true);}}}/>
       <div class="compose-rt__surface" data-zoom={zoom()} data-surface={background()} data-tone={darkSurface()?'dark':'light'} data-message-font={props.defaultFont?.()? 'true' : undefined} style={fontCss(props.defaultFont?.()??{})} ref={host} />
+      {textMenu.menu()}
       <Show when={editorError()}><p class="compose-rt__error" role="alert">{editorError()}</p></Show>
       <div class="compose-rt__footer" data-detached-local><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} value={zoom()} onChange={event=>setZoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value}>{value}%</option>}</For></select></label></div>
     </div>

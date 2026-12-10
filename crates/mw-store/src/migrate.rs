@@ -1080,6 +1080,12 @@ const TABLES: &[TableSpec] = &[
             ]
         },
     },
+    TableSpec {
+        name: "message_relations",
+        select: "SELECT account_id, source_id, kind, sent_id, submitted_at FROM message_relations",
+        insert: "INSERT INTO message_relations (account_id, source_id, kind, sent_id, submitted_at) VALUES (?1,?2,?3,?4,?5)",
+        map: |r| vec![t(r, "account_id"), t(r, "source_id"), t(r, "kind"), t(r, "sent_id"), t(r, "submitted_at")],
+    },
     // 0135 (t62-n6a): the upstream outbox holds acknowledged user changes not yet
     // applied to the mail server (as `submissions` holds accepted sends), so it is
     // copied. A row in flight arrives `pending` (flags, copy expunges: both

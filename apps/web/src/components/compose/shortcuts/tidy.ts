@@ -4,9 +4,11 @@
 // the signature, `pre` / `code`, or table structure, and one run is one undo
 // step.
 
-import { t } from '../../../i18n/index.ts';
+import { loadCatalog, t } from '../../../i18n/index.ts';
 import { curlQuotes, straightenQuotes } from './autoformat/quotes.ts';
 import type { CommandId } from './types.ts';
+
+void loadCatalog('compose-shortcuts');
 
 export interface TidyCounts {
   /** Runs of spaces reduced, trailing spaces and spaces before punctuation removed. */

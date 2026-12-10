@@ -2,6 +2,9 @@ import {createMemo, createSignal, For, onCleanup, onMount, Show, type JSX} from 
 import {t} from '../../i18n/index.ts';
 import {highlightHtmlSource} from './htmlCodeHighlight.ts';
 import type {SourcePosition} from './draftPresentation.ts';
+import {autoPairsOn} from './editingPreferences.ts';
+import {createTextareaContextMenu} from './editorContextMenu.ts';
+import {pairTextareaKey} from './shortcuts/plain.ts';
 import './htmlCodeField.css';
 
 const LINE_HEIGHT = 20;
@@ -19,6 +22,7 @@ export function HtmlCodeField(props: {
   const [firstLine, setFirstLine] = createSignal(1);
   const [height, setHeight] = createSignal(INITIAL_HEIGHT);
   const [composing, setComposing] = createSignal(false);
+  const [clipboardMessage, setClipboardMessage] = createSignal('');
   const displayedSource = createMemo(() => props.source.replace(/\r\n?/g, '\n'));
   const tokens = createMemo(() => highlightHtmlSource(displayedSource()));
   const lineCount = createMemo(() => {
@@ -37,6 +41,7 @@ export function HtmlCodeField(props: {
   let area!: HTMLTextAreaElement;
   let gutter!: HTMLDivElement;
   let mirror!: HTMLPreElement;
+  const textMenu = createTextareaContextMenu(() => area, setClipboardMessage);
 
   function align() {
     const top = Math.max(0, area.scrollTop);
@@ -92,12 +97,19 @@ export function HtmlCodeField(props: {
           onScroll={() => { align(); props.onPosition?.(); }}
           onSelect={() => props.onPosition?.()}
           onBlur={() => props.onPosition?.()}
+          onKeyDown={event => {
+            textMenu.onKeyDown(event, area);
+            if (!composing() && autoPairsOn()) pairTextareaKey(area, event);
+          }}
+          onContextMenu={event => textMenu.open(event, area)}
           onKeyUp={() => props.onPosition?.()}
           onPointerUp={() => props.onPosition?.()}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
         />
       </div>
+      {textMenu.menu()}
+      <Show when={clipboardMessage()}>{message => <span role="alert">{message()}</span>}</Show>
     </div>
   );
 }

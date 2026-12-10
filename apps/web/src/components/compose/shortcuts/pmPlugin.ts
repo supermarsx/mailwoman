@@ -13,6 +13,7 @@ import type { ComposeShortcutHost } from './types.ts';
 
 export interface PmShortcutPluginOptions extends Omit<PmShortcutOptions, 'state' | 'dispatch' | 'composing'> {
   featureOn?: (featureId: string) => boolean;
+  enabled?: () => boolean;
   /** The chord table; pass a memo so it follows the settings. Default: built once from `featureOn`. */
   keymap?: () => ComposeKeymap;
   /** Composer-scope commands. Absent in the signature and template editors. */
@@ -40,7 +41,7 @@ export function composeShortcutPlugin(options: PmShortcutPluginOptions = {}): Pl
     key: composeShortcutKey,
     props: {
       handleKeyDown(view, event) {
-        return handleShortcutKey(event, keymap(), pmShortcutCommands(view, options), options.host?.());
+        return options.enabled?.() !== false && handleShortcutKey(event, keymap(), pmShortcutCommands(view, options), options.host?.());
       },
       handlePaste(view, event) {
         if (!pmShortcutCommands(view, options).plainPaste.take()) return false;

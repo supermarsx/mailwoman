@@ -39,6 +39,14 @@ function mount(text: string, options: PlainShortcutOptions = {}) {
 
 const ENTER = { key: 'Enter', code: 'Enter' };
 
+it('allows pairing and list continuation to be controlled independently', () => {
+  const {area,key,shown} = mount('- {one}',{autoPairs:()=>true,continueLists:()=>false});
+  expect(key({key:'('}).defaultPrevented).toBe(true);
+  expect(shown()).toBe('- ({one})');
+  area.setSelectionRange(area.value.length,area.value.length);
+  expect(key(ENTER).defaultPrevented).toBe(false);
+});
+
 describe('list continuation on Enter', () => {
   it.each<[string, string]>([
     ['- milk|', '- milk\n- |'],

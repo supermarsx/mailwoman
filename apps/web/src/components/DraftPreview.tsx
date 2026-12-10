@@ -1,5 +1,5 @@
 import {attachmentDecision,loadAttachmentPolicy} from '../api/attachmentPolicy.ts';
-import {createResource,For,onCleanup,onMount,Show,type JSX} from 'solid-js';
+import {createResource,createSignal,For,onCleanup,onMount,Show,type JSX} from 'solid-js';
 import {useApp} from '../state/context.ts';
 import {settings} from '../api/settings.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -15,19 +15,21 @@ import {createMaxSecurityStore,allowsOriginalBytes} from '../viewers/max-securit
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {DownloadDraftAction} from './compose/DownloadDraftAction.tsx';
 import {findComposeIdentity} from './compose/replyIdentity.ts';
-import type {StoredDraft} from './compose/drafts-store.ts';
+import type {DraftPreviewSnapshot} from './compose/draftPreview.ts';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
+import {DirectReaderFrame} from './DirectReaderFrame.tsx';
 import {Icon} from './Icon.tsx';
 import {MessageLoading} from './MessageLoading.tsx';
 import * as css from './draftPreview.css.ts';
 
 /** The usual reader frame and typography, without sent-message actions or receipts. */
-export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;onEdit:()=>void;onClose:()=>void;onRefresh:()=>void;active?:boolean}):JSX.Element{
+export function DraftPreview(props:DraftAttachmentHandlers&{draft:DraftPreviewSnapshot;onEdit:()=>void;onClose:()=>void;onRefresh:()=>void;active?:boolean}):JSX.Element{
  const app=useApp(),owner=preferenceAccount(),security=createMaxSecurityStore();
  const current=()=>!!owner&&preferenceAccountIsCurrent(owner)&&owner.id===props.draft.accountId&&app.accountId()===owner.id;
  const identity=()=>findComposeIdentity(app.identities(),props.draft.identityId);
  const mode=()=>security.effectiveMode(props.draft.fromOverride??identity()?.email??'');
  const [filePolicy]=createResource(()=>current()&&!!props.draft.inline?.length,async()=>{try{return await loadAttachmentPolicy();}catch{return null;}});
+ const [bridgeFailed,setBridgeFailed]=createSignal(false);
  let controller:AbortController|undefined;
  onCleanup(()=>controller?.abort());
  onMount(()=>{void loadCatalog('mail');void loadCatalog('reader');});
@@ -64,10 +66,10 @@ export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;on
  const appearance=():ReaderAppearance=>{const values=settings(),width=values['reader.contentWidth']?.value;return {colorMode:resolveReaderColorMode(isReaderColorChoice(values['reader.colorMode']?.value)?values['reader.colorMode']!.value as 'auto'|'original'|'adaptive'|'invert':'auto',app.appearance()),fontSize:Number(values['reader.fontSize']?.value??14),lineHeight:Number(values['reader.lineHeight']?.value??1.6),contentWidth:width==='comfortable'||width==='wide'?width:'full'};};
  const srcdoc=()=>bodyFrameDoc(mode(),{html:html()??'',text:props.draft.bodyText},{appearance:appearance(),themeVars:themeCssVars(app.theme(),{density:app.density()})});
  const from=()=>props.draft.fromOverride??identity()?.email??app.me()?.username??'';
- return <section class={`reader ${css.root}`} data-testid="draft-preview">
-  <header class="reader__header"><div class={css.title}><h2 class="reader__subject">{props.draft.subject||t('mail-no-subject')}</h2><span class={css.badge}>{t('mail-draft-notice')}</span></div>
+ return <section class={`reader reader--open ${css.root}`} data-testid="draft-preview" aria-label={t('mail-reader-label')}>
+  <header class="reader__header"><div class="reader__subject-row"><h2 class="reader__subject">{props.draft.subject||t('mail-no-subject')}</h2></div>
    <div class="reader__meta"><div class="reader__address-line"><span class="reader__address-label">{t('mail-compose-from')}</span><span>{from()}</span></div><For each={['to','cc','bcc'] as const}>{field=><Show when={props.draft[field]}><div class="reader__address-line"><span class="reader__address-label">{t(`mail-compose-${field}`)}</span><span>{props.draft[field]}</span></div></Show>}</For></div>
-   <p class={css.saved}>{formatDateTime(props.draft.savedAt)}</p>
+   <div class="reader__metadata-line"><span class="mw-badge"><Icon name="compose"/>{t(props.draft.previewSource==='recovery'?'mail-draft-preview-recovery':props.draft.previewSource==='browser'?'mail-drafts-popup-badge-local':'mail-draft-notice')}</span><span class={css.saved}>{formatDateTime(props.draft.savedAt)}</span></div>
    <div class={css.actions}><button type="button" class="btn btn--ghost" onClick={props.onRefresh} title={t('common-refresh')}><Icon name="refresh"/>{t('common-refresh')}</button><button type="button" class="btn" data-testid="draft-preview-edit" onClick={props.onEdit}><Icon name="compose"/>{t('mail-draft-edit')}</button><Show when={current()&&allowsOriginalBytes(mode())}><DownloadDraftAction owner={owner} getDraft={()=>props.draft}/></Show><button type="button" class="btn btn--ghost" onClick={props.onClose}><Icon name="close"/>{t('common-close')}</button></div>
   </header>
   <Show when={props.draft.attachments?.length}>
@@ -86,6 +88,10 @@ export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;on
     </For>
    </details>
   </Show>
-  <Show when={!html.loading} fallback={<MessageLoading variant="skeleton" delayMs={120}/>}><ReaderZoomBox><iframe class="reader__frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" srcdoc={srcdoc()}/></ReaderZoomBox></Show>
+  <div class="reader__content"><div class="reader__content-stage">
+   <Show when={app.online()&&!bridgeFailed()} fallback={<Show when={!html.loading} fallback={<MessageLoading variant="skeleton" delayMs={120}/>}><ReaderZoomBox><iframe class="reader__frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" srcdoc={srcdoc()}/></ReaderZoomBox></Show>}>
+    <DirectReaderFrame title={t('mail-message-body')} html={srcdoc()} documentKey={props.draft.id} linksEnabled={false} suspended={html.loading||props.active===false} onFailed={()=>setBridgeFailed(true)}/>
+   </Show>
+  </div></div>
  </section>;
 }

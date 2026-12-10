@@ -2,7 +2,7 @@ import {chooseComposeFormat} from './compose/nativeHtmlTestHarness.ts';
 import {afterEach,beforeAll,expect,it,vi} from 'vitest';
 import {render,fireEvent,screen,waitFor,within} from '@solidjs/testing-library';
 import {Compose} from './Compose.tsx';
-import {ApiError} from '../api/errors.ts';
+import {ApiError,NetworkError} from '../api/errors.ts';
 import {makeClient} from './appHarness.tsx';
 import {createAppState} from '../state/store.ts';
 import {AppContext} from '../state/context.ts';
@@ -31,6 +31,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',deleted:true});
   }
   if(path.includes('/api/account/drafts/')&&init?.method==='GET'){
+   if(scenario==='uncertain-save'&&path.endsWith('?reconcile=false'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:path.split('/').at(-1)?.split('?')[0],revision:'revision-one',status:'uncertain',operationId:writes[1]?.operationId,summary:{}});
    if(scenario==='lost-confirmation'||scenario==='already-removed')return Response.json({code:'draftNotFound'},{status:404});
    const other=path.endsWith('/other-draft');
    if(!other)return Response.json({code:'draftStateUnavailable'},{status:503});
@@ -104,7 +105,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
  await waitFor(()=>expect(closed).toHaveBeenCalledTimes(1));
  expect(dismiss).toHaveBeenCalledWith(progress.mock.results[0]?.value);
  progress.mockRestore();dismiss.mockRestore();
- expect(removals).toEqual(Array.from({length:scenario==='retry'?2:1},()=>({expectedRevision:'revision-one'})));
+ expect(removals).toEqual(Array.from({length:scenario==='retry'?2:1},()=>({expectedRevision:'revision-one',...(scenario==='uncertain-save'?{expectedOperationId:writes[1]?.operationId}:{})})));
  const removal=fetcher.mock.calls.find(call=>call[1]?.method==='DELETE');
  expect(new Headers(removal?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');
  const deletedId=String(removal?.[0]).split('/').at(-1);
@@ -185,7 +186,8 @@ it('captures each input character in browser recovery without waiting for the se
  fireEvent.input(subject,{target:{value:''}});expect(listDrafts('acct1','test-storage-authority-acct1')[0]?.subject).toBe('');
 });
 
-it.each([false,true])('keeps autosave paused through send preparation, reconnects and an uncertain outcome (%s)',async(uncertain)=>{
+it.each(['accepted','uncertain','offline-before-send'])('keeps autosave paused through send preparation and reports the final outcome (%s)',async(outcome)=>{
+ clearDrafts();await flushDrafts();
  const {reportOffline}=await import('../offline/runtime.ts');
  const closed=vi.fn();const writes:Record<string,unknown>[]=[];let finishSave:(()=>void)|undefined,finishSend:(()=>void)|undefined;
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -200,7 +202,11 @@ it.each([false,true])('keeps autosave paused through send preparation, reconnect
  }));
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'realtime',source:'user',locked:false},'mail.draftDebounceMs':{value:500,source:'user',locked:false}}})});
- const send=vi.spyOn(app,'sendMessage').mockImplementation(async()=>await new Promise<void>((resolve,reject)=>{finishSend=()=>uncertain?reject(new ApiError(503,'Acknowledgement lost',{code:'outcomeUnknown'})):resolve();}));
+ const send=vi.spyOn(app,'sendMessage').mockImplementation(async()=>await new Promise<void>((resolve,reject)=>{finishSend=()=>{
+  if(outcome==='uncertain')reject(new ApiError(503,'Acknowledgement lost',{code:'outcomeUnknown'}));
+  else if(outcome==='offline-before-send')reject(new NetworkError('Offline before submission','offline'));
+  else resolve();
+ };}));
  const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed}/></AppContext.Provider>);
  try{
   await chooseComposeFormat('plain');fireEvent.input(await screen.findByLabelText('To'),{target:{value:'you@example.org'}});
@@ -211,8 +217,10 @@ it.each([false,true])('keeps autosave paused through send preparation, reconnect
   expect(send).not.toHaveBeenCalled();finishSave!();
   await waitFor(()=>expect(send).toHaveBeenCalledOnce());expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Final version',accountDraft:expect.objectContaining({revision:'r1'})}));
   reportOffline(true);reportOffline(false);await new Promise(resolve=>setTimeout(resolve,750));
-  expect(writes).toHaveLength(1);finishSend!();
-  if(uncertain){
+  expect(writes).toHaveLength(1);
+  expect(screen.queryByText(/A message may or may not have been delivered/)).not.toBeInTheDocument();
+  finishSend!();
+  if(outcome==='uncertain'){
    await waitFor(()=>expect(listDrafts('acct1','test-storage-authority-acct1').some(draft=>draft.sendOutcomeUnknown===true)).toBe(true));
    fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Keep my changed text locally'}});
    await new Promise(resolve=>setTimeout(resolve,750));expect(writes).toHaveLength(1);
@@ -220,6 +228,10 @@ it.each([false,true])('keeps autosave paused through send preparation, reconnect
    const dialog=await screen.findByRole('alertdialog',{name:'Delivery status unknown'});
    expect(within(dialog).getByText(/Check Sent/)).toBeVisible();fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
    expect(send).toHaveBeenCalledOnce();expect(closed).not.toHaveBeenCalled();
+  }else if(outcome==='offline-before-send'){
+   await waitFor(()=>expect(within(view.container.querySelector<HTMLElement>('.compose__header')!).getByRole('button',{name:'Send'})).toBeEnabled());
+   expect(listDrafts('acct1','test-storage-authority-acct1').some(draft=>draft.sendOutcomeUnknown===true)).toBe(false);
+   expect(closed).not.toHaveBeenCalled();
   }else await waitFor(()=>expect(closed).toHaveBeenCalledOnce());
  }finally{finishSave?.();finishSend?.();reportOffline(false);view.unmount();}
 },20000);

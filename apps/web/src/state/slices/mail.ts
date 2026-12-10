@@ -70,7 +70,7 @@ import {
   type AttachmentItem,
 } from '../../viewers/attachments.ts';
 import {
-  CAP_MAIL, CAP_CORE, CAP_SUBMISSION,
+  CAP_MAIL, CAP_CORE, CAP_MAIL_RELATIONS, CAP_SUBMISSION,
   type Email,
   type EmailGetResponse,
   type EmailQueryResponse,
@@ -105,7 +105,6 @@ import { beginMessageLoad } from '../../perf/clientTimingHooks.ts';
 import { prefetchSanitized, sanitizeStrip, setSanitizeFallbacks } from '../../sanitize/index.ts';
 import {eligibleSmartArchiveFolders,needsSmartArchiveReview,planSmartArchive,replacesArchive,selectedSmartArchiveGroups,smartArchivePolicy,type SmartArchiveStrategy} from '../smartArchive.ts';
 import {requestSmartArchive} from '../smartArchiveRequest.ts';
-import {createSmartArchiveRuleSaver} from '../smartArchiveRemember.ts';
 import { clearUndoHistory, recordUndoable, undoOnly, undoBusy, undoReplaying, UndoUnavailable } from '../undoHistory.ts';
 import {runUndoWork,withUndoWorkGroup,type UndoWorkGroup} from '../undoWorkProgress.ts';
 
@@ -1907,6 +1906,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         known.push(...result.list.filter(email=>missing.includes(email.id)));
       }
       if(known.length!==targets.length){showToast('error',t('mail-context-failed'));return;}
+      const {createSmartArchiveRuleSaver}=await import('../smartArchiveRemember.ts');
+      if(!current())return;
       let groups=await planSmartArchive(known,mailboxes(),policy,strategy??policy.strategy,account,async request=>{
         if(!current())throw new DOMException('Account changed','AbortError');
         const response=await jmapCall(request);if(!current())throw new DOMException('Account changed','AbortError');return response;
@@ -3156,11 +3157,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
     const holdSeconds = scheduled ? 0 : (input.holdSeconds ?? effectiveRecallSeconds());
     const submissionCapabilities = lastVerifiedSession?.accounts[acct]?.accountCapabilities?.[CAP_SUBMISSION];
+    const relationSupport=lastVerifiedSession?.capabilities?.[CAP_MAIL_RELATIONS]!==undefined&&
+      lastVerifiedSession.accounts[acct]?.accountCapabilities?.[CAP_MAIL_RELATIONS]!==undefined;
+    const sourceRelations=relationSupport&&!input.skipSentCopy?
+      [...new Map(sources.filter(source=>source.emailId).map(source=>[`${source.keyword}:${source.emailId}`,source])).values()].slice(0,100):[];
     const strictSchedule = scheduled && typeof submissionCapabilities === 'object' && submissionCapabilities !== null
       && 'mailwomanRequireFutureSendAt' in submissionCapabilities && submissionCapabilities.mailwomanRequireFutureSendAt === true;
 
     const draft: DraftInput = {
       ...(input.accountDraft?{accountDraft:input.accountDraft}:{}),
+      ...(sourceRelations.length?{sourceRelations}:{}),
       from: { name: fromName, email: fromEmail },
       ...(replyTo?.trim() ? { replyTo: parseRecipients(replyTo) } : {}),
       ...(organization ? { organization } : {}),
@@ -3215,7 +3221,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
 
     requireCurrent();
     const envelope=sendEnvelope(acct,outgoing);
-    const res=await keyedAttempt(JSON.stringify(['mail-send',acct,authority?.storageAuthority??user.username,envelope]),key=>jmapCall(envelope,{idempotencyKey:key}));
+    const res=await keyedAttempt(JSON.stringify(['mail-send',acct,authority?.storageAuthority??user.username,envelope]),key=>jmapCall(envelope,{idempotencyKey:key})).catch((error:unknown)=>{
+      // Only a failure of the actual submission can leave delivery uncertain.
+      // The transport can also reject while still waiting to go online.
+      if(error instanceof NetworkError&&(error.reason==='server'||error.reason==='network')){
+        throw new ApiError(503,error.message,{code:'outcomeUnknown'});
+      }
+      throw error;
+    });
     if (!sendAuthorityCurrent()) return;
     ctx.broadcastChange?.();
     const setRes = responseFor<EmailSetResponse>(res, 'set');

@@ -68,6 +68,15 @@ it('preserves a discard failure if the draft still exists',async()=>{
  await expect(accountDraftApi(preferenceAccount()!).discard('draft','r1')).rejects.toMatchObject({code:'draftDiscardPending'});
  expect(apiFetch).toHaveBeenCalledTimes(2);
 });
+it('fences a first save that has not reached the account yet',async()=>{
+ vi.mocked(apiFetch)
+  .mockResolvedValueOnce(Response.json({code:'draftNotFound'},{status:404}))
+  .mockResolvedValueOnce(Response.json({accountId:'a',storageAuthority:authority,deleted:true}));
+ await expect(accountDraftApi(preferenceAccount()!).discardUnconfirmed('draft',null,'operation-one')).resolves.toMatchObject({deleted:true});
+ const deleteOptions=vi.mocked(apiFetch).mock.calls[1]?.[1];
+ expect(deleteOptions?.method).toBe('DELETE');
+ expect(JSON.parse(String(deleteOptions?.body))).toEqual({expectedRevision:null,expectedOperationId:'operation-one'});
+});
 it('reports a missing local attachment before dispatching the save',async()=>{
  const owner=preferenceAccount()!;
  const state=draftEditorState({

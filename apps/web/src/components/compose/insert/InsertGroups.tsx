@@ -4,7 +4,7 @@ import {formatDateTime as regionalDateTime} from '../../../i18n/format.ts';
 // `InsertHost`. Every control is wrapped in its feature flag (`insert.*`), so a
 // switched-off feature is not rendered.
 
-import { createSignal, For, Show, type Accessor, type JSX } from 'solid-js';
+import { createSignal, For, lazy, Show, Suspense, type Accessor, type JSX } from 'solid-js';
 import { RibbonGroup, RibbonItem } from '../../bars/index.ts';
 import { Icon, type IconName } from '../../Icon.tsx';
 import { RibbonPopover } from '../ribbonParts.tsx';
@@ -15,21 +15,24 @@ import type { ContactCard } from '../../../api/pim-types.ts';
 import type { AttachmentItem, AttachmentPage } from '../../../viewers/attachments.ts';
 import type { CalendarController } from '../../../modules/calendar/controller.ts';
 import { LinkDialog, type LinkInitial } from './LinkDialog.tsx';
-import { BusinessCardDialog, type CardSource } from './BusinessCardDialog.tsx';
-import { CalendarDialog, type CalendarKind } from './CalendarDialog.tsx';
-import { EventDialog } from './EventDialog.tsx';
-import { ShapeDialog } from './ShapeDialog.tsx';
-import { ScreenshotCropDialog } from './ScreenshotCropDialog.tsx';
-import { OnlinePictureDialog } from './OnlinePictureDialog.tsx';
+import type { CardSource } from './BusinessCardDialog.tsx';
+import type { CalendarKind } from './CalendarDialog.tsx';
 import type { ShapeSpec } from './shapes.ts';
-import { MessagePicturesDialog } from './MessagePicturesDialog.tsx';
-import { PictureFileDialog } from './PictureFileDialog.tsx';
 import { SPECIAL_CHARACTERS } from './symbols.ts';
 import { pictureLabel, symbolGrid } from './insertDialog.css.ts';
 import type { ResizePreset } from './imageResize.ts';
 import { loadCatalog } from '../../../i18n/catalog.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('compose-insert');
+
+const BusinessCardDialog=lazy(async()=>({default:(await import('./BusinessCardDialog.tsx')).BusinessCardDialog}));
+const CalendarDialog=lazy(async()=>({default:(await import('./CalendarDialog.tsx')).CalendarDialog}));
+const EventDialog=lazy(async()=>({default:(await import('./EventDialog.tsx')).EventDialog}));
+const ShapeDialog=lazy(async()=>({default:(await import('./ShapeDialog.tsx')).ShapeDialog}));
+const ScreenshotCropDialog=lazy(async()=>({default:(await import('./ScreenshotCropDialog.tsx')).ScreenshotCropDialog}));
+const OnlinePictureDialog=lazy(async()=>({default:(await import('./OnlinePictureDialog.tsx')).OnlinePictureDialog}));
+const MessagePicturesDialog=lazy(async()=>({default:(await import('./MessagePicturesDialog.tsx')).MessagePicturesDialog}));
+const PictureFileDialog=lazy(async()=>({default:(await import('./PictureFileDialog.tsx')).PictureFileDialog}));
 
 /** What the Insert tab needs from the composer. */
 export interface InsertHost {
@@ -209,7 +212,7 @@ export function InsertGroups(props: { host: InsertHost; /** The composer's own a
       <Show when={host.linkRequest()} keyed>
         {(initial) => <LinkDialog initial={initial} richMode={host.richMode()} returnTo={anchor} onClose={() => host.setLinkRequest(null)} onInsert={(html, text) => { host.setLinkRequest(null); host.insertInline(html, text); }} />}
       </Show>
-      <Show when={dialog()} keyed>
+      <Suspense><Show when={dialog()} keyed>
         {(current) => {
           switch (current.kind) {
             case 'card':
@@ -230,7 +233,7 @@ export function InsertGroups(props: { host: InsertHost; /** The composer's own a
               return <PictureFileDialog files={current.files} defaultPreset={host.resizeDefault()} maxBytes={host.maxInlineMB() * 1024 * 1024} returnTo={anchor} onClose={close} onInsert={(files, alt, asAttachment) => { close(); if (asAttachment) void host.attachFiles(files); else void host.placeImages(files, alt === '' ? undefined : alt); }} />;
           }
         }}
-      </Show>
+      </Show></Suspense>
     </>
   );
 }

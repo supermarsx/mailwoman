@@ -55,6 +55,7 @@ export interface DraftsPopupProps {
   /** Resolves true once the confirmed upstream copy is gone. */
   onDiscardAccount: (doc: AccountDraftDocument) => Promise<boolean>;
   onDiscardLocal: (id: string) => Promise<boolean>;
+  onForgetLocal?: (draft: StoredDraft) => void;
   onClose: () => void;
   /** Moves the listed duplicate copies to Trash and resolves true once they are moved.
    *  When absent no duplicate prompt is shown (the server side is not there yet). */
@@ -84,13 +85,14 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   const [states, setStates] = createSignal<Readonly<Record<string, RowState>>>({});
   const [activeId, setActiveId] = createSignal<string | null>(null);
   const [menuId, setMenuId] = createSignal<string | null>(null);
-  const [confirmIds, setConfirmIds] = createSignal<string[] | null>(null);
+  const [confirmRows, setConfirmRows] = createSignal<Row[] | null>(null);
+  const [forgetCopy,setForgetCopy]=createSignal<StoredDraft|null>(null);
   const [announce, setAnnounce] = createSignal('');
   let searchInput: HTMLInputElement | undefined;
 
   createFocusTrap(el, {
     onEscape: () => {
-      if (confirmIds() !== null || dupConfirm()) return;
+      if (confirmRows() !== null || forgetCopy() || dupConfirm()) return;
       if (menuId() !== null) setMenuId(null);
       else props.onClose();
     },
@@ -100,7 +102,8 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   const accountRows = createMemo<Row[]>(() => {
     const recoveryIds = new Set(props.localDrafts().map(draft => draft.id));
     return props.accountDrafts().filter(doc =>
-      doc.status === 'saved' || (!recoveryIds.has(doc.id) && (doc.status === 'uncertain' || doc.revision))
+      doc.status === 'saved' && doc.backingDraftPresent!==false ||
+      (!recoveryIds.has(doc.id) && (doc.status === 'uncertain' || doc.revision))
     ).map((doc) => ({
       id: doc.id, kind: 'account' as const, subject: doc.summary.subject ?? '', summary: doc.state?.to ?? '',
       savedAt: doc.savedAt * 1000, protectedRow: doc.status === 'uncertain', doc,
@@ -108,12 +111,18 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   });
   const localRows = createMemo<Row[]>(() => {
     const remote = new Set(accountRows().map(row => row.id));
-    const uncertain = new Set(props.accountDrafts().filter(doc => doc.status === 'uncertain').map(doc => doc.id));
-    return props.localDrafts().filter((d) => !remote.has(d.id)).map((draft) => ({
-      id: draft.id, kind: 'local' as const, subject: draft.subject, summary: draft.to, savedAt: draft.savedAt,
-      protectedRow: draft.serverStatus === 'uncertain' || uncertain.has(draft.id),
-      draft: uncertain.has(draft.id) ? {...draft,serverStatus:'uncertain'} : draft,
-    }));
+    const recovery = new Map(props.accountDrafts().filter(doc => doc.status === 'uncertain'||doc.backingDraftPresent===false).map(doc => [doc.id, doc]));
+    return props.localDrafts().filter((d) => !remote.has(d.id)).map((draft) => {
+      const doc = recovery.get(draft.id);
+      const sameCopy = doc && doc.revision === (draft.serverRevision ?? null) &&
+        (!draft.serverOperationId || draft.serverOperationId === doc.operationId);
+      return {
+        id: draft.id, kind: 'local' as const, subject: draft.subject, summary: draft.to, savedAt: draft.savedAt,
+        protectedRow: draft.serverStatus === 'uncertain' || doc?.status==='uncertain',
+        draft: doc?.status==='uncertain' ? {...draft,serverStatus:'uncertain' as const} : draft,
+        ...(sameCopy ? {doc} : {}),
+      };
+    });
   });
   const rows = createMemo<Row[]>(() => {
     const q = query().trim().toLowerCase();
@@ -197,15 +206,14 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
     setState(r.id, { phase: 'busy' });
     let ok = false;
     try {
-      if (r.kind === 'account') ok = await props.onDiscardAccount(r.doc!);
+      if (r.doc) ok = await props.onDiscardAccount(r.doc);
       else ok = await props.onDiscardLocal(r.id);
     } catch { ok = false; }
     setState(r.id, ok ? null : { phase: 'error' });
     return ok;
   }
-  async function discardMany(ids: string[]): Promise<void> {
-    const list = ids.map(rowById).filter((r): r is Row => r !== undefined)
-      .sort((a, b) => Number(a.id === props.currentId) - Number(b.id === props.currentId)); // the open draft last
+  async function discardMany(rows: Row[]): Promise<void> {
+    const list = rows.slice().sort((a, b) => Number(a.id === props.currentId) - Number(b.id === props.currentId)); // the open draft last
     if (list.length === 0) return;
     const notice = toast.info(t(list.length === 1 ? 'mail-draft-discarding' : 'mail-drafts-popup-discarding'), { busy: true, duration: Infinity, testId: 'draft-discard-progress' });
     let done = 0;
@@ -216,8 +224,11 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
     } finally { toast.dismiss(notice); }
   }
 
-  const confirmRows = (): Row[] => (confirmIds() ?? []).map(rowById).filter((r): r is Row => r !== undefined);
-  const askDiscard = (ids: string[]): void => { setMenuId(null); if (ids.length > 0) setConfirmIds(ids); };
+  const askDiscard = (ids: string[]): void => {
+    setMenuId(null);
+    const rows = ids.map(rowById).filter((r): r is Row => r !== undefined);
+    if (rows.length > 0) setConfirmRows(rows);
+  };
 
   function focusRow(id: string): void {
     setActiveId(id);
@@ -242,7 +253,6 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
       open(r);
     } else if (e.key === 'Delete') {
       e.preventDefault();
-      if (r.protectedRow) return;
       askDiscard(selected().has(r.id) ? [...selected()] : [r.id]);
     }
   }
@@ -252,7 +262,7 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   };
 
   const confirmBody = (): string => {
-    const accountBacked = confirmRows().map(r => r.kind === 'account' || Boolean(r.draft?.serverRevision));
+    const accountBacked = (confirmRows() ?? []).map(r => r.kind === 'account' || r.protectedRow || Boolean(r.draft?.serverRevision));
     return [
       accountBacked.includes(true) ? t('mail-drafts-popup-confirm-account') : '',
       accountBacked.includes(false) ? t('mail-drafts-popup-confirm-local') : '',
@@ -374,7 +384,7 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
                         <span class="drafts-popup__line2">
                           <span class="drafts-popup__summary">{r.summary.trim() !== '' ? isolate(r.summary) : t('mail-compose-drafts-no-recipient')}</span>
                           <Show when={current()}><span class="drafts-popup__badge drafts-popup__badge--current">{t('mail-drafts-popup-current')}</span></Show>
-                          <span class="drafts-popup__badge">{t(r.kind === 'account' ? 'mail-drafts-popup-badge-account' : 'mail-drafts-popup-badge-local')}</span>
+                          <span class="drafts-popup__badge">{t(r.protectedRow||r.doc?.backingDraftPresent===false?'mail-draft-preview-recovery':r.kind === 'account' ? 'mail-drafts-popup-badge-account' : 'mail-drafts-popup-badge-local')}</span>
                         </span>
                         <Show when={state()?.phase === 'busy'}><span class="drafts-popup__line2">{t('mail-drafts-popup-discarding')}</span></Show>
                         <Show when={state()?.phase === 'error'}><span class="drafts-popup__error" role="alert">{t('mail-drafts-popup-row-failed')}</span></Show>
@@ -399,7 +409,8 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
                       <Show when={menuId() === r.id}>
                         <div class="drafts-popup__menu" role="menu"><Show when={props.onView}><button type="button" role="menuitem" onClick={()=>props.onView?.(r.id)}>{t('mail-draft-view')}</button></Show>
                           <button type="button" role="menuitem" onClick={() => open(r)}>{t('mail-drafts-popup-open')}</button>
-                          <button type="button" role="menuitem" class="drafts-popup__danger" disabled={r.protectedRow} onClick={() => askDiscard([r.id])}>{t('mail-drafts-popup-discard')}</button>
+                          <button type="button" role="menuitem" class="drafts-popup__danger" onClick={() => askDiscard([r.id])}>{t('mail-drafts-popup-discard')}</button>
+                          <Show when={(r.protectedRow||r.doc?.backingDraftPresent===false)&&!current()&&props.onForgetLocal&&r.draft}>{copy=><button type="button" role="menuitem" class="drafts-popup__danger" onClick={()=>{setMenuId(null);setForgetCopy(copy());}}>{t('mail-draft-forget-browser')}</button>}</Show>
                         </div>
                       </Show>
                     </li>
@@ -412,24 +423,27 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
         <footer class="drafts-popup__foot">{tab() === 'account' ? t('mail-draft-quota-help') : t('mail-drafts-popup-local-hint')}</footer>
         <p class="drafts-popup__sr" role="status" aria-live="polite" data-testid="drafts-popup-live">{announce()}</p>
         <ConfirmDialog
-          open={confirmIds() !== null}
+          open={confirmRows() !== null}
           testId="drafts-popup-confirm"
           mount={props.mount}
-          title={t('mail-drafts-popup-confirm-title', { count: confirmRows().length })}
+          title={t('mail-drafts-popup-confirm-title', { count: confirmRows()?.length ?? 0 })}
           body={confirmBody()}
           confirmLabel={t('mail-draft-discard-action')}
           cancelLabel={t('mail-draft-keep-editing')}
-          onCancel={() => setConfirmIds(null)}
+          onCancel={() => setConfirmRows(null)}
           onConfirm={() => {
-            const ids = confirmIds() ?? [];
-            setConfirmIds(null);
-            void discardMany(ids);
+            const rows = confirmRows() ?? [];
+            setConfirmRows(null);
+            void discardMany(rows);
           }}
         >
           <ul class="drafts-popup__confirm-list">
             <For each={confirmRows()}>{(r) => <li>{r.subject.trim() === '' ? t('mail-no-subject') : isolate(r.subject)}</li>}</For>
           </ul>
         </ConfirmDialog>
+        <ConfirmDialog open={forgetCopy()!==null} mount={props.mount} title={t('mail-draft-forget-browser')}
+          body={t('mail-drafts-popup-confirm-local')} confirmLabel={t('mail-draft-forget-browser')} cancelLabel={t('mail-draft-keep-editing')}
+          onCancel={()=>setForgetCopy(null)} onConfirm={()=>{const copy=forgetCopy();setForgetCopy(null);if(copy)props.onForgetLocal?.(copy);}}/>
         <ConfirmDialog
           open={dupConfirm()}
           testId="drafts-popup-dup-confirm"

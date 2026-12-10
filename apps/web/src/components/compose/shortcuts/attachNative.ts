@@ -15,6 +15,7 @@ import { createNativeShortcutCommands, type NativeShortcutCommands, type NativeS
 import type { ComposeShortcutHost } from './types.ts';
 
 export interface NativeAttachOptions<Bookmark = unknown> extends Omit<NativeShortcutOptions, 'composing'> {
+  enabled?: () => boolean;
   /** Whether a `compose.feature.<id>` switch is on. Read when the keymap is built. */
   featureOn?: (featureId: string) => boolean;
   /** The chord table; pass a memo so it follows the settings. Default: built once from `featureOn`. */
@@ -63,7 +64,7 @@ export function attachNativeShortcuts<Bookmark = unknown>(doc: Document, options
   const keymap = (): ComposeKeymap => options.keymap?.() ?? fixed!;
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (handleShortcutKey(event, keymap(), commands, options.host?.())) return;
+    if (options.enabled?.() !== false && handleShortcutKey(event, keymap(), commands, options.host?.())) return;
     if (options.forward && !event.defaultPrevented && !event.isComposing && !composing && isParentKey(event)) options.forward(event);
   };
   const onCompositionStart = (): void => { composing = true; };

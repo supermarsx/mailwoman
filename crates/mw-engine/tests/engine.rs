@@ -797,6 +797,75 @@ async fn mailbox_move_calls_backend_and_relocates() {
 }
 
 #[tokio::test]
+async fn standalone_forward_links_only_after_delivery_and_sent_filing() {
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    let boxes = jmap(&h, json!([["Mailbox/get", {}, "mb"]])).await;
+    let inbox = mailbox_id(&boxes, "inbox");
+    let sent = mailbox_id(&boxes, "sent");
+    let originals = jmap(
+        &h,
+        json!([["Email/query", {"filter":{"inMailbox":inbox}}, "inbox"]]),
+    )
+    .await;
+    let source = method_result(&originals, "inbox")["ids"][0]
+        .as_str()
+        .unwrap();
+    let create = || {
+        json!([
+            ["Email/set", {"create":{"draft":{
+                "from":[{"email":"me@example.org"}], "to":[{"email":"friend@example.org"}],
+                "subject":"Standalone forward without threading headers"
+            }}}, "draft"],
+            ["EmailSubmission/set", {"create":{"send":{
+                "emailId":"#draft", "mailwomanHold":"manual",
+                "mailwomanSource":[{"emailId":source,"keyword":"$forwarded"}]
+            }}}, "submit"]
+        ])
+    };
+    let read = || {
+        json!([
+            ["MailRelation/get", {"emailId":source,"kind":"forwarded"}, "relations"],
+            ["Email/get", {"#ids":{"resultOf":"relations","name":"MailRelation/get","path":"/emailIds"}}, "copies"]
+        ])
+    };
+    let canceled = jmap(&h, create()).await;
+    let canceled_id = method_result(&canceled, "submit")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
+    let queued = jmap(&h, create()).await;
+    let queued_id = method_result(&queued, "submit")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
+    let draft_id = method_result(&queued, "draft")["created"]["draft"]["id"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        method_result(&jmap(&h, read()).await, "relations")["emailIds"],
+        json!([])
+    );
+    jmap(&h, json!([["EmailSubmission/set", {"update":{canceled_id:{"undoStatus":"canceled"}}}, "cancel"]])).await;
+    let release = jmap(
+        &h,
+        json!([["EmailSubmission/set", {
+        "update":{queued_id:{"mailwomanHold":null}},
+        "onSuccessUpdateEmail":{queued_id:{"mailboxIds":{sent.clone():true},"keywords/$draft":null}}
+    }, "release"]]),
+    )
+    .await;
+    assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1, "{release}");
+    let response = jmap(&h, read()).await;
+    assert_eq!(
+        method_result(&response, "relations")["emailIds"],
+        json!([draft_id]),
+        "{response}"
+    );
+    let copy = &method_result(&response, "copies")["list"][0];
+    assert_eq!(copy["mailboxIds"][sent], true, "{response}");
+    assert_eq!(copy["id"], draft_id, "{response}");
+}
+
+#[tokio::test]
 async fn compose_send_appears_in_sent() {
     let h = setup().await;
     h.engine.resync(&h.account_id).await.unwrap();

@@ -13,6 +13,28 @@ test.describe('compose and settings workspace',()=>{
   server=await preview({build:options,preview:{host:'127.0.0.1',port:0}});origin=server.resolvedUrls!.local[0]!;
  });
  test.afterAll(async()=>{if(!server)return;if('closeAllConnections' in server.httpServer)server.httpServer.closeAllConnections();await new Promise<void>(resolve=>server.httpServer.close(()=>resolve()));});
+ test('focuses native compose typing and brings controls back on scroll up',async({page})=>{
+  await page.setViewportSize({width:390,height:850});
+  await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
+  await page.goto(origin);
+  const form=page.locator('form.compose');
+  const subject=form.getByRole('textbox',{name:'Subject'});
+  const frame=form.getByTitle('Visual editor');
+  const editor=form.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
+  await subject.fill('Focused draft');
+  await expect(subject).toBeVisible();
+  await editor.press('Control+Home');
+  await editor.pressSequentially('A focused reply.');
+  await expect(form).toHaveAttribute('data-typing-focus','true');
+  await expect(subject).toBeHidden();
+  await expect(form.getByRole('button',{name:'Show composer controls'})).toBeVisible();
+  const bounds=(await frame.boundingBox())!;
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+  await page.mouse.wheel(0,-120);
+  await expect(form).not.toHaveAttribute('data-typing-focus','true');
+  await expect(subject).toBeVisible();
+  await expect(editor).toContainText('A focused reply.');
+ });
  test('highlights HTML source and toggles a live split preview from the ribbon', async ({page}) => {
   await page.setViewportSize({width:1280,height:900});
   await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));

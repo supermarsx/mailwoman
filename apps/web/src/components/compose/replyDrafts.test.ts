@@ -85,6 +85,7 @@ it('keeps recovery data but removes reply links for a missing backing message or
  saveDraft(draft('tombstoned',{serverRevision:'r1'}));
  saveDraft(draft('newer',{serverRevision:'r2'}));
  saveDraft(draft('recoverable',{serverRevision:'r1',serverStatus:'uncertain'}));
+ saveDraft(draft('unconfirmed',{serverStatus:'uncertain'}));
  saveDraft(draft('local'));
  const state=groups();
  await waitFor(()=>expect(state.value().get('message')?.map(item=>item.id)).toEqual(['ready','local']));
@@ -92,6 +93,17 @@ it('keeps recovery data but removes reply links for a missing backing message or
  expect(listDrafts('a',authority).map(item=>item.id)).toContain('tombstoned');
  const release=registerLiveReplyDraft(preferenceAccount()!,'moved',{emailId:'message',keyword:'$answered'});
  try{expect(state.first().get('message')?.id).toBe('ready');}finally{release();}
+});
+it('discards an unconfirmed reply with the exact save operation',async()=>{
+ saveDraft(draft('unconfirmed',{serverStatus:'uncertain',serverOperationId:'operation-a'}));
+ const request=vi.fn(async(_input:unknown,init?:RequestInit)=>init?.method==='DELETE'
+  ?Response.json({accountId:'a',storageAuthority:authority,deleted:true})
+  :Response.json(remote('unconfirmed',{status:'uncertain',revision:null,emailId:null,operationId:'operation-a'})));
+ vi.stubGlobal('fetch',request);
+ await discardReplyDraft(preferenceAccount()!,{id:'unconfirmed',emailId:'message',savedAt:1,serverStatus:'uncertain',serverOperationId:'operation-a'});
+ expect(request.mock.calls[0]?.[0]).toContain('/unconfirmed?reconcile=false');
+ expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toEqual({expectedRevision:null,expectedOperationId:'operation-a'});
+ expect(listDrafts('a',authority)).toEqual([]);
 });
 
 it('uses the confirmed account revision for a saved reply even with an older recovery mirror',async()=>{

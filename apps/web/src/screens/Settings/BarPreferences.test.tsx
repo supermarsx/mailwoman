@@ -91,6 +91,21 @@ it('keeps the choices inert until the server knows the keys', () => {
   for (const input of screen.getAllByRole('radio')) expect(input).toBeDisabled();
 });
 
+it('saves scroll hiding separately from pinned and auto-hide modes',()=>{
+  render(()=><BarPreferences/>);
+  const option=screen.getByRole('checkbox',{name:'Hide search and quick actions when scrolling down'});
+  expect(option).toBeChecked();
+  fireEvent.click(option);
+  expect(fixture.save).toHaveBeenCalledExactlyOnceWith('ui.workspace.hideListBarsOnScroll',false);
+  cleanup();
+  fixture.values={'ui.workspace.hideListBarsOnScroll':false};
+  fixture.locked.add('ui.workspace.hideListBarsOnScroll');
+  render(()=><BarPreferences/>);
+  const locked=screen.getByRole('checkbox',{name:'Hide search and quick actions when scrolling down'});
+  expect(locked).not.toBeChecked();
+  expect(locked).toBeDisabled();
+});
+
 it('maps every bar to a ui.bar registry key with an English label', () => {
   const bundle = new FluentBundle('en');
   expect(bundle.addResource(new FluentResource(readFileSync('locales/en/bars.ftl', 'utf8')))).toEqual([]);

@@ -139,7 +139,7 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
      <button type="button" disabled={busy()} class={`list__row ${rowCss.row} ${css.message}`} classList={{'list__row--unread':!email().keywords?.['$seen'],'list__row--selected':view.selection().has(id),[bulkCss.selectedRow]:view.selection().has(id)}} data-folder-message={id} onKeyDown={event=>key(event,id)} onClick={event=>{const extend=modifierSelectionEnabled()&&event.shiftKey,toggle=modifierSelectionEnabled()&&(event.ctrlKey||event.metaKey);view.select(id,extend,toggle||props.selecting===true);if(!props.selecting&&!extend&&!toggle&&view.current())props.onOpen(id);}}>
       <MessageRowContent folderId={props.mailboxId} email={email()} selected={view.selection().has(id)} replyDraft={replyDrafts().get(id)?.[0]}/>
      </button>
-     <Show when={replyDrafts().get(id)&&props.onOpenReplyDraft}><ReaderReplyState answered={false} drafts={replyDrafts().get(id)} onOpen={props.onOpenReplyDraft}/></Show>
+     <Show when={replyDrafts().get(id)&&props.onOpenReplyDraft}><ReaderReplyState compact drafts={replyDrafts().get(id)} onOpen={props.onOpenReplyDraft}/></Show>
     </li></>;}}</For>
    </ul>
    <Show when={!view.loading()&&!view.error()&&view.messages().length===0&&!sync.pending()&&!sync.failed()}><p>{t('folder-tabs-empty')}</p></Show>

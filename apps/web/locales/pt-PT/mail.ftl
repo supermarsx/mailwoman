@@ -19,6 +19,7 @@ mail-module-loading = A carregar { $module }…
 
 # -- Search ------------------------------------------------------------------
 mail-search = Pesquisar
+mail-show-list-chrome = Mostrar pesquisa e ações
 mail-search-label = Pesquisar correio
 mail-search-placeholder = Pesquisar correio — from:alice subject:fatura larger:1mb
 mail-search-clear = Limpar
@@ -129,6 +130,8 @@ mail-reader-actions = Ações da mensagem
 mail-reply = Responder
 mail-reply-all = Responder a todos
 mail-reply-draft = Resposta em curso
+mail-related-reply-drafts = Rascunhos de respostas relacionadas
+mail-reply-draft-activity = Atividade
 mail-reply-draft-open = Abrir rascunho
 mail-draft-load-failed = Não foi possível abrir o rascunho. Tente novamente.
 mail-forward = Reencaminhar
@@ -190,6 +193,7 @@ mail-forward-cc = Cc: { $addr }
 
 # -- Composer ----------------------------------------------------------------
 mail-compose-label = Escrever mensagem
+mail-compose-focus-show-controls = Mostrar controlos de composição
 mail-compose-title = Nova mensagem
 mail-compose-title-reply = Responder
 mail-compose-title-reply-all = Responder a todos
@@ -634,6 +638,11 @@ mail-conversation-missing = { $count } mensagem(ns) já não está(ão) disponí
 mail-conversation-error = Não foi possível carregar a conversa. Tente novamente.
 mail-conversation-more = Carregar mais mensagens
 mail-conversation-limit = Esta vista está limitada a { $count } mensagens.
+mail-related-replies = Respostas relacionadas
+mail-related-forwards = Reencaminhamentos relacionados
+mail-show-related-replies = Mostrar respostas relacionadas
+mail-show-related-forwards = Mostrar reencaminhamentos relacionados
+mail-related-messages-more = Esta lista atingiu o limite de ligações guardadas entre mensagens.
 
 
 mail-compose-request-delivery = Pedir notificações de entrega
@@ -1376,6 +1385,9 @@ reader-sanitized-hosts = Servidores remotos
 reader-sanitized-always = O conteúdo ativo, como scripts, continua desativado.
 
 mail-draft-notice = Este é um rascunho
+mail-draft-preview-recovery = Cópia de recuperação
+mail-draft-forget-browser = Remover a cópia do navegador
+mail-draft-discard-save-unconfirmed = O Mailwoman não conseguiu confirmar a remoção dos rascunhos da conta. A cópia de recuperação continua disponível.
 mail-draft-continue = Continuar a editar
 mail-draft-delete = Eliminar rascunho
 mail-draft-edit = Editar rascunho

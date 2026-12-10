@@ -12,7 +12,7 @@ import {useSetting} from './useSetting.ts';
 import {useEffectiveBarMode} from '../../components/bars/useBarMode.ts';
 import {LockNote} from './LockNote.tsx';
 import type {CardSpec} from './layout/rows.tsx';
-import {ControlRow} from './layout/SettingRow.tsx';
+import {ControlRow,SettingRow} from './layout/SettingRow.tsx';
 import {SettingsCard} from './layout/SettingsCard.tsx';
 import * as css from './styles.css.ts';
 import * as barCss from './BarPreferences.css.ts';
@@ -28,6 +28,9 @@ const MODE_LABEL: Readonly<Record<BarMode, string>> = {
   pinned: 'settings-bars-mode-pinned',
   auto: 'settings-bars-mode-auto',
 };
+const SCROLL_KEY='ui.workspace.hideListBarsOnScroll';
+const SCROLL_LABEL='settings-bars-hide-list-bars-on-scroll';
+const SCROLL_HELP='settings-bars-hide-list-bars-on-scroll-help';
 
 function BarChoice(props: {id: BarId}): JSX.Element {
   const setting = useSetting<BarMode>(barSettingKey(props.id), BAR_MODE_DEFAULT, isBarMode);
@@ -67,13 +70,21 @@ function BarChoice(props: {id: BarId}): JSX.Element {
 }
 
 /** Search-index entry: one row per bar, labelled by the bar's name. */
-export const BAR_CARD: CardSpec = { id: 'settings-bars-heading', section: 'appearance', title: 'settings-bars-heading', help: 'settings-bars-help', rows: BAR_IDS.map(id => ({ id: `settings-bar-${id}-label`, label: BAR_LABEL[id] })) };
+export const BAR_CARD: CardSpec = {
+  id:'settings-bars-heading',section:'appearance',title:'settings-bars-heading',help:'settings-bars-help',
+  rows:[...BAR_IDS.map(id=>({id:`settings-bar-${id}-label`,label:BAR_LABEL[id]})),{id:SCROLL_LABEL,label:SCROLL_LABEL,help:SCROLL_HELP}],
+};
 
 export function BarPreferences(): JSX.Element {
+  const scroll=useSetting<boolean>(SCROLL_KEY,true,(value):value is boolean=>typeof value==='boolean');
   onMount(() => void loadCatalog('bars'));
   return (
     <SettingsCard id="settings-bars-heading" title={t('settings-bars-heading')} description={t('settings-bars-help')} testId="settings-bars">
       <For each={BAR_IDS}>{(id) => <BarChoice id={id} />}</For>
+      <SettingRow controlId={SCROLL_LABEL} label={t(SCROLL_LABEL)} help={t(SCROLL_HELP)} handle={scroll}>{describedBy=>
+        <input id={SCROLL_LABEL} type="checkbox" checked={scroll.value()} disabled={!scroll.entry()||scroll.locked()||scroll.saving()}
+          aria-describedby={describedBy()} onChange={event=>void scroll.set(event.currentTarget.checked)}/>
+      }</SettingRow>
     </SettingsCard>
   );
 }

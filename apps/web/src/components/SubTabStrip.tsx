@@ -2,6 +2,7 @@ import {workspaceCloseAction} from './workspaceCloseActions.ts';
 import {displayText} from '../i18n/presentation.ts';
 import {createContextMenu,type ContextAction} from './ContextMenu.tsx';
 import {preferenceAccount,observePreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
+import {settings} from '../api/settings.ts';
 import { toast } from './toast/index.ts';
 import { toastTarget } from './toast/context.ts';
 import { Icon } from './Icon.tsx';
@@ -82,7 +83,7 @@ export function SubTabStrip(props: { onClose?: (id:string)=>void; onCloseMany?: 
   return (
     <Show when={subTabs.tabs().length > 0}>
       <CollapsibleBar id="workspaceTabs" revealPolicy="push" {...(props.bar ? { bar: props.bar } : {})} class={barCss.root} panelClass={barCss.panel} handleLabel={activeTitle()}>
-      <div class={`subtab-strip ${barCss.strip}`} ref={horizontalWheel} onKeyDown={onKeyDown}>
+      <div class={`subtab-strip ${barCss.strip}`} data-compact-tabs={settings()['ui.workspace.compactTabs']?.value===true?'true':undefined} ref={horizontalWheel} onKeyDown={onKeyDown}>
         <div
           class={`subtab-tablist ${a11y.srOnly}`}
           role="tablist"

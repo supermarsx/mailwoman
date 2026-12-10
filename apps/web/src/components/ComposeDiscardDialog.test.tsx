@@ -109,7 +109,7 @@ it.each(['saving','uncertain','conflict','refused'] as const)('closes a resumed 
  let started=false;
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const path=String(input);
-  if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:[]});
+  if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:[{id:'existing-draft',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',revision:'old-revision',emailId:'existing-email',status:'saved',savedAt:1,cleanupPending:false,summary:{}}]});
   if(init?.method==='PUT'){
    started=true;
    if(status==='saving')return new Promise<Response>((_resolve,reject)=>{init.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});});

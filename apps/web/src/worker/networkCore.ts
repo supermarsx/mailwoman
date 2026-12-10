@@ -1,8 +1,8 @@
 import {nativeReadIntentHeaders} from '../api/nativeReadIntent.ts';
 import {clearWebSocketActions} from '../api/websocketActions.ts';
-import {jmapReadsOnly} from '../api/jmapReadOnly.ts';
+import {createsSubmission,jmapReadsOnly} from '../api/jmapReadOnly.ts';
 import {workerHttp} from '../api/workerHttp.ts';
-import {ApiError,terminalActionError} from '../api/errors.ts';
+import {ApiError,NetworkError,terminalActionError} from '../api/errors.ts';
 import type {Me} from '../api/client.ts';
 import type {JmapRequest,JmapResponse,JmapSession} from '../api/jmap-types.ts';
 import {jmapApiPath} from '../api/jmapDiscovery.ts';
@@ -163,7 +163,12 @@ export function createNetworkCore(){
     // Older tabs send true and still submit the ID returned by Identity/get.
     if(message.composeIdentities)headers.set('X-Mailwoman-Identity-Profile',message.composeIdentities===true?'compose':message.composeIdentities);
     if(!context.linkId)for(const [key,value]of Object.entries(nativeReadIntentHeaders(message.body)))headers.set(key,value);
-    value=await (await workerHttp(context.base,`${prefix}${path}`,{method:'POST',headers,body:JSON.stringify(message.body),allowWebSocket:context.preferWebSocket===true,assertAuthority:()=>{if(admitted!==generation)throw new ApiError(409,'Shared session changed',{code:'actionNotDispatched'});}})).json() as JmapResponse;
+    try{
+     value=await (await workerHttp(context.base,`${prefix}${path}`,{method:'POST',headers,body:JSON.stringify(message.body),allowWebSocket:context.preferWebSocket===true,assertAuthority:()=>{if(admitted!==generation)throw new ApiError(409,'Shared session changed',{code:'actionNotDispatched'});}})).json() as JmapResponse;
+    }catch(error){
+     if(createsSubmission(message.body)&&(error instanceof NetworkError||error instanceof SyntaxError))throw new ApiError(503,error.message,{code:'outcomeUnknown'});
+     throw error;
+    }
    }
    if(admitted!==generation)throw new ApiError(401,'Shared session changed');
    if(share&&epoch===dataEpoch){const size=new TextEncoder().encode(JSON.stringify(value)).length;if(size<=2*1024*1024){const old=snapshots.get(key);if(old)bytes-=old.bytes;snapshots.delete(key);snapshots.set(key,{value,at:Date.now(),bytes:size});bytes+=size;while(bytes>20*1024*1024||snapshots.size>256){const first=snapshots.keys().next().value!;bytes-=snapshots.get(first)!.bytes;snapshots.delete(first);}}}

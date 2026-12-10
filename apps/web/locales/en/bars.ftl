@@ -32,6 +32,8 @@ settings-bars-mail-top-bar = Mail toolbar
 settings-bars-workspace-tabs = Workspace tabs
 settings-bars-mail-ribbon = Mail ribbon
 settings-bars-composer-ribbon = Editor ribbon
+settings-bars-hide-list-bars-on-scroll = Hide search and quick actions when scrolling down
+settings-bars-hide-list-bars-on-scroll-help = Scroll up in the message list to bring the controls back.
 settings-bars-mode-pinned = Always shown
 settings-bars-mode-auto = Auto-hide
 

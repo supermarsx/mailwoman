@@ -1,10 +1,11 @@
 // Pure composition builders shared by tabs and background replay.
-import {CAP_CORE,CAP_MAIL,CAP_SUBMISSION,type EmailAddress,type Id,type Invocation,type JmapRequest} from './jmap-types.ts';
+import {CAP_CORE,CAP_MAIL,CAP_MAIL_RELATIONS,CAP_SUBMISSION,type EmailAddress,type Id,type Invocation,type JmapRequest} from './jmap-types.ts';
 import {request} from './jmapWire.ts';
 import {composeLabelIds} from './composeLabels.ts';
 const SUBMISSION_USING=[CAP_CORE,CAP_MAIL,CAP_SUBMISSION];
 export interface DraftInput {
   accountDraft?:{id:string;revision:string};
+  sourceRelations?:{emailId:Id;keyword:'$answered'|'$forwarded'}[];
   from: EmailAddress;
   to: string;
   /** `Cc` recipients, in the same field syntax as `to`. */
@@ -162,6 +163,7 @@ export function sendEnvelope(accountId: Id, input: DraftInput): JmapRequest {
     },
   };
   if(input.accountDraft)sendCreate['mailwomanAccountDraft']=input.accountDraft;
+  if(input.sourceRelations?.length)sendCreate['mailwomanSource']=input.sourceRelations;
   if (input.identityId !== undefined) sendCreate['identityId'] = input.identityId;
   if (input.sendAt !== undefined) {
     sendCreate['sendAt'] = input.sendAt;
@@ -180,7 +182,7 @@ export function sendEnvelope(accountId: Id, input: DraftInput): JmapRequest {
     'submit',
   ];
 
-  return request(SUBMISSION_USING, [emailSet, submissionSet]);
+  return request(input.sourceRelations?.length?[...SUBMISSION_USING,CAP_MAIL_RELATIONS]:SUBMISSION_USING, [emailSet, submissionSet]);
 }
 
 /**

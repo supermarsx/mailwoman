@@ -24,6 +24,7 @@ import type { EmailGetResponse, JmapRequest } from '../api/jmap-types.ts';
 import { setReadingPane } from '../components/readingPane.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {draftEditorState} from '../api/accountDrafts.ts';
+import {requestDraftPreview} from '../components/compose/draftPreview.ts';
 import {reportOffline} from '../offline/runtime.ts';
 import {folderViewValue} from '../components/folderViewPreferences.ts';
 
@@ -97,6 +98,87 @@ function supplyLinkedAccount():void {
 }
 
 describe('retained mailbox workspace',()=>{
+  it('collapses list search and quick actions on desktop scrolling and restores them on reversal',async()=>{
+    const {app,show}=setup();
+    await app.login({username:'me@example.org',password:'p'});
+    const {container}=show();
+    await screen.findByText('Subject a',{selector:'.list__subject'});
+    const viewport=container.querySelector<HTMLElement>('.mail-pane .list__scroll')!;
+    const shell=container.querySelector('.workspace-shell')!;
+    const search=container.querySelector('.mail-list-search-chrome input');
+    let now=performance.now();
+    const clock=vi.spyOn(performance,'now').mockImplementation(()=>now);
+    onTestFinished(()=>clock.mockRestore());
+    const scroll=(top:number)=>{now+=200;viewport.scrollTop=top;fireEvent.scroll(viewport);};
+    scroll(100);
+    expect(shell).toHaveAttribute('data-mail-list-compact','true');
+    expect(screen.getByRole('button',{name:'Show search and actions'})).toBeVisible();
+    scroll(65);
+    expect(shell).not.toHaveAttribute('data-mail-list-compact');
+    expect(container.querySelector('.mail-list-search-chrome input')).toBe(search);
+    scroll(130);
+    fireEvent.click(screen.getByRole('button',{name:'Show search and actions'}));
+    expect(shell).not.toHaveAttribute('data-mail-list-compact');
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+      'ui.workspace.hideListBarsOnScroll':{value:false,source:'global',locked:true},
+    }})});
+    onTestFinished(()=>clearSettings());
+    scroll(200);
+    expect(shell).not.toHaveAttribute('data-mail-list-compact');
+  });
+  it('uses the normal message reader for the confirmed account copy of a reply draft',async()=>{
+    const {app,show}=setup();
+    await app.login({username:'me@example.org',password:'p'});
+    const owner=preferenceAccount()!;
+    const authority={accountId:owner.id,storageAuthority:owner.storageAuthority};
+    const cached={id:'reply-draft',...authority,storageAuthority:owner.storageAuthority!,savedAt:1,to:'',subject:'Stored editor copy',bodyHtml:'',bodyText:''};
+    const document={...authority,id:cached.id,revision:'r1',emailId:'b',status:'saved',savedAt:1,cleanupPending:false,summary:{},state:draftEditorState(cached)};
+    vi.stubGlobal('fetch',vi.fn(async input=>{
+      const path=String(input);
+      if(path.endsWith('/api/account/drafts/reply-draft'))return Response.json(document);
+      if(path.endsWith('/api/account/drafts'))return Response.json({...authority,supported:true,items:[document]});
+      return Response.json({}, {status:404});
+    }));
+    show();
+    requestDraftPreview(cached.id);
+    expect(await screen.findByRole('heading',{name:'Subject b'})).toBeVisible();
+    expect(screen.queryByTestId('draft-preview')).toBeNull();
+  });
+  it.each([undefined,false])('focuses native compose typing and restores workspace chrome (policy %s)',async value=>{
+    const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:value===undefined?{}:{
+      'mail.compose.focusOnTyping':{value,source:'global',locked:true},
+    }})});
+    onTestFinished(()=>clearSettings());
+    const {container}=show();
+    fireEvent.click(await screen.findByRole('button',{name:'Compose'}));
+    const pane=await screen.findByRole('region',{name:'Compose message'});
+    await loadVisualEditor(pane);
+    const frame=pane.querySelector<HTMLIFrameElement>('iframe[title="Visual editor"]')!;
+    const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
+    const form=pane.querySelector('form')!;
+    const chrome=container.querySelector('.workspace-typing-chrome')!;
+    const header=within(pane).getByTestId('compose-header-body');
+    const subject=within(pane).getByRole('textbox',{name:'Subject'});
+    fireEvent.input(subject,{target:{value:'Status roundup'}});
+    expect(form).not.toHaveAttribute('data-typing-focus');
+    editor.textContent='Writing the update';
+    fireEvent.input(editor);
+    if(value===false){
+      expect(form).not.toHaveAttribute('data-typing-focus');
+      expect(chrome).not.toHaveAttribute('data-typing-focus');
+      expect(header).not.toHaveAttribute('hidden');
+      return;
+    }
+    expect(form).toHaveAttribute('data-typing-focus','true');
+    expect(chrome).toHaveAttribute('data-typing-focus','true');
+    expect(header).toHaveAttribute('hidden');
+    fireEvent.keyDown(editor,{key:'Escape'});
+    expect(form).not.toHaveAttribute('data-typing-focus');
+    expect(chrome).not.toHaveAttribute('data-typing-focus');
+    expect(header).not.toHaveAttribute('hidden');
+    expect(editor.textContent).toBe('Writing the update');
+  });
   it('creates a personal template in its own save-only tab and keeps cancellation out of Drafts', async()=>{
     await Promise.all([import('./Templates.tsx'),import('./TemplateDraftPane.tsx')]);
     const {app,realtime,show,client}=setup();

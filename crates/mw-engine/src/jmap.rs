@@ -53,6 +53,8 @@ mod folders;
 mod empty_folder;
 #[path = "folder_stats.rs"]
 mod folder_stats;
+#[path = "message_relations.rs"]
+mod message_relations;
 
 // t78: the Events view (`Email/query` on `EVENTS_VIEW_ID`, `mailwomanCalendar`).
 // A child of this module so it reaches the private `email_query`/`email_get`.
@@ -135,7 +137,8 @@ pub fn session_json(account_id: &str, username: &str) -> Value {
             // envelope; private-key ops run client-side (WASM), never here.
             "urn:mailwoman:crypto": {},
             "urn:mailwoman:security": {},
-            "urn:mailwoman:search": {"exactFromDomain": true,"inMailboxes":true}
+            "urn:mailwoman:search": {"exactFromDomain": true,"inMailboxes":true},
+            "urn:mailwoman:params:jmap:mail-relations": {}
         },
         "accounts": {
             account_id: { "name": username, "isPersonal": true, "isReadOnly": false, "accountCapabilities": {
@@ -148,7 +151,8 @@ pub fn session_json(account_id: &str, username: &str) -> Value {
                 "urn:mailwoman:contacts": {},
                 "urn:mailwoman:crypto": {},
                 "urn:mailwoman:security": {},
-            "urn:mailwoman:search": {"exactFromDomain": true,"inMailboxes":true}
+                "urn:mailwoman:search": {"exactFromDomain": true,"inMailboxes":true},
+                "urn:mailwoman:params:jmap:mail-relations": {}
             } }
         },
         "primaryAccounts": {
@@ -163,7 +167,8 @@ pub fn session_json(account_id: &str, username: &str) -> Value {
             "urn:mailwoman:contacts": account_id,
             "urn:mailwoman:crypto": account_id,
             "urn:mailwoman:security": account_id,
-            "urn:mailwoman:search": account_id
+            "urn:mailwoman:search": account_id,
+            "urn:mailwoman:params:jmap:mail-relations": account_id
         },
         "username": username,
         "apiUrl": "/jmap/api",
@@ -507,6 +512,7 @@ impl Engine {
             "Email/query" => self.email_query(account_id, args).await,
             "Email/queryChanges" => self.email_query_changes(account_id, args).await,
             "Email/get" => self.email_get(account_id, args).await,
+            "MailRelation/get" => self.message_relation_get(account_id, args).await,
             "Email/changes" => self.type_changes(account_id, ChangeType::Email, args).await,
             "Email/set" => {
                 self.email_set_with_move_batch(account_id, rt, args, created_ids, move_batch)
@@ -4712,6 +4718,7 @@ impl Engine {
             .account_draft_submission_reference(account_id, spec.get("mailwomanAccountDraft"))
             .await
             .map_err(|e| set_error(&e))?;
+        let message_sources = message_relations::submission_sources(spec.get("mailwomanSource"))?;
         if require_future && send_at.is_some() {
             checked_send_at(spec, chrono::Utc::now(), true)?;
         }
@@ -4731,6 +4738,7 @@ impl Engine {
                     rcpt_to.as_deref(),
                     dsn.as_ref(),
                     account_draft.as_ref(),
+                    message_sources.as_ref(),
                 ),
             },
         )
@@ -5027,6 +5035,9 @@ impl Engine {
                 .and_then(|h| h.on_success);
             let rcpt_to = stored.as_deref().and_then(stored_rcpt_to);
             let dsn = stored.as_deref().and_then(stored_dsn);
+            let metadata = stored
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
             if !self
                 .store()
                 .set_submission_on_success(
@@ -5036,11 +5047,11 @@ impl Engine {
                         Some(on_success),
                         rcpt_to.as_deref(),
                         dsn.as_ref(),
-                        stored
-                            .as_deref()
-                            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                            .and_then(|v| v.get("accountDraft").cloned())
-                            .as_ref(),
+                        metadata.as_ref().and_then(|v| v.get("accountDraft")),
+                        metadata
+                            .as_ref()
+                            .and_then(|v| v.get("messageSources"))
+                            .filter(|v| !v.is_null()),
                     )
                     .as_deref(),
                 )
@@ -5101,6 +5112,8 @@ impl Engine {
             .get_submission_attempts(id)
             .await?
             .unwrap_or_default();
+        let (sending, uncertain) =
+            submission_delivery_flags(id, &status, chrono::Utc::now().timestamp());
         Ok((
             json!({
                 "undoStatus": public_undo_status(&status),
@@ -5108,9 +5121,10 @@ impl Engine {
                 "mailwomanHoldSeconds": 0,
                 "mailwomanHold": null,
                 "mailwomanFailed": status == SUBMISSION_FAILED,
-                "mailwomanDeliveryUncertain": status == "uncertain" || status.starts_with("sending:"),
+                "mailwomanSending": sending,
+                "mailwomanDeliveryUncertain": uncertain,
                 "mailwomanAttempts": attempts.attempts,
-                "mailwomanLastError": attempts.last_error,
+                "mailwomanLastError": if sending { None } else { attempts.last_error },
                 "mailwomanNextAttemptAt": attempts.next_attempt_at,
             }),
             filed,
@@ -5230,14 +5244,16 @@ impl Engine {
         let restrictions = self.sender_restrictions_for(account_id, rt).await?;
         let mut allowed = Vec::new();
         for row in rows {
-            if restrictions.allows(&row.email) && crate::identity::sender_authority(
-                self.store(),
-                account_id,
-                &rt.identity,
-                &row.email,
-                rt.upstream_sender_authority,
-            )
-            .await? == crate::identity::SenderEligibility::Local
+            if restrictions.allows(&row.email)
+                && crate::identity::sender_authority(
+                    self.store(),
+                    account_id,
+                    &rt.identity,
+                    &row.email,
+                    rt.upstream_sender_authority,
+                )
+                .await?
+                    == crate::identity::SenderEligibility::Local
             {
                 allowed.push(row);
             }
@@ -5519,7 +5535,7 @@ impl Engine {
         let rcpt_to = stored.as_deref().and_then(stored_rcpt_to);
         let dsn = stored.as_deref().and_then(stored_dsn);
         let on_success = stored.as_deref().and_then(OnSuccess::from_json);
-        let claim = format!("sending:{}", gen_token());
+        let claim = format!("sending:{}:{}", chrono::Utc::now().timestamp(), gen_token());
         if !self
             .store()
             .claim_submission_attempt(row, stored.as_deref(), next_attempt_at, &claim)
@@ -5565,13 +5581,28 @@ impl Engine {
         let (filed, copy_id, mut problem) = self
             .file_after_send(account_id, rt, email_id, sent, on_success.as_ref())
             .await;
-        if let Some(copy_id) = copy_id {
+        if let Some(copy_id) = copy_id.as_deref() {
             if let Err(e) = self
-                .link_submission_sent_copy(row, &claim, stored.as_deref(), &copy_id)
+                .link_submission_sent_copy(row, &claim, stored.as_deref(), copy_id)
                 .await
             {
                 tracing::warn!("submission {sub_id}: could not link the Sent copy: {e}");
             }
+        }
+        let metadata = stored
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+        let filed_id = copy_id
+            .as_deref()
+            .or((filed == Filed::Patched).then_some(email_id));
+        if let Some(filed_id) = filed_id
+            && let Some(sources) = metadata.as_ref().and_then(|v| v.get("messageSources"))
+            && let Err(error) = self
+                .store()
+                .record_message_relations(account_id, sub_id, filed_id, &claim, sources)
+                .await
+        {
+            tracing::warn!(%error, "could not link sources to the filed sent message");
         }
         // A delivered message in Drafts invites the user to send it again.
         // Save the link before removing the draft that the submission refers to.
@@ -5591,13 +5622,10 @@ impl Engine {
                 None => note,
             });
         }
-        if let Some(reference) = stored
-            .as_deref()
-            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-            .and_then(|v| v.get("accountDraft").filter(|v| !v.is_null()).cloned())
-            && let Err(kept) = self
-                .cleanup_account_draft_after_send(account_id, &reference)
-                .await
+        if let Some(reference) = metadata
+            .as_ref()
+            .and_then(|v| v.get("accountDraft").filter(|v| !v.is_null()))
+            && let Err(kept) = self.cleanup_account_draft_after_send(account_id, reference).await
         {
             let note = kept.note();
             problem = Some(match problem {
@@ -8594,8 +8622,14 @@ fn at_send_json(
     rcpt_to: Option<&[String]>,
     dsn: Option<&mail_ext::dsn::DsnRequest>,
     account_draft: Option<&Value>,
+    message_sources: Option<&Value>,
 ) -> Option<String> {
-    if on_success.is_none() && rcpt_to.is_none() && dsn.is_none() && account_draft.is_none() {
+    if on_success.is_none()
+        && rcpt_to.is_none()
+        && dsn.is_none()
+        && account_draft.is_none()
+        && message_sources.is_none()
+    {
         return None;
     }
     Some(
@@ -8605,6 +8639,7 @@ fn at_send_json(
             "rcptTo": rcpt_to,
             "dsn": dsn.map(|d| d.to_json()),
             "accountDraft":account_draft,
+            "messageSources":message_sources,
         })
         .to_string(),
     )
@@ -9052,6 +9087,8 @@ fn submission_json(
     origin: Option<&str>,
     on_success: Option<&str>,
 ) -> Value {
+    let (sending, uncertain) =
+        submission_delivery_flags(&row.id, &row.undo_status, chrono::Utc::now().timestamp());
     let mut value = json!({
         "id": row.id,
         "emailId": row.email_id,
@@ -9065,11 +9102,12 @@ fn submission_json(
         "mailwomanHold": hold.filter(|_| row.undo_status == SUBMISSION_PENDING),
         "mailwomanOrigin": origin.and_then(|o| serde_json::from_str::<Value>(o).ok()),
         "mailwomanFailed": row.undo_status == SUBMISSION_FAILED,
-        "mailwomanDeliveryUncertain": row.undo_status == "uncertain" || row.undo_status.starts_with("sending:"),
+        "mailwomanSending": sending,
+        "mailwomanDeliveryUncertain": uncertain,
         "mailwomanAttempts": attempts,
-        "mailwomanLastError": if row.undo_status == "uncertain" || row.undo_status.starts_with("sending:") {
+        "mailwomanLastError": if uncertain {
             Some("Delivery status unknown. Check Sent or confirm with the recipient before sending again.")
-        } else { last_error },
+        } else if sending { None } else { last_error },
         "mailwomanNextAttemptAt": next_attempt_at,
         // Where the copy goes once it is sent (Outbox: "Will be saved in ...").
         "mailwomanSentCopy": sent_copy_json(on_success),
@@ -9081,6 +9119,58 @@ fn submission_json(
         value["mailwomanSentEmailId"] = json!(copy_id);
     }
     value
+}
+
+const REMOTE_SEND_CLAIM_GRACE_SECS: i64 = 120;
+
+fn submission_delivery_flags(id: &str, status: &str, now: i64) -> (bool, bool) {
+    let Some(claim) = status.strip_prefix("sending:") else {
+        return (false, status == "uncertain");
+    };
+    // A different server process can read the durable claim before SMTP has
+    // returned. A recent claim is in progress. A stale claim remains blocked
+    // from retries and must be treated as ambiguous after losing its sender.
+    let recent = claim
+        .split_once(':')
+        .and_then(|(started, _)| started.parse::<i64>().ok())
+        .is_some_and(|started| started.abs_diff(now) < REMOTE_SEND_CLAIM_GRACE_SECS as u64);
+    let sending = recent
+        || sends_in_flight()
+            .lock()
+            .expect("sends-in-flight lock")
+            .contains(id);
+    (sending, !sending)
+}
+
+#[test]
+fn live_submission_is_sending_until_the_outcome_is_known() {
+    let active = "delivery-flags-active-submission";
+    let claim = claim_send(active).unwrap();
+    assert_eq!(
+        submission_delivery_flags(active, "sending:legacy", 200),
+        (true, false)
+    );
+    drop(claim);
+    assert_eq!(
+        submission_delivery_flags(active, "sending:legacy", 200),
+        (false, true)
+    );
+    assert_eq!(
+        submission_delivery_flags(active, "sending:199:token", 200),
+        (true, false)
+    );
+    assert_eq!(
+        submission_delivery_flags(active, "sending:199:token", 320),
+        (false, true)
+    );
+    assert_eq!(
+        submission_delivery_flags(active, "uncertain", 200),
+        (false, true)
+    );
+    assert_eq!(
+        submission_delivery_flags(active, "final", 200),
+        (false, false)
+    );
 }
 
 /// The sent-copy choice kept in a submission's `onSuccess*` record: `{"skip": true}`

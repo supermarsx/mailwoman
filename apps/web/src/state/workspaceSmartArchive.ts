@@ -1,4 +1,3 @@
-import {createSmartArchiveRuleSaver} from './smartArchiveRemember.ts';
 import {emailGetFull} from '../api/jmap.ts';
 import {responseFor} from '../api/jmapWire.ts';
 import {assistPolicy} from '../modules/assist/policy.ts';
@@ -24,6 +23,8 @@ export async function smartArchiveWorkspace(rows:UnifiedRow[],boxesFor:(row:Unif
   const effective=await workspaceEffectiveSettings(target,signal),policy=smartArchivePolicy(effective,true);
   if(!current())return [];
   if(!policy.enabled){toast.info(t('mail-smart-archive-disabled'));continue;}
+  const {createSmartArchiveRuleSaver}=await import('./smartArchiveRemember.ts');
+  if(!current())return [];
   let groups:SmartArchiveGroup[];try{groups=await planSmartArchive(subset.map(row=>row.email),boxes,policy,strategy??policy.strategy,target.accountId,request=>readWorkspaceJmap(target,request,signal),{policy:assistPolicy(effective),signal,service:new AssistService((input,init)=>apiFetch(input,{...init,mailboxTarget:target,signal,redirect:'error'}))},{storageAuthority:target.storageAuthority,rememberRule:createSmartArchiveRuleSaver(owner,target.accountId,target.storageAuthority,target),current,readBody:async message=>{
    if(!current())throw new DOMException('Cancelled','AbortError');
    const body=responseFor<{accountId:string;list:Email[]}>(await readWorkspaceJmap(target,emailGetFull(target.accountId,message.id,1000000,false),signal),'g');

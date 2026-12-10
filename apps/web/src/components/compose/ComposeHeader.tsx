@@ -24,6 +24,9 @@ export interface ComposeHeaderProps {
   autoCollapseSeconds?: () => number;
   /** The layout.headerCollapse flag: false keeps the header open and shows no toggle. */
   collapsible?: () => boolean;
+  /** While typing, hide the address fields without changing the saved header mode. */
+  typingFocus?: () => boolean;
+  onRevealTypingFocus?: () => void;
   /** Rendered in the summary row, after the toggle (the Cc/Bcc buttons and the From chip). */
   extras?: JSX.Element;
   children: JSX.Element;
@@ -53,7 +56,7 @@ export function ComposeHeader(props: ComposeHeaderProps): JSX.Element {
     clearTimeout(timer);
     timer = setTimeout(() => setAttentionOn(false), 4000);
   }, { defer: true }));
-  const open = createMemo(() => !collapsible() || (manualOpen() ?? headerOpen({
+  const open = createMemo(() => !collapsible() || (!props.typingFocus?.() && (manualOpen() ?? headerOpen({
     mode: props.mode(),
     remembered: remembered(),
     focusWithin: focusWithin(),
@@ -61,7 +64,7 @@ export function ComposeHeader(props: ComposeHeaderProps): JSX.Element {
     empty: props.empty(),
     peek: peek(),
     autoFolded: autoFolded(),
-  })));
+  }))));
   // The body (an editor surface outside the header) holding focus starts the auto-fold clock; focus coming
   // back into the header, a change that makes the header incomplete, or a toggle stops it.
   const [bodyFocused, setBodyFocused] = createSignal(false);
@@ -83,6 +86,7 @@ export function ComposeHeader(props: ComposeHeaderProps): JSX.Element {
   });
   function toggle(): void {
     if (!collapsible()) return;
+    if (props.typingFocus?.()) { props.onRevealTypingFocus?.(); return; }
     clearTimeout(foldTimer);
     const next = !open();
     if(!next&&body?.contains(document.activeElement))toggleButton?.focus();

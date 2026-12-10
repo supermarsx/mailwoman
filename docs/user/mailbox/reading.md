@@ -30,7 +30,9 @@ Opening a message shows it in the reader, under a header with the subject, the s
 
 The sender and the recipients are buttons. Click a name to see that person's contact details. Next to the date, **Spam score unavailable** appears when the server has no spam score for the message.
 
-A forwarded message shows a small **Forwarded** badge next to the spam score.
+**Answered** and **Forwarded** appear as badges next to the spam score. Click either badge to open a table of related replies or forwards, then click a subject to open that message. Mailwoman's native mail engine records links to sent copies even across conversations. Older messages and other mail providers use the available conversation and reference headers.
+
+If you have unfinished reply drafts for a message, the **Related reply drafts** card lets you view, open, or discard each draft separately.
 
 A message can carry chips that the sender asked for:
 

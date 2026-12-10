@@ -1,4 +1,5 @@
 import {nativeReadIntentHeaders} from './nativeReadIntent.ts';
+import {createsSubmission} from './jmapReadOnly.ts';
 import {ApiError,NetworkError,terminalActionError,type ApiErrorDetails} from './errors.ts';
 export {ApiError,NetworkError,type ApiErrorDetails} from './errors.ts';
 import { withLoginTimeout } from './loginTimeout.ts';
@@ -480,6 +481,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
     },
     jmap(body, opts) {
       const text = JSON.stringify(body);
+      const submitsMessage=createsSubmission(body);
       const size = new TextEncoder().encode(text).length;
       const keepalive = opts?.keepalive === true && keepaliveInFlight + size <= KEEPALIVE_BUDGET;
       if (keepalive) keepaliveInFlight += size;
@@ -493,7 +495,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
             ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
             ...(keepalive ? { keepalive: true } : {}),
             ...(opts?.pace === 'background' ? { pace: 'background' as const } : {}),
-            ...(key !== undefined ? keyedWrite(key, opts?.onSlow ? { onSlow: opts.onSlow } : {}) : {}),
+            ...(key !== undefined ? keyedWrite(key, {...(opts?.onSlow?{onSlow:opts.onSlow}:{}),...(submitsMessage?{timeoutMs:90_000}:{})}) : {}),
           });
           let res = await send();
           for (const wait of JMAP_BUSY_RETRY_MS) {

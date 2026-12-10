@@ -375,6 +375,23 @@ describe('outbox slice', () => {
     });
   });
 
+  it('announces an ambiguous result only after the send stops being active', async () => {
+    const rows=[sub('active')];
+    vi.mocked(notifyEvent).mockClear();
+    await withOutbox(rows,async o=>{
+      await o.refreshOutbox();
+      rows[0]=sub('active',{undoStatus:'final',mailwomanSending:true});
+      await o.refreshOutbox();
+      expect(outboxStateOf(o.outbox()[0]!)).toBe('sending');
+      expect(o.cancelableOutbox()).toEqual([]);
+      expect(notifyEvent).not.toHaveBeenCalled();
+      rows[0]=sub('active',{undoStatus:'final',mailwomanDeliveryUncertain:true});
+      await o.refreshOutbox();
+      await o.refreshOutbox();
+      expect(notifyEvent).toHaveBeenCalledExactlyOnceWith('failed',expect.stringContaining('Check Sent'),'error','submission:active:uncertain');
+    });
+  });
+
   it('loads sending identities', async () => {
     await withOutbox([], async (o) => {
       await o.loadIdentities();

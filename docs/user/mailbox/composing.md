@@ -26,6 +26,10 @@ Choose **Compose** in the sidebar to write a new message. It opens in its own ta
 4. Click in the text area and write the message. The ribbon above it holds the formatting tools ([The editor ribbon](#the-editor-ribbon)).
 5. Choose **Send**.
 
+Typing in the message body collapses the address header and temporarily hides the workspace tabs and quick actions. Scroll up in the editor or select **Show composer controls** in the status bar to bring them back. Turn off **Focus on the message while typing** in **Settings → Mail → Composing and replies** to keep those controls on screen.
+
+Use **Ctrl+B**, **Ctrl+I** and **Ctrl+U** (**Command** on macOS) for bold, italic and underline in formatted messages. Right-click selected text for formatting or clipboard actions. The editor can close paired punctuation as you type and create the next list item when you press Enter. Each behavior has its own switch under **Composing and replies**.
+
 After you choose **Send** the message waits in your **Outbox** before it leaves, so you can still change your mind. The wait is the undo window, 10 seconds by default; you can change it in **Composing and replies** in Settings ([`mail.send.recallDelaySeconds`](/admin/settings#mail.send.recallDelaySeconds), [Mail settings](/user/settings/mail)). **Recall** at the top right of the window lists messages that are still held, and cancels them. Messages that have already been delivered cannot be recalled.
 
 ## Recipients

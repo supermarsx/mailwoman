@@ -2110,6 +2110,72 @@ mod tests {
         assert_submission_hold(&store().await).await;
     }
 
+    #[tokio::test]
+    async fn message_relations_only_link_confirmed_visible_copies_for_the_owner() {
+        let s = store().await;
+        let (account, mailbox, source) = seed_msg(&s).await;
+        let (_, _, foreign_source) = seed_msg(&s).await;
+        let sent = s
+            .upsert_message(&MessageUpsert {
+                account_id: &account,
+                mailbox_id: &mailbox,
+                uid: 6,
+                uidvalidity: 100,
+                message_id: Some("<sent@x>"),
+                thread_id: None,
+                internaldate: None,
+                size: 12,
+                flags_json: "[]",
+                envelope: None,
+                blob_ref: None,
+            })
+            .await
+            .unwrap();
+        let row = SubmissionRow {
+            id: "relation-test".into(),
+            account_id: account.clone(),
+            email_id: sent.clone(),
+            identity_id: None,
+            send_at: None,
+            undo_status: "pending".into(),
+            hold_seconds: 30,
+            created_at: "2026-07-01T10:00:00Z".into(),
+        };
+        s.insert_submission(&row).await.unwrap();
+        let sources = serde_json::json!([[source, "forwarded"], [foreign_source, "forwarded"]]);
+        let query = |source| s.related_sent_ids(&account, source, "forwarded", 100);
+        let record =
+            || s.record_message_relations(&account, &row.id, &sent, "sending:proof", &sources);
+        record().await.unwrap();
+        assert!(query(&source).await.unwrap().is_empty());
+        assert!(
+            s.claim_submission_attempt(&row, None, None, "sending:proof")
+                .await
+                .unwrap()
+        );
+        assert!(
+            s.accept_submission_attempt(&row.id, "sending:proof")
+                .await
+                .unwrap()
+        );
+        record().await.unwrap();
+        record().await.unwrap();
+        assert_eq!(query(&source).await.unwrap(), vec![sent]);
+        assert!(query(&foreign_source).await.unwrap().is_empty());
+        assert!(
+            s.related_sent_ids(&account, &source, "answered", 100)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        q("UPDATE mailboxes SET role = 'trash' WHERE id = ?1")
+            .bind(mailbox.as_str())
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        assert!(query(&source).await.unwrap().is_empty());
+    }
+
     /// The Postgres half, env-gated like the other legs in this module.
     #[tokio::test]
     async fn postgres_submission_hold_and_release() {

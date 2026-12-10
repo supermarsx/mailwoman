@@ -1,6 +1,7 @@
 import {attachDomMentions,MENTION_FRAME_STYLE} from '../../modules/mentions/domMentions.ts';
 import type {MentionSource} from '../../modules/mentions/mentionSource.ts';
-import {createEffect,createSignal,on,onCleanup,onMount,useContext,type JSX} from 'solid-js';
+import {createEffect,createMemo,createSignal,on,onCleanup,onMount,useContext,type JSX} from 'solid-js';
+import {attachTypingFocusGestures,type TypingFocusGestures} from './typingFocus.ts';
 import {AppContext} from '../../state/context.ts';
 import type {ComposeBackground} from '../../theme/appearance.ts';
 import {cssColorHex,readableColor,surfaceTone,toggledBackground,UNREADABLE_BELOW,contrastRatio} from './messageBackground.ts';
@@ -18,9 +19,16 @@ import {stripEditorMarkers} from './htmlMessage.ts';
 import {createNativeHtmlCommands} from './nativeHtmlCommands.ts';
 import {createNativeFormat,type NativePaint} from './nativeFormatCommands.ts';
 import {createPainter} from './FormatControls.tsx';
-import {useComposeFeature} from './composeFeatures.ts';
-import {isClearKey,isGrowKey,isShrinkKey,mergeFormatting,type PasteMode} from './formatModel.ts';
-import {resolveStyle,isStyleSet,type StyleSet} from './styleModel.ts';
+import {composeFeatureOn,useComposeFeature} from './composeFeatures.ts';
+import {mergeFormatting,type PasteMode} from './formatModel.ts';
+import {isStyleSet,type StyleSet} from './styleModel.ts';
+import {autoPairsOn,continueListsOn,officeShortcutsOn} from './editingPreferences.ts';
+import {isBrowserFormatKey,isPairKey,pairForKey} from './typedPairs.ts';
+import {createEditorContextMenu} from './editorContextMenu.ts';
+import {attachNativeShortcuts,forwardKeyToFrame,type NativeShortcutAttachment} from './shortcuts/attachNative.ts';
+import {bodyKeymap} from './shortcuts/features.ts';
+import {ComposeShortcutLayer,type ShortcutLayerApi} from './shortcuts/ComposeShortcutLayer.tsx';
+import {nativeFindEngine} from './shortcuts/nativeFind.ts';
 import {settings} from '../../api/settings.ts';
 import {materializeLists,dematerializeLists} from './listMarkers.ts';
 import LIST_CSS from './compose-lists.css?raw';
@@ -41,7 +49,7 @@ const FRAME_DOCUMENT='<!doctype html><html data-mw-native-document="true"><head>
  * document, while sandbox and CSP prohibit every child script. Message viewers
  * keep their separate opaque-origin sandbox. Clipboard/drop HTML is sanitized
  * before insertion, so it cannot briefly load resources before being cleaned. */
-export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;spellcheckLanguage?:()=>string|undefined;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void;viewOptions?:NativeViewOptions} & DefaultFontOptions):JSX.Element {
+export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;spellcheckLanguage?:()=>string|undefined;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onLinkRequest?:(selectedText:string)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void;viewOptions?:NativeViewOptions;typingGestures?:TypingFocusGestures|undefined} & DefaultFontOptions):JSX.Element {
  let frame!:HTMLIFrameElement,editor:HTMLDivElement|undefined,disposed=false,documentRevision=0,changed=false,focusPending=false;
  let styles:string[]=[],viewTimer:ReturnType<typeof setTimeout>|undefined,viewSheet:CSSStyleSheet|undefined,viewSheetDoc:Document|undefined;let undoListeners=()=>{};let pending:Promise<void>=Promise.resolve();let editRevision=0;
  let restoredView=false;
@@ -71,10 +79,20 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  let history:string[]=[];
  const commands=createNativeHtmlCommands({root:()=>editor,change:()=>emit(),selection:()=>setVersion(value=>value+1),replaceNode:(from,to)=>{const original=originals.get(from);if(original)originals.set(to,original);}});
  const format=createNativeFormat(commands);
- const stepOn=useComposeFeature('format.fontSizeStep'),indentOn=useComposeFeature('format.indent'),clearOn=useComposeFeature('format.clearFormatting'),supOn=useComposeFeature('format.superscript'),subOn=useComposeFeature('format.subscript'),stylesOn=useComposeFeature('format.stylesRibbon'),fontOn=useComposeFeature('format.fontDialog');
+ const indentOn=useComposeFeature('format.indent');
+ const keyBindings=createMemo(()=>bodyKeymap('html',composeFeatureOn));
+ let shortcutLayer:ShortcutLayerApi|undefined;
+ let shortcuts:NativeShortcutAttachment|undefined;
  const [fontRequest,setFontRequest]=createSignal(0);
+ const [linkRequest,setLinkRequest]=createSignal(0);
  const styleSet=():StyleSet=>{const value=settings()['compose.styles.defaultSet']?.value;return isStyleSet(value)?value:'default';};
  const painter=createPainter<NativePaint>({capture:()=>format.capture(),apply:value=>format.applyPaint(value)});
+ const textMenu=createEditorContextMenu({
+  scope:()=>String(documentRevision),ownerDocument:()=>frame?.ownerDocument,
+  commands:()=>shortcuts?.commands,selected:()=>Boolean(commands.range()&&!commands.range()?.collapsed),
+  focus:focusEditor,clipboard:action=>clipboard(action),
+  selectAll:()=>{if(editor){const range=editor.ownerDocument.createRange();range.selectNodeContents(editor);commands.setRange(range);}},
+ });
  let finishReady!:()=>void;
  const admitted=new Promise<void>(resolve=>{finishReady=resolve;});
  function answerBlock():HTMLParagraphElement|null {return props.reply?editor?.querySelector(':scope > p, :scope > .mw-email-body > p')??null:null;}
@@ -283,21 +301,54 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
   }catch(error){if(!disposed)setError(t('mail-editor-clipboard-unavailable'));if(action==='paste')throw error;}
  }
  function clipboard(action:'copy'|'cut'|'paste',mode:PasteMode='keep'):Promise<void>{const prior=pending,work=performClipboard(action,mode);if(action==='paste'){pending=Promise.all([prior,work]).then(()=>undefined);void pending.catch(()=>undefined);}return work.catch(()=>undefined);}
+ function pairKey(event:KeyboardEvent):boolean {
+  if(!isPairKey(event.key)||!autoPairsOn()||shortcuts?.commands.composing())return false;
+  commands.remember();
+  const range=commands.range(),doc=editor?.ownerDocument;
+  if(!range||!doc||commands.current()?.closest('code,pre'))return false;
+  const {startContainer,endContainer,startOffset,endOffset}=range;
+  const before=startContainer.nodeType===3?(startContainer.textContent??'').charAt(startOffset-1):'';
+  const after=endContainer.nodeType===3?(endContainer.textContent??'').charAt(endOffset):'';
+  const edit=pairForKey(event,!range.collapsed,before,after);
+  if(!edit)return false;
+  if(edit.kind==='move'){
+   range.setStart(endContainer,endOffset+1);range.collapse(true);commands.setRange(range);
+  }else if(range.collapsed){
+   const pair=doc.createTextNode(edit.open+edit.close);range.insertNode(pair);range.setStart(pair,1);range.collapse(true);
+   commands.setRange(range);commands.commit();
+  }else{
+   const end=range.cloneRange(),start=range.cloneRange(),close=doc.createTextNode(edit.close),open=doc.createTextNode(edit.open);
+   end.collapse(false);end.insertNode(close);start.collapse(true);start.insertNode(open);
+   range.setStartAfter(open);range.setEndBefore(close);commands.setRange(range);commands.commit();
+  }
+  return true;
+ }
+ function addListLineBreak(doc:Document):boolean {
+  if(continueListsOn())return false;
+  commands.remember();
+  const range=commands.range(),item=commands.current()?.closest('li');
+  if(!range||!item?.contains(range.commonAncestorContainer))return false;
+  const line=doc.createElement('br');
+  range.deleteContents();range.insertNode(line);range.setStartAfter(line);range.collapse(true);
+  commands.setRange(range);commands.commit();return true;
+ }
  function loaded():void {
   const doc=frame.contentDocument;if(!doc||disposed||doc.documentElement.getAttribute('data-mw-native-document')!=='true')return;
   if(editor?.ownerDocument===doc&&editor.isConnected)return;
   undoListeners();restoredView=false;editor=doc.createElement('div');editor.id='mw-native-editor';editor.contentEditable='true';editor.tabIndex=0;editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label',t('mail-compose-body'));editor.style.zoom=String(zoom()/100);doc.body.replaceChildren(editor);
-  const input=()=>{commands.remember();emit();};const paste=(event:Event)=>insert(event as ClipboardEvent);const drop=(event:Event)=>{const dragEvent=event as DragEvent;const range=doc.caretRangeFromPoint?.(dragEvent.clientX,dragEvent.clientY);if(range){const selection=doc.getSelection();selection?.removeAllRanges();selection?.addRange(range);}insert(dragEvent);};
+  const input=()=>{commands.remember();emit();};const paste=(event:ClipboardEvent)=>insert(shortcuts?.pasteEvent(event)??event);const drop=(event:Event)=>{const dragEvent=event as DragEvent;const range=doc.caretRangeFromPoint?.(dragEvent.clientX,dragEvent.clientY);if(range){const selection=doc.getSelection();selection?.removeAllRanges();selection?.addRange(range);}insert(dragEvent);};
   const before=(event:Event)=>{const type=(event as InputEvent).inputType;if(['insertFromPaste','insertFromDrop'].includes(type))event.preventDefault();if(type==='historyUndo'||type==='historyRedo'){event.preventDefault();moveHistory(type==='historyUndo'?-1:1);}};
   const key=(event:KeyboardEvent)=>{
+   if(event.defaultPrevented||event.isComposing||shortcuts?.commands.composing())return;
+   if(event.ctrlKey||event.metaKey||event.altKey||event.key==='Tab'||event.key==='ContextMenu'||event.key==='F10')commands.remember();
+   if(editor)textMenu.onKeyDown(event,editor,frame);
+   if(event.defaultPrevented)return;
    if(event.key==='Escape'&&painter.sticky()){painter.cancel();event.preventDefault();return;}
-   if(stepOn()&&(isGrowKey(event)||isShrinkKey(event))){event.preventDefault();commands.remember();format.stepFont(isGrowKey(event)?1:-1);return;}
-   if(clearOn()&&isClearKey(event)){event.preventDefault();commands.remember();format.clear('all');return;}
-   if((event.ctrlKey||event.metaKey)&&!event.altKey&&(event.key==='='||event.key==='+')){const sup=event.key==='+';if(sup?supOn():subOn()){event.preventDefault();commands.remember();format.toggleEffect(sup?'superscript':'subscript');return;}}
-   if((event.ctrlKey||event.metaKey)&&stylesOn()&&((event.altKey&&!event.shiftKey&&/^[0-6]$/.test(event.key))||(event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='n'))){const id=event.key.toLowerCase()==='n'||event.key==='0'?'normal':`heading${event.key}`;const set=styleSet();const found=resolveStyle(set,[],id);if(found){event.preventDefault();commands.remember();format.applyStyle(found);return;}}
-   if(event.key.toLowerCase()==='d'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&fontOn()){event.preventDefault();commands.remember();setFontRequest(value=>value+1);return;}
-   if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&indentOn()&&commands.current()?.closest('li')){event.preventDefault();commands.remember();format.indent(event.shiftKey?-1:1);return;}
+   if((!officeShortcutsOn()&&isBrowserFormatKey(event))||pairKey(event)){event.preventDefault();return;}
+   if(event.key==='Enter'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&addListLineBreak(doc)){event.preventDefault();return;}
+   if(!officeShortcutsOn()&&event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&indentOn()&&commands.current()?.closest('li')){event.preventDefault();commands.remember();format.indent(event.shiftKey?-1:1);return;}
    if(!(event.ctrlKey||event.metaKey)||event.altKey)return;if(event.key.toLowerCase()==='z'||event.key.toLowerCase()==='y'){event.preventDefault();moveHistory(event.key.toLowerCase()==='y'||event.shiftKey?1:-1);}};
+  const contextMenu=(event:MouseEvent)=>{if(editor&&editor.contains(event.target as Node)){commands.remember();textMenu.open(event,editor,frame);}};
   const positionChanged=()=>{if(restoredView)props.viewOptions?.onPosition();};
   const selection=()=>{commands.remember();positionChanged();};
   doc.addEventListener('scroll',positionChanged,{passive:true});
@@ -309,8 +360,19 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
   const focus=(event:Event)=>{if(editor&&event.target&&editor.contains(event.target as Node)&&doc.activeElement!==editor)editor.focus({preventScroll:true});};
   const copy=(event:ClipboardEvent)=>{const selection=doc.getSelection();if(!editor||!event.clipboardData||!selection?.rangeCount||selection.isCollapsed)return;const range=selection.getRangeAt(0);if(!editor.contains(range.commonAncestorContainer))return;const inert=doc.implementation.createHTMLDocument(''),container=inert.createElement('div');container.append(inert.importNode(range.cloneContents(),true));container.querySelectorAll('[data-mw-vc]').forEach(shown=>shown.removeAttribute('data-mw-vc'));container.querySelectorAll('[data-mw-ph]').forEach(placeholder=>placeholder.removeAttribute('data-mw-ph'));const sourceImages=Array.from(editor.querySelectorAll('img')).filter(image=>range.intersectsNode(image));Array.from(container.querySelectorAll('img')).forEach((image,index)=>{const source=sourceImages[index];const src=source?originals.get(source)?.get('src'):undefined;if(src)image.setAttribute('src',src);});event.clipboardData.setData('text/html',styles.map(style=>`<style>${style}</style>`).join('')+container.innerHTML);event.clipboardData.setData('text/plain',selection.toString());event.preventDefault();if(event.type==='cut'){doc.execCommand('delete');emit();}};
   doc.addEventListener('input',input);doc.addEventListener('paste',paste);doc.addEventListener('drop',drop);doc.addEventListener('beforeinput',before);doc.addEventListener('click',click);doc.addEventListener('pointerdown',focus);doc.addEventListener('copy',copy);doc.addEventListener('cut',copy);doc.addEventListener('selectionchange',selection);doc.addEventListener('keydown',key);const release=()=>{if(painter.sticky()&&!doc.getSelection()?.isCollapsed){commands.remember();painter.apply();}};doc.addEventListener('mouseup',release);
+  doc.addEventListener('contextmenu',contextMenu);
   const stopMentions=props.mentions&&editor?attachDomMentions(editor,props.mentions,emit):()=>undefined;
-  undoListeners=()=>{stopMentions();doc.removeEventListener('mouseup',release);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('drop',drop);doc.removeEventListener('beforeinput',before);doc.removeEventListener('click',click);doc.removeEventListener('pointerdown',focus);doc.removeEventListener('copy',copy);doc.removeEventListener('cut',copy);doc.removeEventListener('selectionchange',selection);doc.removeEventListener('keydown',key);doc.removeEventListener('scroll',positionChanged);};
+  const stopTypingFocus=props.typingGestures?attachTypingFocusGestures(doc,props.typingGestures):undefined;
+  shortcuts=attachNativeShortcuts(doc,{
+   commands,format,enabled:officeShortcutsOn,keymap:keyBindings,styleSet,
+   forward:forwardKeyToFrame(frame),paste:mode=>void clipboard('paste',mode),
+   ui:{
+    requestLink:request=>shortcutLayer?.ui.requestLink(request),
+    openFontDialog:()=>setFontRequest(value=>value+1),openFindReplace:()=>shortcutLayer?.ui.openFindReplace(),
+    report:message=>shortcutLayer?.ui.report(message),dateTimeText:()=>shortcutLayer?.ui.dateTimeText()??'',
+   },
+  });
+  undoListeners=()=>{shortcuts?.detach();shortcuts=undefined;stopTypingFocus?.();stopMentions();textMenu.close(false);doc.removeEventListener('contextmenu',contextMenu);doc.removeEventListener('mouseup',release);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('drop',drop);doc.removeEventListener('beforeinput',before);doc.removeEventListener('click',click);doc.removeEventListener('pointerdown',focus);doc.removeEventListener('copy',copy);doc.removeEventListener('cut',copy);doc.removeEventListener('selectionchange',selection);doc.removeEventListener('keydown',key);doc.removeEventListener('scroll',positionChanged);};
   loadDocument();history=[props.html];setHistoryIndex(0);setHistoryLength(1);if(props.bookmark)restoreBookmark(props.bookmark);restoreViewPosition();setReady(true);finishReady();if(focusPending)focusEditor();
  }
  createEffect(()=>{version();if(editor)void ensureBundledFontPreview(editor);});
@@ -320,5 +382,10 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  onMount(()=>{const root=frame.ownerDocument.documentElement,observer=new MutationObserver(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});observer.observe(root,{attributes:true});onCleanup(()=>observer.disconnect());});
  onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark,position:viewPosition,insertHtml:value=>{restoreForInsert();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);}};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
  onCleanup(()=>{disposed=true;if(viewTimer!==undefined)clearTimeout(viewTimer);finishReady();undoListeners();});
- return <div class={css.visual}><NativeHtmlRibbon defaultFont={props.defaultFont} saveFont={props.saveFont} canSaveFont={props.canSaveFont} commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={setZoom} view={()=>({dark:dark(),markers:markers(),zoom:zoom()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else toggleMarkers();}}/><iframe ref={frame} class={css.frame} data-surface={background()} title={t('mail-compose-html-visual')} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcdoc={FRAME_DOCUMENT} onLoad={loaded}/><span role="status">{error()|| (failed()?t('mail-compose-html-failed'):'')}</span></div>;
+ return <div class={css.visual}><NativeHtmlRibbon defaultFont={props.defaultFont} saveFont={props.saveFont} canSaveFont={props.canSaveFont} commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} linkDialogRequest={linkRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={setZoom} view={()=>({dark:dark(),markers:markers(),zoom:zoom()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else toggleMarkers();}}/>
+  <ComposeShortcutLayer engine={nativeFindEngine(commands)} focusBody={focusEditor} version={version}
+    register={layer=>{shortcutLayer=layer;}} openFontDialog={()=>setFontRequest(value=>value+1)}
+    requestLink={({selectedText,edit})=>{if(edit&&props.onLinkClick)props.onLinkClick(edit);else if(props.onLinkRequest)props.onLinkRequest(selectedText);else setLinkRequest(value=>value+1);}}/>
+  <iframe ref={frame} class={css.frame} data-surface={background()} title={t('mail-compose-html-visual')} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcdoc={FRAME_DOCUMENT} onLoad={loaded}/>
+  {textMenu.menu()}<span role="status">{error()|| (failed()?t('mail-compose-html-failed'):'')}</span></div>;
 }

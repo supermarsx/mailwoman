@@ -10,12 +10,88 @@ import type {ContextAction} from './ContextMenu.tsx';
 import {Icon} from './Icon.tsx';
 import {t} from '../i18n';
 import {formatDateWith} from '../i18n/format.ts';
+import {fetchRelatedMessages,type RelatedMessageKind} from './messageRelations.ts';
 import './conversation.css.ts';
 import './sweepDialog.css.ts';
 
-function ConversationDialog(props:{onClose:()=>void;children:JSX.Element}):JSX.Element{
+function ConversationDialog(props:{onClose:()=>void;title?:string;children:JSX.Element}):JSX.Element{
  let dialog!:HTMLDivElement;onMount(()=>onCleanup(wireDialogFocus(dialog,props.onClose)));
- return <Portal><div ref={dialog} class="sweep__backdrop" role="dialog" aria-modal="true" aria-label={t('mail-conversation-title')} tabindex="-1"><section class="sweep conversation"><header class="sweep__header"><h2>{t('mail-conversation-title')}</h2><button type="button" class="btn btn--ghost" aria-label={t('mail-compose-close')} onClick={props.onClose}><Icon name="close"/></button></header>{props.children}</section></div></Portal>;
+ const title=()=>props.title??t('mail-conversation-title');
+ return <Portal><div ref={dialog} class="sweep__backdrop" role="dialog" aria-modal="true" aria-label={title()} tabindex="-1"><section class="sweep conversation"><header class="sweep__header"><h2>{title()}</h2><button type="button" class="btn btn--ghost" aria-label={t('mail-compose-close')} onClick={props.onClose}><Icon name="close"/></button></header>{props.children}</section></div></Portal>;
+}
+
+function ConversationRows(props:{messages:readonly Email[];current?:string|undefined;outgoing?:boolean;onOpen:(id:string)=>void}):JSX.Element{
+ const app=useApp();
+ return <div class="conversation__scroll">
+  <table class="conversation__members">
+   <thead><tr><th scope="col">{t('mail-subject')}</th><th scope="col">{t(props.outgoing?'mail-compose-to':'mail-from')}</th><th scope="col">{t('mail-date')}</th></tr></thead>
+   <tbody><For each={props.messages}>{message=>
+    <tr classList={{'conversation__current':message.id===props.current}}>
+     <td>
+      <button type="button" class="btn btn--ghost conversation__subject"
+       aria-current={message.id===props.current?'true':undefined} onClick={()=>props.onOpen(message.id)}>
+       <bdi>{message.subject||t('mail-no-subject')}</bdi>
+      </button>
+      <small class="conversation__folders">
+       <For each={Object.keys(message.mailboxIds??{})}>{id=>
+        <bdi>{app.mailboxes().find(box=>box.id===id)?.name??t('mail-conversation-other-folder')}</bdi>
+       }</For>
+      </small>
+     </td>
+     <td><bdi>{(props.outgoing?message.to:message.from)?.map(address=>address.name||address.email).join(', ')}</bdi></td>
+     <td><Show when={props.outgoing?(message.sentAt??message.receivedAt):message.receivedAt}>{date=>
+      <time dateTime={date()}>{formatDateWith(date(),{dateStyle:'medium',timeStyle:'short'})}</time>
+     }</Show></td>
+    </tr>
+   }</For></tbody>
+  </table>
+ </div>;
+}
+
+/** Related-message badges do their lookup only when activated. */
+export function createRelatedMessages(props:{email:()=>Email|null;active:()=>boolean}){
+ const app=useApp();
+ const [kind,setKind]=createSignal<RelatedMessageKind>();
+ const [result,setResult]=createSignal<{messages:Email[];hasMore:boolean}>();
+ const [busy,setBusy]=createSignal(false),[error,setError]=createSignal(false);
+ let request:AbortController|undefined;
+ function close():void {
+  request?.abort();request=undefined;
+  setKind(undefined);setBusy(false);setError(false);setResult(undefined);
+ }
+ const messageId=createMemo(()=>props.email()?.id);
+ createEffect(()=>{messageId();props.active();untrack(close);});
+ onCleanup(observePreferenceAccount(close));
+ onCleanup(close);
+ async function open(chosen:RelatedMessageKind):Promise<void>{
+  const owner=preferenceAccount(),email=props.email();
+  if(!owner||owner.id!==app.accountId()||!email||!props.active())return;
+  close();
+  const controller=new AbortController();request=controller;
+  const current=()=>request===controller&&preferenceAccountIsCurrent(owner)&&app.accountId()===owner.id&&messageId()===email.id&&props.active();
+  setKind(chosen);setBusy(true);
+  try{
+   const sent=new Set(app.mailboxes().filter(box=>box.role==='sent').map(box=>box.id));
+   const page=await fetchRelatedMessages(createConfiguredClient(),owner.id,email,chosen,sent,controller.signal);
+   if(current())setResult(page);
+  }catch{if(current())setError(true);}
+  finally{if(current())setBusy(false);}
+ }
+ const dialog=():JSX.Element=>(
+  <Show when={kind()}>{selected=>
+   <ConversationDialog onClose={close} title={t(selected()==='replies'?'mail-related-replies':'mail-related-forwards')}>
+    <Show when={busy()}><p role="status">{t('mail-context-searching')}</p></Show>
+    <Show when={error()}><p role="alert">{t('mail-conversation-error')}</p><button class="btn" onClick={()=>void open(selected())}>{t('common-retry')}</button></Show>
+    <Show when={result()}>{page=><>
+     <Show when={page().messages.length>0} fallback={<p>{t(selected()==='replies'?'mail-context-reply-not-found':'mail-context-forward-not-found')}</p>}>
+      <ConversationRows messages={page().messages} outgoing onOpen={id=>{close();void app.openMessage(id);}}/>
+     </Show>
+     <Show when={page().hasMore}><p>{t('mail-related-messages-more')}</p></Show>
+    </>}</Show>
+   </ConversationDialog>
+  }</Show>
+ );
+ return {open,dialog};
 }
 
 /** Last known thread size per account+thread: the button keeps its last value while the size is looked up again (no unmount/remount, no flicker). */
@@ -64,36 +140,11 @@ export function createConversation(props:{threadId:()=>string|undefined;messageI
      {value=><p>{t('mail-conversation-count',{loaded:messages().length,total:value().total})}</p>}
     </Show>
     <Show when={messages().length>0}>
-     <div class="conversation__scroll">
-      <table class="conversation__members">
-       <thead><tr><th scope="col">{t('mail-subject')}</th><th scope="col">{t('mail-from')}</th><th scope="col">{t('mail-date')}</th></tr></thead>
-       <tbody>
-        <For each={messages()}>{message=>(
-         <tr classList={{'conversation__current':message.id===props.messageId()}}>
-          <td>
-           <button type="button" class="btn btn--ghost conversation__subject"
-            aria-current={message.id===props.messageId()?'true':undefined} onClick={()=>{
-             setOpen(false);
-             if(props.onOpenMessage)props.onOpenMessage(message.id);
-             else void app.openMessage(message.id);
-            }}>
-            <bdi>{message.subject||t('mail-no-subject')}</bdi>
-           </button>
-           <small class="conversation__folders">
-            <For each={Object.keys(message.mailboxIds??{})}>{id=>(
-             <bdi>{app.mailboxes().find(box=>box.id===id)?.name??t('mail-conversation-other-folder')}</bdi>
-            )}</For>
-           </small>
-          </td>
-          <td><bdi>{message.from?.map(sender=>sender.name||sender.email).join(', ')}</bdi></td>
-          <td><Show when={message.receivedAt}>{date=>(
-           <time dateTime={date()}>{formatDateWith(date(),{dateStyle:'medium',timeStyle:'short'})}</time>
-          )}</Show></td>
-         </tr>
-        )}</For>
-       </tbody>
-      </table>
-     </div>
+     <ConversationRows messages={messages()} current={props.messageId()} onOpen={id=>{
+      setOpen(false);
+      if(props.onOpenMessage)props.onOpenMessage(id);
+      else void app.openMessage(id);
+     }}/>
     </Show>
     <Show when={busy()}><p role="status">{t('mail-conversation-loading')}</p></Show>
     <Show when={missing()}><p role="status">{t('mail-conversation-missing',{count:missing()})}</p></Show>

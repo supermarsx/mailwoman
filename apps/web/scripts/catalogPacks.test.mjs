@@ -174,4 +174,6 @@ test('emitted packs remove source-only comments while preserving Fluent patterns
  const pack=buildPacks(new Map([['en',new Map([['fixture',source]])]])).find(pack=>pack.kind==='app');
  assert.equal(pack.files.fixture,source.split('\n').filter(line=>!line.startsWith('#')).join('\n'));
  assert.ok(!pack.files.fixture.includes('# Translator'));assert.ok(pack.files.fixture.includes('.title = Keep this attribute'));
+ const windows=buildPacks(new Map([['en',new Map([['fixture',source.replaceAll('\n','\r\n')]])]])).find(pack=>pack.kind==='app');
+ assert.deepEqual(windows,pack);
 });

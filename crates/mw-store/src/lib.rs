@@ -129,6 +129,7 @@ pub use upstream_outbox::{
 mod account_query;
 mod cache;
 pub use admin_accounts::{AdminAccountRow, AdminRoleGrant, AdminRoleRow, AdminSessionRow};
+mod message_relations;
 mod redact;
 mod seal;
 mod v2;

@@ -143,7 +143,7 @@ import { settings,settingsConfirmed,writeSetting } from '../api/settings.ts';
 import { themeCssVars } from '../theme/themeCssVars.ts';
 import { MessageLoading } from './MessageLoading.tsx';
 import { Icon } from './Icon.tsx';
-import * as replyStateCss from './replyState.css.ts';
+import {createRelatedMessages} from './Conversation.tsx';
 import { isDraftMessage } from './draftMessage.ts';
 import { RemoteChangeNotice } from './RemoteChangeNotice.tsx';
 import type { ReaderAppearance } from '../viewers/readerAppearance.ts';
@@ -799,6 +799,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const ribbonBridge=useCommandRibbon();
   const readerRibbonMode=()=>ribbonBridge?.enabled()===true&&ribbonBridge.active();
   const app = useApp();
+  const relatedMessages=createRelatedMessages({email:app.openEmail,active:()=>props.active!==false});
   const [browserOnline,setBrowserOnline]=createSignal(typeof navigator==='undefined'||navigator.onLine!==false);
   onMount(()=>{
     const update=():void=>{setBrowserOnline(navigator.onLine!==false);};
@@ -1756,10 +1757,25 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   );
                 }}
               </Show>
+              <Show when={isDraftMessage(email(),app.mailboxes())}>
+                <Show when={props.onEditDraft} fallback={<span class="mw-badge" role="img" aria-label={t('mail-draft-notice')} title={t('mail-draft-notice')} data-testid="reader-draft-notice"><Icon name="compose"/><span class="mw-badge__label">{t('mail-draft-notice')}</span></span>}>
+                  <span class="mw-badge mw-badge--group" role="group" aria-label={t('mail-draft-notice')} data-testid="reader-draft-notice">
+                    <button type="button" class="mw-badge__part" data-testid="reader-draft-notice-edit" aria-label={t('mail-draft-continue')} title={t('mail-draft-continue')} onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/><span class="mw-badge__label">{t('mail-draft-notice')}</span></button>
+                    <Show when={props.onDeleteDraft}>
+                      <button type="button" class="mw-badge__part mw-badge__part--action" data-testid="reader-draft-notice-delete" aria-label={t('mail-draft-delete')} title={t('mail-draft-delete')} onClick={()=>props.onDeleteDraft?.(email().id)}><Icon name="delete"/></button>
+                    </Show>
+                  </span>
+                </Show>
+              </Show>
+              <Show when={email().keywords?.['$answered']===true}>
+                <button type="button" class="mw-badge" aria-haspopup="dialog" aria-label={t('mail-show-related-replies')} title={t('mail-show-related-replies')} data-testid="reader-answered" onClick={()=>void relatedMessages.open('replies')}>
+                  <Icon name="reply"/><span class="mw-badge__label">{t('mail-answered')}</span>
+                </button>
+              </Show>
               <Show when={email().keywords?.['$forwarded']===true}>
-                <span class="mw-badge" role="img" aria-label={t('mail-forwarded')} title={t('mail-forwarded')} data-testid="reader-forwarded">
+                <button type="button" class="mw-badge" aria-haspopup="dialog" aria-label={t('mail-show-related-forwards')} title={t('mail-show-related-forwards')} data-testid="reader-forwarded" onClick={()=>void relatedMessages.open('forwards')}>
                   <Icon name="forward"/><span class="mw-badge__label">{t('mail-forwarded')}</span>
-                </span>
+                </button>
               </Show>
               <Show when={email().blobId && app.downloadUrl() && app.accountId()}><SpamScore sent={sentMessage()} menu={(chips)=><BadgeContextMenu badge="spam" sent={sentMessage()}>{chips}</BadgeContextMenu>} url={buildDownloadUrl(app.downloadUrl()!, {accountId:app.accountId()!,blobId:email().blobId!,name:'message.eml',mime:'message/rfc822'})} onHeaders={collectListHeaders}/></Show>
               <Show when={app.accountId()&&email().id}><MailingListBadge headers={currentListHeaders()} accountId={app.accountId()} sender={sender()} receivedAt={email().receivedAt} stats={listStats()} listCount={id=>listMessageCount(jmapClient,app.accountId()!,id)} onSearchSender={()=>app.searchMessages(serializeQuery(setField(EMPTY_QUERY,'from',sender())))} onMuteList={muteList} {...(props.onCompose?{onCompose:props.onCompose}:{})} onCleanup={()=>setCleanupOpen(true)} onSenderControl={async action=>(await onSenderControl({action,address:sender()})).updated} {...(props.onOpenSettings?{onOpenRules:()=>props.onOpenSettings?.('rules')}:{})}/></Show>
@@ -1791,18 +1807,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   </Suspense>
                 </div>
               }</Show>
-              <Show when={props.onEditDraft&&isDraftMessage(email(),app.mailboxes())}>
-                <div class={replyStateCss.notice} role="status" data-testid="reader-draft-notice">
-                  <span class={replyStateCss.noticeText}>{t('mail-draft-notice')}</span>
-                  <span class={replyStateCss.noticeActions}>
-                    <button type="button" class="btn" data-testid="reader-draft-notice-edit" aria-label={t('mail-draft-continue')} onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/>{t('common-edit')}</button>
-                    <Show when={props.onDeleteDraft}>
-                      <button type="button" class="btn btn--ghost" data-testid="reader-draft-notice-delete" aria-label={t('mail-draft-delete')} onClick={()=>props.onDeleteDraft?.(email().id)}><Icon name="delete"/>{t('common-delete')}</button>
-                    </Show>
-                  </span>
-                </div>
-              </Show>
-              <ReaderReplyState answered={email().keywords?.['$answered']===true} drafts={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
+              {relatedMessages.dialog()}
+              <ReaderReplyState drafts={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
               <Show when={!switching()}><AutoTagSection email={email()} /></Show>
             </header>
             <div class="reader__content" aria-busy={!contentPresented()}>

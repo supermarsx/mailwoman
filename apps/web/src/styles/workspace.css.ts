@@ -11,6 +11,14 @@ globalStyle(':root[data-reading-pane] .shell.workspace-shell',{'@media':{[deskto
 globalStyle(':root[data-reading-pane] .workspace-shell > .sidebar',{'@media':{[desktop]:{gridColumn:'1',gridRow:'1'}}});
 globalStyle('.mail-workspace',{display:'flex',flexDirection:'column',minWidth:0,minHeight:0,overflow:'hidden',gridColumn:'3 / -1',gridRow:'1',flex:'1 1 0'});
 globalStyle('.mail-workspace[hidden], .mail-workspace [hidden]',{display:'none'});
+globalStyle('.workspace-typing-chrome',{display:'grid',gridTemplateRows:'1fr',flexShrink:0,minInlineSize:0,
+  transition:'grid-template-rows 180ms ease, opacity 150ms ease',
+  '@media':{'(prefers-reduced-motion: reduce)':{transition:'none'}},
+});
+globalStyle(':root[data-reduced-motion] .workspace-typing-chrome',{transition:'none'});
+globalStyle('.workspace-typing-chrome[data-typing-focus]',{gridTemplateRows:'0fr',opacity:0,pointerEvents:'none'});
+globalStyle('.workspace-typing-chrome__rows',{minBlockSize:0,minInlineSize:0});
+globalStyle('.workspace-typing-chrome[data-typing-focus] > .workspace-typing-chrome__rows',{overflow:'clip'});
 globalStyle('.workspace-bar',{display:'flex',alignItems:'center',gap:'2px',padding:'2px 4px',flexShrink:0,borderBlockEnd:`${vars.border.hair} solid ${vars.color.border}`,overflowX:'auto','@media':{[fineDesktop]:{paddingBlock:'1px'}}});
 // Compact mail top bar (t38): 24px buttons with 2px padding on a fine pointer,
 // so the bar is 27px tall (26px + its rule). Touch keeps the 44px targets.

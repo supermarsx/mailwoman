@@ -6,7 +6,7 @@ import { diffReaderDocument, patchPrefixes } from '../viewers/readerPatch.ts';
 import { withBase } from '../api/basePath.ts';
 import {isNativeAuth,nativeServerBase} from '../api/serverAddress.ts';
 import {readerAddressContext,type ReaderAddressContext} from '../viewers/readerAddressContext.ts';
-import { t } from '../i18n/index.ts';
+import { loadCatalog,t } from '../i18n/index.ts';
 import { ReaderZoomBox } from './ReaderZoomBox.tsx';
 import {MessageLoading} from './MessageLoading.tsx';
 import './readerPane.css.ts';
@@ -19,6 +19,7 @@ function imageProgress(value:Record<string,unknown>):ReaderImageProgress|null {
 /** Only fixed hash-authorized handlers run; both frames retain opaque origins.
  * The Reader remounts this wrapper when message-link consent changes. */
 export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; bundledPlainFont?:boolean; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number,maxY?:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
+  onMount(()=>void loadCatalog('privacy'));
   let frame: HTMLIFrameElement | undefined;
   const newToken = ():string => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
   const [token,setToken] = createSignal(newToken());

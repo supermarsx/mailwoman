@@ -28,6 +28,16 @@ globalStyle(`.mail-workspace ${panel} ${strip}`, {
   overflowY: 'hidden',
 });
 
+globalStyle(`.mail-workspace ${strip}[data-compact-tabs]`, {
+  paddingBlock: '2px',
+});
+globalStyle(`.mail-workspace ${strip}[data-compact-tabs] .subtab`, {
+  paddingBlock: '1px',
+});
+globalStyle(`.mail-workspace ${strip}[data-compact-tabs] .subtab__label`, {
+  '@media': { '(pointer: fine)': { minHeight: '24px' } },
+});
+
 // The handle carries the active tab's title, so on a fine pointer it is 16px
 // rather than the bare 12px handle: the UI font's content box (Jost's ascent
 // plus descent is ~1.45em) must fit the line, or Firefox reports the clipped

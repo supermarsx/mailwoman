@@ -33,6 +33,8 @@ settings-bars-mail-top-bar = Barra de ferramentas do correio
 settings-bars-workspace-tabs = Separadores da área de trabalho
 settings-bars-mail-ribbon = Friso de correio
 settings-bars-composer-ribbon = Friso do editor
+settings-bars-hide-list-bars-on-scroll = Ocultar a pesquisa e as ações rápidas ao deslocar para baixo
+settings-bars-hide-list-bars-on-scroll-help = Desloque a lista de mensagens para cima para voltar a mostrar os controlos.
 settings-bars-mode-pinned = Sempre visível
 settings-bars-mode-auto = Ocultação automática
 

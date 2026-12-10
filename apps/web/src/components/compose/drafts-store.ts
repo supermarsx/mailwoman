@@ -18,7 +18,7 @@ const KEY = 'mw.compose.drafts.v2';
 const LEGACY_KEY='mw.compose.drafts.v1';
 const MAX_DRAFTS = 25;
 export const DRAFTS_CHANGED='mw:drafts-changed';
-export interface DraftChange {kind:'save'|'delete'|'clear';id?:string;accountId?:string;storageAuthority?:string}
+export interface DraftChange {kind:'save'|'delete'|'forget'|'clear';id?:string;accountId?:string;storageAuthority?:string}
 export interface DraftSource {emailId:string;keyword:'$answered'|'$forwarded'}
 export function isDraftSource(value:unknown):value is DraftSource {
   if(typeof value!=='object'||value===null)return false;
@@ -50,6 +50,7 @@ export interface StoredDraft {
   storageAuthority: string;
   /** Revision last confirmed by the account Drafts API; never inferred from a newer server copy. */
   serverRevision?: string;
+  serverOperationId?: string;
   serverStatus?:'saved'|'uncertain'|'refused';
   identityId?: string;
   fromOverride?: string;
@@ -170,6 +171,7 @@ function isDraft(d: unknown): d is StoredDraft {
     optional(r.fromOverride, value => typeof value === 'string' && value.length <= 254 && !/[\r\n]/.test(value)) &&
     optional(r.serverStatus,value=>value==='saved'||value==='uncertain'||value==='refused') &&
     optional(r.serverRevision, isString) &&
+    optional(r.serverOperationId, isString) &&
     optional(r.identityId, isString) &&
     optional(r.bodyFormat, value => value === 'plain' || value === 'html') &&
     optional(r.editorMode, value => value === 'rich' || value === 'html') &&
@@ -235,10 +237,10 @@ export function saveDraft(draft: StoredDraft, options?: { allowEmpty?: boolean }
 }
 
 /** Remove a draft by id (e.g. after it is sent or discarded). */
-export function deleteDraft(id: string, accountId: string | null,storageAuthority:string|null|undefined): void {
+export function deleteDraft(id: string, accountId: string | null,storageAuthority:string|null|undefined,options?:{localOnly:true}): void {
   if (!accountId||!storageAuthority) return;
   removeDraftPresentation({accountId, storageAuthority, draftId:id});
-  write(read().filter((d) => d.id !== id || d.accountId !== accountId || d.storageAuthority!==storageAuthority),{kind:'delete',id,accountId,storageAuthority});
+  write(read().filter((d) => d.id !== id || d.accountId !== accountId || d.storageAuthority!==storageAuthority),{kind:options?.localOnly?'forget':'delete',id,accountId,storageAuthority});
 }
 
 /** Remove every stored draft (logout: the next person at this browser must not

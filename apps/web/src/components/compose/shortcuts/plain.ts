@@ -15,11 +15,15 @@ import { buildKeymap, handleShortcutKey, type ComposeKeymap } from './keymap.ts'
 import { applyCase, nextCase } from './shared.ts';
 import { isTidyCommand, noCounts, tidyBlankLines, tidyQuotes, tidyReport, tidySpaces, tidySteps, type TidyCounts } from './tidy.ts';
 import type { CommandId, ComposeShortcutHost, EditorCommands } from './types.ts';
+import { isPairKey, pairForKey } from '../typedPairs.ts';
 
 export interface PlainShortcutOptions {
   host?: () => ComposeShortcutHost | undefined;
   featureOn?: (featureId: string) => boolean;
   keymap?: () => ComposeKeymap;
+  shortcuts?: () => boolean;
+  autoPairs?: () => boolean;
+  continueLists?: () => boolean;
   families?: () => AutoformatFamilies;
   lang?: () => string | undefined;
   openFindReplace?: () => void;
@@ -42,6 +46,17 @@ export function replaceText(area: HTMLTextAreaElement, from: number, to: number,
     area.dispatchEvent(new (doc.defaultView ?? window).Event('input', { bubbles: true }));
   }
   area.setSelectionRange(selectFrom, selectTo);
+}
+
+export function pairTextareaKey(area: HTMLTextAreaElement, event: KeyboardEvent): boolean {
+  if (!isPairKey(event.key)) return false;
+  const { selectionStart: from, selectionEnd: to, value } = area;
+  const edit = pairForKey(event, from !== to, value.charAt(from - 1), value.charAt(to));
+  if (!edit || (edit.kind === 'surround' && area.maxLength >= 0 && value.length + 2 > area.maxLength)) return false;
+  event.preventDefault();
+  if (edit.kind === 'move') area.setSelectionRange(to + 1, to + 1);
+  else replaceText(area, from, to, edit.open + value.slice(from, to) + edit.close, from + 1, to + 1);
+  return true;
 }
 
 const LIST_LINE = /^(\s*)(?:([-*+])|(\d{1,4})([.)]))(\s+)(.*)$/;
@@ -204,9 +219,10 @@ export function attachPlainShortcuts(area: HTMLTextAreaElement, options: PlainSh
   const families = (): AutoformatFamilies => options.families?.() ?? AUTOFORMAT_DEFAULTS;
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (handleShortcutKey(event, options.keymap?.() ?? fixed!, commands, options.host?.())) return;
+    if (options.shortcuts?.() !== false && handleShortcutKey(event, options.keymap?.() ?? fixed!, commands, options.host?.())) return;
+    if (options.autoPairs?.() && !commands.composing() && pairTextareaKey(area, event)) return;
     if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229 || commands.composing() || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    if (!families().blocks || !families().lists || area.selectionStart !== area.selectionEnd) return;
+    if (options.continueLists?.() === false || !families().blocks || !families().lists || area.selectionStart !== area.selectionEnd) return;
     const next = continueList(area.value, area.selectionStart);
     if (!next) return;
     event.preventDefault();

@@ -124,6 +124,7 @@ export const stateOf = styleVariants({
   uncertain: { borderColor: vars.color.accent, color: vars.color.accent },
   scheduled: {},
   holding: {},
+  sending: { borderColor: vars.color.accent, color: vars.color.accent },
   sent: { borderColor: vars.color.success, color: vars.color.success },
   canceled: { color: vars.color.textDim },
   failed: { borderColor: vars.color.danger, color: vars.color.danger },
