@@ -101,6 +101,29 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
                 .await
                 .unwrap()
         );
+        let other_mailbox = DraftSave {
+            account_id: "different-mailbox",
+            id: "different-mailbox-draft",
+            operation_id: "different-mailbox-operation",
+            ..claim
+        };
+        assert!(matches!(
+            store.claim_account_draft(&other_mailbox).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let listed: Value = client
+            .get(format!("{base}/api/account/drafts"))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let items = listed["items"].as_array().unwrap();
+        assert!(items.iter().any(|item| item["id"] == id));
+        assert!(items.iter().all(|item| item["accountId"] == account_id));
         assert!(mail.messages.lock().await.is_empty());
     }
     let eml = concat!(
@@ -269,6 +292,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let saved: Value = response.json().await.unwrap();
     assert_eq!(status, 200, "{saved}");
     assert_eq!(saved["status"], "saved");
+    assert_eq!(saved["operationId"], "operation-one");
     assert!(saved["revision"].is_string());
     assert!(saved["emailId"].is_string());
     assert_eq!(saved["state"]["to"], "incomplete, valid@example.test");
@@ -307,6 +331,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let loaded = client.get(&endpoint).send().await.unwrap();
     assert_eq!(loaded.headers()["cache-control"], "no-store");
     let loaded: Value = loaded.json().await.unwrap();
+    assert_eq!(loaded["operationId"], "operation-one");
     assert_eq!(loaded["state"]["bcc"], "private@example.test");
     assert_eq!(loaded["state"]["tagIds"], json!(["work"]));
     let email_id = saved["emailId"].as_str().unwrap();
@@ -453,6 +478,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
             .find(|item| item["id"] == format!("editor-{mode}"))
             .unwrap();
         assert_eq!(item["summary"]["source"], source);
+        assert!(item.get("operationId").is_none());
         assert!(item.get("backingDraftPresent").is_none());
         assert!(
             item.get("state").is_none(),

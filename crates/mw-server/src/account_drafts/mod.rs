@@ -154,13 +154,13 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
     };
     let items: Result<Vec<_>, _> = rows
         .iter()
+        .filter(|row| row.account_id == session.account_id)
         .map(|row| {
             let mut item = document(row, &authority, false)?;
             // A missing or moved copy can clear an activity indicator without
             // discarding the logical editor state. An unresolved check leaves
             // the indicator alone, as does a save whose outcome is uncertain.
-            if row.account_id == session.account_id
-                && let Some(id) = confirmed_backing_email(row)
+            if let Some(id) = confirmed_backing_email(row)
                 && let Some((mailbox, memberships)) = &backing
                 && memberships.get(id).is_none_or(|(actual, flags)| {
                     actual != mailbox
