@@ -8,7 +8,7 @@ import {createMailSlice} from './mail.ts';
 import type {Client,Me} from '../../api/client.ts';
 import {CAP_MAIL,type JmapRequest,type JmapResponse,type JmapSession} from '../../api/jmap-types.ts';
 import {activeLinkedMailbox,installLinkedMailbox,setPrimaryMailboxAuthority} from '../../api/linkedMailboxSession.ts';
-import {preferenceAccount,suspendAccountPreferences} from '../../api/accountPreferenceLifecycle.ts';
+import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} from '../../api/accountPreferenceLifecycle.ts';
 vi.mock('../../api/workspaceMail.ts',()=>({readLinkedMailboxIdentity:vi.fn(),readWorkspaceJmap:vi.fn()}));
 const {authorize}=vi.hoisted(()=>({authorize:vi.fn(async(id:string)=>({context:{linkId:id,accountId:'same',storageAuthority:'msa1_child_verified'}}))}));
 // `list` is what mail.ts asks at sign-in for the mailbox to open first (t40): no
@@ -30,6 +30,30 @@ function transport():Client{return {
   })})),sanitize:vi.fn(async value=>value),onNetwork:vi.fn(()=>()=>undefined),
 };}
 describe('mailbox switching publication',()=>{
+  it('keeps lazy attachment requests fenced before dispatch and after an account switch',async()=>{
+    const client=transport(),respond=vi.mocked(client.jmap).getMockImplementation()!;
+    let finish!: (value:JmapResponse)=>void;
+    vi.mocked(client.jmap).mockImplementation((request,options)=>request.methodCalls[0]?.[2]==='aq'
+      ? new Promise(resolve=>{finish=resolve;})
+      : respond(request,options));
+    await createRoot(async dispose=>{try{
+      const mail=createMailSlice({client,showToast:vi.fn()});
+      await mail.login({username:'parent',password:'p'});
+      const beforeDispatch=mail.listAttachmentsPage(0);
+      activateAccountPreferences('same','msa1_other_verified');
+      await expect(beforeDispatch).rejects.toThrow();
+      expect(finish).toBeUndefined();
+      const count=mail.listAttachmentSidebarCount();
+      const refused=expect(count).rejects.toThrow();
+      await vi.waitFor(()=>expect(finish).toBeTypeOf('function'));
+      activateAccountPreferences('same','msa1_parent_verified');
+      finish({sessionState:'s',methodResponses:[
+        ['Email/query',{accountId:'same',ids:['parent-message'],position:0},'aq'],
+        ['Email/get',{accountId:'same',list:[{id:'parent-message',attachments:[{blobId:'parent-file'}]}]},'ag'],
+      ]});
+      await refused;
+    }finally{dispose();}});
+  });
   it('makes the authenticated shell available before the initial folders arrive',async()=>{
     const client=transport();
     const respond=vi.mocked(client.jmap).getMockImplementation()!;

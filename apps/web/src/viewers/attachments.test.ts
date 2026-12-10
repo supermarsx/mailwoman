@@ -2,10 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { Client } from '../api/client.ts';
 import { CAP_CORE, CAP_MAIL, type Email, type Invocation } from '../api/jmap-types.ts';
 import { viewerKindFor } from '../contracts/viewer.ts';
+import { attachmentsQuery, loadAttachmentPage, loadAttachmentSidebarCount } from './attachmentInventory.ts';
 import {
-  attachmentsQuery,
-  loadAttachmentPage,
-  loadAttachmentSidebarCount,
   searchAttachmentPages,
   buildDownloadUrl,
   categoryOf,

@@ -66,9 +66,6 @@ import { attachmentPolicyUrl } from '../../api/attachmentPolicy.ts';
 import {
   buildDownloadUrl,
   fetchObjectUrl,
-  loadAttachments,
-  loadAttachmentPage,
-  loadAttachmentSidebarCount,
   type AttachmentPage,
   type AttachmentItem,
 } from '../../viewers/attachments.ts';
@@ -3045,26 +3042,30 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await searchMessages(serializeQuery(next));
   }
 
-  async function listAttachments(): Promise<AttachmentItem[]> {
+  async function readAttachmentInventory<T>(
+    read: (inventory: typeof import('../../viewers/attachmentInventory.ts'), accountId: Id) => Promise<T>,
+    unavailable: T,
+  ): Promise<T> {
     const acct = accountId();
-    if (acct === null) return [];
-    return loadAttachments(client, acct);
+    if (acct === null) return unavailable;
+    const current = captureMailAuthority();
+    const inventory = await import('../../viewers/attachmentInventory.ts');
+    if (!current()) throw new Error(t('common-attach-account-changed'));
+    const value = await read(inventory, acct);
+    if (!current()) throw new Error(t('common-attach-account-changed'));
+    return value;
   }
 
-  async function listAttachmentsPage(position: number): Promise<AttachmentPage> {
-    const acct = accountId();
-    if (acct === null) return {items: [], position, nextPosition: null};
-    const page = await loadAttachmentPage(client, acct, position);
-    if (accountId() !== acct) throw new Error(t('common-attach-account-changed'));
-    return page;
+  function listAttachments(): Promise<AttachmentItem[]> {
+    return readAttachmentInventory((inventory, acct) => inventory.loadAttachments(client, acct), []);
   }
 
-  async function listAttachmentSidebarCount(): Promise<number | null> {
-    const acct = accountId(), owner = preferenceAccount();
-    if (acct === null || !owner) return null;
-    const count = await loadAttachmentSidebarCount(client, acct);
-    if (accountId() !== acct || !preferenceAccountIsCurrent(owner)) throw new Error(t('common-attach-account-changed'));
-    return count;
+  function listAttachmentsPage(position: number): Promise<AttachmentPage> {
+    return readAttachmentInventory((inventory, acct) => inventory.loadAttachmentPage(client, acct, position), {items: [], position, nextPosition: null});
+  }
+
+  function listAttachmentSidebarCount(): Promise<number | null> {
+    return readAttachmentInventory((inventory, acct) => inventory.loadAttachmentSidebarCount(client, acct), null);
   }
 
   function triggerDownload(objectUrl: string, name: string): void {

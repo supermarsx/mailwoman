@@ -11,17 +11,13 @@ import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPrefer
 // pure functions here are what the module's filter tests exercise.
 
 import type { Client } from '../api/client.ts';
-import { responseFor } from '../api/jmap.ts';
 import {
   CAP_CORE,
   CAP_MAIL,
   type Email,
   type EmailAddress,
   type EmailBodyPart,
-  type EmailGetResponse,
-  type EmailQueryResponse,
   type Id,
-  type JmapRequest,
 } from '../api/jmap-types.ts';
 import { viewerKindFor } from '../contracts/viewer.ts';
 import { apiFetch } from '../api/http.ts';
@@ -36,7 +32,7 @@ export interface AttachmentPart extends EmailBodyPart {
   disposition?: string | null;
   cid?: string | null;
 }
-interface EmailWithAttachments extends Email {
+export interface EmailWithAttachments extends Email {
   attachments?: AttachmentPart[];
 }
 
@@ -58,42 +54,6 @@ function firstFrom(from: EmailAddress[] | null): string {
   const a = from?.[0];
   if (a === undefined) return '';
   return a.name !== null && a.name.length > 0 ? `${a.name} <${a.email}>` : a.email;
-}
-
-/** One-round-trip query for every message with an attachment + its attachment list. */
-export function attachmentsQuery(accountId: Id, limit = 200, position = 0): JmapRequest {
-  return attachmentMetadataQuery(accountId, limit, position, false);
-}
-
-function attachmentMetadataQuery(accountId: Id, limit: number, position: number, countOnly: boolean): JmapRequest {
-  return {
-    using: [CAP_CORE, CAP_MAIL],
-    methodCalls: [
-      [
-        'Email/query',
-        {
-          accountId,
-          filter: { hasAttachment: true },
-          sort: [{ property: 'receivedAt', isAscending: false }],
-          limit,
-          position,
-          calculateTotal: !countOnly,
-        },
-        'aq',
-      ],
-      [
-        'Email/get',
-        {
-          accountId,
-          '#ids': { resultOf: 'aq', name: 'Email/query', path: '/ids' },
-          ...(countOnly
-            ? {properties: ['id', 'attachments'], bodyProperties: ['blobId']}
-            : {properties: ['id', 'from', 'subject', 'receivedAt', 'size', 'mailboxIds', 'attachments']}),
-        },
-        'ag',
-      ],
-    ],
-  };
 }
 
 /** Flatten `Email/get` results into per-attachment rows (skips inline-only cids). */
@@ -132,13 +92,6 @@ export async function loadPinnedAttachments(client: Client, accountId: Id, pins:
   }
   const keys=new Set(pins.map(pin=>JSON.stringify([pin.emailId,pin.blobId])));
   return rows.filter(row=>keys.has(JSON.stringify([row.emailId,row.blobId])));
-}
-
-/** Live loader: runs the query and flattens it. Used by `<Attachments>` in-app. */
-export async function loadAttachments(client: Client, accountId: Id): Promise<AttachmentItem[]> {
-  const res = await client.jmap(attachmentsQuery(accountId));
-  const got = responseFor<EmailGetResponse>(res, 'ag');
-  return parseAttachments(got.list as EmailWithAttachments[]);
 }
 
 export interface AttachmentPage {
@@ -185,43 +138,6 @@ export async function searchAttachmentPages(
   }
   signal.throwIfAborted();
   return {items, pages, limited: false};
-}
-
-const ATTACHMENT_PAGE_SIZE = 50;
-
-/** Page by messages because one message can contain many files. */
-export async function loadAttachmentPage(client: Client, accountId: Id, position = 0): Promise<AttachmentPage> {
-  const limit = ATTACHMENT_PAGE_SIZE;
-  const res = await client.jmap(attachmentsQuery(accountId, limit, position));
-  const query = responseFor<EmailQueryResponse>(res, 'aq');
-  const got = responseFor<EmailGetResponse>(res, 'ag');
-  if (query.accountId !== accountId || got.accountId !== accountId || query.position !== position) {
-    throw new Error('Attachment response does not match the requested account or page');
-  }
-  const next = position + query.ids.length;
-  return {
-    items: parseAttachments(got.list as EmailWithAttachments[]),
-    position,
-    nextPosition: query.ids.length === 0 || (query.total !== undefined ? next >= query.total : query.ids.length < limit) ? null : next,
-  };
-}
-
-/** Count the files on the same first page as the grid, using attachment metadata alone. */
-export async function loadAttachmentSidebarCount(client: Client, accountId: Id): Promise<number | null> {
-  const res = await client.jmap(attachmentMetadataQuery(accountId, ATTACHMENT_PAGE_SIZE, 0, true));
-  const query = responseFor<EmailQueryResponse>(res, 'aq');
-  const got = responseFor<EmailGetResponse>(res, 'ag');
-  if (query.accountId !== accountId || got.accountId !== accountId || query.position !== 0) {
-    throw new Error('Attachment response does not match the requested account or page');
-  }
-  const count = (got.list as EmailWithAttachments[]).reduce((total, email) => {
-    for (const part of email.attachments ?? []) {
-      if (part.blobId) total++;
-    }
-    return total;
-  }, 0);
-  // A full page without usable attachment blobs cannot establish an empty account.
-  return count || (query.ids.length < ATTACHMENT_PAGE_SIZE ? 0 : null);
 }
 
 // ── Download URL + blob fetch ───────────────────────────────────────────────
