@@ -41,8 +41,7 @@ export function outboxStatus(sub: OutboxSubmission, now = Date.now()): OutboxSta
     case 'held': kind = 'held'; break;
     case 'scheduled': kind = 'scheduled'; break;
     case 'holding':
-      // Due and still pending: the engine is on it, or backing off after a failed attempt.
-      kind = attempts > 0 ? 'retrying' : secondsLeft !== null && secondsLeft > 0 ? 'queued' : 'sending';
+      kind = attempts > 0 ? 'retrying' : 'queued';
       break;
     default: kind = state;
   }

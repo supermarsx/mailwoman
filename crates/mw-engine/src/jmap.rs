@@ -5183,21 +5183,24 @@ impl Engine {
     /// `EmailSubmission/query` — **the Outbox** (all submissions, newest-first).
     async fn submission_query(&self, account_id: &str, args: &Value) -> Value {
         // Optional undoStatus filter (e.g. only pending = the live Outbox).
-        let want_status = args
-            .get("filter")
-            .and_then(|f| f.get("undoStatus"))
-            .and_then(Value::as_str);
-        let rows = match self
-            .store()
-            .list_submission_ids(account_id, want_status == Some(SUBMISSION_PENDING))
-            .await
-        {
+        let filter = &args["filter"];
+        let want_status = filter["undoStatus"].as_str();
+        let pending_only = want_status == Some(SUBMISSION_PENDING);
+        let include_in_flight = pending_only && filter["mailwomanIncludeInFlight"] == true;
+        let rows = if include_in_flight {
+            self.store().list_inflight_submission_ids(account_id).await
+        } else {
+            self.store().list_submission_ids(account_id, pending_only).await
+        };
+        let rows = match rows {
             Ok(v) => v,
             Err(e) => return server_fail(&e),
         };
         let matching: Vec<_> = rows
             .into_iter()
-            .filter(|(_, status)| want_status.is_none_or(|s| public_undo_status(status) == s))
+            .filter(|(_, status)| {
+                include_in_flight || want_status.is_none_or(|s| public_undo_status(status) == s)
+            })
             .collect();
         let total = matching.len();
         let position = args
@@ -5545,6 +5548,23 @@ impl Engine {
             return Err(NotSent::permanent(EngineError::Protocol(
                 "submission is no longer available for sending".into(),
             )));
+        }
+        // The claim removes waiting actions before the transport completes.
+        // A notification failure cannot revoke the durable send claim.
+        match self
+            .record_change(
+                account_id,
+                ChangeType::EmailSubmission,
+                sub_id,
+                ChangeOp::Updated,
+            )
+            .await
+        {
+            Ok(_) if self.changes_tx().receiver_count() > 0 => {
+                self.broadcast_state(account_id).await;
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "could not publish submission send claim"),
         }
         let sent = self
             .transmit_draft(

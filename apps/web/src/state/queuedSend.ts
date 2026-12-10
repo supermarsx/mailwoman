@@ -15,6 +15,7 @@ import type { EmailSubmissionSetResponse, JmapRequest, JmapResponse } from '../a
 import { loadCatalog, t } from '../i18n';
 import { offerRecalledDraft } from './recalledDraft.ts';
 import { removeRecalledEmail } from './recalledEmailCleanup.ts';
+import { submissionDeliveryState } from './sendDelay.ts';
 import type { SendInput } from './slices/mail.ts';
 
 export const QUEUED_TOAST_ID = 'mail-queued-send';
@@ -112,13 +113,24 @@ export async function recallQueued(q: QueuedSend): Promise<boolean> {
 
 /** Skip the rest of the window. */
 export async function sendQueuedNow(q: QueuedSend): Promise<boolean> {
-  const res = await q.call(sendSubmissionNow(q.accountId, q.submissionId));
+  let res: JmapResponse;
+  try { res = await q.call(sendSubmissionNow(q.accountId, q.submissionId)); }
+  catch {
+    if(q.current())toast.error(t('mail-outbox-send-now-unconfirmed'), {id:QUEUED_TOAST_ID});
+    return false;
+  }
   if (!q.current()) return false;
   if (!updateApplied(res, q.submissionId)) {
     toast.error(t('send-queued-too-late'), { id: QUEUED_TOAST_ID });
     return false;
   }
-  toast.success(t('send-queued-sent-now'));
+  const changed = responseFor<EmailSubmissionSetResponse>(res, 'set').updated?.[q.submissionId];
+  const state = submissionDeliveryState(changed);
+  const options = {id:QUEUED_TOAST_ID};
+  if (state === 'sent') toast.success(t('mail-outbox-toast-sent'),options);
+  else if (state === 'uncertain') toast.error(t('outbox-failed-uncertain-toast'),options);
+  else if (state === 'failed') toast.error(t('outbox-failed-toast',{error:changed?.mailwomanLastError??''}),options);
+  else toast.info(t(state==='sending'?'send-queued-sent-now':changed?.mailwomanNextAttemptAt?'outbox-status-retrying':'outbox-status-queued'),options);
   return true;
 }
 

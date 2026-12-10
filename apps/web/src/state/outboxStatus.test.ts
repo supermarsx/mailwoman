@@ -15,8 +15,9 @@ describe('outboxStatus', () => {
     const s = outboxStatus({ ...base, mailwomanHoldSeconds: 30, mailwomanDueAt: at(20) }, NOW);
     expect(s).toMatchObject({ kind: 'queued', secondsLeft: 20, canEditTime: false });
   });
-  it('a due pending row is sending; after a failed attempt it is retrying with its backoff and error', () => {
-    expect(outboxStatus({ ...base, mailwomanDueAt: at(-5) }, NOW).kind).toBe('sending');
+  it('keeps overdue submissions queued until the server confirms sending', () => {
+    expect(outboxStatus({ ...base, mailwomanDueAt: at(-5) }, NOW)).toMatchObject({kind:'queued',waiting:true});
+    expect(outboxStatus({ ...base, undoStatus:'final',mailwomanSending:true }, NOW)).toMatchObject({kind:'sending',waiting:false});
     const r = outboxStatus({ ...base, mailwomanDueAt: at(-5), mailwomanAttempts: 2, mailwomanLastError: '421 try later', mailwomanNextAttemptAt: at(120) }, NOW);
     expect(r).toMatchObject({ kind: 'retrying', attempts: 2, lastError: '421 try later', nextAttemptAt: at(120) });
   });

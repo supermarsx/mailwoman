@@ -7,6 +7,7 @@ import type { SliceContext } from './context.ts';
 import type { Client } from '../../api/client.ts';
 import {
   CAP_MAIL,
+  CAP_SUBMISSION,
   type EmailSubmission,
   type Identity,
   type JmapRequest,
@@ -147,6 +148,19 @@ describe('outboxStateOf', () => {
 });
 
 describe('outbox slice', () => {
+  it.each([false,true])('opts into the native in-flight filter only when advertised (%s)', async supported => {
+    const {client,jmap}=makeClient([]);
+    if(supported)vi.mocked(client.session).mockResolvedValue({...SESSION,accounts:{
+      acct1:{...SESSION.accounts['acct1']!,accountCapabilities:{[CAP_SUBMISSION]:{mailwomanIncludeInFlight:true}}},
+    }});
+    await createRoot(async dispose=>{
+      try {
+        await createOutboxSlice({client,showToast:vi.fn()}).refreshOutbox();
+        const request=jmap.mock.calls[0]?.[0] as JmapRequest;
+        expect(request.methodCalls.find(([, , tag])=>tag==='qp')?.[1]['filter']).toEqual({undoStatus:'pending',...(supported?{mailwomanIncludeInFlight:true}:{})});
+      } finally { dispose(); }
+    });
+  });
   it('shows loading during cold discovery and clears it when discovery fails',async()=>{
     const {client}=makeClient([]);let reject!:(reason:Error)=>void;
     vi.mocked(client.session).mockImplementation(()=>new Promise((_resolve,failed)=>{reject=failed;}));
@@ -351,6 +365,56 @@ describe('outbox slice', () => {
       },
       RELEASED_NOT_ACCEPTED,
     );
+  });
+
+  it.each(['sending','uncertain'] as const)('reports a Send now response as %s even with final undoStatus', async state => {
+    vi.mocked(notifyEvent).mockClear();
+    const updated={undoStatus:'final' as const,mailwomanHold:null,mailwomanSending:state==='sending',mailwomanDeliveryUncertain:state==='uncertain'};
+    await withOutbox([sub('a',{mailwomanHold:'manual'})],async o=>{
+      await o.refreshOutbox();
+      await o.sendOutboxNow('a');
+      expect(outboxStateOf(o.outbox()[0]!)).toBe(state);
+      expect(o.cancelableOutbox()).toEqual([]);
+      if(state==='sending')expect(notifyEvent).not.toHaveBeenCalled();
+      else expect(notifyEvent).toHaveBeenCalledExactlyOnceWith('failed',expect.stringContaining('Check Sent'),'error','submission:a:uncertain');
+    },{updated});
+  });
+
+  it('checks a lost Send now response and announces the confirmed uncertain state once', async () => {
+    vi.mocked(notifyEvent).mockClear();
+    const rows=[sub('a',{mailwomanHold:'manual'})];
+    await withOutbox(rows,async (o,{jmap,toast})=>{
+      await o.refreshOutbox();
+      jmap.mockImplementationOnce(async()=>{
+        rows[0]=sub('a',{undoStatus:'final',mailwomanDeliveryUncertain:true});
+        throw new Error('Connection lost');
+      });
+      await o.sendOutboxNow('a');
+      expect(outboxStateOf(o.outbox()[0]!)).toBe('uncertain');
+      expect(toast).not.toHaveBeenCalled();
+      expect(notifyEvent).toHaveBeenCalledExactlyOnceWith('failed',expect.stringContaining('Check Sent'),'error','submission:a:uncertain');
+    });
+  });
+
+  it('checks the final status of a known send outside recent Outbox history', async () => {
+    vi.mocked(notifyEvent).mockClear();
+    const rows=[sub('old',{undoStatus:'final',mailwomanSending:true})];
+    await withOutbox(rows,async (o,{jmap})=>{
+      await o.refreshOutbox();
+      rows.splice(0,rows.length);
+      const original=jmap.getMockImplementation()!;
+      jmap.mockImplementation(async (request:JmapRequest)=>{
+        const call=request.methodCalls[0];
+        if(call?.[0]==='EmailSubmission/get'&&call[2]==='finished'){
+          expect(call[1]['ids']).toEqual(['old']);
+          return {methodResponses:[['EmailSubmission/get',{accountId:'acct1',list:[sub('old',{undoStatus:'final'})]},'finished']],sessionState:'s'};
+        }
+        return original(request);
+      });
+      await o.refreshOutbox();
+      expect(outboxStateOf(o.outbox()[0]!)).toBe('sent');
+      expect(notifyEvent).toHaveBeenCalledExactlyOnceWith('sent','Sent','success','submission:old:sent');
+    });
   });
 
   it('a release the server refuses changes nothing and says why', async () => {

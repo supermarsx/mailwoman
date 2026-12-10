@@ -797,6 +797,93 @@ async fn mailbox_move_calls_backend_and_relocates() {
 }
 
 #[tokio::test]
+async fn outbox_publishes_the_claim_before_transport_and_preserves_standard_pending() {
+    struct PausedSubmitter(HeldBackendCall);
+    #[async_trait]
+    impl MailSubmitter for PausedSubmitter {
+        async fn submit(&self, _: Outgoing) -> Result<SubmissionResult> {
+            self.0.entered.notify_one();
+            self.0.release.notified().await;
+            Err(EngineError::SubmissionUncertain("response lost".into()))
+        }
+    }
+
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    let transport = Arc::new(PausedSubmitter(HeldBackendCall {
+        entered: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    }));
+    h.engine.register_backend(
+        h.account_id.clone(),
+        AccountRuntime::new(h.backend.clone(), transport.clone(), "me@example.org"),
+    );
+    let session = h.engine.session_json_for(&h.account_id, "me@example.org");
+    assert_eq!(
+        session["accounts"][&h.account_id]["accountCapabilities"]["urn:ietf:params:jmap:submission"]
+            ["mailwomanIncludeInFlight"],
+        true
+    );
+    let queued = jmap(&h, json!([
+        ["Email/set", {"create":{"draft":{"to":[{"email":"friend@example.org"}],"subject":"Queued"}}}, "draft"],
+        ["EmailSubmission/set", {"create":{"send":{"emailId":"#draft","mailwomanHoldSeconds":60}}}, "submit"]
+    ])).await;
+    let id = method_result(&queued, "submit")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
+    let read = || {
+        json!([
+            ["EmailSubmission/query", {"filter":{"undoStatus":"pending"}}, "pending"],
+            ["EmailSubmission/query", {"filter":{"undoStatus":"pending","mailwomanIncludeInFlight":true}}, "outbox"],
+            ["EmailSubmission/get", {"#ids":{"resultOf":"outbox","name":"EmailSubmission/query","path":"/ids"}}, "sub"]
+        ])
+    };
+    let before = jmap(&h, read()).await;
+    assert_eq!(method_result(&before, "pending")["ids"], json!([id]));
+    let mut changes = h.engine.subscribe();
+    let engine = h.engine.clone();
+    let dispatch = tokio::spawn(async move {
+        engine
+            .dispatch_tick_at(chrono::Utc::now() + chrono::Duration::minutes(2))
+            .await
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        transport.0.entered.notified(),
+    )
+    .await
+    .unwrap();
+    let change = changes
+        .try_recv()
+        .expect("claim reaches subscribers while the transport is still paused");
+    assert_eq!(change.account_id, h.account_id);
+    assert_ne!(
+        json!(change.submission),
+        method_result(&before, "outbox")["queryState"]
+    );
+    let active = jmap(&h, read()).await;
+    assert_eq!(method_result(&active, "pending")["ids"], json!([]));
+    assert_eq!(method_result(&active, "outbox")["ids"], json!([id]));
+    assert_eq!(
+        method_result(&active, "sub")["list"][0]["mailwomanSending"],
+        true
+    );
+    transport.0.release.notify_one();
+    dispatch.await.unwrap().unwrap();
+    let uncertain = jmap(&h, read()).await;
+    assert_eq!(method_result(&uncertain, "pending")["ids"], json!([]));
+    assert_eq!(method_result(&uncertain, "outbox")["ids"], json!([id]));
+    assert_eq!(
+        method_result(&uncertain, "sub")["list"][0]["mailwomanSending"],
+        false
+    );
+    assert_eq!(
+        method_result(&uncertain, "sub")["list"][0]["mailwomanDeliveryUncertain"],
+        true
+    );
+}
+
+#[tokio::test]
 async fn standalone_forward_links_only_after_delivery_and_sent_filing() {
     let h = setup().await;
     h.engine.resync(&h.account_id).await.unwrap();

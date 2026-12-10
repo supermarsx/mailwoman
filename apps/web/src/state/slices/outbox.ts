@@ -18,13 +18,13 @@ import {notifyEvent} from '../../realtime/notificationEvents.ts';
 
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import { recallFromOutbox } from '../recallFromOutbox.ts';
+import { submissionDeliveryState } from '../sendDelay.ts';
 import {
   cancelSubmission,
   emailGetFull,
   identityGet,
   rescheduleSubmission,
   resendSubmission,
-  outboxPendingPage,
   outboxQuery,
   request,
   responseFor,
@@ -33,6 +33,7 @@ import {
 import {
   CAP_CORE,
   CAP_MAIL,
+  CAP_SUBMISSION,
   type Email,
   type EmailAddress,
   type EmailBodyPart,
@@ -48,6 +49,8 @@ import {
 } from '../../api/jmap-types.ts';
 import { loadCatalog, t } from '../../i18n/index.ts';
 import type { SliceContext } from './context.ts';
+
+const outboxReadDetails=()=>import('../outboxReadDetails.ts');
 
 export type { SubmissionOrigin } from '../../api/jmap-types.ts';
 
@@ -88,10 +91,9 @@ export type OutboxState = 'held' | 'scheduled' | 'holding' | 'sending' | 'sent' 
 
 /** Classify a submission for the Outbox UI (§1.3). */
 export function outboxStateOf(sub: OutboxSubmission, now = Date.now()): OutboxState {
-  if (sub.mailwomanSending === true) return 'sending';
-  if (sub.mailwomanDeliveryUncertain === true) return 'uncertain';
-  if (sub.undoStatus === 'canceled') return sub.mailwomanFailed === true ? 'failed' : 'canceled';
-  if (sub.undoStatus === 'final') return 'sent';
+  const delivery = submissionDeliveryState(sub);
+  if (delivery) return delivery;
+  if (sub.undoStatus === 'canceled') return 'canceled';
   // pending: held until released, scheduled for a future time (send-later), or
   // inside the engine-held undo window / awaiting a retry (holding). A hold
   // outranks the times: a held row is not sent whatever its `sendAt` says.
@@ -163,48 +165,36 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
   const [identities, setIdentities] = createSignal<Identity[]>([]);
 
   let cachedAccount: Id | null = null;
+  let includeInFlight = false;
   async function resolveAccount(): Promise<Id | null> {
     if (cachedAccount !== null) return cachedAccount;
     const session = await client.session();
     cachedAccount = session.primaryAccounts[CAP_MAIL] ?? Object.keys(session.accounts)[0] ?? null;
+    const submission = cachedAccount && session.accounts[cachedAccount]?.accountCapabilities?.[CAP_SUBMISSION];
+    includeInFlight = typeof submission === 'object' && submission !== null &&
+      'mailwomanIncludeInFlight' in submission && submission.mailwomanIncludeInFlight === true;
     return cachedAccount;
-  }
-
-  /** Subject and recipients for waiting or uncertain rows: identify the affected message. */
-  async function loadMessages(acct: Id, subs: OutboxSubmission[]): Promise<void> {
-    const ids = [...new Set(subs.map(outboxEmailId))];
-    const previous = outboxMessages();
-    const byId: Record<Id, OutboxMessage> = {};
-    for (let offset = 0; offset < ids.length; offset += 100) {
-      const batch = ids.slice(offset, offset + 100);
-      try {
-        const res = await client.jmap(request([CAP_CORE, CAP_MAIL], [[
-          'Email/get', { accountId: acct, ids: batch, properties: ['id', 'subject', 'to'] }, 'e',
-        ]]));
-        const { list } = responseFor<{ list?: { id: Id; subject?: string | null; to?: EmailAddress[] | null }[] }>(res, 'e');
-        for (const message of list ?? []) byId[message.id] = { subject: message.subject ?? null, to: message.to ?? [] };
-      } catch {
-        for (const id of batch) if (previous[id]) byId[id] = previous[id];
-      }
-    }
-    setMessages(byId);
   }
 
   // A row that was waiting when last seen and is now a failure is announced
   // once; a first load announces nothing (those failures are old news).
   const seenStates = new Map<Id, OutboxState>();
   let seenOnce = false;
+  function announceTerminal(sub: OutboxSubmission, state: OutboxState = outboxStateOf(sub)): void {
+    if (seenStates.get(sub.id) === state) return;
+    if (state === 'sent') notifyEvent('sent',t('mail-outbox-toast-sent'),'success',`submission:${sub.id}:sent`);
+    else if (state === 'failed' || state === 'uncertain') {
+      notifyEvent('failed',state === 'uncertain' ? t('outbox-failed-uncertain-toast') : t('outbox-failed-toast', { error: sub.mailwomanLastError ?? '' }),'error',`submission:${sub.id}:${state}`);
+    } else return;
+    seenStates.set(sub.id, state);
+  }
   function announceFailures(subs: OutboxSubmission[]): void {
     const now = Date.now();
     for (const sub of subs) {
       const state = outboxStateOf(sub, now);
       const before = seenStates.get(sub.id);
       const wasInProgress=before==='held'||before==='scheduled'||before==='holding'||before==='sending';
-      if (seenOnce && wasInProgress && (state === 'failed' || state === 'uncertain')) {
-        const error = sub.mailwomanLastError ?? '';
-        notifyEvent('failed',state === 'uncertain' ? t('outbox-failed-uncertain-toast') : t('outbox-failed-toast', { error }),'error',`submission:${sub.id}:${state}`);
-      }
-      if(seenOnce&&before!==undefined&&before!==state&&state==='sent')notifyEvent('sent',t('mail-outbox-toast-sent'),'success',`submission:${sub.id}:sent`);
+      if (seenOnce && (wasInProgress || before !== undefined && state === 'sent')) announceTerminal(sub, state);
       seenStates.set(sub.id, state);
     }
     seenOnce = true;
@@ -214,36 +204,41 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     const acct = await resolveAccount();
     if (acct === null) return;
     const limit = 100;
-    let response = await client.jmap(outboxQuery(acct, limit));
+    const response = await client.jmap(outboxQuery(acct, limit, includeInFlight));
     const history = response.methodResponses.find(call => call[2] === 'g' && call[0] === 'EmailSubmission/get');
-    let pending = response.methodResponses.find(call => call[2] === 'gp' && call[0] === 'EmailSubmission/get');
+    const pending = response.methodResponses.find(call => call[2] === 'gp' && call[0] === 'EmailSubmission/get');
     if (!history && !pending) responseFor<EmailSubmissionGetResponse>(response, 'g');
     const recent = history ? (history[1] as unknown as EmailSubmissionGetResponse).list : [];
     const submissions = new Map<Id, OutboxSubmission>();
-    const seenIds = new Set<Id>();
-    let position = 0;
-    while (pending) {
+    if (pending) {
       for (const row of (pending[1] as unknown as EmailSubmissionGetResponse).list) {
         submissions.set(row.id, row);
       }
-      const query = response.methodResponses.find(call => call[2] === 'qp' && call[0] === 'EmailSubmission/query');
-      if (!query) break;
-      const page = query[1] as unknown as EmailSubmissionQueryResponse;
-      const next = page.position + page.ids.length;
-      if (!Number.isSafeInteger(next) || !page.ids.some(id => !seenIds.has(id)) || next <= position || page.total !== undefined && next >= page.total
-        || page.total === undefined && page.ids.length < limit) break;
-      page.ids.forEach(id => seenIds.add(id));
-      position = next;
-      response = await client.jmap(outboxPendingPage(acct, limit, position));
-      pending = response.methodResponses.find(call => call[2] === 'gp' && call[0] === 'EmailSubmission/get');
-      if (!pending) responseFor<EmailSubmissionGetResponse>(response, 'gp');
+      const page=response.methodResponses.find(call=>call[2]==='qp'&&call[0]==='EmailSubmission/query')?.[1] as unknown as EmailSubmissionQueryResponse|undefined;
+      if (page&&(page.total===undefined?page.ids.length>=limit:page.position+page.ids.length<page.total)) {
+        const {readMoreOutboxSubmissions}=await outboxReadDetails();
+        await readMoreOutboxSubmissions(client,acct,limit,includeInFlight,page,submissions);
+      }
     }
     // The pending query takes precedence over any older copy in history.
     for (const row of recent) if (!submissions.has(row.id)) submissions.set(row.id, row);
+    // A long-waiting send can finish outside the recent history page.
+    const missing = outbox().filter(row => !submissions.has(row.id) &&
+      (row.mailwomanSending === true || isWaiting(row))).slice(0, limit);
+    if (missing.length) {
+      try {
+        const {resolveMissingOutbox}=await outboxReadDetails();
+        for (const row of await resolveMissingOutbox(client,acct,missing.map(row=>row.id))) submissions.set(row.id,row);
+      } catch {
+        for (const row of missing) submissions.set(row.id, row);
+      }
+    }
     const subs = [...submissions.values()];
     announceFailures(subs);
     setOutbox(subs);
-    await loadMessages(acct, subs);
+    if (!subs.length) { setMessages({}); return; }
+    const details=await outboxReadDetails().catch(()=>undefined);
+    if(details)setMessages(await details.readOutboxMessages(client,acct,subs.map(outboxEmailId),outboxMessages()));
   }
 
   let refreshing: Promise<void> | undefined;
@@ -339,14 +334,18 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
   }
 
   async function sendOutboxNow(id: Id): Promise<void> {
+    const previous = outbox().find(sub => sub.id === id);
     let outcome: UpdateOutcome;
     try {
       const acct = await resolveAccount();
       if (acct === null) return;
       outcome = updateOutcome(await client.jmap(sendSubmissionNow(acct, id)), id);
     } catch {
-      await refreshOutbox(true).catch(() => undefined);
-      if (outbox().find(sub => sub.id === id)?.undoStatus !== 'final') {
+      const refreshed = await refreshOutbox(true).then(() => true, () => false);
+      const row = refreshed ? outbox().find(sub => sub.id === id) : undefined;
+      const state = row && outboxStateOf(row);
+      if (row && (state === 'sent' || state === 'failed' || state === 'uncertain')) announceTerminal(row, state);
+      else if (state !== 'sending') {
         showToast('error', t('mail-outbox-send-now-unconfirmed'));
       }
       return;
@@ -357,20 +356,25 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
       return;
     }
     const { changed } = outcome;
-    patchRow(id, changed);
-    const error = changed.mailwomanLastError ?? '';
-    if (changed.undoStatus === 'final') {
-      notifyEvent('sent',t('mail-outbox-toast-sent'),'success',`submission:${id}:sent`);
-    } else if (changed.mailwomanFailed === true) {
-      showToast('error', t('mail-outbox-toast-failed', { error }));
-    } else if (changed.undoStatus === 'pending' && error !== '') {
+    const current = outbox().find(sub => sub.id === id);
+    const currentState = current && outboxStateOf(current);
+    // A concurrent push refresh may already have the terminal result.
+    if (current && current !== previous && (currentState === 'sent' || currentState === 'failed' || currentState === 'uncertain')) {
+      announceTerminal(current, currentState);
+      return;
+    }
+    if (current && changed.undoStatus !== undefined) {
+      const row = { ...current, ...changed };
+      patchRow(id, changed);
+      announceTerminal(row);
+      const error = changed.mailwomanLastError ?? '';
+      if (changed.undoStatus !== 'pending' || error === '') return;
       // Released, handed to the mail server, not accepted: the engine retries.
       showToast('error', t('mail-outbox-toast-retrying', { error }));
-    } else {
-      // A server that reports no outcome for the update (not the engine): the
-      // row was released; whether it has been sent is what the reload shows.
-      await refreshOutbox();
+      return;
     }
+    // A partial response still needs a read to establish the outcome.
+    await refreshOutbox(true);
   }
 
   async function recallOutbox(id: Id): Promise<void> {

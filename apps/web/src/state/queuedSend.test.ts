@@ -81,6 +81,18 @@ describe('sendQueuedNow', () => {
     expect(q.calls[0]!.methodCalls[0]![1]).toMatchObject({ update: { sub1: { sendAt: null, mailwomanHoldSeconds: 0 } } });
     expect(await sendQueuedNow(queued(refused))).toBe(false);
   });
+  it('only announces success after the sending service accepts the message', async () => {
+    expect(await sendQueuedNow(queued(applied))).toBe(true);
+    expect(toast.info).toHaveBeenLastCalledWith('Queued',expect.any(Object));
+    const result = (changed: object): JmapResponse => ({methodResponses:[['EmailSubmission/set',{updated:{sub1:changed}},'set']],sessionState:'s'});
+    await sendQueuedNow(queued(result({undoStatus:'final',mailwomanSending:true})));
+    expect(toast.info).toHaveBeenLastCalledWith('Sending now.',expect.any(Object));
+    await sendQueuedNow(queued(result({undoStatus:'final',mailwomanDeliveryUncertain:true})));
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('Check Sent'),expect.any(Object));
+    expect(toast.success).not.toHaveBeenCalled();
+    await sendQueuedNow(queued(result({undoStatus:'final'})));
+    expect(toast.success).toHaveBeenCalledWith('Sent',expect.any(Object));
+  });
 });
 
 describe('draftFromSend', () => {

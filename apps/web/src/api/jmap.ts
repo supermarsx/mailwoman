@@ -483,9 +483,9 @@ export function identityGet(accountId: Id): JmapRequest {
   return request(SUBMISSION_USING, [['Identity/get', { accountId, ids: null }, 'i']]);
 }
 
-/** Fetch recent history and an independent page of pending sends. */
-export function outboxQuery(accountId: Id, limit = 100): JmapRequest {
-  const pending = outboxPendingPage(accountId, limit);
+/** Fetch recent history and an independent page of live sends. */
+export function outboxQuery(accountId: Id, limit = 100, includeInFlight = false): JmapRequest {
+  const pending = outboxPendingPage(accountId, limit, 0, includeInFlight);
   return request(SUBMISSION_USING, [
     ['EmailSubmission/query', { accountId, limit }, 'q'],
     ['EmailSubmission/get', { accountId, '#ids': { resultOf: 'q', name: 'EmailSubmission/query', path: '/ids' } }, 'g'],
@@ -493,9 +493,9 @@ export function outboxQuery(accountId: Id, limit = 100): JmapRequest {
   ]);
 }
 
-export function outboxPendingPage(accountId: Id, limit: number, position = 0): JmapRequest {
+export function outboxPendingPage(accountId: Id, limit: number, position = 0, includeInFlight = false): JmapRequest {
   return request(SUBMISSION_USING, [
-    ['EmailSubmission/query', { accountId, filter: { undoStatus: 'pending' }, limit, position, calculateTotal: true }, 'qp'],
+    ['EmailSubmission/query', { accountId, filter: { undoStatus: 'pending', ...(includeInFlight?{mailwomanIncludeInFlight:true}:{}) }, limit, position, calculateTotal: true }, 'qp'],
     ['EmailSubmission/get', { accountId, '#ids': { resultOf: 'qp', name: 'EmailSubmission/query', path: '/ids' } }, 'gp'],
   ]);
 }

@@ -9,6 +9,7 @@
 // mail.send.recallDelayMaxSeconds, mail.send.allowRecall, mail.send.maxDelayedSeconds.
 
 import { settings } from '../api/settings.ts';
+import type { EmailSubmission } from '../api/jmap-types.ts';
 import { resolveSnooze, snoozePresetLabel, validSendLaterPresets, type SnoozePreset } from './snooze.ts';
 
 export const RECALL_DELAY_KEY = 'mail.send.recallDelaySeconds';
@@ -16,6 +17,13 @@ export const RECALL_MAX_KEY = 'mail.send.recallDelayMaxSeconds';
 export const ALLOW_RECALL_KEY = 'mail.send.allowRecall';
 export const HORIZON_KEY = 'mail.send.maxDelayedSeconds';
 export const SEND_LATER_PRESETS_KEY = 'mail.send.presets';
+
+export function submissionDeliveryState(sub: Partial<EmailSubmission> | null | undefined): 'sending'|'uncertain'|'failed'|'sent'|undefined {
+  if (sub?.mailwomanSending === true) return 'sending';
+  if (sub?.mailwomanDeliveryUncertain === true) return 'uncertain';
+  if (sub?.undoStatus === 'canceled' && sub.mailwomanFailed === true) return 'failed';
+  if (sub?.undoStatus === 'final') return 'sent';
+}
 
 export const DEFAULT_SEND_LATER_PRESETS: SnoozePreset[] = [
   { id: 'hour', kind: 'hours', amount: 1, enabled: true },

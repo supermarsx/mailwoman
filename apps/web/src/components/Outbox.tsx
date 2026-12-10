@@ -39,7 +39,7 @@ import {
 const STATE_LABEL: Record<OutboxState, string> = {
   held: 'mail-outbox-held',
   scheduled: 'mail-outbox-scheduled',
-  holding: 'mail-outbox-holding',
+  holding: 'outbox-status-queued',
   sending: 'outbox-status-sending',
   sent: 'mail-outbox-sent',
   canceled: 'mail-outbox-canceled',
@@ -256,7 +256,7 @@ export function Outbox(props: { scheduled?: boolean } = {}): JSX.Element {
                   onContextMenu={(event) => { setMenuId(sub.id); rowMenu.open(event); }}
                 >
                   <span class={`outbox__state outbox__state--${state()} ${css.state} ${css.stateOf[state()]}`} data-testid={state()==='scheduled'?'outbox-scheduled-badge':undefined}>
-                    {t(STATE_LABEL[state()])}
+                    {t(state()==='holding'&&outboxStatus(sub,now()).kind==='retrying'?'outbox-status-retrying':STATE_LABEL[state()])}
                   </span>
                   <span class={`outbox__when ${css.when}`}>{whenText(sub, now())}</span>
                   <span class={`outbox__subject ${css.subject}`}>

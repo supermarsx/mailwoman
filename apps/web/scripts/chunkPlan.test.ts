@@ -56,6 +56,7 @@ test('representative dynamic import targets map to their chunks, each by exactly
     'src/state/smartArchivePlanner.ts': 'core-lazy',
     'src/components/SmartArchivePicker.tsx': 'core-lazy',
     'src/state/smartArchiveRemember.ts': 'core-lazy',
+    'src/state/outboxReadDetails.ts': 'core-lazy',
     'src/components/compose/shortcuts/ComposeShortcutsHelp.tsx': 'dialogs',
     'src/components/compose/shortcuts/FindReplaceBar.tsx': 'dialogs',
     'src/components/compose/insert/PictureFileDialog.tsx': 'dialogs',

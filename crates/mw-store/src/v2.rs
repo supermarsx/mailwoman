@@ -659,6 +659,24 @@ impl Store {
             .collect())
     }
 
+    /// The native Outbox can also observe claimed sends and uncertain
+    /// delivery outcomes without scanning an account's submission history.
+    pub async fn list_inflight_submission_ids(
+        &self,
+        account_id: &str,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        let rows = q("SELECT id, undo_status FROM submissions WHERE account_id = ?1
+            AND (undo_status IN ('pending', 'uncertain') OR undo_status LIKE 'sending:%')
+            ORDER BY created_at DESC, id DESC")
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| (r.get_string("id"), r.get_string("undo_status")))
+            .collect())
+    }
+
     /// Move a submission from `from` to `to`, and only from `from`
     /// (compare-and-set). Returns `true` iff this call made the change, so a
     /// caller holding a stale read — a cancel that lost to a send, a failure
