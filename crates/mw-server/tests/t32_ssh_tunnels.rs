@@ -277,6 +277,7 @@ async fn saved_tunnel_pins_and_https_authority_are_enforced_end_to_end() {
     );
     let (etag, row) = body(client.post(&url).json(&config).send().await.unwrap(), 201).await;
     assert!(!row.to_string().contains("ssh-test-secret"));
+    assert_eq!(row["requireHybridKex"], false);
     let saved = format!("{url}/{}", row["id"].as_str().unwrap());
     let (_, observed) = body(
         client
@@ -305,7 +306,8 @@ async fn saved_tunnel_pins_and_https_authority_are_enforced_end_to_end() {
         422
     );
     config["confirmAuthorityChange"] = json!(true);
-    let (etag, _) = body(
+    config["requireHybridKex"] = json!(true);
+    let (etag, updated) = body(
         client
             .put(&saved)
             .header("If-Match", etag)
@@ -316,6 +318,22 @@ async fn saved_tunnel_pins_and_https_authority_are_enforced_end_to_end() {
         200,
     )
     .await;
+    assert_eq!(updated["requireHybridKex"], true);
+    // Older clients omit the field. Updating another setting must preserve the policy.
+    config.as_object_mut().unwrap().remove("requireHybridKex");
+    config["name"] = json!("Renamed jump");
+    let (etag, updated) = body(
+        client
+            .put(&saved)
+            .header("If-Match", etag)
+            .json(&config)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(updated["requireHybridKex"], true);
     assert_eq!(
         client
             .put(&saved)
@@ -338,6 +356,7 @@ async fn saved_tunnel_pins_and_https_authority_are_enforced_end_to_end() {
     )
     .await;
     assert_eq!(probe["ok"], true);
+    assert_eq!(probe["negotiatedKex"], "mlkem768x25519-sha256");
     assert_eq!(auth.load(Ordering::SeqCst), 1);
     assert_eq!(channels.load(Ordering::SeqCst), 1);
     let panel_url = format!("{base}/admin/integrations/hosting/connections");
@@ -465,6 +484,7 @@ async fn saved_tunnel_pins_and_https_authority_are_enforced_end_to_end() {
     .await;
     assert_eq!(probe["ok"], false);
     assert_eq!(probe["code"], "host_key_mismatch");
+    assert_eq!(probe["negotiatedKex"], Value::Null);
     assert_eq!(auth.load(Ordering::SeqCst), 1);
     body(
         client

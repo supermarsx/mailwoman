@@ -92,3 +92,7 @@ admin-ssh-tofu-help = SSH identyfikuje serwery po kluczach hosta, a nie po certy
 admin-ssh-tofu-confirm = Zaufaj temu pierwszemu zaobserwowanemu kluczowi (TOFU); akceptuję ryzyko tożsamości przy pierwszym połączeniu
 admin-ssh-tofu-add = Zaufaj pierwszemu kluczowi w tej wersji roboczej
 admin-ssh-key-changed = Ten klucz różni się od zaufanych odcisków. Zweryfikuj zmianę osobno, zanim go dodasz. Zaufanie przy pierwszym użyciu nie może zastąpić istniejącego klucza.
+admin-ssh-require-hybrid = Wymagaj postkwantowej wymiany kluczy
+admin-ssh-hybrid-help = Domyślnie tunel preferuje hybrydową wymianę kluczy ML-KEM i może łączyć się ze starszymi serwerami SSH. Włącz tę opcję, aby wymagać zgodnego serwera.
+admin-ssh-negotiated-kex = Uzgodniona wymiana kluczy
+admin-ssh-hybrid-unavailable = Serwer SSH nie zaoferował wymaganej hybrydowej wymiany kluczy ML-KEM.

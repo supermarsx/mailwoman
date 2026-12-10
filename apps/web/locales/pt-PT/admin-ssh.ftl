@@ -93,3 +93,7 @@ admin-ssh-tofu-help = O SSH identifica os servidores por chaves de anfitrião, n
 admin-ssh-tofu-confirm = Confiar nesta primeira chave observada (TOFU); aceito o risco de identidade da primeira ligação
 admin-ssh-tofu-add = Confiar na primeira chave neste rascunho
 admin-ssh-key-changed = Esta chave difere das impressões digitais fidedignas. Verifique a alteração separadamente antes de a adicionar. A confiança na primeira utilização não pode substituir uma chave existente.
+admin-ssh-require-hybrid = Exigir troca de chaves pós-quântica
+admin-ssh-hybrid-help = Por predefinição, o túnel prefere a troca híbrida ML-KEM e pode ligar-se a servidores SSH antigos. Ative esta opção para exigir um servidor compatível.
+admin-ssh-negotiated-kex = Troca de chaves negociada
+admin-ssh-hybrid-unavailable = O servidor SSH não disponibilizou a troca híbrida ML-KEM exigida.

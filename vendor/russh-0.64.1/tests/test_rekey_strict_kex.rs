@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::sync::Arc;
+use std::time::Duration;
 
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::*;
@@ -30,7 +31,10 @@ async fn test_rekey_with_strict_kex() {
     server_config.preferred = {
         let mut p = Preferred::default();
         // Include the strict kex extension marker for server
-        p.kex = Cow::Borrowed(&[kex::CURVE25519, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER]);
+        p.kex = Cow::Borrowed(&[
+            kex::MLKEM768X25519_SHA256,
+            kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
+        ]);
         p
     };
 
@@ -52,15 +56,30 @@ async fn test_rekey_with_strict_kex() {
     client_config.preferred = {
         let mut p = Preferred::default();
         // Include the strict kex extension marker for client
-        p.kex = Cow::Borrowed(&[kex::CURVE25519, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT]);
+        p.kex = Cow::Borrowed(&[
+            kex::MLKEM768X25519_SHA256,
+            kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
+        ]);
         p
     };
     let client_config = Arc::new(client_config);
 
     // Connect and authenticate
-    let mut session = client::connect(client_config, addr, TestClient {})
-        .await
-        .unwrap();
+    let (observed, mut exchanges) = tokio::sync::mpsc::unbounded_channel();
+    let mut session = client::connect(
+        client_config,
+        addr,
+        TestClient {
+            host_key_checks: 0,
+            observed,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        exchanges.recv().await,
+        Some((kex::MLKEM768X25519_SHA256, 1))
+    );
 
     let authenticated = session
         .authenticate_publickey(
@@ -87,8 +106,10 @@ async fn test_rekey_with_strict_kex() {
 
     session.rekey_soon().await.unwrap();
 
-    // Give rekey time to complete
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let exchange = tokio::time::timeout(Duration::from_secs(3), exchanges.recv())
+        .await
+        .expect("rekey completed");
+    assert_eq!(exchange, Some((kex::MLKEM768X25519_SHA256, 2)));
 
     // Send data after rekey to ensure connection still works
     // If the rekey failed due to strict_kex violation, this would fail
@@ -147,7 +168,10 @@ impl server::Handler for TestServer {
     }
 }
 
-struct TestClient {}
+struct TestClient {
+    host_key_checks: u32,
+    observed: tokio::sync::mpsc::UnboundedSender<(kex::Name, u32)>,
+}
 
 // Insecure client that accept any server key; ONLY FOR TEST
 impl client::Handler for TestClient {
@@ -157,6 +181,19 @@ impl client::Handler for TestClient {
         &mut self,
         _server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        self.host_key_checks += 1;
         Ok(true)
+    }
+
+    async fn kex_done(
+        &mut self,
+        _: Option<&[u8]>,
+        names: &Names,
+        _: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        self.observed
+            .send((names.kex, self.host_key_checks))
+            .unwrap();
+        Ok(())
     }
 }

@@ -1,7 +1,7 @@
 use mw_net::{Dialer, DirectDialer};
 use mw_ssh_tunnel::{Config, Credential, HostKeyPin, PinnedTarget, SshDialer, Tunnel};
 use russh::{
-    Channel,
+    Channel, kex,
     keys::{Algorithm, HashAlg, PrivateKey, PublicKey},
     server,
 };
@@ -62,6 +62,7 @@ async fn reconnects_after_authenticated_server_disconnect() {
             port,
             username: "proof".into(),
             pins: vec![pin],
+            require_hybrid_kex: true,
             credential: Credential::PrivateKey(Arc::new(user)),
             connect_timeout: Duration::from_secs(2),
             keepalive: Duration::from_secs(30),
@@ -79,7 +80,8 @@ async fn reconnects_after_authenticated_server_disconnect() {
         }],
     )
     .unwrap();
-    let first = dialer.dial("service", 8080).await.unwrap();
+    let (first, name) = dialer.dial_with_kex("service", 8080).await.unwrap();
+    assert_eq!(name, kex::MLKEM768X25519_SHA256);
     let handle = rx.recv().await.unwrap();
     drop(first);
     handle
@@ -132,6 +134,7 @@ async fn failed_connections_back_off_without_repeated_dialing() {
                 algorithm: "ssh-ed25519".into(),
                 sha256: user.public_key().fingerprint(HashAlg::Sha256).to_string(),
             }],
+            require_hybrid_kex: false,
             credential: Credential::PrivateKey(Arc::new(user)),
             connect_timeout: Duration::from_secs(2),
             keepalive: Duration::from_secs(30),
@@ -226,6 +229,8 @@ impl server::Handler for Echo {
 }
 async fn fixture(
     wrong_pin: bool,
+    require_hybrid_kex: bool,
+    classical_server: bool,
 ) -> (
     SshDialer,
     Arc<AtomicUsize>,
@@ -255,18 +260,16 @@ async fn fixture(
     };
     let task = tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
-        if let Ok(connection) = server::run_stream(
-            Arc::new(server::Config {
-                keys: vec![host],
-                auth_rejection_time: Duration::ZERO,
-                auth_rejection_time_initial: Some(Duration::ZERO),
-                ..Default::default()
-            }),
-            socket,
-            handler,
-        )
-        .await
-        {
+        let mut config = server::Config {
+            keys: vec![host],
+            auth_rejection_time: Duration::ZERO,
+            auth_rejection_time_initial: Some(Duration::ZERO),
+            ..Default::default()
+        };
+        if classical_server {
+            config.preferred.kex = std::borrow::Cow::Borrowed(&[kex::CURVE25519]);
+        }
+        if let Ok(connection) = server::run_stream(Arc::new(config), socket, handler).await {
             let _ = connection.await;
         }
     });
@@ -276,6 +279,7 @@ async fn fixture(
             port,
             username: "proof".into(),
             pins: vec![pin],
+            require_hybrid_kex,
             credential: Credential::PrivateKey(Arc::new(user)),
             connect_timeout: Duration::from_millis(500),
             keepalive: Duration::from_secs(30),
@@ -308,7 +312,7 @@ async fn fixture(
 }
 #[tokio::test]
 async fn host_pin_refused_before_any_authentication() {
-    let (dialer, auth, channels, task) = fixture(true).await;
+    let (dialer, auth, channels, task) = fixture(true, true, false).await;
     let error = dialer
         .dial("service.example.test", 8080)
         .await
@@ -321,7 +325,7 @@ async fn host_pin_refused_before_any_authentication() {
 }
 #[tokio::test]
 async fn exact_targets_pool_and_channel_limit() {
-    let (dialer, auth, channels, task) = fixture(false).await;
+    let (dialer, auth, channels, task) = fixture(false, false, false).await;
     assert_eq!(
         dialer
             .dial("other.example.test", 8080)
@@ -332,7 +336,11 @@ async fn exact_targets_pool_and_channel_limit() {
         "target_not_allowed"
     );
     assert_eq!(auth.load(Ordering::SeqCst), 0);
-    let mut first = dialer.dial("service.example.test", 8080).await.unwrap();
+    let (mut first, name) = dialer
+        .dial_with_kex("service.example.test", 8080)
+        .await
+        .unwrap();
+    assert_eq!(name, kex::MLKEM768X25519_SHA256);
     first.write_all(b"actual channel bytes").await.unwrap();
     let mut reply = [0; 20];
     first.read_exact(&mut reply).await.unwrap();
@@ -350,5 +358,30 @@ async fn exact_targets_pool_and_channel_limit() {
     let _second = dialer.dial("service.example.test", 8080).await.unwrap();
     assert_eq!(auth.load(Ordering::SeqCst), 1);
     assert_eq!(channels.load(Ordering::SeqCst), 2);
+    task.abort();
+}
+
+#[tokio::test]
+async fn classical_key_exchange_is_available_only_when_requirement_is_off() {
+    let (dialer, auth, channels, task) = fixture(false, false, true).await;
+    let (stream, name) = dialer
+        .dial_with_kex("service.example.test", 8080)
+        .await
+        .unwrap();
+    assert_eq!(name, kex::CURVE25519);
+    assert_eq!(auth.load(Ordering::SeqCst), 1);
+    assert_eq!(channels.load(Ordering::SeqCst), 1);
+    drop(stream);
+    task.abort();
+
+    let (dialer, auth, channels, task) = fixture(false, true, true).await;
+    let error = dialer
+        .dial("service.example.test", 8080)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.to_string(), "hybrid_kex_unavailable");
+    assert_eq!(auth.load(Ordering::SeqCst), 0);
+    assert_eq!(channels.load(Ordering::SeqCst), 0);
     task.abort();
 }

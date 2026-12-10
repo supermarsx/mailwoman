@@ -2,7 +2,7 @@
 use super::{Config, normalize_host};
 use crate::{AppState, admin_ctx::AdminApiError};
 use mw_net::{BoxFuture, BoxStream, Dialer, SharedDialer};
-use mw_ssh_tunnel::{Credential, PinnedTarget, SshDialer, Tunnel};
+use mw_ssh_tunnel::{Credential, NegotiatedKex, PinnedTarget, SshDialer, Tunnel};
 use std::{
     collections::BTreeMap,
     fmt, io,
@@ -92,7 +92,7 @@ pub(super) async fn jump_dialer(
         deadline: Duration::from_millis(u64::from(config.connect_timeout_ms.clamp(100, 60000))),
     }))
 }
-struct GuardedDialer {
+pub(super) struct GuardedDialer {
     store: mw_store::Store,
     id: String,
     revision: String,
@@ -108,54 +108,62 @@ impl fmt::Debug for GuardedDialer {
 impl Dialer for GuardedDialer {
     fn dial<'a>(&'a self, host: &'a str, port: u16) -> BoxFuture<'a, io::Result<BoxStream>> {
         Box::pin(async move {
-            let current = self
-                .store
-                .ssh_tunnel(&self.id)
+            self.dial_with_kex(host, port)
                 .await
-                .map_err(|_| denied("tunnel_unavailable"))?
-                .ok_or_else(|| denied("tunnel_unavailable"))?;
-            if !current.enabled
-                || !current.credential_configured
-                || current.revision != self.revision
-            {
-                return Err(denied("tunnel_authority_changed"));
-            }
+                .map(|(stream, _)| stream)
+        })
+    }
+}
+impl GuardedDialer {
+    pub(super) async fn dial_with_kex(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> io::Result<(BoxStream, NegotiatedKex)> {
+        let current = self
+            .store
+            .ssh_tunnel(&self.id)
+            .await
+            .map_err(|_| denied("tunnel_unavailable"))?
+            .ok_or_else(|| denied("tunnel_unavailable"))?;
+        if !current.enabled || !current.credential_configured || current.revision != self.revision {
+            return Err(denied("tunnel_authority_changed"));
+        }
+        if self
+            .store
+            .active_egress_proxy()
+            .await
+            .map_err(|_| denied("egress_unavailable"))?
+            .is_some()
+        {
+            return Err(denied("ssh_proxy_unsupported"));
+        }
+        let canonical = normalize_host(host).map_err(|_| denied("target_not_allowed"))?;
+        let result = self.inner.dial_with_kex(&canonical, port).await;
+        if result
+            .as_ref()
+            .is_err_and(|error| safe_code(error) == "host_key_mismatch")
+        {
+            let audit = mw_store::AuditRow {
+                id: uuid::Uuid::new_v4().to_string(),
+                ts: chrono::Utc::now().to_rfc3339(),
+                actor: "ssh-transport".into(),
+                actor_kind: "system".into(),
+                action: "TunnelHostKeyRejected".into(),
+                target: Some(format!("tunnel:{}", self.id)),
+                detail_json: "{}".into(),
+                ip: None,
+            };
             if self
                 .store
-                .active_egress_proxy()
+                .append_categorized_audit(&audit, "security", None)
                 .await
-                .map_err(|_| denied("egress_unavailable"))?
-                .is_some()
+                .is_err()
             {
-                return Err(denied("ssh_proxy_unsupported"));
+                tracing::warn!("SSH host-key rejection audit could not be persisted");
             }
-            let canonical = normalize_host(host).map_err(|_| denied("target_not_allowed"))?;
-            let result = self.inner.dial(&canonical, port).await;
-            if result
-                .as_ref()
-                .is_err_and(|error| safe_code(error) == "host_key_mismatch")
-            {
-                let audit = mw_store::AuditRow {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    ts: chrono::Utc::now().to_rfc3339(),
-                    actor: "ssh-transport".into(),
-                    actor_kind: "system".into(),
-                    action: "TunnelHostKeyRejected".into(),
-                    target: Some(format!("tunnel:{}", self.id)),
-                    detail_json: "{}".into(),
-                    ip: None,
-                };
-                if self
-                    .store
-                    .append_categorized_audit(&audit, "security", None)
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!("SSH host-key rejection audit could not be persisted");
-                }
-            }
-            result
-        })
+        }
+        result
     }
 }
 pub(crate) async fn hosting_dialer(
@@ -165,6 +173,18 @@ pub(crate) async fn hosting_dialer(
     port: u16,
     allow_private: bool,
 ) -> Result<SharedDialer, AdminApiError> {
+    Ok(Arc::new(
+        guarded_dialer(state, id, host, port, allow_private).await?,
+    ))
+}
+
+pub(super) async fn guarded_dialer(
+    state: &AppState,
+    id: &str,
+    host: &str,
+    port: u16,
+    allow_private: bool,
+) -> Result<GuardedDialer, AdminApiError> {
     let (row, secret) = state
         .store
         .ssh_tunnel_authority(id)
@@ -236,6 +256,7 @@ pub(crate) async fn hosting_dialer(
                 port: config.port,
                 username: config.username.clone(),
                 pins: config.host_key_pins.clone(),
+                require_hybrid_kex: config.require_hybrid_kex,
                 credential,
                 connect_timeout: deadline,
                 keepalive: Duration::from_secs(u64::from(config.keepalive_seconds)),
@@ -261,16 +282,17 @@ pub(crate) async fn hosting_dialer(
         }],
     )
     .map_err(|_| AdminApiError::conflict("targetNotAllowed", "Invalid SSH target"))?;
-    Ok(Arc::new(GuardedDialer {
+    Ok(GuardedDialer {
         store: state.store.clone(),
         id: row.id,
         revision: row.revision,
         inner,
-    }))
+    })
 }
 pub(super) fn safe_code(error: &io::Error) -> &'static str {
     match error.to_string().as_str() {
         "host_key_mismatch" => "host_key_mismatch",
+        "hybrid_kex_unavailable" => "hybrid_kex_unavailable",
         "ssh_auth_failed" => "ssh_auth_failed",
         "rsa_sha2_unavailable" => "rsa_sha2_unavailable",
         "channel_limit" => "channel_limit",

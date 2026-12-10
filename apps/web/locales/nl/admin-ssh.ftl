@@ -92,3 +92,7 @@ admin-ssh-tofu-help = SSH identificeert servers aan de hand van hostsleutels, ni
 admin-ssh-tofu-confirm = Deze eerst waargenomen sleutel vertrouwen (TOFU); ik accepteer het identiteitsrisico van de eerste verbinding
 admin-ssh-tofu-add = Eerste sleutel in dit concept vertrouwen
 admin-ssh-key-changed = Deze sleutel wijkt af van de vertrouwde vingerafdrukken. Verifieer de wijziging afzonderlijk voordat u de sleutel toevoegt. Trust on first use kan een bestaande sleutel niet vervangen.
+admin-ssh-require-hybrid = Postkwantumsleuteluitwisseling vereisen
+admin-ssh-hybrid-help = Standaard geeft de tunnel de voorkeur aan hybride ML-KEM-sleuteluitwisseling en kan hij met oudere SSH-servers verbinden. Schakel dit in om een compatibele server te vereisen.
+admin-ssh-negotiated-kex = Onderhandelde sleuteluitwisseling
+admin-ssh-hybrid-unavailable = De SSH-server bood de vereiste hybride ML-KEM-sleuteluitwisseling niet aan.

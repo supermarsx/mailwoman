@@ -48,6 +48,8 @@ pub(crate) struct Config {
     pub enabled: bool,
     #[serde(default)]
     pub allow_private: bool,
+    #[serde(default)]
+    pub require_hybrid_kex: bool,
     pub host_key_pins: Vec<HostKeyPin>,
     pub targets: Vec<Target>,
     pub keepalive_seconds: u32,
@@ -172,6 +174,7 @@ impl Config {
             username: row.username.clone(),
             enabled: row.enabled,
             allow_private: row.allow_private,
+            require_hybrid_kex: row.require_hybrid_kex,
             host_key_pins: serde_json::from_str(&row.pins_json)
                 .map_err(|_| AdminApiError::internal("Invalid saved SSH pins"))?,
             targets: serde_json::from_str(&row.targets_json)
@@ -191,6 +194,7 @@ impl Config {
             username: self.username.clone(),
             enabled: self.enabled,
             allow_private: self.allow_private,
+            require_hybrid_kex: self.require_hybrid_kex,
             pins_json: serde_json::to_string(&self.host_key_pins).expect("serializable pins"),
             targets_json: serde_json::to_string(&self.targets).expect("serializable targets"),
             keepalive_seconds: self.keepalive_seconds,
@@ -293,7 +297,10 @@ fn credential(input: CredentialInput) -> Result<SshCredentialChange, AdminApiErr
         algorithm,
     })
 }
-fn parse_write(mut value: Value) -> Result<(Config, CredentialInput, bool), AdminApiError> {
+fn parse_write(
+    mut value: Value,
+    old: Option<&SshTunnelRow>,
+) -> Result<(Config, CredentialInput, bool), AdminApiError> {
     let object = value
         .as_object_mut()
         .ok_or_else(|| invalid("invalidTunnel", "Expected an object", "/"))?;
@@ -320,6 +327,11 @@ fn parse_write(mut value: Value) -> Result<(Config, CredentialInput, bool), Admi
             ));
         }
     };
+    if let Some(old) = old {
+        object
+            .entry("requireHybridKex")
+            .or_insert(Value::Bool(old.require_hybrid_kex));
+    }
     let config = serde_json::from_value(value)
         .map_err(|_| invalid("invalidTunnel", "Invalid tunnel fields", "/"))?;
     Ok((config, input, confirm))
@@ -436,7 +448,7 @@ async fn write(
     value: Value,
     old: Option<SshTunnelRow>,
 ) -> Result<SshTunnelRow, AdminApiError> {
-    let (mut config, input, confirm) = parse_write(value)?;
+    let (mut config, input, confirm) = parse_write(value, old.as_ref())?;
     if let Some(old) = &old {
         if !config.id.is_empty() && config.id != old.id {
             return Err(invalid("idMismatch", "Tunnel ID cannot change", "/id"));
@@ -510,7 +522,7 @@ async fn write(
         },
         &format!("tunnel:{}", row.id),
         None,
-        Some(json!({"name":row.name})),
+        Some(json!({"name":row.name,"requireHybridKex":row.require_hybrid_kex})),
     )
     .await;
     if let Some(action) = key_action {
@@ -658,20 +670,22 @@ async fn test(
         .ok_or_else(|| invalid("targetRequired", "Save an allowed target first", "/targets"))?;
     let start = Instant::now();
     let dialer =
-        hosting_dialer(&state, &id, &target.host, target.port, target.allow_private).await?;
+        transport::guarded_dialer(&state, &id, &target.host, target.port, target.allow_private)
+            .await?;
     let result = tokio::time::timeout(
         Duration::from_millis(u64::from(config.connect_timeout_ms.clamp(100, 60000)) * 4),
-        dialer.dial(&target.host, target.port),
+        dialer.dial_with_kex(&target.host, target.port),
     )
     .await;
-    let (ok, code) = match result {
-        Ok(Ok(stream)) => {
+    let (ok, code, negotiated_kex) = match result {
+        Ok(Ok((stream, kex))) => {
             drop(stream);
-            (true, None)
+            (true, None, Some(kex))
         }
-        Ok(Err(e)) => (false, Some(transport::safe_code(&e))),
-        Err(_) => (false, Some("ssh_connect_timeout")),
+        Ok(Err(e)) => (false, Some(transport::safe_code(&e)), None),
+        Err(_) => (false, Some("ssh_connect_timeout"), None),
     };
+    let negotiated_kex = negotiated_kex.as_ref().map(AsRef::<str>::as_ref);
     let elapsed = start.elapsed();
     crate::admin_accounts::audit(
         &state,
@@ -683,10 +697,10 @@ async fn test(
         },
         &format!("tunnel:{id}"),
         None,
-        Some(json!({"ok":ok,"code":code})),
+        Some(json!({"ok":ok,"code":code,"negotiatedKex":negotiated_kex})),
     )
     .await;
     Ok(Json(
-        json!({"ok":ok,"phase":if ok{"channel"}else{"connection"},"code":code,"latencyMs":elapsed.as_millis(),"latencyUs":elapsed.as_micros()}),
+        json!({"ok":ok,"phase":if ok{"channel"}else{"connection"},"code":code,"negotiatedKex":negotiated_kex,"latencyMs":elapsed.as_millis(),"latencyUs":elapsed.as_micros()}),
     ))
 }

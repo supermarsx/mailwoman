@@ -92,3 +92,7 @@ admin-ssh-tofu-help = SSH 通过主机密钥而非 TLS 证书来识别服务器�
 admin-ssh-tofu-confirm = 信任首次观察到的此密钥(TOFU);我接受首次连接的身份风险
 admin-ssh-tofu-add = 在此草稿中信任首个密钥
 admin-ssh-key-changed = 此密钥与受信任的指纹不同。添加前请另行核实此变更。首次使用信任无法替换现有密钥。
+admin-ssh-require-hybrid = 要求使用后量子密钥交换
+admin-ssh-hybrid-help = 隧道默认优先使用混合 ML-KEM 密钥交换，也可以连接旧版 SSH 服务器。开启此设置后，服务器必须支持该算法。
+admin-ssh-negotiated-kex = 协商的密钥交换算法
+admin-ssh-hybrid-unavailable = SSH 服务器未提供所需的混合 ML-KEM 密钥交换。

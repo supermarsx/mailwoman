@@ -92,3 +92,7 @@ admin-ssh-tofu-help = SSH は TLS 証明書ではなくホスト鍵でサーバ�
 admin-ssh-tofu-confirm = 最初に観測されたこの鍵を信頼します(TOFU)。初回接続時のID確認のリスクを承諾します
 admin-ssh-tofu-add = 最初の鍵をこの下書きで信頼
 admin-ssh-key-changed = この鍵は信頼されたフィンガープリントと異なります。追加する前に、変更を別途確認してください。初回使用時の信頼では、既存の鍵を置き換えることはできません。
+admin-ssh-require-hybrid = 耐量子鍵交換を必須にする
+admin-ssh-hybrid-help = 既定ではトンネルはハイブリッド ML-KEM 鍵交換を優先し、古い SSH サーバーにも接続できます。この設定を有効にすると対応サーバーのみ接続できます。
+admin-ssh-negotiated-kex = ネゴシエーションで選択された鍵交換
+admin-ssh-hybrid-unavailable = SSH サーバーは必要なハイブリッド ML-KEM 鍵交換を提示しませんでした。

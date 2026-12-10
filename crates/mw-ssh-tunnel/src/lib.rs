@@ -1,7 +1,8 @@
 //! SSH is a transport only: exact pinned destinations, verified jump host, no shell.
 use mw_net::{BoxFuture, BoxStream, Dialer, SharedDialer};
+pub use russh::kex::Name as NegotiatedKex;
 use russh::{
-    client,
+    client, kex,
     keys::{self, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
 };
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,7 @@ pub struct Config {
     pub port: u16,
     pub username: String,
     pub pins: Vec<HostKeyPin>,
+    pub require_hybrid_kex: bool,
     pub credential: Credential,
     pub connect_timeout: Duration,
     pub keepalive: Duration,
@@ -55,9 +57,23 @@ pub struct Config {
 struct PinHandler {
     pins: Vec<HostKeyPin>,
     rejected: Arc<AtomicBool>,
+    negotiated_kex: Arc<std::sync::Mutex<Option<kex::Name>>>,
 }
 impl client::Handler for PinHandler {
     type Error = russh::Error;
+    async fn kex_done(
+        &mut self,
+        _: Option<&[u8]>,
+        names: &russh::Names,
+        _: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        *self
+            .negotiated_kex
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(names.kex);
+        Ok(())
+    }
+
     async fn check_server_key(
         &mut self,
         key: &PublicKeyOrCertificate,
@@ -80,8 +96,13 @@ impl client::Handler for PinHandler {
         Ok(matches)
     }
 }
+struct AuthenticatedSession {
+    handle: client::Handle<PinHandler>,
+    negotiated_kex: Arc<std::sync::Mutex<Option<kex::Name>>>,
+}
+
 struct Session {
-    handle: Option<client::Handle<PinHandler>>,
+    connected: Option<AuthenticatedSession>,
     failures: u32,
     retry_at: Instant,
 }
@@ -119,21 +140,22 @@ impl Tunnel {
             config,
             jump,
             session: Mutex::new(Session {
-                handle: None,
+                connected: None,
                 failures: 0,
                 retry_at: Instant::now(),
             }),
             channels,
         }))
     }
-    async fn connect(&self) -> io::Result<client::Handle<PinHandler>> {
+    async fn connect(&self) -> io::Result<AuthenticatedSession> {
         let rejected = Arc::new(AtomicBool::new(false));
+        let negotiated_kex = Arc::new(std::sync::Mutex::new(None));
         let transport = self
             .jump
             .dial(&self.config.host, self.config.port)
             .await
             .map_err(|_| error(io::ErrorKind::ConnectionRefused, "jump_connect_failed"))?;
-        let cfg = Arc::new(client::Config {
+        let mut cfg = client::Config {
             keepalive_interval: Some(self.config.keepalive),
             keepalive_max: 3,
             preferred: russh::Preferred {
@@ -164,21 +186,39 @@ impl Tunnel {
                 ..Default::default()
             },
             ..Default::default()
-        });
+        };
+        if self.config.require_hybrid_kex {
+            cfg.preferred.kex = std::borrow::Cow::Borrowed(&[
+                kex::MLKEM768X25519_SHA256,
+                kex::EXTENSION_SUPPORT_AS_CLIENT,
+                kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
+            ]);
+        }
         let mut handle = client::connect_stream(
-            cfg,
+            Arc::new(cfg),
             transport,
             PinHandler {
                 pins: self.config.pins.clone(),
                 rejected: rejected.clone(),
+                negotiated_kex: negotiated_kex.clone(),
             },
         )
         .await
-        .map_err(|_| {
+        .map_err(|cause| {
             error(
                 io::ErrorKind::PermissionDenied,
                 if rejected.load(Ordering::Relaxed) {
                     "host_key_mismatch"
+                } else if self.config.require_hybrid_kex
+                    && matches!(
+                        cause,
+                        russh::Error::NoCommonAlgo {
+                            kind: russh::AlgorithmKind::Kex,
+                            ..
+                        }
+                    )
+                {
+                    "hybrid_kex_unavailable"
                 } else {
                     "ssh_handshake_failed"
                 },
@@ -220,9 +260,12 @@ impl Tunnel {
         if !accepted.success() {
             return Err(error(io::ErrorKind::PermissionDenied, "ssh_auth_failed"));
         }
-        Ok(handle)
+        Ok(AuthenticatedSession {
+            handle,
+            negotiated_kex,
+        })
     }
-    async fn open(&self, address: IpAddr, port: u16) -> io::Result<BoxStream> {
+    async fn open(&self, address: IpAddr, port: u16) -> io::Result<(BoxStream, kex::Name)> {
         let deadline = self.config.connect_timeout;
         let permit = timeout(deadline, self.channels.clone().acquire_owned())
             .await
@@ -231,14 +274,18 @@ impl Tunnel {
         let mut session = timeout(deadline, self.session.lock())
             .await
             .map_err(|_| error(io::ErrorKind::TimedOut, "tunnel_busy"))?;
-        if session.handle.as_ref().is_none_or(|h| h.is_closed()) {
+        if session
+            .connected
+            .as_ref()
+            .is_none_or(|connected| connected.handle.is_closed())
+        {
             if Instant::now() < session.retry_at {
                 return Err(error(io::ErrorKind::WouldBlock, "reconnect_backoff"));
             }
-            session.handle = None;
+            session.connected = None;
             match timeout(deadline, self.connect()).await {
-                Ok(Ok(handle)) => {
-                    session.handle = Some(handle);
+                Ok(Ok(connected)) => {
+                    session.connected = Some(connected);
                     session.failures = 0;
                 }
                 result => {
@@ -254,21 +301,29 @@ impl Tunnel {
                 }
             }
         }
+        let connected = session.connected.as_ref().expect("connected above");
         let channel = timeout(
             deadline,
-            session
-                .handle
-                .as_ref()
-                .expect("connected above")
-                .channel_open_direct_tcpip(address.to_string(), u32::from(port), "127.0.0.1", 0),
+            connected.handle.channel_open_direct_tcpip(
+                address.to_string(),
+                u32::from(port),
+                "127.0.0.1",
+                0,
+            ),
         )
         .await
         .map_err(|_| error(io::ErrorKind::TimedOut, "channel_timeout"))?
         .map_err(|_| error(io::ErrorKind::ConnectionRefused, "channel_refused"))?;
-        Ok(Box::new(PooledStream {
+        let kex = connected
+            .negotiated_kex
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .expect("connected sessions completed key exchange");
+        let stream = Box::new(PooledStream {
             inner: Box::new(channel.into_stream()),
             _permit: permit,
-        }))
+        });
+        Ok((stream, kex))
     }
 }
 
@@ -303,15 +358,26 @@ impl SshDialer {
             targets: mapping,
         })
     }
+
+    /// Open an allowed target and report the most recent KEX on its SSH session.
+    pub async fn dial_with_kex(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> io::Result<(BoxStream, NegotiatedKex)> {
+        let address = self
+            .targets
+            .get(&(host.to_owned(), port))
+            .ok_or_else(|| error(io::ErrorKind::PermissionDenied, "target_not_allowed"))?;
+        self.tunnel.open(*address, port).await
+    }
 }
 impl Dialer for SshDialer {
     fn dial<'a>(&'a self, host: &'a str, port: u16) -> BoxFuture<'a, io::Result<BoxStream>> {
         Box::pin(async move {
-            let address = self
-                .targets
-                .get(&(host.to_owned(), port))
-                .ok_or_else(|| error(io::ErrorKind::PermissionDenied, "target_not_allowed"))?;
-            self.tunnel.open(*address, port).await
+            self.dial_with_kex(host, port)
+                .await
+                .map(|(stream, _)| stream)
         })
     }
 }

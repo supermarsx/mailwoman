@@ -26,6 +26,7 @@ pub(super) async fn inspect(
         username: "discovery".into(),
         enabled: false,
         allow_private: request.allow_private,
+        require_hybrid_kex: false,
         host_key_pins: vec![],
         targets: vec![],
         keepalive_seconds: 30,

@@ -1977,6 +1977,19 @@ async fn reply<H: Handler>(
                     session.common.strict_kex =
                         session.common.strict_kex || newkeys.names.strict_kex();
 
+                    // Verify the peer's identity on both initial exchange and rekey.
+                    // A certificate replaces the raw key check. Its embedded key
+                    // is not a separate trust signal.
+                    if let Some(certificate) = server_host_certificate {
+                        if !handler.check_server_key(&certificate.into()).await? {
+                            return Err(crate::Error::UnknownKey.into());
+                        }
+                    } else if let Some(server_host_key) = server_host_key {
+                        if !handler.check_server_key(&server_host_key.into()).await? {
+                            return Err(crate::Error::UnknownKey.into());
+                        }
+                    }
+
                     // Call the kex_done handler before consuming newkeys
                     let shared_secret = newkeys.kex.shared_secret_bytes();
                     handler
@@ -2005,22 +2018,6 @@ async fn reply<H: Handler>(
                         session.pending_len = 0;
                     } else {
                         // This is the initial kex
-                        // A certificate replaces the key check rather than
-                        // adding to it. The key inside a certificate is not
-                        // something the client was ever told to trust — asking
-                        // about it as well would invite an implementation to
-                        // answer yes to the wrong question.
-                        if let Some(certificate) = server_host_certificate {
-                            if !handler.check_server_key(&certificate.into()).await? {
-                                return Err(crate::Error::UnknownKey.into());
-                            }
-                        } else if let Some(server_host_key) = server_host_key {
-                            let check = handler.check_server_key(&server_host_key.into()).await?;
-                            if !check {
-                                return Err(crate::Error::UnknownKey.into());
-                            }
-                        }
-
                         session
                             .common
                             .encrypted(initial_encrypted_state(session), newkeys);

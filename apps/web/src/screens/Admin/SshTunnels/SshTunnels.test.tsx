@@ -24,3 +24,17 @@ it('fetches an unsaved authority without credentials and requires explicit TOFU 
 it('discards an observed key when its hostname changes',async()=>{mount('/admin#/integrations/ssh/new');const host=await screen.findByLabelText('SSH server hostname');fireEvent.input(host,{target:{value:'one.example.test'}});fireEvent.click(screen.getByRole('button',{name:'Fetch current host key'}));await screen.findByText('Observed, untrusted host key');fireEvent.input(host,{target:{value:'two.example.test'}});expect(screen.queryByText('Observed, untrusted host key')).not.toBeInTheDocument();});
 it('never offers TOFU as a way to replace existing pins',async()=>{const api=service();api.list=vi.fn(async()=>[{...row,hostKeyPins:[{algorithm:'ssh-ed25519',sha256:'SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA'}]}]);mount('/admin#/integrations/ssh/jump/edit',api);fireEvent.click(await screen.findByRole('button',{name:'Fetch current host key'}));await screen.findByText(/This key differs from the trusted fingerprints/);expect(screen.queryByRole('checkbox',{name:/Trust this first observed key/})).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Add verified key to this draft'})).toBeDisabled();});
 it('shows actionable validation before saving an incomplete tunnel',async()=>{const {api}=mount('/admin#/integrations/ssh/new');fireEvent.click(await screen.findByRole('button',{name:'Save tunnel'}));expect(screen.getByText('Check these tunnel settings')).toBeInTheDocument();expect(api.save).not.toHaveBeenCalled();});
+
+it('shows the saved connection key exchange and persists the hybrid requirement',async()=>{
+ const api=service();
+ api.test=vi.fn(async()=>({ok:true,phase:'channel',latencyMs:12,negotiatedKex:'mlkem768x25519-sha256'}));
+ mount('/admin#/integrations/ssh/jump/edit',api);
+ const test=await screen.findByRole('button',{name:'Test saved connection and first destination'});
+ fireEvent.click(test);
+ expect(await screen.findByText('mlkem768x25519-sha256')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('checkbox',{name:'Require post-quantum key exchange'}));
+ expect(test).toBeDisabled();
+ expect(screen.queryByText('mlkem768x25519-sha256')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Save tunnel'}));
+ await waitFor(()=>expect(api.save).toHaveBeenCalledWith(expect.objectContaining({requireHybridKex:true}),{action:'keep'},'"revision1"',false));
+});

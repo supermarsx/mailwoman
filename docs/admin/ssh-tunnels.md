@@ -31,10 +31,12 @@ An SSH tunnel lets the server reach a hosting panel through an SSH server (a jum
 
    ![The Allowed destinations section of a new SSH tunnel with one destination row: Destination hostname, Destination port 443, the private-address checkbox, Remove destination and Add destination.](/screenshots/admin-access/ssh-tunnels-targets.webp){.mw-crop}
 
-6. Under **Connection limits**, adjust **Keepalive interval (seconds)**, **Connection timeout (milliseconds)** and **Maximum channels** if needed.
+6. To allow only a post-quantum key exchange, select **Require post-quantum key exchange**. All tunnels prefer `mlkem768x25519-sha256` by default. With the requirement enabled, a server that offers only classical key exchange cannot connect. Under **Connection limits**, adjust **Keepalive interval (seconds)**, **Connection timeout (milliseconds)** and **Maximum channels** if needed.
 7. Tick **Enable this tunnel** and choose **Save tunnel**. An enabled tunnel needs a credential, at least one host key and at least one destination.
 
 After saving, **Test saved connection and first destination** signs in to the SSH server and opens a channel to the first allowed destination. It checks the SSH sign-in and that the destination accepts a connection, not the destination's own protocol; hosting-panel diagnostics test the panel itself. Diagnostics always use the saved configuration, so save first. A failed test shows the **Diagnostic phase** and **Diagnostic result code**. Inspections and tests are limited to 6 per minute per administrator.
+
+A successful test shows the **Negotiated key exchange**. A result of `mlkem768x25519-sha256` identifies the hybrid key exchange on the SSH connection to the jump host. The server host key and the tunnel login credential still authenticate that connection. OpenSSH supports this hybrid exchange from version 9.9.
 
 ## How destinations are checked
 

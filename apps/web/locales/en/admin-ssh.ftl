@@ -90,3 +90,7 @@ admin-ssh-tofu-help = SSH identifies servers by host keys, not TLS certificates.
 admin-ssh-tofu-confirm = Trust this first observed key (TOFU); I accept the first-connection identity risk
 admin-ssh-tofu-add = Trust first key in this draft
 admin-ssh-key-changed = This key differs from the trusted fingerprints. Verify the change separately before adding it. Trust on first use cannot replace an existing key.
+admin-ssh-require-hybrid = Require post-quantum key exchange
+admin-ssh-hybrid-help = By default, the tunnel prefers hybrid ML-KEM key exchange and can connect to older SSH servers. Turn this on to require a compatible server.
+admin-ssh-negotiated-kex = Negotiated key exchange
+admin-ssh-hybrid-unavailable = The SSH server did not offer the required hybrid ML-KEM key exchange.

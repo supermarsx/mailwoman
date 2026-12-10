@@ -17,6 +17,7 @@ pub struct SshTunnelRow {
     pub pins_json: String,
     pub targets_json: String,
     pub allow_private: bool,
+    pub require_hybrid_kex: bool,
     pub keepalive_seconds: u32,
     pub connect_timeout_ms: u32,
     pub max_channels: u32,
@@ -66,6 +67,7 @@ fn row(r: &Row) -> SshTunnelRow {
         pins_json: r.get_string("host_key_pins_json"),
         targets_json: r.get_string("targets_json"),
         allow_private: r.get_i64("allow_private") != 0,
+        require_hybrid_kex: r.get_i64("require_hybrid_kex") != 0,
         keepalive_seconds: u32::try_from(r.get_i64("keepalive_secs")).unwrap_or(0),
         connect_timeout_ms: u32::try_from(r.get_i64("connect_timeout_ms")).unwrap_or(0),
         max_channels: u32::try_from(r.get_i64("max_channels")).unwrap_or(0),
@@ -182,8 +184,8 @@ impl Store {
         if saved.enabled && !saved.credential_configured {
             return Ok(SshTunnelMutation::CredentialRequired);
         }
-        q("INSERT INTO ssh_tunnel(id,name,host,port,username,sealed_private_key,public_key,key_algorithm,host_key_pins_json,keepalive_secs,connect_timeout_ms,max_channels,enabled,created_by,created_at,updated_at,targets_json,allow_private,auth_kind,revision) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET name=excluded.name,host=excluded.host,port=excluded.port,username=excluded.username,public_key=excluded.public_key,key_algorithm=excluded.key_algorithm,host_key_pins_json=excluded.host_key_pins_json,keepalive_secs=excluded.keepalive_secs,connect_timeout_ms=excluded.connect_timeout_ms,max_channels=excluded.max_channels,enabled=excluded.enabled,updated_at=excluded.updated_at,targets_json=excluded.targets_json,allow_private=excluded.allow_private,auth_kind=excluded.auth_kind,revision=excluded.revision")
-            .bind(&saved.id).bind(&saved.name).bind(&saved.host).bind(i64::from(saved.port)).bind(&saved.username).bind(Vec::<u8>::new()).bind(&saved.public_key).bind(&saved.key_algorithm).bind(&saved.pins_json).bind(i64::from(saved.keepalive_seconds)).bind(i64::from(saved.connect_timeout_ms)).bind(i64::from(saved.max_channels)).bind(i64::from(saved.enabled)).bind(&saved.created_by).bind(saved.created_at).bind(saved.updated_at).bind(&saved.targets_json).bind(i64::from(saved.allow_private)).bind(saved.auth_kind.clone()).bind(&saved.revision).execute_tx(&mut tx).await?;
+        q("INSERT INTO ssh_tunnel(id,name,host,port,username,sealed_private_key,public_key,key_algorithm,host_key_pins_json,keepalive_secs,connect_timeout_ms,max_channels,enabled,created_by,created_at,updated_at,targets_json,allow_private,auth_kind,revision,require_hybrid_kex) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) ON CONFLICT(id) DO UPDATE SET name=excluded.name,host=excluded.host,port=excluded.port,username=excluded.username,public_key=excluded.public_key,key_algorithm=excluded.key_algorithm,host_key_pins_json=excluded.host_key_pins_json,keepalive_secs=excluded.keepalive_secs,connect_timeout_ms=excluded.connect_timeout_ms,max_channels=excluded.max_channels,enabled=excluded.enabled,updated_at=excluded.updated_at,targets_json=excluded.targets_json,allow_private=excluded.allow_private,auth_kind=excluded.auth_kind,revision=excluded.revision,require_hybrid_kex=excluded.require_hybrid_kex")
+            .bind(&saved.id).bind(&saved.name).bind(&saved.host).bind(i64::from(saved.port)).bind(&saved.username).bind(Vec::<u8>::new()).bind(&saved.public_key).bind(&saved.key_algorithm).bind(&saved.pins_json).bind(i64::from(saved.keepalive_seconds)).bind(i64::from(saved.connect_timeout_ms)).bind(i64::from(saved.max_channels)).bind(i64::from(saved.enabled)).bind(&saved.created_by).bind(saved.created_at).bind(saved.updated_at).bind(&saved.targets_json).bind(i64::from(saved.allow_private)).bind(saved.auth_kind.clone()).bind(&saved.revision).bind(i64::from(saved.require_hybrid_kex)).execute_tx(&mut tx).await?;
         if let Some(sealed) = sealed {
             q("UPDATE ssh_tunnel SET sealed_private_key=?2 WHERE id=?1")
                 .bind(&saved.id)
@@ -267,6 +269,7 @@ mod tests {
             pins_json: "[]".into(),
             targets_json: "[]".into(),
             allow_private: false,
+            require_hybrid_kex: false,
             keepalive_seconds: 30,
             connect_timeout_ms: 5000,
             max_channels: 4,
@@ -301,6 +304,14 @@ mod tests {
                 .unwrap(),
         );
         assert!(!format!("{first:?}").contains("test-secret-password"));
+        assert!(
+            !store
+                .ssh_tunnel(&id)
+                .await
+                .unwrap()
+                .unwrap()
+                .require_hybrid_kex
+        );
         assert_eq!(
             store
                 .ssh_tunnel_authority(&id)
@@ -311,6 +322,8 @@ mod tests {
                 .as_deref(),
             Some("test-secret-password")
         );
+        let mut desired = desired;
+        desired.require_hybrid_kex = true;
         let (a, b) = tokio::join!(
             store.put_ssh_tunnel(&desired, Some(&first.revision), SshCredentialChange::Keep),
             store.put_ssh_tunnel(&desired, Some(&first.revision), SshCredentialChange::Keep)
@@ -320,6 +333,7 @@ mod tests {
                 ^ matches!(b.unwrap(), SshTunnelMutation::Applied(_))
         );
         let current = store.ssh_tunnel(&id).await.unwrap().unwrap();
+        assert!(current.require_hybrid_kex);
         assert!(matches!(
             store
                 .put_ssh_tunnel(

@@ -92,3 +92,7 @@ admin-ssh-tofu-help = SSH identifie les serveurs par leurs clés d’hôte, et n
 admin-ssh-tofu-confirm = Faire confiance à cette première clé observée (TOFU) ; j’accepte le risque d’identité lié à la première connexion
 admin-ssh-tofu-add = Faire confiance à la première clé dans ce brouillon
 admin-ssh-key-changed = Cette clé diffère des empreintes de confiance. Vérifiez la modification séparément avant de l’ajouter. La confiance à la première utilisation ne peut pas remplacer une clé existante.
+admin-ssh-require-hybrid = Exiger un échange de clés post-quantique
+admin-ssh-hybrid-help = Par défaut, le tunnel privilégie l’échange de clés hybride ML-KEM et peut se connecter aux anciens serveurs SSH. Activez cette option pour exiger un serveur compatible.
+admin-ssh-negotiated-kex = Échange de clés négocié
+admin-ssh-hybrid-unavailable = Le serveur SSH n’a pas proposé l’échange de clés hybride ML-KEM requis.
