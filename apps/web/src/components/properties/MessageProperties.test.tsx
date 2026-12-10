@@ -39,6 +39,11 @@ async function open(over:Partial<Email>={},actions?:Parameters<typeof MessageDia
  return {app,dialog:await screen.findByRole('dialog')};
 }
 const tab=(name:string)=>screen.getByRole('tab',{name});
+function expectIcon(control:HTMLElement,name:string):void {
+ const icon=control.querySelector('svg');
+ expect(icon).toHaveAttribute('data-icon',name);
+ expect(icon).toHaveAttribute('aria-hidden','true');
+}
 beforeEach(()=>{h.calls=[];h.destroyed=[];h.notDestroyed=false;closed=0;clearSettings();localStorage.clear();});
 afterEach(()=>cleanup());
 
@@ -58,6 +63,7 @@ describe('message Properties dialog',()=>{
   await waitFor(()=>expect(summary).toHaveTextContent('UIDVALIDITY'));
   expect(summary).toHaveTextContent('42');
   expect(summary).toHaveTextContent('Go to folder');
+  expectIcon(within(summary).getByRole('button',{name:'Go to folder'}),'folder');
  });
  it('hides the sections, raw headers and scoring the administrator turned off',async()=>{
   await policy({'properties.message.sections':{value:['summary','scoring','headers','actions']},'properties.headers.raw':{value:false},'properties.scoring.show':{value:false}});
@@ -127,6 +133,21 @@ describe('message Properties dialog',()=>{
   expect(screen.queryByTestId('props-download-mbox')).toBeNull();
   expect(screen.queryByTestId('props-download-eml')).toBeNull();
  });
+ it('gives each action its own decorative icon and keeps the existing accessible label',async()=>{
+  await policy({});
+  const noop=()=>{};
+  await open({},{onMove:noop,onSpam:noop,onNotSpam:noop,onPhishing:noop,onPrint:noop,onViewSource:noop,onCreateFilter:noop,onBlockSender:noop});
+  fireEvent.click(tab('Actions'));
+  const pane=within(await screen.findByTestId('props-message-actions'));
+  await waitFor(()=>expect(pane.getByRole('button',{name:'Download headers only'})).toBeInTheDocument());
+  expectIcon(pane.getByRole('link',{name:'Download message (.eml)'}),'download');
+  for(const [label,icon] of [
+   ['Download headers only','serverMetadata'],['Download as .mbox','archive'],['Copy message-id','copyId'],
+   ['Move or copy to…','moveTo'],['Mark as spam','spam'],['Not spam','notSpam'],['Report phishing','phishing'],
+   ['Print','print'],['View source','fileCode'],['Create filter from this message','createFilter'],
+   ['Block sender','block'],['Delete permanently','deletePermanently'],
+  ] as const)expectIcon(pane.getByRole('button',{name:label}),icon);
+ });
  it('permanent delete: one confirmation under "allow", saying there is no Undo',async()=>{
   await policy({'properties.message.permanentDelete':{value:'allow'}});
   await open();
@@ -136,7 +157,10 @@ describe('message Properties dialog',()=>{
   const confirm=await screen.findByRole('alertdialog');
   expect(confirm).toHaveTextContent('Undo is not available');
   expect(h.destroyed).toEqual([]);
-  fireEvent.click(within(confirm).getByRole('button',{name:'Delete permanently'}));
+  const remove=within(confirm).getByRole('button',{name:'Delete permanently'});
+  expectIcon(remove,'deletePermanently');
+  expectIcon(within(confirm).getByRole('button',{name:'Cancel'}),'close');
+  fireEvent.click(remove);
   await waitFor(()=>expect(h.destroyed).toEqual(['m1']));
   await waitFor(()=>expect(closed).toBe(1));
  });

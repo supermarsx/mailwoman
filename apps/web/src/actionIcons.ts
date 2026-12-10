@@ -51,6 +51,9 @@ export const ACTION_ICONS = {
   attachment: 'attachment',
   downloadAll: 'downloadZip',
   download: 'download',
+  downloadHeaders: 'serverMetadata',
+  downloadMbox: 'archive',
+  receivedChain: 'network',
   focusFocused: 'star',
   focusOther: 'inbox',
   // Search
@@ -163,6 +166,8 @@ export const ACTION_MENUS: Readonly<Record<string, readonly ActionId[]>> = {
   'snooze': ['snoozeLater', 'snoozeTomorrow', 'snoozeNextWeek', 'unsnooze'],
   'snooze-full': ['snoozeLater', 'snoozeEvening', 'snoozeTomorrow', 'snoozeWeekend', 'snoozeNextWeek', 'snoozeMonth', 'snoozePick', 'unsnooze'],
   'message-row': ['pin', 'snooze', 'label', 'followUp', 'archive', 'trash'],
+  'message-properties': ['download', 'downloadHeaders', 'downloadMbox', 'copyId', 'moveTo', 'spam', 'notSpam', 'reportPhishing', 'print', 'viewSource', 'createFilter', 'blockSender', 'deletePermanently'],
+  'message-properties-headers': ['copyHeaders', 'receivedChain'],
   'reader-toolbar': ['reply', 'replyAll', 'forward', 'openReplyDraft', 'conversation', 'links', 'search', 'pin', 'markRead', 'flag', 'archive', 'moveTo', 'trash', 'spam', 'export', 'print', 'sweep', 'headers'],
   'mail-selection-bar': ['archive', 'trash', 'moveTo', 'markRead', 'flag', 'spam', 'label', 'forwardAttachment', 'download', 'downloadAll'],
   'folder-bulk-bar': ['markRead', 'archive', 'trash', 'moveTo'],

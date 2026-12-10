@@ -16,6 +16,7 @@ import {destroyEmails,responseFor} from '../../api/jmap.ts';
 import {fetchMailHeaders} from '../../api/mailHeaders.ts';
 import {apiFetch} from '../../api/http.ts';
 import {withBase} from '../../api/basePath.ts';
+import {ACTION_ICONS} from '../../actionIcons.ts';
 import {isolate,loadCatalog,t} from '../../i18n';
 import {SecurityPopup} from '../SecurityPanel.tsx';
 import {ConfirmDialog} from '../../screens/Admin/shell/ConfirmDialog.tsx';
@@ -39,6 +40,17 @@ void loadCatalog('security');
 export interface MessageDialogActions {
  onMove?:()=>void;onSpam?:()=>void;onNotSpam?:()=>void;onPhishing?:()=>void;onPrint?:()=>void;onViewSource?:()=>void;onCreateFilter?:()=>void;onBlockSender?:()=>void;
 }
+
+const MENU_ACTIONS=[
+ {callback:'onMove', label:'props-act-move', icon:ACTION_ICONS.moveTo},
+ {callback:'onSpam', label:'props-act-spam', icon:ACTION_ICONS.spam},
+ {callback:'onNotSpam', label:'props-act-not-spam', icon:ACTION_ICONS.notSpam},
+ {callback:'onPhishing', label:'props-act-phishing', icon:ACTION_ICONS.reportPhishing},
+ {callback:'onPrint', label:'props-act-print', icon:ACTION_ICONS.print},
+ {callback:'onViewSource', label:'props-act-source', icon:ACTION_ICONS.viewSource},
+ {callback:'onCreateFilter', label:'props-act-filter', icon:ACTION_ICONS.createFilter},
+ {callback:'onBlockSender', label:'props-act-block', icon:ACTION_ICONS.blockSender},
+] as const;
 
 interface AttachmentPart {name?:string|null;type?:string|null;blobId?:string|null;size?:number}
 interface Location {id:string;mailboxId:string;mailboxPath:string|null;uid:number;uidValidity:number}
@@ -130,7 +142,7 @@ function Summary(props:{email:Email;location:Location|null;onClose:()=>void}):JS
   <Show when={(e().inReplyTo??[]).length>0}><Pair label={t('props-in-reply-to')}><span class={css.mono}>{(e().inReplyTo??[]).join(' ')}</span></Pair></Show>
   <Show when={(e().references??[]).length>0}><Pair label={t('props-references')}><span class={css.mono}>{(e().references??[]).join(' ')}</span></Pair></Show>
   <Pair label={t('props-flags')}>{labels().join(', ')||t('props-none')}</Pair>
-  <Pair label={t('props-folder')}><For each={folderIds()}>{id=><span class={css.row}>{isolate(folderName(id))} <button type="button" class="btn btn--ghost" data-testid="props-goto-folder" onClick={()=>{props.onClose();void focusMessageInFolder(app,id,e().id,{open:true});}}>{t('props-goto-folder')}</button></span>}</For></Pair>
+  <Pair label={t('props-folder')}><For each={folderIds()}>{id=><span class={css.row}>{isolate(folderName(id))} <button type="button" class="btn btn--ghost" data-testid="props-goto-folder" onClick={()=>{props.onClose();void focusMessageInFolder(app,id,e().id,{open:true});}}><Icon name={ACTION_ICONS.openFolder}/>{t('props-goto-folder')}</button></span>}</For></Pair>
   <Pair label={t('props-email-id')}><span class={css.mono}>{e().id}</span></Pair>
   <Show when={e().blobId}><Pair label={t('props-blob-id')}><span class={css.mono}>{e().blobId}</span></Pair></Show>
   <Show when={remote()}>{r=><>
@@ -188,8 +200,8 @@ function Headers(props:{raw:string|null;loading:boolean;hops:SecurityVerdict['re
  return <div data-testid="props-headers" aria-busy={props.loading}>
   <Show when={props.raw!==null} fallback={<p class={css.note} role="status">{props.loading?t('props-loading'):t('mail-headers-failed')}</p>}>
    <div class={css.row}><label>{t('props-headers-filter')} <SearchInput  value={filter()} onInput={event=>setFilter(event.currentTarget.value)}/></label>
-    <button type="button" class="btn btn--ghost" onClick={()=>void copy()}><Icon name="clone"/>{t('mail-headers-copy')}</button>
-    <Show when={hops().length>0}><button type="button" class="btn btn--ghost" aria-expanded={showHops()} onClick={()=>setShowHops(value=>!value)}>{t('props-received-chain',{count:hops().length})}</button></Show></div>
+    <button type="button" class="btn btn--ghost" onClick={()=>void copy()}><Icon name={ACTION_ICONS.copyHeaders}/>{t('mail-headers-copy')}</button>
+    <Show when={hops().length>0}><button type="button" class="btn btn--ghost" aria-expanded={showHops()} onClick={()=>setShowHops(value=>!value)}><Icon name={ACTION_ICONS.receivedChain}/>{t('props-received-chain',{count:hops().length})}</button></Show></div>
    <Show when={showHops()}><ol class={css.note} data-testid="props-hops">{/* oldest hop first */}<For each={[...hops()].reverse()}>{(hop,index)=><li class={css.hop}><span>{index()+1}</span><span class={css.mono}>{hop}</span><span data-testid="props-hop-delay"><Show when={hopDelayText(props.hops[index()]?.delayMs??null)}>{text=><><span class={css.bar} style={{width:`${bars()[index()]??0}%`}}/>{text()}</>}</Show></span></li>}</For></ol></Show>
    <pre class={css.headersPre} tabindex="0" aria-label={t('props-tab-headers-label')}>{shown().map(h=>`${h.name}: ${h.value}`).join('\n')}</pre>
   </Show>
@@ -207,7 +219,7 @@ function Attachments(props:{email:Email;verdict:SecurityVerdict|null}):JSX.Eleme
     <For each={files()}>{part=>{const r=()=>risk(part.name??'');return <li class={css.row}>
      <span>{isolate(part.name??t('props-unnamed'))}</span><span class={css.note}>{part.type??''}{part.size?`, ${formatBytes(part.size)}`:''}</span>
      <Show when={r()&&(r()!.risk!=='none'||r()!.mismatch)}><span class={css.danger}><Icon name="alert"/>{r()!.risk}{r()!.mismatch?` (${t('props-att-mismatch')})`:''}</span></Show>
-     <Show when={href(part)}><a class="btn btn--ghost" href={href(part)} download={part.name??'attachment'}><Icon name="download"/>{t('props-download')}</a></Show>
+     <Show when={href(part)}><a class="btn btn--ghost" href={href(part)} download={part.name??'attachment'}><Icon name={ACTION_ICONS.download}/>{t('props-download')}</a></Show>
     </li>;}}</For>
    </ul></Show>
  </div>;
@@ -217,7 +229,6 @@ function MessageActionsPane(props:{email:Email;url:string|null;raw:string|null;a
  const app=useApp(),client=createConfiguredClient();
  const [step,setStep]=createSignal<0|1|2>(0);
  const policy=()=>permanentDeletePolicy();
- const run=(fn?:()=>void)=>()=>{props.onClose();fn?.();};
  async function copy(text:string):Promise<void> {try{await navigator.clipboard.writeText(text);toast.success(t('props-act-copied'));}catch{toast.error(t('props-act-copy-failed'));}}
  async function downloadMbox():Promise<void> {
   try{
@@ -238,24 +249,19 @@ function MessageActionsPane(props:{email:Email;url:string|null;raw:string|null;a
  const describe=(error:unknown)=>error instanceof Error&&error.message?error.message:t('props-delete-failed');
  return <div data-testid="props-message-actions">
   <div class={css.actions}>
-   <Show when={downloads()&&props.url}><a class="btn btn--ghost" data-testid="props-download-eml" href={props.url!} download="message.eml"><Icon name="download"/>{t('props-download-eml')}</a></Show>
-   <Show when={downloads()&&props.raw!==null}><button type="button" class="btn btn--ghost" data-testid="props-download-headers" onClick={()=>saveText(new Blob([headersOnly(props.raw!)],{type:'text/plain'}),'headers.txt')}>{t('props-download-headers')}</button></Show>
-   <Show when={downloads()}><button type="button" class="btn btn--ghost" data-testid="props-download-mbox" onClick={()=>void downloadMbox()}>{t('props-download-mbox')}</button></Show>
-   <button type="button" class="btn btn--ghost" onClick={()=>void copy((props.email.messageId??[]).join(' ')||props.email.id)}>{t('props-copy-message-id')}</button>
-   <Show when={props.actions?.onMove}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onMove)}>{t('props-act-move')}</button></Show>
-   <Show when={props.actions?.onSpam}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onSpam)}>{t('props-act-spam')}</button></Show>
-   <Show when={props.actions?.onNotSpam}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onNotSpam)}>{t('props-act-not-spam')}</button></Show>
-   <Show when={props.actions?.onPhishing}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onPhishing)}>{t('props-act-phishing')}</button></Show>
-   <Show when={props.actions?.onPrint}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onPrint)}><Icon name="print"/>{t('props-act-print')}</button></Show>
-   <Show when={props.actions?.onViewSource}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onViewSource)}>{t('props-act-source')}</button></Show>
-   <Show when={props.actions?.onCreateFilter}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onCreateFilter)}>{t('props-act-filter')}</button></Show>
-   <Show when={props.actions?.onBlockSender}><button type="button" class="btn btn--ghost" onClick={run(props.actions!.onBlockSender)}>{t('props-act-block')}</button></Show>
+   <Show when={downloads()&&props.url}><a class="btn btn--ghost" data-testid="props-download-eml" href={props.url!} download="message.eml"><Icon name={ACTION_ICONS.download}/>{t('props-download-eml')}</a></Show>
+   <Show when={downloads()&&props.raw!==null}><button type="button" class="btn btn--ghost" data-testid="props-download-headers" onClick={()=>saveText(new Blob([headersOnly(props.raw!)],{type:'text/plain'}),'headers.txt')}><Icon name={ACTION_ICONS.downloadHeaders}/>{t('props-download-headers')}</button></Show>
+   <Show when={downloads()}><button type="button" class="btn btn--ghost" data-testid="props-download-mbox" onClick={()=>void downloadMbox()}><Icon name={ACTION_ICONS.downloadMbox}/>{t('props-download-mbox')}</button></Show>
+   <button type="button" class="btn btn--ghost" onClick={()=>void copy((props.email.messageId??[]).join(' ')||props.email.id)}><Icon name={ACTION_ICONS.copyId}/>{t('props-copy-message-id')}</button>
+   <For each={MENU_ACTIONS}>{action=><Show when={props.actions?.[action.callback]}>{run=>
+    <button type="button" class="btn btn--ghost" onClick={()=>{const callback=run();props.onClose();callback();}}><Icon name={action.icon}/>{t(action.label)}</button>
+   }</Show>}</For>
   </div>
   <section aria-labelledby="props-delete-title"><h4 id="props-delete-title">{t('props-delete-title')}</h4>
    <p class={css.note}>{t(policy()==='deny'?'props-delete-denied':'props-delete-warning')}</p>
-   <button type="button" class="btn btn--danger" data-testid="props-delete" disabled={policy()==='deny'} title={policy()==='deny'?t('props-delete-denied'):undefined} onClick={()=>setStep(1)}><Icon name="delete"/>{t('props-delete')}</button>
+   <button type="button" class="btn btn--danger" data-testid="props-delete" disabled={policy()==='deny'} title={policy()==='deny'?t('props-delete-denied'):undefined} onClick={()=>setStep(1)}><Icon name={ACTION_ICONS.deletePermanently}/>{t('props-delete')}</button>
   </section>
-  <ConfirmDialog open={step()===1} title={t('props-delete-confirm-title')} body={t('props-delete-confirm-body')} confirmLabel={policy()==='confirm-twice'?t('props-delete-continue'):t('props-delete')} onCancel={()=>setStep(0)} onConfirm={async()=>{if(policy()==='confirm-twice'){setStep(2);return;}await destroy();}} testId="props-delete-confirm" describeError={describe}/>
-  <ConfirmDialog open={step()===2} title={t('props-delete-confirm2-title')} body={t('props-delete-confirm2-body')} confirmLabel={t('props-delete')} onCancel={()=>setStep(0)} onConfirm={destroy} testId="props-delete-confirm2" describeError={describe}/>
+  <ConfirmDialog open={step()===1} title={t('props-delete-confirm-title')} body={t('props-delete-confirm-body')} confirmLabel={policy()==='confirm-twice'?t('props-delete-continue'):t('props-delete')} confirmIcon={policy()==='confirm-twice'?'chevron':ACTION_ICONS.deletePermanently} cancelIcon="close" onCancel={()=>setStep(0)} onConfirm={async()=>{if(policy()==='confirm-twice'){setStep(2);return;}await destroy();}} testId="props-delete-confirm" describeError={describe}/>
+  <ConfirmDialog open={step()===2} title={t('props-delete-confirm2-title')} body={t('props-delete-confirm2-body')} confirmLabel={t('props-delete')} confirmIcon={ACTION_ICONS.deletePermanently} cancelIcon="close" onCancel={()=>setStep(0)} onConfirm={destroy} testId="props-delete-confirm2" describeError={describe}/>
  </div>;
 }

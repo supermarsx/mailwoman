@@ -10,6 +10,7 @@ import type {Email} from '../../api/jmap-types.ts';
 import {destroyEmails,responseFor} from '../../api/jmap.ts';
 import {apiFetch} from '../../api/http.ts';
 import {withBase} from '../../api/basePath.ts';
+import {ACTION_ICONS} from '../../actionIcons.ts';
 import {formatDateTime,isolate,loadCatalog,t} from '../../i18n';
 import {SecurityPopup} from '../SecurityPanel.tsx';
 import {ConfirmDialog} from '../../screens/Admin/shell/ConfirmDialog.tsx';
@@ -87,14 +88,14 @@ export function BulkPropertiesDialog(props:{emails:readonly Email[];onClose:()=>
    <p class={css.note}>{t('props-bulk-loaded-note')}</p>
    <div class={css.actions}>
     <Show when={messageDownloadEnabled()}>
-     <button type="button" class="btn btn--ghost" data-testid="bulk-zip" disabled={zipping()!==null} onClick={()=>void downloadZip()}><Icon name="download"/>{zipping()?t('props-bulk-zip-progress',{done:zipping()!.done,total:zipping()!.total}):t('props-bulk-zip')}</button>
+     <button type="button" class="btn btn--ghost" data-testid="bulk-zip" disabled={zipping()!==null} onClick={()=>void downloadZip()}><Icon name={ACTION_ICONS.downloadAll}/>{zipping()?t('props-bulk-zip-progress',{done:zipping()!.done,total:zipping()!.total}):t('props-bulk-zip')}</button>
      <Show when={summary().count>BULK_ZIP_LIMIT}><span class={css.note}>{t('props-bulk-zip-limit',{max:BULK_ZIP_LIMIT})}</span></Show>
     </Show>
-    <button type="button" class="btn btn--danger" data-testid="bulk-delete" disabled={policy()==='deny'} title={policy()==='deny'?t('props-delete-denied'):undefined} onClick={()=>setStep(1)}><Icon name="delete"/>{t('props-bulk-delete')}</button>
+    <button type="button" class="btn btn--danger" data-testid="bulk-delete" disabled={policy()==='deny'} title={policy()==='deny'?t('props-delete-denied'):undefined} onClick={()=>setStep(1)}><Icon name={ACTION_ICONS.deletePermanently}/>{t('props-bulk-delete')}</button>
    </div>
    <Show when={policy()==='deny'}><p class={css.note}>{t('props-delete-denied')}</p></Show>
-   <ConfirmDialog open={step()===1} title={t('props-bulk-delete-confirm-title',{count:summary().count})} body={t('props-bulk-delete-confirm-body')} confirmLabel={policy()==='confirm-twice'?t('props-delete-continue'):t('props-delete')} onCancel={()=>setStep(0)} onConfirm={async()=>{if(policy()==='confirm-twice'){setStep(2);return;}await destroy();}} testId="bulk-delete-confirm" describeError={describe}/>
-   <ConfirmDialog open={step()===2} title={t('props-delete-confirm2-title')} body={t('props-delete-confirm2-body')} confirmLabel={t('props-delete')} onCancel={()=>setStep(0)} onConfirm={destroy} testId="bulk-delete-confirm2" describeError={describe}/>
+   <ConfirmDialog open={step()===1} title={t('props-bulk-delete-confirm-title',{count:summary().count})} body={t('props-bulk-delete-confirm-body')} confirmLabel={policy()==='confirm-twice'?t('props-delete-continue'):t('props-delete')} confirmIcon={policy()==='confirm-twice'?'chevron':ACTION_ICONS.deletePermanently} cancelIcon="close" onCancel={()=>setStep(0)} onConfirm={async()=>{if(policy()==='confirm-twice'){setStep(2);return;}await destroy();}} testId="bulk-delete-confirm" describeError={describe}/>
+   <ConfirmDialog open={step()===2} title={t('props-delete-confirm2-title')} body={t('props-delete-confirm2-body')} confirmLabel={t('props-delete')} confirmIcon={ACTION_ICONS.deletePermanently} cancelIcon="close" onCancel={()=>setStep(0)} onConfirm={destroy} testId="bulk-delete-confirm2" describeError={describe}/>
   </div>
  </SecurityPopup>;
 }

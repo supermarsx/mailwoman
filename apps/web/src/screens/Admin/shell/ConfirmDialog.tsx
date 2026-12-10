@@ -19,6 +19,7 @@ import { Show, createSignal, createUniqueId, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { loadCatalog, isolate, rawT, t } from '../../../i18n';
 import { createFocusTrap } from '../../../components/a11y';
+import { Icon, type IconName } from '../../../components/Icon.tsx';
 import { Feedback, describeAdminError } from './Feedback.tsx';
 import * as css from './shell.css.ts';
 
@@ -30,6 +31,7 @@ export interface ConfirmDialogProps {
   /** Extra content under the body: the exact thing being approved (a digest). */
   children?: JSX.Element;
   confirmLabel: string;
+  confirmIcon?: IconName;
   /** Red confirm button (default true: this dialog is for destructive actions). */
   danger?: boolean;
   /** When set, the confirm button works only after this exact text is typed. */
@@ -41,6 +43,7 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
   /** The safe button's label (default "Cancel"). */
   cancelLabel?: string;
+  cancelIcon?: IconName;
   /** Where the dialog mounts (default: this document's body). */
   mount?: Node | undefined;
   /** A test hook on the dialog element. */
@@ -137,6 +140,7 @@ function ConfirmDialogOpen(props: ConfirmDialogProps): JSX.Element {
         <Feedback kind="error" message={error()} />
         <div class={css.dialogActions}>
           <button ref={cancelButton} type="button" class="btn btn--ghost" onClick={cancel} disabled={busy()}>
+            <Show when={props.cancelIcon}>{icon => <Icon name={icon()} />}</Show>
             {props.cancelLabel ?? t('admin-shell-cancel')}
           </button>
           <button
@@ -144,6 +148,7 @@ function ConfirmDialogOpen(props: ConfirmDialogProps): JSX.Element {
             class={props.danger === false ? 'btn btn--primary' : 'btn btn--danger'}
             disabled={!matches() || busy()}
           >
+            <Show when={props.confirmIcon}>{icon => <Icon name={icon()} />}</Show>
             {props.confirmLabel}
           </button>
         </div>
