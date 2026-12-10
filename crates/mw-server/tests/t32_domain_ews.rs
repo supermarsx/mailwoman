@@ -43,11 +43,15 @@ async fn exchange() -> (
     let observed = count.clone();
     let proxy_attempts = Arc::new(AtomicUsize::new(0));
     let proxy_observed = proxy_attempts.clone();
+    let (before_changes, changes) = ITEMS.split_once("<m:Changes>").unwrap();
+    let (_, after_changes) = changes.split_once("</m:Changes>").unwrap();
+    let empty_items: Arc<str> = format!("{before_changes}<m:Changes/>{after_changes}").into();
     let task = tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let acceptor = acceptor.clone();
             let observed = observed.clone();
             let proxy_observed = proxy_observed.clone();
+            let empty_items = empty_items.clone();
             tokio::spawn(async move {
                 let mut outer = tokio::io::BufReader::new(stream);
                 let mut first = String::new();
@@ -117,7 +121,13 @@ async fn exchange() -> (
                 } else if body.contains("SyncFolderHierarchy") {
                     ("200 OK", HIER)
                 } else if body.contains("SyncFolderItems") {
-                    ("200 OK", ITEMS)
+                    // The fixture's item IDs belong to Inbox only. Publishing
+                    // them under another folder moves the same Exchange items.
+                    if body.contains(r#"<t:FolderId Id="FLD-INBOX""#) {
+                        ("200 OK", ITEMS)
+                    } else {
+                        ("200 OK", empty_items.as_ref())
+                    }
                 } else if body.contains("GetItem") {
                     ("200 OK", ITEM)
                 } else {
@@ -460,9 +470,19 @@ async fn guarded_ews_login_requires_proof_and_exact_domain_authority() {
         .await
         .unwrap();
     assert_eq!(parent_login.status(), 200);
+    let parent_session: Value = parent_login.json().await.unwrap();
+    let parent_authority = parent_session["storageAuthority"].as_str().unwrap();
+    let confirmed = parent
+        .post(format!("{base}/api/security/step-up"))
+        .json(&json!({"password":"parent-pass"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(confirmed.status(), 200);
     let link = |password: &str| {
         parent
             .post(format!("{base}/api/accounts/link"))
+            .header("x-mailwoman-storage-authority", parent_authority)
             .json(&json!({"username":"alice@example.test","password":password}))
             .send()
     };
