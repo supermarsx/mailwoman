@@ -17,7 +17,7 @@ export interface DraftEditorState {
  replyTo?:string;messageOptions?:string;
  requestReceipt:boolean;requestDeliveryReceipt:boolean;openTracking:boolean;protectedContent:boolean;
 }
-export interface AccountDraftDocument {accountId:string;storageAuthority:string;id:string;revision:string|null;emailId:string|null;savedAt:number;status:'saved'|'uncertain'|'refused';cleanupPending:boolean;backingDraftPresent?:boolean;summary:{subject?:string;bodyFormat?:string;source?:NonNullable<StoredDraft['source']>};state?:DraftEditorState}
+export interface AccountDraftDocument {accountId:string;storageAuthority:string;id:string;revision:string|null;emailId:string|null;savedAt:number;status:'saved'|'uncertain'|'refused';cleanupPending:boolean;backingDraftPresent?:boolean;summary:{subject?:string;bodyFormat?:string;source?:NonNullable<StoredDraft['source']>};state?:DraftEditorState;operationId?:string}
 export interface AccountDraftList {accountId:string;storageAuthority:string;supported:boolean;reason?:string|null;maximumDrafts?:number;items:AccountDraftDocument[]}
 export class DraftSaveError extends Error {constructor(readonly code:string,readonly retryAfterMs=30_000){super(code);this.name='DraftSaveError';}}
 interface DraftListCache {key:string;until:number;value?:AccountDraftList;error?:unknown;pending?:Promise<AccountDraftList>;controller:AbortController}

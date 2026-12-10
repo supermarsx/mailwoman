@@ -8,6 +8,9 @@ import {createAppState} from '../state/store.ts';
 import {AppContext} from '../state/context.ts';
 import {clearSettings,loadSettings} from '../api/settings.ts';
 import {toast} from './toast/toast.ts';
+import {RealtimeContext} from '../realtime/context.ts';
+import {createRealtimeController} from '../realtime/controller.ts';
+import type {StateChange} from '../contracts/push.ts';
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();toast.clear();});
@@ -255,6 +258,62 @@ async function t129Composer(respond:(method:string,count:number)=>string|Respons
 }
 const refusedSave=()=>Response.json({code:'draftPreparationRefused'},{status:422});
 
+it.each([false,true])('syncs another device’s revision without losing local edits (%s)',async dirty=>{
+ clearDrafts();await flushDrafts();
+ const listeners=new Set<(change:StateChange)=>void>();
+ const realtime={...createRealtimeController(),onStateChange:(callback:(change:StateChange)=>void)=>{
+  listeners.add(callback);return()=>listeners.delete(callback);
+ }};
+ const accountId='acct1',storageAuthority='test-storage-authority-acct1';
+ let remote:Record<string,unknown>|undefined;
+ let writes=0,loads=0;
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input);
+  if(path.endsWith('/api/session'))return json({csrfToken:'csrf'});
+  if(path.endsWith('/api/account/drafts'))return json({accountId,storageAuthority,supported:true,items:remote?[remote]:[]});
+  if(path.includes('/api/account/drafts/')){
+   if(init?.method==='PUT'){
+    writes++;
+    const request=JSON.parse(String(init.body)) as {state:Record<string,unknown>};
+    remote={accountId,storageAuthority,id:path.split('/').at(-1),revision:'r1',emailId:'old',savedAt:1,status:'saved',cleanupPending:false,summary:{},state:request.state};
+   }else if(init?.method==='GET')loads++;
+   return json(remote);
+  }
+  return json({});
+ }));
+ const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
+ await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
+ const view=render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><Compose embedded onClose={()=>undefined}/></RealtimeContext.Provider></AppContext.Provider>);
+ const now=Date.now.bind(Date);
+ let restoreClock:(()=>void)|undefined;
+ try{
+  await chooseComposeFormat('plain');
+  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Original'}});
+  fireEvent.input(screen.getByLabelText('Body'),{target:{value:'First body'}});
+  const header=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+  const saveButton=await header.findByRole('button',{name:'Save to Drafts'});
+  await waitFor(()=>expect(saveButton).toBeEnabled());
+  fireEvent.click(saveButton);
+  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
+  await waitFor(()=>expect(listeners.size).toBe(1));
+  if(dirty)fireEvent.input(screen.getByLabelText('Body'),{target:{value:'Local edits'}});
+  remote={...remote!,revision:'r2',emailId:'new',state:{...remote!.state as object,subject:'Other device',bodyText:'Updated body',bodyHtml:'<p>Updated body</p>'}};
+  const clock=vi.spyOn(Date,'now').mockImplementation(()=>now()+31_000);
+  restoreClock=()=>clock.mockRestore();
+  for(const listener of listeners)listener({'@type':'StateChange',changed:{[accountId]:{Email:'second'}}});
+  await waitFor(()=>expect(loads).toBe(1),{timeout:4000});
+  if(dirty){
+   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Another device changed this draft'));
+   expect(screen.getByLabelText('Subject')).toHaveValue('Original');
+   expect(screen.getByLabelText('Body')).toHaveValue('Local edits');
+  }else{
+   await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Other device'));
+   expect(screen.getByLabelText('Body')).toHaveValue('Updated body');
+  }
+  expect(writes).toBe(1);
+ }finally{restoreClock?.();view.unmount();}
+},20000);
+
 it('sends with the saved revision after a refused save',async()=>{
  const {send,closed,header,saveNow,counts,view}=await t129Composer((method,count)=>method==='PUT'&&count>1?refusedSave():'r1');
  try{
@@ -268,7 +327,7 @@ it('sends with the saved revision after a refused save',async()=>{
  }finally{view.unmount();}
 },20000);
 
-it('sends the revision read back after a conflict when the following save is refused',async()=>{
+it('sends local text after a conflict without authorizing removal of the other device’s revision',async()=>{
  const {send,header,saveNow,counts,view}=await t129Composer((method,count)=>{
   if(method==='GET')return 'r2';
   if(method==='PUT'&&count===2)return Response.json({code:'draftConflict'},{status:409});
@@ -276,11 +335,12 @@ it('sends the revision read back after a conflict when the following save is ref
  });
  try{
   fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Second version'}});await saveNow();
-  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','danger'));
-  expect(counts).toMatchObject({PUT:3,GET:1});
+  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','warning'));
+  expect(counts.PUT).toBe(2);
+  expect(counts.GET).toBeUndefined();
   fireEvent.click(header.getByRole('button',{name:'Send'}));
   await waitFor(()=>expect(send).toHaveBeenCalledOnce());
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Second version',accountDraft:expect.objectContaining({revision:'r2'})}));
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Second version',accountDraft:expect.objectContaining({revision:'r1'})}));
  }finally{view.unmount();}
 },20000);
 

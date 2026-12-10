@@ -47,13 +47,15 @@ import {apiFetch} from '../api/http.ts';
 import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
 import {toLocalInput} from '../state/sendDelay.ts';
-import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
+import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument,type DraftEditorState} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
 import {ImportDraftAction} from './compose/ImportDraftAction.tsx';
 import {SaveAsCopyAction} from './compose/SaveAsCopyAction.tsx';
 import {createComposeLanguage} from './compose/composeLanguage.ts';
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
+import {connectAccountDraftWatch} from './compose/replyDrafts.ts';
+import {useRealtime} from '../realtime/context.ts';
 import {toast} from './toast/toast.ts';
 import {observePreferenceAccount,preferenceAccount, preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import { settings, settingsConfirmed, writeSetting } from '../api/settings.ts';
@@ -223,6 +225,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   initial?: ComposeInitial;
 }): JSX.Element {
   const app = useApp();
+  const realtime = useRealtime();
   const [composerAuthority,setComposerAuthority]=createSignal(preferenceAccount());
   onCleanup(observePreferenceAccount(setComposerAuthority));
   function localDraftAuthority():string|undefined {const owner=composerAuthority();return owner?.id===app.accountId()?owner.storageAuthority:undefined;}
@@ -323,6 +326,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [liveDraftVersion,setLiveDraftVersion]=createSignal(0);
   let releaseLiveReply=()=>{};
   const [remoteRevision,setRemoteRevision]=createSignal<string|null>(null);
+  const hasAccountDraft=createMemo(()=>Boolean(remoteRevision()));
   const [remoteReady,setRemoteReady]=createSignal(false);
   const [remoteStatus,setRemoteStatus]=createSignal<DraftSaveStatus>('idle');
   const [remoteSaveProblem,setRemoteSaveProblem]=createSignal<string>();
@@ -340,6 +344,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   let remoteWriter:ReturnType<typeof createDraftAutosave>|undefined;
   let remoteWriterId='';
   let resumedUncertain=false;
+  let resumedConfirmed:DraftEditorState|undefined;
   let remoteAbort:AbortController|undefined;
 
   const [identityId, setIdentityId] = createSignal<string>('');
@@ -1166,14 +1171,17 @@ export function Compose(props: DraftAttachmentHandlers & {
   }
 
   /** Resume a locally auto-saved draft (W9) into this composer. */
-  function resumeDraft(d: StoredDraft): void {
+  function resumeDraft(d: StoredDraft, refresh=false): void {
     if(discardCurrentBusy()||sent)return;
     const owner=preferenceAccount();
     if (d.accountId !== app.accountId() || !owner || owner.id!==d.accountId || !preferenceAccountIsCurrent(owner) || !owner.storageAuthority || d.storageAuthority!==owner.storageAuthority) return;
-    remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
-    resumedUncertain=d.serverStatus==='uncertain';
+    if(!refresh){
+      remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
+      resumedUncertain=d.serverStatus==='uncertain';
+      resumedConfirmed=d.serverStatus==='saved'?draftEditorState(d):undefined;
+      setRemoteStatus(resumedUncertain?'uncertain':'idle');
+    }
     pendingDraft=undefined;
-    setRemoteStatus(resumedUncertain?'uncertain':'idle');
     setRemoteSaveProblem(undefined);
     setRemoteCleanupPending(false);setRemoteDiscardPending(false);
     if(draftId!==d.id){
@@ -1184,8 +1192,10 @@ export function Compose(props: DraftAttachmentHandlers & {
     draftId = d.id;
     setSendOutcomeUnknown(d.sendOutcomeUnknown===true);
     setRemoteRevision(d.serverRevision??null);
-    props.onDraftIdChange?.(draftId);
-    setExpanded(true);
+    if(!refresh){
+      props.onDraftIdChange?.(draftId);
+      setExpanded(true);
+    }
     identityTouched = true;automaticVirtualSender = undefined;cancelReplySender();setAutoPick(null);setIdentityId(d.identityId ?? '');
     setFromOverride(d.fromOverride ?? '');
     setImportance(d.importance ?? 'normal');
@@ -1211,16 +1221,16 @@ export function Compose(props: DraftAttachmentHandlers & {
     setIncludeFileHashes(d.includeFileHashes===true);setAttachPublicKey(d.attachPublicKey===true);setSentCopyFolder(d.sentMailboxId??'');
     setReplyToEdited(d.replyTo!==undefined);setReplyToText(d.replyTo??'');setReplyToToggled(d.replyTo!==undefined);
     setMsgOpts(parseHeaderOptions(d.messageOptions??''));
-    setSendAt('');
+    if(!refresh)setSendAt('');
     const nextRich=d.bodyFormat!=='plain',nextNative=nextRich&&d.editorMode!=='rich';
     const changingEditor=nextRich!==richMode()||nextNative!==sourceMode();
     const restored=splitLayout(d.bodyHtml);
     batch(()=>{if(changingEditor)setEditorApi(null);setSourceMode(nextNative);setRichMode(nextRich);setBody(d.bodyText);setBodyHtml(restored.html);setLayout(restored.layout);});
     const api = editorApi();
     if (!changingEditor&&nextRich&&api!==null)api.setHtml(restored.html);
-    setDraftsOpen(false);
+    if(!refresh)setDraftsOpen(false);
     void loadPreviews(images);
-    setLiveDraftVersion(value=>value+1);
+    if(!refresh)setLiveDraftVersion(value=>value+1);
   }
 
   /** Fetch a local preview for each image of a resumed draft (its uploaded
@@ -1457,7 +1467,12 @@ export function Compose(props: DraftAttachmentHandlers & {
     const owner=composerAuthority();if(!remoteReady()||protectedDraft()||!owner?.storageAuthority||!ownsDraft()||sent||discardCurrentBusy())return;
     if(remoteWriter&&remoteWriterId===draftId)return;
     remoteWriter?.dispose();remoteWriterId=draftId;
-    remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:setRemoteSaveProblem,saved:(before,document)=>{
+    remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:setRemoteSaveProblem,beforeRefresh:async()=>{
+      try{await editorApi()?.whenReady?.();}catch{return false;}
+      return !draftCommandBusy()&&!protectedDraft()&&!sendOutcomeUnknown()&&!recipientComposing();
+    },updated:document=>{
+      batch(()=>resumeDraft(localAccountDraft(document),true));
+    },saved:(before,document)=>{
       setRemoteRevision(document.revision);
       setRemoteCleanupPending(document.cleanupPending);setRemoteDiscardPending(false);
       void app.refreshFolders();
@@ -1468,7 +1483,8 @@ export function Compose(props: DraftAttachmentHandlers & {
       setInlineImages(files=>files.map(file=>{const saved=rebound.get(file.blobId);return saved?{...file,blobId:saved.blobId,size:saved.size}:file;}));
     }});
     remoteWriter.suspend(busy()||sendOutcomeUnknown()||discardCurrentOpen()||isOffline());
-    remoteWriter.seedRevision(remoteRevision());
+    remoteWriter.seedRevision(remoteRevision(),resumedConfirmed);
+    resumedConfirmed=undefined;
     if(resumedUncertain)remoteWriter.seedUncertain();
   }
   let allowRecoveryClose=false;
@@ -1650,7 +1666,8 @@ export function Compose(props: DraftAttachmentHandlers & {
 
     pendingDraft=snapshot;
     ensureRemoteWriter();
-    remoteWriter?.update(draftEditorState(snapshot));
+    const state=draftEditorState(snapshot);
+    if(remoteWriter?.update(state))snapshot.serverStatus='saved';
     if(!sent&&ownsDraft()&&app.accountId()===snapshot.accountId&&app.me()!==null)saveDraft(snapshot,{allowEmpty:true});
   });
   createEffect(()=>{
@@ -1661,6 +1678,22 @@ export function Compose(props: DraftAttachmentHandlers & {
   let remoteOwnerStarted=false;
   createEffect(()=>{const owner=composerAuthority();if(!remoteOwnerStarted&&owner?.storageAuthority&&ownsDraft()){remoteOwnerStarted=true;remoteAbort=new AbortController();void refreshRemoteDrafts();}});
   createEffect(on(isOffline,offline=>{if(!offline&&remoteOwnerStarted)void refreshRemoteDrafts();},{defer:true}));
+  createEffect(()=>{
+    const owner=composerAuthority();
+    // Keep the shared poll alive across revision changes for the same editor.
+    if(!owner?.storageAuthority||!ownsDraft()||!remoteReady()||!hasAccountDraft())return;
+    const watch=connectAccountDraftWatch(owner,realtime,true);
+    createEffect(()=>{
+      liveDraftVersion();
+      const observed=watch.snapshot();
+      const revision=remoteRevision();
+      const writer=remoteWriter;
+      if(!revision||!writer||!observed||draftCommandBusy()||protectedDraft()||sendOutcomeUnknown()||recipientComposing())return;
+      const item=observed.items.find(item=>item.id===draftId);
+      if(item?.status!=='saved'||!item.revision||item.cleanupPending||item.backingDraftPresent===false)return;
+      if(item.revision!==revision||!writer.hasConfirmedState())void writer.refresh();
+    });
+  });
   createEffect(()=>{
     remoteReady();ensureRemoteWriter();
     const values=settings();
@@ -2359,7 +2392,8 @@ export function Compose(props: DraftAttachmentHandlers & {
     else if(isOffline()&&localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),detail:t('common-offline')});
     else if(remoteCleanupPending())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-draft-status-saved'),detail:t('mail-draft-cleanup-pending'),...retry()});
     else if(status==='error')items.push({...draftBase,severity:'danger',icon:'alert',label:t('mail-status-not-saved'),detail:[remoteSaveProblem()?draftFailureMessage(remoteSaveProblem()!):t('mail-draft-save-failed'),localDetail].filter(Boolean).join(' '),...retry()});
-    else if(status==='uncertain'||status==='conflict')items.push({...draftBase,severity:'warning',icon:'alert',label:t(status==='conflict'?'mail-status-conflict':'mail-status-uncertain'),detail:[t(`mail-draft-status-${status}`),localDetail].filter(Boolean).join(' '),...retry()});
+    else if(status==='conflict')items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-status-conflict'),detail:[t('mail-draft-conflict'),localDetail].filter(Boolean).join(' '),...(draftCommandBusy()?{}:{actionLabel:t('mail-draft-save-copy'),onAction:()=>void saveAsCopy()})});
+    else if(status==='uncertain')items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-status-uncertain'),detail:[t('mail-draft-status-uncertain'),localDetail].filter(Boolean).join(' '),...retry()});
     else if(!remoteReady()&&remoteListFailed())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-drafts-popup-load-failed'),...(localDetail?{detail:localDetail}:{}),...(draftCommandBusy()?{}:{actionLabel:t('mail-status-retry'),onAction:()=>void refreshRemoteDrafts()})});
     else if(localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),...(status==='unsupported'?{detail:t('mail-draft-status-unsupported')}: {})});
     else if(status==='pending')items.push({...draftBase,severity:'neutral',icon:'edit',label:t('mail-draft-status-pending')});

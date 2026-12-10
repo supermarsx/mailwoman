@@ -10,15 +10,24 @@ import {liveReplyDrafts} from './liveReplyDrafts.ts';
 export interface ReplyDraft {id:string;emailId:string;savedAt:number;subject?:string;serverRevision?:string|null;serverStatus?:string}
 
 const REFRESH_INTERVAL_MS=15_000;
+const EDITOR_POLL_MS=30_000;
 const REMOTE_TIMEOUT_MS=10_000;
 type RemoteDrafts={items:readonly AccountDraftDocument[];missing:ReadonlyMap<string,string>};
 const remoteWatches=new WeakMap<PreferenceAccount,ReturnType<typeof watchRemoteDrafts>>();
 
+export function connectAccountDraftWatch(owner:PreferenceAccount,realtime:RealtimeController,editor=false){
+  let watch=remoteWatches.get(owner);
+  if(!watch){watch=watchRemoteDrafts(owner,realtime);remoteWatches.set(owner,watch);}
+  onCleanup(watch.retain(editor));
+  return watch;
+}
+
 /** One account summary for all mounted readers, reply controls and message lists. */
 function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
   const [snapshot,setSnapshot]=createSignal<RemoteDrafts|null>(null);
-  let users=0,lastAttempt=-Infinity,queued=false,disposed=false;
+  let users=0,editors=0,lastAttempt=-Infinity,queued=false,disposed=false;
   let timer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|undefined;
+  let editorPoll:ReturnType<typeof setInterval>|undefined;
   const current=()=>!disposed&&preferenceAccountIsCurrent(owner);
   function schedule():void{
     if(!queued||timer!==undefined||controller||document.hidden||!current())return;
@@ -72,9 +81,11 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
   window.addEventListener('online',visible);
   document.addEventListener('visibilitychange',visible);
   void read(false);
-  return {owner,snapshot,clear,retain:()=>{
+  return {owner,snapshot,clear,retain:(editor:boolean)=>{
     users++;
+    if(editor&&++editors===1)editorPoll=setInterval(visible,EDITOR_POLL_MS);
     return ()=>{
+      if(editor&&--editors===0){clearInterval(editorPoll);editorPoll=undefined;}
       if(--users)return;
       disposed=true;
       clear();offState?.();offMailbox?.();
@@ -104,10 +115,7 @@ export function createReplyDraftGroups(account:Accessor<string|null>):Accessor<R
   createEffect(()=>{
     authority();const id=account(),owner=preferenceAccount();removed.clear();setWatch(undefined);
     if(!id||!owner?.storageAuthority||owner.id!==id)return;
-    let remote=remoteWatches.get(owner);
-    if(!remote){remote=watchRemoteDrafts(owner,realtime);remoteWatches.set(owner,remote);}
-    setWatch(remote);
-    onCleanup(remote.retain());
+    setWatch(connectAccountDraftWatch(owner,realtime));
   });
   return createMemo(()=>{
     revision();const id=account(),owner=preferenceAccount(),index=new Map<string,ReplyDraft[]>();

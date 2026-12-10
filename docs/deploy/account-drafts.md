@@ -6,6 +6,8 @@ title: Account drafts
 
 The composer can save a message you are writing to the **Drafts** folder of your mail account, so you can continue on another device. These are called account drafts. This page explains when they are saved, which accounts support them, and the settings that control them. For the buttons in the composer see [Composer ribbon](/deploy/composer-ribbon).
 
+An open account draft refreshes automatically after another Mailwoman session saves it, provided your editor has no unsaved changes. If you have edits in progress, the composer keeps them and leaves the server version available to the other device. Choose **Save as copy** to keep both versions in your account.
+
 ## Before you start
 
 Account drafts work only when all of the following are true:

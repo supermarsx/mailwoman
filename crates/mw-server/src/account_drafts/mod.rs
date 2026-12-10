@@ -34,6 +34,9 @@ fn document(row: &AccountDraft, authority: &str, with_state: bool) -> Result<Val
     if with_state && !row.state.is_empty() {
         value["state"] = serde_json::from_slice(&row.state)
             .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"))?;
+        if row.status == "saved" {
+            value["operationId"] = json!(row.operation_id);
+        }
     }
     Ok(value)
 }
