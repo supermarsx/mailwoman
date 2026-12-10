@@ -168,6 +168,22 @@
     });
     return true;
   }
+  function installPlainFonts(faces) {
+    if (!document.body.querySelector(':scope > pre[data-mw-plain-text]') || typeof FontFace !== 'function' ||
+        !Array.isArray(faces) || faces.length > 12) return;
+    for (const face of faces) {
+      if (!(face?.data instanceof ArrayBuffer) || face.data.byteLength < 48 || face.data.byteLength > 262144 ||
+          typeof face.unicodeRange !== 'string' || face.unicodeRange.length > 1024 ||
+          !/^U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?(?:,\s*U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?)*$/i.test(face.unicodeRange) ||
+          new DataView(face.data).getUint32(0) !== 0x774f4632) continue;
+      try {
+        // The parent supplies its fixed bundled WOFF2 bytes. The message frame
+        // never fetches a font URL and the sandbox CSP stays in force.
+        const font = new FontFace('Noto Sans Light', face.data, { unicodeRange: face.unicodeRange, weight: '100 900', style: 'normal', display: 'swap' });
+        void font.load().then(ready => document.fonts.add(ready)).catch(() => {});
+      } catch { /* Leave the fallback stack active. */ }
+    }
+  }
   function onPortMessage(received) {
     const value = received.data;
     if (!port || !value || value.nonce !== nonce || value.revision !== revision) return;
@@ -177,6 +193,7 @@
       range.selectNodeContents(document.body); selection?.removeAllRanges(); selection?.addRange(range); return;
     }
     if (value.type === 'retry-policy') { setRetryPolicy(value.policy); return; }
+    if (value.type === 'plain-font') { installPlainFonts(value.faces); return; }
     if (value.type !== 'patch') return;
     port.postMessage({ type: 'patch-result', nonce, revision, id: Number.isSafeInteger(value.id) ? value.id : 0, ok: applyPatch(value.ops) });
   }

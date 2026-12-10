@@ -20,3 +20,12 @@ it('applies policy text settings and clears them on account reset and unmount',a
  expect(style.getPropertyValue('--mw-ui-text-active')).toBe('var(--mw-ui-text-mixed)');
  clearSettings();await waitFor(()=>expect(style.getPropertyValue('--mw-ui-text-color')).toBe(''));expect(style.getPropertyValue('--mw-ui-text-active')).toBe('');view.unmount();expect(style.getPropertyValue('--mw-ui-font-size')).toBe('');
 });
+
+it('treats the built-in weight as the selected typeface’s default',async()=>{
+ const loadWeight=(source:string)=>loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'appearance.fontWeight':{value:'400',source,locked:false}}}))});
+ await loadWeight('default');
+ const view=render(()=>{useInterfacePreferences();return null;});const style=document.documentElement.style;
+ expect(style.getPropertyValue('--mw-ui-font-weight')).toBe('var(--mw-ui-preset-font-weight, 400)');
+ await loadWeight('user');
+ expect(style.getPropertyValue('--mw-ui-font-weight')).toBe('400');view.unmount();
+});

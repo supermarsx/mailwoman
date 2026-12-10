@@ -150,6 +150,7 @@ globalStyle('body', {
   // `vars.font.ui` already resolves the font setting's `--mw-ui-font` override
   // (uiFontToken.ts), as it does for every other rule that uses the token.
   fontFamily: vars.font.ui,
+  fontWeight: vars.weight.regular,
   fontSize: vars.fontSize.base,
   lineHeight: vars.lineHeight.ui,
   background: vars.color.bg,

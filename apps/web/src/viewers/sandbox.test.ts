@@ -24,6 +24,21 @@ it('keeps images as source-less placeholders, and drops their data-image CSS in 
   expect(doc).toContain("default-src 'none'");
 });
 
+it('applies the reading profile to escaped plain text under the same CSP', () => {
+  const plainFont = { family: '"Noto Sans Light", "Noto Sans", Arial, sans-serif', size: 19, color: '#663399', style: 'light-italic' } as const;
+  const doc = bodyFrameDoc('plain-text', { text: '<img src="https://example.test/pixel"> & hello' }, { plainFont });
+  expect(doc).toContain(bodyCsp('plain-text'));
+  expect(doc).toContain('font-family:"Noto Sans Light", "Noto Sans", Arial, sans-serif');
+  expect(doc).toContain('font-size:19px;font-weight:300;font-style:italic');
+  expect(doc).toContain('color:#663399!important');
+  const parsed = new DOMParser().parseFromString(doc, 'text/html');
+  expect(parsed.querySelector('pre')?.textContent).toBe('<img src="https://example.test/pixel"> & hello');
+  expect(parsed.querySelector('img')).toBeNull();
+  expect(doc).not.toContain('font-src');
+  expect(bodyFrameDoc('full-sanitized', { html: '<pre>HTML author content</pre>' }, { plainFont })).not.toContain('data-mw-plain-text');
+  expect(bodyFrameDoc('plain-text', { text: 'Plain' }, { plainFont: {family:'</style><script>1</script>'} })).not.toContain('<script>');
+});
+
 describe('mediaFrameDoc', () => {
   it('pins an image frame to default-src none + img-src data:', () => {
     const doc = mediaFrameDoc('image', 'data:image/png;base64,AAAA');

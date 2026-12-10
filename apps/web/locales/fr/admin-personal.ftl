@@ -74,6 +74,7 @@ admin-totp-recovery-shared = Les codes de récupération sont partagés par vos 
 admin-totp-remove-detail = Supprimez cet authentificateur de votre compte administrateur. La confirmation sécurisée peut utiliser un autre facteur enregistré ou un code de récupération si votre authentificateur est perdu.
 admin-personal-font-inter = Inter
 admin-personal-font-manrope = Manrope
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = Roboto
 admin-personal-font-open-sans = Open Sans
 admin-personal-font-jost = Jost

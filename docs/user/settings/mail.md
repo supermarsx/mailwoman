@@ -169,7 +169,7 @@ Administrators can set and lock all `mail.smartArchive.*` defaults at server or 
 
 ## Composing and replies
 
-Composing and replies has seven tabs. How to write and send a message is described in [Composing a message](/user/mailbox/composing).
+See [Composing a message](/user/mailbox/composing) for how to write and send a message.
 
 ### Addressing and replies
 
@@ -208,6 +208,16 @@ For each check you choose what happens when it finds a problem: **Send without a
 ![The Images in replies card: whether replies and forwards carry the original images, and the trusted sender domains.](/screenshots/user-settings/mail-compose-images.webp){.mw-crop}
 
 **Images in replies and forwards** ([`mail.replyImages`](/admin/settings#mail.replyImages)) chooses whether a reply or forward carries the original message's images, which are copied into the draft as attachments: **Ask each time** (the default), **Always include**, **Include for trusted sender domains, ask otherwise**, or **Never include**. **Trusted image sender domains** ([`mail.replyImageTrustedDomains`](/admin/settings#mail.replyImageTrustedDomains)) holds up to 200 exact sender domains, one per line, used by the trusted-domains choice.
+
+### Message fonts
+
+Open **Settings → Mail → Composing and replies → Message fonts**. Each profile has its own font family, size in points, style, colour and preview. Choose **Save font** under the profile you edited.
+
+- **New messages** sets the starting font in a new HTML or rich-text message.
+- **Replies and forwards** controls the text you add above the original message. It uses the new-message font until you select a separate default.
+- **Composing and reading plain text** changes the local display font. Plain-text mail carries no font or styling information.
+
+Administrators can set and lock each profile for the server or a domain. Use the Font dialog in a draft to format a selection. Use **Settings → Interface → Appearance** to select **Noto Sans Light** for the webmail interface.
 
 ### Composer features
 

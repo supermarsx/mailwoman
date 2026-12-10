@@ -299,6 +299,7 @@ settings-sessions-actions = Дії
 settings-sessions-revoke-device = Завершити сеанс: { $device }
 settings-font-inter = Інтер
 settings-font-manrope = Маніпуляція
+settings-font-noto-sans-light = Noto Sans Light
 settings-font-roboto = Робот
 settings-font-open-sans = Відкритий без
 settings-font-jost = Джейс

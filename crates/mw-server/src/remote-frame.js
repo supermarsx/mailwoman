@@ -18,6 +18,8 @@
   document.body.append(content);
   let addressPort = null;
   let portNonce = null;
+  let portRevision = 0;
+  let pendingPlainFont = null;
   let selectAllEnabled = false;
   // A same-document refresh builds the next document hidden beside the shown one
   // and swaps when it has loaded, so the message never blanks.
@@ -41,7 +43,13 @@
       parent.postMessage({ type: 'mw-reader-displayed', token, revision }, origin);
     }
   }
-  function closePort() { if (addressPort) addressPort.close(); addressPort = null; portNonce = null; }
+  function closePort() { if (addressPort) addressPort.close(); addressPort = null; portNonce = null; portRevision = 0; }
+  function sendPlainFont() {
+    if (!addressPort || !pendingPlainFont || portRevision !== documentRevision) return;
+    const faces = pendingPlainFont;
+    pendingPlainFont = null;
+    addressPort.postMessage({ type: 'plain-font', nonce: portNonce, revision: portRevision, faces });
+  }
   function commit(next) {
     if (incoming !== next) return;
     clearTimeout(swapTimer);
@@ -85,7 +93,7 @@
       const channel = new MessageChannel();
       const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
       const current = fromIncoming ? incoming : content, revision = documentRevision;
-      addressPort = channel.port1; portNonce = nonce;
+      addressPort = channel.port1; portNonce = nonce; portRevision = revision;
       channel.port1.onmessage = received => {
         const value = received.data;
         if (value?.type === 'scroll' && content === current && documentRevision === revision && value.nonce === nonce && Number.isFinite(value.x) && Number.isFinite(value.y) && value.x >= 0 && value.y >= 0 && value.x < 1e7 && value.y < 1e7) {
@@ -115,6 +123,7 @@
       };
       channel.port1.start();
       current.contentWindow.postMessage({ type: 'mw-reader-address-init', nonce, revision, prefixes, imageRetryPolicy, selectAllEnabled, ...(fromIncoming && lastScroll ? { scroll: lastScroll } : {}) }, '*', [channel.port2]);
+      sendPlainFont();
       return;
     }
     if (event.origin !== origin || !event.source || !trusted(event.source)) return;
@@ -134,6 +143,12 @@
     if (data?.token === token && data.revision === documentRevision && (data.type === 'mw-reader-select-policy' || data.type === 'mw-reader-select-body')) {
       if (data.type === 'mw-reader-select-policy') selectAllEnabled = data.enabled === true;
       if (addressPort && !incoming) addressPort.postMessage({ type: data.type === 'mw-reader-select-policy' ? 'select-policy' : 'select-body', nonce: portNonce, revision: documentRevision, enabled: selectAllEnabled });
+      return;
+    }
+    if (data?.type === 'mw-reader-plain-font' && data.token === token) {
+      if (documentRevision <= 0 || data.revision !== documentRevision || !Array.isArray(data.faces) || data.faces.length > 12) return;
+      pendingPlainFont = data.faces;
+      sendPlainFont();
       return;
     }
     // Hot patch: image-bearing attributes only, on the document already shown.
@@ -159,6 +174,7 @@
     if (incoming) { clearTimeout(swapTimer); incoming.remove(); incoming = null; }
     if (!swap) closePort();
     documentRevision = revision;
+    pendingPlainFont = null;
     selectAllEnabled = data.selectAllEnabled === true;
     imageRetryPolicy = retryPolicy(data.imageRetryPolicy) || { attempts: 0, delayMs: 5000 };
     next.addEventListener('load', () => {

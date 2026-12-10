@@ -18,7 +18,7 @@ function imageProgress(value:Record<string,unknown>):ReaderImageProgress|null {
 }
 /** Only fixed hash-authorized handlers run; both frames retain opaque origins.
  * The Reader remounts this wrapper when message-link consent changes. */
-export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number,maxY?:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
+export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; bundledPlainFont?:boolean; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number,maxY?:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
   let frame: HTMLIFrameElement | undefined;
   const newToken = ():string => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
   const [token,setToken] = createSignal(newToken());
@@ -43,6 +43,7 @@ export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBody
   let fallback: ReturnType<typeof setTimeout> | undefined;
   let loadedFallback: ReturnType<typeof setTimeout> | undefined;
   let revision=0;let sentHtml='';let sentKey:string|undefined;let sentLinks=false;let sentBridge=0;let patchId=0;
+  let fontRevision=0;
   // A same-message refresh keeps the shown document visible until its replacement is up (or patched in place).
   const [holding,setHolding]=createSignal(false);
   // Bumped when `sentHtml` moves without a new document (a patch), so the view re-evaluates `settled`.
@@ -61,6 +62,17 @@ export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBody
       paint=undefined;paintHost=null;
       if(!failed()&&ready()&&revision===current&&html===props.html&&key===props.documentKey){batch(()=>{setPresentedRevision(current);setHolding(false);});props.onDisplayed?.(html,key);}
     });});
+  }
+  function installPlainFont():void {
+    const target=frame?.contentWindow, base=frame?.ownerDocument.baseURI;
+    if(!props.bundledPlainFont||!target||!base||fontRevision===revision)return;
+    const current=revision, channelToken=token();
+    fontRevision=current;
+    void import('../theme/notoSansLightAssets.ts').then(({loadNotoSansLightPreviewFonts})=>loadNotoSansLightPreviewFonts(base)).then(faces=>{
+      if(frame?.isConnected&&frame.contentWindow===target&&revision===current&&token()===channelToken&&props.bundledPlainFont){
+        target.postMessage({type:'mw-reader-plain-font',token:channelToken,revision:current,faces},'*',faces.map(face=>face.data));
+      }
+    }).catch(()=>{ /* The configured local fallback stack is already visible. */ });
   }
   function useCompatibleFrame():void {
     if(ready()||compatible()||failed())return;
@@ -114,12 +126,12 @@ export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBody
         // The document refused the patch (or it could not be delivered): redo it as a full, flicker-free refresh.
         if(event.data.revision===revision&&event.data.id===patchId&&ready()){
           if(event.data.ok===false)sendFrame(true);
-          else if(event.data.ok===true&&sentHtml===props.html&&sentKey===props.documentKey)props.onDisplayed?.(sentHtml,sentKey);
+          else if(event.data.ok===true&&sentHtml===props.html&&sentKey===props.documentKey){installPlainFont();props.onDisplayed?.(sentHtml,sentKey);}
         }
         return;
       }
       if(event.data?.type==='mw-reader-displayed'){
-        if(event.data.revision===revision&&revision>0&&sentHtml===props.html&&sentKey===props.documentKey)present();
+        if(event.data.revision===revision&&revision>0&&sentHtml===props.html&&sentKey===props.documentKey){installPlainFont();present();}
         return;
       }
       if(event.data?.type!=='mw-reader-ready')return;

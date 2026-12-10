@@ -61,3 +61,26 @@ globalStyle(`${box} > iframe.reader__frame`, {
   // to, in either direction (the message document keeps its own direction).
   transformOrigin: '0 0',
 });
+
+export const offlinePlainBody = style({
+  position: 'absolute',
+  inset: '0 auto auto 0',
+  width: `calc(100% / var(${zoomVar}, 1))`,
+  height: `calc(100% / var(${zoomVar}, 1))`,
+  transform: `scale(var(${zoomVar}, 1))`,
+  transformOrigin: '0 0',
+  overflow: 'auto',
+  background: '#fff',
+  color: '#1c1e21',
+  selectors: {
+    '&[data-color-mode=adaptive]': { background: vars.color.bg, color: vars.color.text },
+    '&[data-color-mode=invert]': { filter: 'invert(1) hue-rotate(180deg)' },
+  },
+});
+
+export const offlinePlainText = style({
+  margin: 0,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace',
+});

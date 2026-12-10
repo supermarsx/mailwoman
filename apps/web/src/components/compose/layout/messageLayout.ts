@@ -6,8 +6,8 @@
 // and a theme can be removed without leaving styles behind.
 
 import { SPACING, THEMES, safeHex, themeWrapper, type MessageTheme, type SpacingPreset, type ThemeId } from './themes.ts';
-
-export interface LayoutFont { family?: string; size?: number; color?: string }
+import { fontCss, sanitizeFont, type LayoutFont } from '../fontPreferences.ts';
+export type { LayoutFont } from '../fontPreferences.ts';
 
 export interface MessageLayout {
   theme?: ThemeId;
@@ -32,8 +32,6 @@ export function isEmptyLayout(l: MessageLayout): boolean {
   return Object.values(l).every((v) => v === undefined || (typeof v === 'object' && v !== null && Object.values(v).every((x) => x === undefined)));
 }
 
-const SAFE_FONT = /^[A-Za-z0-9 ,'"-]{1,160}$/;
-
 /** Validate a layout read from a draft; unknown or unsafe members are dropped. */
 export function sanitiseLayout(raw: unknown): MessageLayout {
   if (raw === null || typeof raw !== 'object') return {};
@@ -51,15 +49,8 @@ export function sanitiseLayout(raw: unknown): MessageLayout {
   if (r['border'] === true) out.border = true;
   if (r['dir'] === 'ltr' || r['dir'] === 'rtl') out.dir = r['dir'];
   if (typeof r['padding'] === 'number' && r['padding'] >= 0 && r['padding'] <= 48) out.padding = Math.round(r['padding']);
-  const f = r['font'];
-  if (f !== null && typeof f === 'object') {
-    const font: LayoutFont = {};
-    const fr = f as Record<string, unknown>;
-    if (typeof fr['family'] === 'string' && SAFE_FONT.test(fr['family'])) font.family = fr['family'];
-    if (typeof fr['size'] === 'number' && fr['size'] >= 8 && fr['size'] <= 48) font.size = Math.round(fr['size']);
-    const c = safeHex(fr['color'] as string | undefined); if (c) font.color = c;
-    if (Object.keys(font).length) out.font = font;
-  }
+  const font = sanitizeFont(r['font']);
+  if (Object.keys(font).length) out.font = font;
   return out;
 }
 
@@ -70,9 +61,13 @@ export function resolveTheme(l: MessageLayout): MessageTheme {
   if (l.width === 'full') delete (t as { width?: number }).width;
   else if (typeof l.width === 'number') t.width = l.width;
   if (l.align) t.align = l.align;
-  if (l.font?.family) t.fontFamily = l.font.family;
-  if (l.font?.size) t.fontSize = l.font.size;
-  if (l.font?.color) t.textColor = l.font.color;
+  const font = sanitizeFont(l.font);
+  if (font.family) t.fontFamily = font.family;
+  if (font.size) t.fontSize = font.size;
+  if (font.color) t.textColor = font.color;
+  const css = fontCss(font);
+  if (css['font-weight']) t.fontWeight = css['font-weight'];
+  if (css['font-style']) t.fontStyle = css['font-style'];
   if (l.linkColor) t.linkColor = l.linkColor;
   if (l.spacing) t.paragraphGap = SPACING[l.spacing];
   if (l.padding !== undefined) t.padding = l.padding;
@@ -86,14 +81,23 @@ function inertRoot(html: string): HTMLElement {
   return doc.body;
 }
 
+function contentRoot(body: HTMLElement): HTMLElement {
+  const content = Array.from(body.children).filter(element => element.tagName !== 'STYLE');
+  return content.length === 1 && content[0]?.matches('div.mw-email-body')
+    ? content[0] as HTMLElement : body;
+}
+
 /** Index in `body.childNodes` where the quoted original starts, or -1. */
 export function quoteStart(body: HTMLElement): number {
   const nodes = Array.from(body.childNodes);
-  const q = nodes.findIndex((n) => n.nodeType === 1 && ((n as Element).tagName === 'BLOCKQUOTE' || (n as Element).hasAttribute('data-mw-quote')));
+  const q = nodes.findIndex(n => n.nodeType === 1 && (n as Element).matches('blockquote,[data-mw-quote],.mw-quote-body'));
   if (q < 0) return -1;
   const prev = nodes[q - 1] as Element | undefined;
   // The attribution line ("On ... wrote:") belongs to the quote.
-  if (prev && prev.nodeType === 1 && prev.tagName === 'P' && (prev.textContent ?? '').trim() !== '') return q - 1;
+  if (prev && prev.nodeType === 1 && prev.tagName === 'P' && (prev.textContent ?? '').trim() !== '') {
+    const rule = nodes[q - 2];
+    return rule?.nodeType === 1 && (rule as Element).tagName === 'HR' ? q - 2 : q - 1;
+  }
   return q;
 }
 
@@ -121,8 +125,9 @@ function unstyleContent(root: HTMLElement): void {
 export function joinLayout(l: MessageLayout, html: string): string {
   if (isEmptyLayout(l)) return html;
   const body = inertRoot(html);
-  const at = quoteStart(body);
-  const nodes = Array.from(body.childNodes);
+  const root = contentRoot(body);
+  const at = quoteStart(root);
+  const nodes = Array.from(root.childNodes);
   const above = at < 0 ? nodes : nodes.slice(0, at);
   const holder = body.ownerDocument.createElement('div');
   for (const n of above) holder.appendChild(n);
@@ -132,15 +137,15 @@ export function joinLayout(l: MessageLayout, html: string): string {
     pageColor: l.pageColor, contentColor: l.contentColor, border: l.border === true, rounded: l.rounded === true,
   });
   wrapped = wrapped.replace(`data-mw-theme="${theme.id}"`, `data-mw-theme="${theme.id}" ${LAYOUT_ATTR}="${escAttr(JSON.stringify(l))}"${l.dir ? ` dir="${l.dir}"` : ''}`);
-  const rest = at < 0 ? '' : Array.from(body.childNodes).map((n) => (n.nodeType === 1 ? (n as Element).outerHTML : n.textContent ?? '')).join('');
-  return wrapped + rest;
+  root.insertAdjacentHTML('afterbegin', wrapped);
+  return body.innerHTML;
 }
 
 /** The inverse of `joinLayout`: the layout and the plain content. HTML without a layout comes back unchanged. */
 export function splitLayout(html: string): { layout: MessageLayout; html: string } {
   if (!html.includes(LAYOUT_ATTR)) return { layout: {}, html };
   const body = inertRoot(html);
-  const wrapper = Array.from(body.children).find((el) => el.tagName === 'TABLE' && el.hasAttribute(LAYOUT_ATTR)) as HTMLElement | undefined;
+  const wrapper = contentRoot(body).querySelector<HTMLElement>(`:scope > table[${LAYOUT_ATTR}]`);
   if (!wrapper) return { layout: {}, html };
   let layout: MessageLayout = {};
   try { layout = sanitiseLayout(JSON.parse(wrapper.getAttribute(LAYOUT_ATTR) ?? '{}')); } catch { /* damaged marker: keep the content */ }

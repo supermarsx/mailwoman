@@ -10,7 +10,7 @@ import { COMPOSER_FONTS } from './fontCatalog.ts';
 import { FONT_RAMP, pointText } from './formatModel.ts';
 import { effectStyle, type EffectKind } from './effects.ts';
 import { writeSetting } from '../../api/settings.ts';
-import { encodeFont } from './layout/LayoutGroups.tsx';
+import { encodeFont, fontCss, type DefaultFontOptions, type FontStyle } from './fontPreferences.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('compose-format');
 
@@ -47,7 +47,7 @@ export const DIALOG_EFFECTS: readonly { kind: EffectKind; key: string }[] = [
 /** The CSS the preview shows for a spec. */
 export function previewCss(spec: FontSpec): JSX.CSSProperties {
   const css: Record<string, string> = { 'font-size': `${Math.round(spec.size * (4 / 3))}px` };
-  if (spec.family) css['font-family'] = spec.family;
+  Object.assign(css, fontCss({ family: spec.family }));
   if (spec.color) css['color'] = spec.color;
   if (spec.bold) css['font-weight'] = 'bold';
   if (spec.italic) css['font-style'] = 'italic';
@@ -68,7 +68,7 @@ export function previewCss(spec: FontSpec): JSX.CSSProperties {
   return css as JSX.CSSProperties;
 }
 
-export function FontDialog(props: { adapter: FontAdapter; onClose: () => void; returnTo?: HTMLElement | null; saveDefault?: (value: string) => Promise<unknown> }): JSX.Element {
+export function FontDialog(props: { adapter: FontAdapter; onClose: () => void; returnTo?: HTMLElement | null } & DefaultFontOptions): JSX.Element {
   void loadCatalog('compose-insert');
   const initial = props.adapter.read();
   const [spec, setSpec] = createSignal<FontSpec>({ ...initial, effects: { ...initial.effects } });
@@ -93,10 +93,13 @@ export function FontDialog(props: { adapter: FontAdapter; onClose: () => void; r
     const value = spec();
     const stack = value.family || undefined;
     const px = Math.round(value.size * (4 / 3));
-    const encoded = encodeFont({ ...(stack ? { family: stack } : {}), size: px, ...(/^#[0-9a-f]{6}$/i.test(value.color) ? { color: value.color } : {}) });
+    const light = fontCss({ family: stack, style: props.defaultFont?.()?.style })['font-weight'] === '300';
+    const style: FontStyle | undefined = value.bold ? (value.italic ? 'bold-italic' : 'bold')
+      : value.italic ? (light ? 'light-italic' : 'italic') : light ? 'light' : undefined;
+    const encoded = encodeFont({ family: stack, size: px, color: value.color, style });
     try {
-      await (props.saveDefault ?? ((v: string) => writeSetting('compose.layout.defaultFont', v)))(encoded);
-      setMessage(t('cfmt-font-default-set'));
+      await (props.saveFont ?? ((v: string) => writeSetting('compose.layout.defaultFont', v)))(encoded);
+      setMessage(t(props.saveFont ? 'cfmt-font-profile-saved' : 'cfmt-font-default-set'));
     } catch {
       setMessage(t('cfmt-font-default-failed'));
     }
@@ -142,7 +145,7 @@ export function FontDialog(props: { adapter: FontAdapter; onClose: () => void; r
         </label>
         <div class="cfmt-fontdlg__preview" data-testid="font-preview" style={previewCss(spec())} aria-label={t('cfmt-font-preview')}>{t('cfmt-font-sample')}</div>
         <div class="cfmt-fontdlg__default">
-          <button type="button" class="btn btn--ghost" data-testid="font-set-default" onClick={() => void setDefault()}>{t('cfmt-font-set-default')}</button>
+          <button type="button" class="btn btn--ghost" data-testid="font-set-default" disabled={props.canSaveFont?.() === false} onClick={() => void setDefault()}>{t('cfmt-font-set-default')}</button>
           <span aria-live="polite" data-testid="font-default-message">{message()}</span>
         </div>
       </div>

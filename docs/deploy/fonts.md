@@ -16,6 +16,7 @@ Fonts are packaged into the web client when it is built. Nothing is fetched at r
 | Inter, Roboto, Open Sans | Interface font choices of the same name, and the message editor | `/fonts/licenses/<name>.txt` |
 | Newsreader, JetBrains Mono | The interface choices `serif` and `mono`, and the message editor | `/fonts/licenses/<name>.txt` |
 | Manrope | An interface font choice and the message editor | `/font-licenses/manrope.txt` |
+| Noto Sans Light | The bundled variable Noto Sans face, with weight 300 as the default in the interface and message editor | `/font-licenses/noto-sans.txt` |
 | Source Sans 3, Source Serif 4, Lora, Montserrat, Nunito Sans, Merriweather | The message editor only | `/font-licenses/<name>.txt` |
 
 The message editor also offers Arial, Verdana, Tahoma, Trebuchet MS, Georgia, Times New Roman and Courier New. Mailwoman does not ship these. They are the visitor's own system fonts, and the editor writes a fallback list such as `Arial, Helvetica, sans-serif`.
@@ -28,8 +29,10 @@ A message does not carry its fonts. The recipient's mail program shows the font 
 
 | Setting | What it does | Default | Who can change it |
 | --- | --- | --- | --- |
-| **Interface font** ([`appearance.font`](/admin/settings#appearance.font)) | The typeface of the web client: `default`, `system`, `serif`, `mono`, `inter`, `roboto`, `open-sans`, `jost` or `manrope` | `default` | Administrators globally and per domain, and users, unless locked |
-| **Default message font** ([`compose.layout.defaultFont`](/admin/settings#compose.layout.defaultfont)) | Font, size in pixels and colour for new text in the message editor, written as `family\|size\|colour` | empty | Administrators globally and per domain, and users, unless locked |
+| **Interface font** ([`appearance.font`](/admin/settings#appearance.font)) | The typeface of the web client, chosen from `default`, `system`, `serif`, `mono`, `inter`, `roboto`, `open-sans`, `jost`, `manrope`, or `noto-sans-light` | `default` | Administrators globally and per domain, and users, unless locked |
+| **New message font** ([`compose.layout.defaultFont`](/admin/settings#compose.layout.defaultfont)) | Family, size, colour, and style for new rich-text and HTML messages | Automatic | Administrators globally and per domain, and users, unless locked |
+| **Reply and forward font** ([`compose.layout.replyFont`](/admin/settings#compose.layout.replyfont)) | Starting font for the new text in replies and forwards | New message font | Same |
+| **Plain-text font** ([`compose.layout.plainTextFont`](/admin/settings#compose.layout.plaintextfont)) | Local display and editing font for plain text | Automatic | Same |
 
 ## Download fonts with `mailwoman fonts pull`
 

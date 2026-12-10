@@ -7,6 +7,7 @@ import {useComposeFeature} from './composeFeatures.ts';
 import {createStylesGallery} from './StylesGallery.tsx';
 import {applyStyleDef,captureStyle,currentStyleId} from './richFormatCommands.ts';
 import {resolveStyle} from './styleModel.ts';
+import {fontCss,type DefaultFontOptions} from './fontPreferences.ts';
 import {DIALOG_EFFECTS,type FontSpec} from './FontDialog.tsx';
 import {currentMarkValue,currentFontSize as currentPoints} from './richFormatCommands.ts';
 import {applyColor as applyTextColor} from './richCommands.ts';
@@ -179,7 +180,7 @@ export type EditorGroup = 'clipboard'|'font'|'paragraph'|'editing'|'view'|'inser
 /** What the caret or selection is in: drives the Picture and Table layout tabs. */
 export interface EditorContext { image: boolean; table: boolean }
 
-export interface RichTextEditorProps {
+export interface RichTextEditorProps extends DefaultFontOptions {
   mentions?:MentionSource;
   /** Initial HTML to seed the document (from the composer's `bodyHtml`). */
   initialHtml: string;
@@ -560,7 +561,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     paste:mode=>tools.pasteWith(mode),
     painter,
     font:{
-      read:()=>{const s=view?.state;const bold=s!==null&&s!==undefined&&markActive(s,mStrong),italic=s!==null&&s!==undefined&&markActive(s,mEm);const effects:FontSpec['effects']={};if(s)for(const entry of DIALOG_EFFECTS)effects[entry.kind]=effectActive(s,entry.kind);return {family:s?currentMarkValue(s,'fontFamily'):'',size:s?(currentPoints(s)??11):11,color:s?currentMarkValue(s,'textColor'):'',bold,italic,effects,underline:s?(effectActive(s,'underlineStyle')?currentEffectValue(s,'underlineStyle'):markActive(s,mUnderline)?'single':''):'',spacing:s?(currentEffectValue(s,'spacing')||'normal'):'normal'};},
+      read:()=>{const s=view?.state;const bold=s!==null&&s!==undefined&&markActive(s,mStrong),italic=s!==null&&s!==undefined&&markActive(s,mEm);const effects:FontSpec['effects']={};if(s)for(const entry of DIALOG_EFFECTS)effects[entry.kind]=effectActive(s,entry.kind);const fallback=props.defaultFont?.();return {family:(s?currentMarkValue(s,'fontFamily'):'')||fallback?.family||'',size:(s?currentPoints(s):null)??(fallback?.size?fallback.size*3/4:11),color:(s?currentMarkValue(s,'textColor'):'')||fallback?.color||'',bold:bold||fallback?.style?.startsWith('bold')===true,italic:italic||fallback?.style?.endsWith('italic')===true,effects,underline:s?(effectActive(s,'underlineStyle')?currentEffectValue(s,'underlineStyle'):markActive(s,mUnderline)?'single':''):'',spacing:s?(currentEffectValue(s,'spacing')||'normal'):'normal'};},
       apply:changes=>{
         if(!view)return;
         if(changes.family!==undefined)setTextStyle('fontFamily',changes.family);
@@ -577,7 +578,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     toggleEffect:(kind,value)=>execute(toggleEffect(kind,value)),
     sort:options=>{let outcome:{kind:'rows'|'items'|'blocks';count:number;removed:number}|null=null;run(sortSelection(options,o=>{outcome=o;}));return outcome;},
   };
-  const fmt=createFormatControls(fmtAdapter);
+  const fmt=createFormatControls(fmtAdapter,props);
   const gallery=createStylesGallery({ready:()=>activeState()!==null,currentId:()=>{const s=activeState();return s?currentStyleId(s):'normal';},apply:style=>execute(applyStyleDef(style)),capture:()=>{const s=view?.state;return s?captureStyle(s):null;}});
   const markButton=(btn:ToolbarButton,compact=false):JSX.Element=>{
     const active=()=>{const s=activeState();return s!==null&&btn.activeMark!==undefined?markActive(s,btn.activeMark):false;};
@@ -710,7 +711,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
       <Show when={own}>{state=><Show when={props.toolbarMount} fallback={ownRibbon(state())}>{mount=><Portal mount={mount()}>{ownRibbon(state())}</Portal>}</Show>}</Show>
       <For each={COMPOSE_EDITOR_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groupsFor(tab)}</InRibbonSlot>}</Show>}</For>
       <Show when={has('font')}>{fmt.fontDialog()}</Show>
-      <div class="compose-rt__surface" data-zoom={zoom()} data-surface={background()} data-tone={darkSurface()?'dark':'light'} ref={host} />
+      <div class="compose-rt__surface" data-zoom={zoom()} data-surface={background()} data-tone={darkSurface()?'dark':'light'} data-message-font={props.defaultFont?.()? 'true' : undefined} style={fontCss(props.defaultFont?.()??{})} ref={host} />
       <Show when={editorError()}><p class="compose-rt__error" role="alert">{editorError()}</p></Show>
       <div class="compose-rt__footer" data-detached-local><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} value={zoom()} onChange={event=>setZoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value}>{value}%</option>}</For></select></label></div>
     </div>

@@ -17,6 +17,8 @@ export interface MessageTheme {
   align: 'left' | 'center';
   fontFamily: string;
   fontSize: number;
+  fontWeight?: string;
+  fontStyle?: string;
   textColor: string;
   linkColor: string;
   headingFamily?: string;
@@ -55,13 +57,15 @@ export function themeWrapper(theme: MessageTheme, innerHtml: string, page: PageO
   const card = safeHex(page.contentColor) ?? theme.contentColor;
   const radius = page.rounded ? 'border-radius:8px;' : '';
   const border = page.border ? '1px solid #cfcfcf' : theme.border;
-  const text = `font-family:${theme.fontFamily};font-size:${theme.fontSize}px;line-height:${theme.lineHeight};color:${theme.textColor};`;
+  const text = `font-family:${theme.fontFamily};font-size:${theme.fontSize}px;line-height:${theme.lineHeight};color:${theme.textColor};`
+    + (theme.fontWeight ? `font-weight:${theme.fontWeight};` : '')
+    + (theme.fontStyle ? `font-style:${theme.fontStyle};` : '');
   const width = theme.width === undefined ? '' : `max-width:${theme.width}px;`;
   const align = theme.align === 'center' ? ' align="center"' : '';
   const margin = theme.align === 'center' ? 'margin:0 auto;' : '';
   const bar = theme.accentBar ? `<tr><td height="4" style="height:4px;line-height:4px;font-size:0;background-color:${theme.accentBar}">&nbsp;</td></tr>` : '';
   const cardStyle = `${card ? `background-color:${card};` : ''}${border ? `border:${border};` : ''}${radius}padding:${theme.padding}px;${text}`;
-  const inner = `<table role="presentation"${align} width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;${width}${margin}border-collapse:separate">${bar}<tr><td valign="top" data-mw-content="1" style="${cardStyle}">${innerHtml}</td></tr></table>`;
+  const inner = `<table role="presentation"${align} width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;${width}${margin}border-collapse:separate">${bar}<tr><td valign="top" data-mw-content="1" style="${cardStyle.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">${innerHtml}</td></tr></table>`;
   const outerBg = pageColor ? `bgcolor="${pageColor}" style="background-color:${pageColor};padding:${theme.width === undefined ? 0 : 16}px"` : 'style="padding:0"';
   return `<table role="presentation" ${THEME_ATTR}="${theme.id}" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse"><tr><td ${outerBg}>${inner}</td></tr></table>`;
 }

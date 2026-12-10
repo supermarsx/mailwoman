@@ -1584,7 +1584,9 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="compose.styles.defaultset"></a>`compose.styles.defaultSet` | interface | global+domain+user | "default" | plain |  | yes | Style set the composer's Styles gallery starts with |
 | <a id="compose.styles.custom"></a>`compose.styles.custom` | interface | global+domain+user | "" | plain |  | yes | A user's custom composer styles, as JSON written by the Styles gallery |
 | <a id="mail.badge.headers"></a>`mail.badge.headers` | mail | global+domain+user | true | plain |  | yes | Show badges for Expires, Reply-By, Sensitivity and Supersedes in the reader |
-| <a id="compose.layout.defaultfont"></a>`compose.layout.defaultFont` | mail | global+domain+user | "" | plain |  | yes | Default message font: family\|size px\|#colour |
+| <a id="compose.layout.defaultfont"></a>`compose.layout.defaultFont` | mail | global+domain+user | "" | plain |  | yes | Default family, size, colour and style for new rich-text or HTML messages |
+| <a id="compose.layout.replyfont"></a>`compose.layout.replyFont` | mail | global+domain+user | "" | plain |  | yes | Default font for new text in replies and forwards. Empty inherits the new-message font. |
+| <a id="compose.layout.plaintextfont"></a>`compose.layout.plainTextFont` | mail | global+domain+user | "" | plain |  | yes | Display and editing font for plain text in Mailwoman. Plain-text sends carry no font styling. |
 | <a id="compose.replyto.show"></a>`compose.replyTo.show` | mail | global+domain+user | "auto" | plain |  | yes | Reply-To row in the composer |
 | <a id="compose.replyto.allowoverride"></a>`compose.replyTo.allowOverride` | mail | global+domain | true | plain |  | yes | Users may change the Reply-To header |
 | <a id="compose.sentfolder.mode"></a>`compose.sentFolder.mode` | mail | global+domain+user | "default" | plain |  | yes | Where the copy of a sent message is filed |

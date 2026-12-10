@@ -63,6 +63,40 @@ async function chooseImageAction(name:string):Promise<void>{if(name==='Show imag
 async function showOriginal():Promise<void>{const button=await screen.findByRole('button',{name:'Show Original HTML'});await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);}
 async function allowOriginal(enabled=true,cap?:boolean):Promise<void>{await loadFeatures({refresh:true,fetcher:async()=>json({features:{'reading.original_html':{enabled,limits:{},settings:{}}}})});await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.reader.allowOriginalHtml':{value:true,locked:false,source:'user'},...(cap===undefined?{}:{'cap.reading.original_html':{value:cap,locked:true,source:'global'}})}})});}
 describe('Reader signed privacy pipeline',()=>{
+  it('updates plain-body typography and keeps HTML messages on the general reader appearance',async()=>{
+    const text='Plain <img src="https://sender.example/pixel"> receipt';
+    const plain=mkEmail('plain',{htmlBody:[],textBody:[{partId:'text',blobId:null,size:text.length,type:'text/plain'}],bodyValues:{text:{value:text}}});
+    const mirrored={...plain,id:'mirrored',htmlBody:plain.textBody??[]};
+    const formatted=message('html','<p>Formatted email</p>');
+    const html={...formatted,textBody:plain.textBody??[],bodyValues:{...formatted.bodyValues,...plain.bodyValues}};
+    const app=await open([plain,mirrored,html]);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('Plain'));
+    expect(frame()?.srcdoc).not.toContain('data-mw-plain-text');
+    await loadSettings({refresh:true,fetcher:async()=>json({settings:{'compose.layout.plainTextFont':{value:'Noto Sans Light|19|#663399|light',source:'user',locked:false}}})});
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('font-size:19px;font-weight:300'));
+    const styled=new DOMParser().parseFromString(frame()!.srcdoc,'text/html');
+    expect(styled.querySelector('pre')?.textContent).toBe(text);
+    expect(styled.querySelector('img')).toBeNull();
+    expect(requests).toEqual([]);
+    const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+    window.dispatchEvent(new Event('offline'));
+    const offline=await screen.findByRole('region',{name:'Message body'});
+    const offlineText=offline.querySelector('pre');
+    expect(offlineText?.textContent).toBe(text);
+    expect(offlineText?.style.fontSize).toBe('19px');
+    expect(offlineText?.style.fontWeight).toBe('300');
+    expect(offline.querySelector('img')).toBeNull();
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    online.mockRestore();
+    await app.openMessage(mirrored.id);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('font-size:19px;font-weight:300'));
+    await app.openMessage(html.id);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('<p>Formatted email</p>'));
+    expect(frame()?.srcdoc).not.toContain('data-mw-plain-text');
+    expect(frame()?.srcdoc).not.toContain('#663399');
+    expect(requests).toEqual([]);
+  });
   it('keeps prepared content and signed images across read-state and tag metadata updates',async()=>{
     const app=await open([message('m1','<p>Stable body</p><img src="https://cdn.example.test/stable.png">')]);
     await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));

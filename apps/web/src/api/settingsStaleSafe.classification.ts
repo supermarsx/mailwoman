@@ -21,7 +21,7 @@ export const CONFIRM_FIRST_NAMESPACES: readonly string[] = [
   'breach',
   'cap',
   'compliance',
-  'compose',
+  'compose', // Includes message font profiles, which can affect outgoing formatting.
   'consent',
   'contacts',
   'cookies',
@@ -159,6 +159,7 @@ export const CONFIRM_FIRST_KEYS: readonly string[] = [
   'mail.readReceipts',
   'mail.reader.allowOriginalHtml',
   'mail.reader.unsafeHtmlMode',
+  'mail.replyAll.excludeOwnAddresses',
   'mail.replyCopyToOriginal',
   'mail.replyFrom.headerPriority',
   'mail.replyFrom.useVirtualIdentity',

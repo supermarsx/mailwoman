@@ -225,7 +225,7 @@ export async function quoteForForward(source: QuoteSource, headerLines: string[]
   const original = await reduce(source);
   const header = headerLines.map(escapeHtml).join('<br>');
   return {
-    html: `${REPLY_SPACER_HTML}<p>${header}</p>${original.html}`,
+    html: `${REPLY_SPACER_HTML}<p>${header}</p>${forwardedBody(original.html)}`,
     text: `\n\n${headerLines.join('\n')}\n\n${original.text}`,
   };
 }
@@ -235,7 +235,12 @@ export async function quoteForOutlook(source: QuoteSource, fields: { label: stri
   const original = await reduce(source);
   const header = fields.map(field => `<strong>${escapeHtml(field.label)}</strong> ${escapeHtml(field.value)}`).join('<br>');
   return {
-    html: `${REPLY_SPACER_HTML}<hr><p>${header}</p>${original.html}`,
+    html: `${REPLY_SPACER_HTML}<hr><p>${header}</p>${forwardedBody(original.html)}`,
     text: `\n\n________________________________\n${fields.map(field => `${field.label} ${field.value}`).join('\n')}\n\n${original.text}`,
   };
+}
+
+function forwardedBody(html: string): string {
+  if (!html || /class="[^"]*\bmw-quote-body\b/.test(html)) return html;
+  return `<div class="mw-quote-body">${html}</div>`;
 }

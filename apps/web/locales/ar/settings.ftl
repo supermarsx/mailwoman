@@ -286,6 +286,7 @@ settings-sessions-actions = الإجراءات
 settings-sessions-revoke-device = تسجيل الخروج من { $device }
 settings-font-inter = الـ Inter
 settings-font-manrope = مانرو
+settings-font-noto-sans-light = Noto Sans Light
 settings-font-roboto = روبوت
 settings-font-open-sans = مفتوحة بدون
 settings-font-jost = يوسا

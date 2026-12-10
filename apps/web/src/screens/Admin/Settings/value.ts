@@ -6,6 +6,8 @@ import {normalizeDatabasePool} from './databasePool.ts';
 import {validPreparedMail} from './preparedMail.ts';
 void loadCatalog('notices');
 import {validMessageNotices} from '../../../components/compose/messageNotices.ts';
+import {decodeFont} from '../../../components/compose/fontPreferences.ts';
+import {COMPOSER_FONTS} from '../../../components/compose/fontCatalog.ts';
 import {validFilePreviews} from '../../../viewers/filePreviewPreferences.ts';
 import {validSendLaterPresets,validSnoozePresets} from '../../../state/snooze.ts';
 // Value helpers of the admin Settings section (worker f01): client-side checks
@@ -18,6 +20,7 @@ import {validResponseTemplates} from '../../../components/compose/responseTempla
 import { loadCatalog } from '../../../i18n/catalog.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('settings'); void loadCatalog('assist'); void loadCatalog('file-previews'); void loadCatalog('snooze'); void loadCatalog('admin-settings'); void loadCatalog('response-templates');
+void loadCatalog('compose-layout');
 
 /** What an editor holds: text for most kinds, a boolean for `bool`. */
 export type Draft = string | boolean;
@@ -55,6 +58,17 @@ export function isJsonKind(kind: SettingKind): boolean {
 export function parseDraft(kind: SettingKind, draft: Draft, nullable: boolean): Parsed {
   if (kind.type === 'bool') return { ok: true, value: draft === true };
   const text = typeof draft === 'string' ? draft.trim() : '';
+  if (kind.format === 'composeFont') {
+    const parts = text.split('|');
+    const font = decodeFont(text);
+    const fields = [font.family, font.size, font.color, font.style];
+    if (kind.maxLength !== undefined && text.length > kind.maxLength) {
+      return { ok: false, error: t('admin-ux-err-max-length', { max: kind.maxLength }) };
+    }
+    return parts.length <= fields.length && parts.every((part, index) => part === '' || fields[index] !== undefined)
+      ? { ok: true, value: text }
+      : { ok: false, error: t('admin-ux-err-pattern') };
+  }
   if (text === '') {
     return nullable ? { ok: true, value: null } : { ok: false, error: t('admin-ux-err-required') };
   }
@@ -132,6 +146,13 @@ export function displayValue(kind: SettingKind, value: unknown): string {
   if (typeof value === 'boolean') return value ? t('admin-settings-value-on') : t('admin-settings-value-off');
   if (typeof value === 'number') return formatNumber(value);
   if (kind.type === 'locale' && typeof value === 'string' && value !== 'browser') return formatLanguageName(value);
+  if (kind.format === 'composeFont' && typeof value === 'string') {
+    const font = decodeFont(value);
+    const family = COMPOSER_FONTS.find(option => option.stack === font.family)?.label ?? font.family;
+    const parts = [family, font.size ? `${formatNumber(font.size * 3 / 4)} pt` : undefined,
+      font.style ? t(`layout-font-style-${font.style}`) : undefined, font.color].filter(Boolean);
+    return parts.length ? parts.join(' · ') : t('layout-automatic');
+  }
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return t('admin-settings-value-list', { count: value.length });
   if (typeof value === 'object') return t('admin-settings-value-list', { count: Object.keys(value).length });

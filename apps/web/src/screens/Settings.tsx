@@ -165,7 +165,7 @@ const FONT_OPTIONS: ReadonlyArray<{ value: UiFont; label: string }> = [
   { value: 'system', label: 'settings-font-system' },
   { value: 'serif', label: 'settings-font-serif' },
   { value: 'mono', label: 'settings-font-mono' },
-  ...(['inter', 'roboto', 'open-sans', 'jost', 'manrope'] as const).map(value => ({value, label: `settings-font-${value}`})),
+  ...(['inter', 'roboto', 'open-sans', 'jost', 'manrope', 'noto-sans-light'] as const).map(value => ({value, label: `settings-font-${value}`})),
 ];
 
 const LAYOUT_OPTIONS: ReadonlyArray<{ value: LayoutMode; label: string }> = [
@@ -335,7 +335,7 @@ export function Settings(props: SettingsProps): JSX.Element {
           </div>
         }</ControlRow>
 
-        <InterfacePreferences/>
+        <InterfacePreferences font={app.uiFont()}/>
         <TextModePreference enabled={leetspeakHold.value()} disabled={leetspeakHold.locked()} busy={leetspeakHold.saving()} describedBy={leetspeakHold.locked()?'settings-leetspeak-lock':undefined} onChange={next=>void leetspeakHold.set(next)} note={<><LockNote id="settings-leetspeak-lock" locked={leetspeakHold.locked()}/>
           <Show when={leetspeakHold.error()}>{message=><p role="alert" class={customizationCss.prose}>{message()}</p>}</Show></>}/>
 

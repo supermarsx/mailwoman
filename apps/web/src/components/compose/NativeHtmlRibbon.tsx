@@ -12,7 +12,9 @@ import type {NativeFormat} from './nativeFormatCommands.ts';
 import {createStylesGallery} from './StylesGallery.tsx';
 import {Feature,createFormatControls,type FormatAdapter,type Painter} from './FormatControls.tsx';
 import {pointText,validPointValue,type PasteMode} from './formatModel.ts';
+import type {DefaultFontOptions} from './fontPreferences.ts';
 import {DIALOG_EFFECTS,type FontSpec} from './FontDialog.tsx';
+import {NATIVE_EDITOR_ZOOM_LEVELS} from './draftPresentation.ts';
 import * as a11y from '../mailA11y.css.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('compose-format');
@@ -20,7 +22,7 @@ void loadCatalog('compose-format');
 const SIZES=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,72];
 const NATIVE_SLOT_TABS: readonly EditorTab[] = ['message', ...EDITOR_TABS];
 const tableActions:[NativeTableAction,IconName][]=[['row-before','tableRowBefore'],['row-after','tableRowAfter'],['row-delete','tableRowDelete'],['column-before','tableColumnBefore'],['column-after','tableColumnAfter'],['column-delete','tableColumnDelete'],['merge','tableMerge'],['split','tableSplit'],['header','tableHeader'],['delete','delete']];
-export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>number;ready:()=>boolean;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;history:()=>RichTextApi|null;format:NativeFormat;painter:Painter;fontDialogRequest?:()=>number;clipboard:(action:'copy'|'cut'|'paste',mode?:PasteMode)=>Promise<void>;images:(files:File[])=>void;canImages:boolean;report:(message:string)=>void;zoom:(value:number)=>void;view:()=>{dark:boolean;markers:boolean};toggleView:(kind:'dark'|'markers')=>void}):JSX.Element {
+export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>number;ready:()=>boolean;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;history:()=>RichTextApi|null;format:NativeFormat;painter:Painter;fontDialogRequest?:()=>number;clipboard:(action:'copy'|'cut'|'paste',mode?:PasteMode)=>Promise<void>;images:(files:File[])=>void;canImages:boolean;report:(message:string)=>void;zoom:(value:number)=>void;view:()=>{dark:boolean;markers:boolean;zoom:number};toggleView:(kind:'dark'|'markers')=>void} & DefaultFontOptions):JSX.Element {
  void loadCatalog('color-picker');
  const own=props.ribbonSlots===undefined?createEditorRibbon():undefined;
  const slots=()=>props.ribbonSlots?.()??own?.slots()??{};
@@ -59,7 +61,7 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
   paste:mode=>void props.clipboard('paste',mode),
   painter:props.painter,
   font:{
-   read:()=>{props.version();const taken=props.format.capture();const family=COMPOSER_FONTS.find(font=>font.stack.split(',')[0]!.replace(/["']/g,'').trim().toLowerCase()===(taken?.value.inline['font-family']??'').split(',')[0]!.replace(/["']/g,'').trim().toLowerCase())?.stack??'';const effects:FontSpec['effects']={};for(const entry of DIALOG_EFFECTS)effects[entry.kind]=props.format.effectOn(entry.kind);const element=props.commands.current();const spacing=element?.closest<HTMLElement>('[style*="letter-spacing"]')?.style.letterSpacing;return {family,size:taken?.summary.size??11,color:taken?.summary.color??'',bold:!!taken?.summary.bold,italic:!!taken?.summary.italic,effects,underline:taken?.summary.underline?'single':'',spacing:spacing==='-0.05em'?'condensed':spacing==='0.1em'?'expanded':'normal'};},
+   read:()=>{props.version();const taken=props.format.capture();const family=COMPOSER_FONTS.find(font=>font.stack.split(',')[0]!.replace(/["']/g,'').trim().toLowerCase()===(taken?.value.inline['font-family']??'').split(',')[0]!.replace(/["']/g,'').trim().toLowerCase())?.stack??'';const effects:FontSpec['effects']={};for(const entry of DIALOG_EFFECTS)effects[entry.kind]=props.format.effectOn(entry.kind);const element=props.commands.current();const spacing=element?.closest<HTMLElement>('[style*="letter-spacing"]')?.style.letterSpacing;const fallback=props.defaultFont?.();return {family:family||fallback?.family||'',size:taken?.summary.size??(fallback?.size?fallback.size*3/4:11),color:taken?.summary.color||fallback?.color||'',bold:!!taken?.summary.bold,italic:!!taken?.summary.italic,effects,underline:taken?.summary.underline?'single':'',spacing:spacing==='-0.05em'?'condensed':spacing==='0.1em'?'expanded':'normal'};},
    apply:changes=>{
     const css:Record<string,string>={};
     if(changes.family!==undefined&&changes.family)css['font-family']=changes.family;
@@ -79,7 +81,7 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
   toggleEffect:(kind,value)=>execute(()=>props.format.toggleEffect(kind,value)),
   sort:options=>{let outcome:{kind:'rows'|'items'|'blocks';count:number;removed:number}|null=null;try{props.format.sortBlocks(options,o=>{outcome=o;});}catch{props.report(t('mail-editor-selection-required'));}return outcome;},
  };
- const fmt=createFormatControls(fmtAdapter);
+ const fmt=createFormatControls(fmtAdapter,props);
  createEffect(on(()=>props.fontDialogRequest?.()??0,()=>{fmt.openFontDialog();},{defer:true}));
  const gallery=createStylesGallery({ready:props.ready,currentId:()=>{props.version();return props.format.currentStyleId();},apply:style=>execute(()=>props.format.applyStyle(style)),capture:()=>props.format.captureStyle()});
  const fontItems=(message=false):JSX.Element=><>
@@ -117,7 +119,7 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
    <RibbonItem><RibbonPopover label={t('mail-editor-find-replace')} icon="search" keepSelection><div class="compose-rib__form"><label>{t('mail-editor-find')}<input maxlength="256" value={needle()} onInput={event=>setNeedle(event.currentTarget.value)}/></label><label>{t('mail-editor-replacement')}<input maxlength="4096" value={replacement()} onInput={event=>setReplacement(event.currentTarget.value)}/></label><label><input type="checkbox" checked={matchCase()} onChange={event=>setMatchCase(event.currentTarget.checked)}/>{t('mail-editor-match-case')}</label>{button('previous','back',()=>props.commands.find(needle(),-1,matchCase()))}{button('next','forward',()=>props.commands.find(needle(),1,matchCase()))}{button('replace','edit',()=>props.commands.replace(needle(),replacement(),false,matchCase()))}{button('replace-all','edit',()=>props.commands.replace(needle(),replacement(),true,matchCase()))}<span>{t('mail-editor-matches',{count:matchesCount()})}</span></div></RibbonPopover></RibbonItem>
    <RibbonItem>{button('select-all','check',()=>props.commands.selectAll())}</RibbonItem><RibbonItem>{button('clear-selection','clearFormat',()=>props.commands.clearSelection())}</RibbonItem>
   </RibbonGroup>
-  <RibbonGroup label={t('mail-compose-group-view')} priority={20} icon="eye" testId="rt-group-view"><RibbonItem>{button('dark-background','eye',()=>props.toggleView('dark'),{label:t('mail-compose-dark-background'),testId:'rt-dark-background',pressed:()=>props.view().dark})}</RibbonItem><RibbonItem><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} onChange={event=>props.zoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value} selected={value===100}>{value}%</option>}</For></select></label></RibbonItem></RibbonGroup>
+  <RibbonGroup label={t('mail-compose-group-view')} priority={20} icon="eye" testId="rt-group-view"><RibbonItem>{button('dark-background','eye',()=>props.toggleView('dark'),{label:t('mail-compose-dark-background'),testId:'rt-dark-background',pressed:()=>props.view().dark})}</RibbonItem><RibbonItem><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} onChange={event=>props.zoom(Number(event.currentTarget.value))}><For each={NATIVE_EDITOR_ZOOM_LEVELS}>{value=><option value={value} selected={value===props.view().zoom}>{value}%</option>}</For></select></label></RibbonItem></RibbonGroup>
   <Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={25} icon="brushCopy" testId="rt-group-painter">
    <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>
   </RibbonGroup></Feature>

@@ -33,8 +33,9 @@ import type {LinkEdit} from './compose/insert/linkEdit.ts';
 import {shapeAttrValue,type ShapeSpec} from './compose/insert/shapes.ts';
 import {planFiles} from './compose/insert/dropPolicy.ts';
 import {useComposeFeature} from './compose/composeFeatures.ts';
-import {LayoutGroups,decodeFont} from './compose/layout/LayoutGroups.tsx';
-import {isEmptyLayout,joinLayout,splitLayout,type MessageLayout} from './compose/layout/messageLayout.ts';
+import {LayoutGroups} from './compose/layout/LayoutGroups.tsx';
+import {joinLayout,splitLayout,type MessageLayout} from './compose/layout/messageLayout.ts';
+import {COMPOSE_FONT_PROFILES,decodeFont,fontCss} from './compose/fontPreferences.ts';
 import {parseSentFolderPolicy,resolveSentFolder,writableFolders} from './compose/layout/sentFolder.ts';
 import {MessageOptions} from './compose/layout/MessageOptions.tsx';
 import {findSentMessages} from '../api/sentMessages.ts';
@@ -110,6 +111,7 @@ import {
   newDraftId,
   type StoredDraft,
 } from './compose/drafts-store.ts';
+import {readDraftPresentation,writeDraftPresentation,type DraftPresentationScope} from './compose/draftPresentation.ts';
 import { SendOptions } from './compose/SendOptions.tsx';
 import {
   embedSignatureImages,
@@ -272,15 +274,21 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [bodyHtml, setBodyHtml] = createSignal(initialSplit.html);
   // The message layout (theme, page colour, width, font, ...) is kept apart from the
   // editors and written around the part above a reply quote on save and send.
-  const [layout, setLayout] = createSignal<MessageLayout>(initialSplit.layout);
-  // The user's saved default font applies to a message that has no layout of its own.
-  let defaultFontApplied = false;
-  createEffect(() => {
-    const saved = settings()['compose.layout.defaultFont']?.value;
-    if (defaultFontApplied || typeof saved !== 'string' || saved === '') return;
-    defaultFontApplied = true;
-    setLayout((cur) => (isEmptyLayout(cur) ? { font: decodeFont(saved) } : cur));
+  const [messageLayout, setLayout] = createSignal<MessageLayout>(initialSplit.layout);
+  const fontKey = () => draftSource() || threading().inReplyTo.length || (initial?.mode && initial.mode !== 'new')
+    ? COMPOSE_FONT_PROFILES.reply : COMPOSE_FONT_PROFILES.new;
+  const savedFont = () => settings()[fontKey()]?.value;
+  const defaultFont = () => decodeFont(savedFont() || settings()[COMPOSE_FONT_PROFILES.new]?.value);
+  const layout = createMemo((): MessageLayout => {
+    const current = messageLayout();
+    if (current.font || current.theme) return current;
+    const font = defaultFont();
+    return Object.keys(font).length ? { ...current, font } : current;
   });
+  const richFont = () => layout().font;
+  const plainFont = () => decodeFont(settings()[COMPOSE_FONT_PROFILES.plain]?.value);
+  const saveFont = (value: string) => writeSetting(fontKey(), value);
+  const canSaveFont = () => settings()[fontKey()]?.locked !== true;
 
   const mentionSource:MentionSource={cards:()=>app.contacts(),lookup:query=>app.autocompleteContacts?.(query)??Promise.resolve([]),scope:()=>preferenceAccount(),onPick:pick=>{
     if(settings()['mail.compose.autoAddMentionRecipients']?.value===true)setTo(toWithMention(to(),cc(),bcc(),pick,separator()==='semicolon'?';':','));
@@ -299,6 +307,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       lang={composeLanguage()}
       rows={compact() ? 4 : 10}
       value={body()}
+      style={fontCss(!richMode() ? plainFont() : richFont() ?? {})}
       onInput={(e) => {
         // Keep `bodyHtml` in step, so an editor that mounts later (its chunk
         // arrived after the user started typing here) is seeded with this text
@@ -323,6 +332,14 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [drafts, setDrafts] = createSignal<StoredDraft[]>([]);
   // Stable id for THIS composer's auto-saved draft (W9).
   let draftId = newDraftId();
+  const [htmlDraftId,setHtmlDraftId]=createSignal(draftId);
+  function presentationScope(id:string):DraftPresentationScope|undefined {
+    const owner=composerAuthority();
+    if(owner?.storageAuthority&&owner.id===app.accountId()&&preferenceAccountIsCurrent(owner)&&!protectedDraft()) {
+      return {accountId:owner.id,storageAuthority:owner.storageAuthority,draftId:id};
+    }
+    return undefined;
+  }
   const [liveDraftVersion,setLiveDraftVersion]=createSignal(0);
   let releaseLiveReply=()=>{};
   const [remoteRevision,setRemoteRevision]=createSignal<string|null>(null);
@@ -1180,7 +1197,8 @@ export function Compose(props: DraftAttachmentHandlers & {
     pendingDraft=undefined;
     setRemoteSaveProblem(undefined);
     setRemoteCleanupPending(false);setRemoteDiscardPending(false);
-    if(draftId!==d.id){
+    const differentDraft=draftId!==d.id;
+    if(differentDraft){
       offerAbort?.abort();
       setOfferState('dismissed');
       quoteBeforePlain=undefined;
@@ -1219,9 +1237,9 @@ export function Compose(props: DraftAttachmentHandlers & {
     setMsgOpts(parseHeaderOptions(d.messageOptions??''));
     if(!refresh)setSendAt('');
     const nextRich=d.bodyFormat!=='plain',nextNative=nextRich&&d.editorMode!=='rich';
-    const changingEditor=nextRich!==richMode()||nextNative!==sourceMode();
+    const changingEditor=nextRich!==richMode()||nextNative!==sourceMode()||(nextNative&&differentDraft);
     const restored=splitLayout(d.bodyHtml);
-    batch(()=>{if(changingEditor)setEditorApi(null);setSourceMode(nextNative);setRichMode(nextRich);setBody(d.bodyText);setBodyHtml(restored.html);setLayout(restored.layout);});
+    batch(()=>{if(changingEditor)setEditorApi(null);setHtmlDraftId(d.id);setSourceMode(nextNative);setRichMode(nextRich);setBody(d.bodyText);setBodyHtml(restored.html);setLayout(restored.layout);});
     const api = editorApi();
     if (!changingEditor&&nextRich&&api!==null)api.setHtml(restored.html);
     if(!refresh)setDraftsOpen(false);
@@ -1639,6 +1657,10 @@ export function Compose(props: DraftAttachmentHandlers & {
     remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
     pendingDraft=undefined;
     draftId=newDraftId();
+    const sourceScope=presentationScope(original),destinationScope=presentationScope(draftId);
+    const presentation=sourceScope?readDraftPresentation(sourceScope):undefined;
+    if(destinationScope&&presentation)writeDraftPresentation(destinationScope,presentation);
+    setHtmlDraftId(draftId);
     setRemoteRevision(null);setRemoteStatus('idle');setRemoteSaveProblem(undefined);
     setRemoteCleanupPending(false);setRemoteDiscardPending(false);
     props.onDraftIdChange?.(draftId);
@@ -2828,13 +2850,14 @@ export function Compose(props: DraftAttachmentHandlers & {
             {id:'picture'},
             {id:'layout',after:()=><Show when={centralizedCommands()}>{props.ribbonLayout?.()}<RibbonGroup label={t('mail-ribbon-group-session')} icon="settings" priority={10}><Show when={props.onOpenSettings}><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>props.onOpenSettings?.()}><Icon name="settings"/><span>{t('mail-nav-settings')}</span></button></RibbonItem></Show><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>void app.logout()}><Icon name="signOut"/><span>{t('mail-ribbon-logout')}</span></button></RibbonItem></RibbonGroup></Show>,before:()=><LayoutGroups
               layout={layout}
-              update={change=>{noteDraftOption();setLayout(change);}}
+              update={change=>{noteDraftOption();setLayout(change(layout()));}}
               insertHtml={html=>{const api=editorApi();if(api===null)return;if(api.insertHtml)api.insertHtml(html,false);else api.appendHtml(html);}}
               currentHtml={()=>stripEditorMarkers(bodyHtml())}
               replaceHtml={html=>{const api=editorApi();if(api===null)return;if(api.replaceHtml)api.replaceHtml(html);else api.setHtml(html);}}
               plain={()=>!richMode()}
-              savedFont={()=>String(settings()['compose.layout.defaultFont']?.value??'')}
-              saveFont={value=>writeSetting('compose.layout.defaultFont',value).catch(()=>undefined)}
+              saveFont={saveFont}
+              canSaveFont={canSaveFont}
+              report={setError}
             />},
             {id:'security',before:()=><>
               {/* Crypto + DLP (plan §2.5): encrypt/sign toggles, the live E2EE/TLS/mixed
@@ -2984,7 +3007,10 @@ export function Compose(props: DraftAttachmentHandlers & {
                 cold and the context offline. */}
             <AsyncBoundary fallback={() => plainBody()}>
               <Suspense fallback={plainBody()}>
-                <Show when={!sourceMode()} fallback={<HtmlSourceEditor mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} initialHtml={bodyHtml()} externalText={body} spellcheckLanguage={composeLanguage} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onChange={onEditorChange} onReady={setEditorApi}/>}><RichTextEditor
+                <Show when={!sourceMode()} fallback={<Show when={htmlDraftId()} keyed>{id=><HtmlSourceEditor defaultFont={richFont} saveFont={saveFont} canSaveFont={canSaveFont} mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} ribbonTab={ribbonTab} restoreRibbonTab={setRibbonTab} presentationScope={presentationScope(id)} canSavePresentation={()=>!sent&&!discardCurrentBusy()&&ownsDraft()&&Boolean(presentationScope(id))} initialHtml={bodyHtml()} externalText={body} spellcheckLanguage={composeLanguage} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onChange={onEditorChange} onReady={setEditorApi}/>}</Show>}><RichTextEditor
+                  defaultFont={richFont}
+                  saveFont={saveFont}
+                  canSaveFont={canSaveFont}
                   externalHistory
                   ribbonSlots={ribbon.slots}
                   omitGroups={['insert']}

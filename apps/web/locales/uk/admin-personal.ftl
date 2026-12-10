@@ -74,6 +74,7 @@ admin-totp-recovery-shared = Коди відновлення спільні дл
 admin-totp-remove-detail = Вилучіть цей автентифікатор зі свого облікового запису адміністратора. Захищене підтвердження може використати інший зареєстрований фактор або код відновлення, якщо автентифікатор втрачено.
 admin-personal-font-inter = Інтер
 admin-personal-font-manrope = Маніпуляція
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = Робот
 admin-personal-font-open-sans = Відкритий без
 admin-personal-font-jost = Джейс

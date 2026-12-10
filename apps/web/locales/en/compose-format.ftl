@@ -137,4 +137,5 @@ cfmt-font-preview = Preview
 cfmt-font-sample = AaBbYyZz The quick brown fox
 cfmt-font-set-default = Set as default
 cfmt-font-default-set = Saved as the font new messages start with.
+cfmt-font-profile-saved = Saved as the default for this message type.
 cfmt-font-default-failed = The default font could not be saved.

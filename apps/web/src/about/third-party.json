@@ -2,9 +2,9 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "96b4b150a46b65d99967fbde319946e589b6a64428826f57fee6dd2fc06d9caf",
+    "cargoLock": "6b6092ed5100d199029bbaa1b701bcb381bcefc4f5f81a3cabae028326e3f884",
     "mediaWasmLock": "cf0d3b5a90c5cda8130b3592ef65c466dfe32f8cf63a93b9c64ffb08cf5616d3",
-    "pnpmLock": "997d8e6a451be358de1176065ffddc17ad6fe8d29b936a262290dba36493a372"
+    "pnpmLock": "4696c098cca1e40e38e5864c3251ee28d7bac1c5d8f8bfa127c96a8a54f00e5b"
   },
   "images": {
     "runtime": {
@@ -18208,6 +18208,21 @@
         {
           "file": "manrope.txt",
           "id": "2d1efc696b87af82"
+        }
+      ],
+      "note": "bundled"
+    },
+    {
+      "kind": "font",
+      "name": "Noto Sans",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "repository": "https://github.com/notofonts/latin-greek-cyrillic",
+      "homepage": "https://fontsource.org/fonts/noto-sans",
+      "texts": [
+        {
+          "file": "noto-sans.txt",
+          "id": "967702732935755f"
         }
       ],
       "note": "bundled"

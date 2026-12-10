@@ -278,6 +278,7 @@ settings-sessions-actions = Acciones
 settings-sessions-revoke-device = Cerrar sesión en { $device }
 settings-font-inter = Inter
 settings-font-manrope = Manrope
+settings-font-noto-sans-light = Noto Sans Light
 settings-font-roboto = Roboto
 settings-font-open-sans = Open Sans
 settings-font-jost = Jost

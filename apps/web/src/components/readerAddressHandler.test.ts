@@ -3,18 +3,36 @@ import {resolve} from 'node:path';
 import {expect,it,vi} from 'vitest';
 import {normalizeContactAddress} from '../modules/contacts/contactAddress.ts';
 const source=readFileSync(resolve(__dirname,'../../../../crates/mw-server/src/reader-address-handler.js'),'utf8');
-function handler(){
+function handler(fontFace?: typeof FontFace){
  const parent={postMessage:vi.fn()};const port={start:vi.fn(),postMessage:vi.fn(),close:vi.fn()};
  const listeners=new Map<string,(event:Record<string,unknown>)=>void>();
  let context:((event:Record<string,unknown>)=>void)|undefined;
  const documentListeners=new Map<string,(event?:Record<string,unknown>)=>void>();
  const doc={readyState:'loading',body:document.createElement('body'),querySelectorAll:()=>[],removeEventListener:(type:string)=>documentListeners.delete(type),addEventListener:(type:string,fn:typeof context)=>{if(type==='contextmenu')context=fn;else if(fn){const previous=documentListeners.get(type);documentListeners.set(type,event=>{previous?.(event);fn(event as never);});}},caretPositionFromPoint:()=>null as {offsetNode:Text;offset:number}|null,createRange:()=>({setStart:vi.fn(),setEnd:vi.fn(),getClientRects:()=>[{left:0,right:999,top:0,bottom:999}]})};
- new Function('document','parent','addEventListener','removeEventListener',source)(doc,parent,(type:string,fn:(event:Record<string,unknown>)=>void)=>listeners.set(type,fn),(type:string)=>listeners.delete(type));
+ const fonts={add:vi.fn()};
+ new Function('document','parent','addEventListener','removeEventListener','FontFace',source)(Object.assign(doc,{fonts}),parent,(type:string,fn:(event:Record<string,unknown>)=>void)=>listeners.set(type,fn),(type:string)=>listeners.delete(type),fontFace);
  const init={source:parent,origin:'null',data:{type:'mw-reader-address-init',nonce:'a'.repeat(48),revision:1},ports:[port]};
  const anchor=document.createElement('a');
  const event={isTrusted:true,defaultPrevented:false,target:anchor,clientX:12,clientY:20,preventDefault:vi.fn()};
- return {parent,port,listeners,init,anchor,event,doc,documentListeners,context:()=>context!(event)};
+ return {parent,port,listeners,init,anchor,event,doc,fonts,documentListeners,context:()=>context!(event)};
 }
+it('installs only validated byte-backed fonts in the current styled plain-text document',async()=>{
+ const create=vi.fn();
+ const fontFace=function(this:{load:()=>Promise<unknown>},...args:unknown[]){create(...args);this.load=async()=>this;} as unknown as typeof FontFace;
+ const h=handler(fontFace);h.listeners.get('message')!(h.init);
+ const port=h.port as typeof h.port&{onmessage:(event:{data:unknown})=>void};
+ const data=new ArrayBuffer(48);new DataView(data).setUint32(0,0x774f4632);
+ const font={type:'plain-font',nonce:'a'.repeat(48),revision:1,faces:[{data,unicodeRange:'U+0000-00FF'}]};
+ port.onmessage({data:font});expect(create).not.toHaveBeenCalled();
+ h.doc.body.innerHTML='<pre data-mw-plain-text>Plain</pre>';
+ port.onmessage({data:{...font,revision:2}});
+ port.onmessage({data:{...font,faces:[{data:'https://external.test/font',unicodeRange:'U+0000-00FF'}]}});
+ port.onmessage({data:{...font,faces:[{data,unicodeRange:'invalid'}]}});
+ expect(create).not.toHaveBeenCalled();
+ port.onmessage({data:font});
+ expect(create).toHaveBeenCalledExactlyOnceWith('Noto Sans Light',data,expect.objectContaining({unicodeRange:'U+0000-00FF',weight:'100 900'}));
+ await vi.waitFor(()=>expect(h.fonts.add).toHaveBeenCalledTimes(1));
+});
 it('requires the opaque parent authenticated one-shot channel and a trusted real context gesture',()=>{
  const h=handler();h.anchor.href='mailto:Case@EXAMPLE.ORG';
  h.context();expect(h.event.preventDefault).not.toHaveBeenCalled();

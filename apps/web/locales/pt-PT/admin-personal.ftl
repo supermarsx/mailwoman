@@ -73,6 +73,7 @@ admin-totp-remove-detail = Remover este autenticador da sua conta de administrad
 
 admin-personal-font-inter = Inter
 admin-personal-font-manrope = Manrope
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = Roboto
 admin-personal-font-open-sans = Open Sans
 admin-personal-font-jost = Jost

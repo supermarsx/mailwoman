@@ -140,6 +140,8 @@ impl ScopeId {
 pub enum Text {
     /// Any text without control characters.
     Plain,
+    /// A bounded composer font profile, encoded for older web clients.
+    ComposeFont,
     /// A six-digit hex colour or empty to use the theme.
     HexColour,
     /// `[a-z0-9-]`, may be empty (theme and accent ids).
@@ -308,6 +310,7 @@ impl Kind {
                 "type": "text",
                 "format": match shape {
                     Text::Plain => "plain",
+                    Text::ComposeFont => "composeFont",
                     Text::HexColour => "hex-colour",
                     Text::Slug => "slug",
                     Text::HttpsUrl => "httpsUrl",
@@ -4929,7 +4932,8 @@ pub static REGISTRY: &[SettingDef] = &[
             "roboto",
             "open-sans",
             "jost",
-            "manrope"
+            "manrope",
+            "noto-sans-light"
         ]),
         "\"default\"",
         GDU,
@@ -10905,11 +10909,27 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "compose.layout.defaultFont",
-        text(Text::Plain, 200),
+        text(Text::ComposeFont, 200),
         "\"\"",
         GDU,
         "mail",
-        "Default message font: family|size px|#colour"
+        "Default family, size, colour and style for new rich-text or HTML messages"
+    ),
+    def!(
+        "compose.layout.replyFont",
+        text(Text::ComposeFont, 200),
+        "\"\"",
+        GDU,
+        "mail",
+        "Default font for new text in replies and forwards. Empty inherits the new-message font."
+    ),
+    def!(
+        "compose.layout.plainTextFont",
+        text(Text::ComposeFont, 200),
+        "\"\"",
+        GDU,
+        "mail",
+        "Display and editing font for plain text in Mailwoman. Plain-text sends carry no font styling."
     ),
     def!(
         "compose.replyTo.show",
@@ -11169,9 +11189,88 @@ fn is_url(s: &str, schemes: &[&str]) -> bool {
     }
 }
 
+fn valid_compose_font(s: &str) -> bool {
+    let mut parts = s.split('|');
+    let family = parts.next().unwrap_or_default();
+    let size = parts.next().unwrap_or_default();
+    let colour = parts.next().unwrap_or_default();
+    let style = parts.next().unwrap_or_default();
+    parts.next().is_none()
+        && family.len() <= 160
+        && family
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b',' | b'\'' | b'"' | b'-'))
+        && (size.is_empty()
+            || (size.bytes().all(|b| b.is_ascii_digit())
+                && size
+                    .parse::<u8>()
+                    .is_ok_and(|value| (8..=128).contains(&value))))
+        && (colour.is_empty()
+            || colour.strip_prefix('#').is_some_and(|hex| {
+                matches!(hex.len(), 3 | 6) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            }))
+        && matches!(
+            style,
+            "" | "regular" | "light" | "bold" | "italic" | "bold-italic" | "light-italic"
+        )
+}
+
+#[cfg(test)]
+mod compose_font_tests {
+    use super::*;
+
+    #[test]
+    fn compose_font_profiles_keep_independent_global_domain_and_user_settings() {
+        for key in [
+            "compose.layout.defaultFont",
+            "compose.layout.replyFont",
+            "compose.layout.plainTextFont",
+        ] {
+            let def = lookup(key).unwrap();
+            assert_eq!(def.scopes, GDU);
+            assert!(def.user_override);
+            assert_eq!(def.default_value(), json!(""));
+            assert_eq!(
+                def.kind.describe(),
+                json!({"type":"text","format":"composeFont","maxLength":200})
+            );
+            for value in [
+                "",
+                "||",
+                "Arial",
+                "Arial, Helvetica, sans-serif|16|#A2B0CC",
+                "\"Noto Sans Light\", Arial, sans-serif|128|#acf|light-italic",
+                "|8||bold",
+            ] {
+                let value = json!(value);
+                assert_eq!(validate(def, &value, "value").unwrap(), value);
+            }
+        }
+    }
+
+    #[test]
+    fn compose_font_validation_rejects_unbounded_or_unsupported_css() {
+        let def = lookup("compose.layout.replyFont").unwrap();
+        for value in [
+            "Arial; color:red|16|#000",
+            "url(https://example.test/a)|16|#000",
+            "Arial|7|",
+            "Arial|129|",
+            "Arial|10.5|",
+            "Arial|16|rgb(0,0,0)",
+            "Arial|16|#zzz",
+            "Arial|||normal",
+            "Arial||||extra",
+        ] {
+            assert!(validate(def, &json!(value), "value").is_err(), "{value}");
+        }
+    }
+}
+
 fn check_text(shape: Text, s: &str) -> Result<(), &'static str> {
     let ok = match shape {
         Text::Plain => no_controls(s),
+        Text::ComposeFont => valid_compose_font(s),
         Text::HexColour => {
             s.is_empty()
                 || s.strip_prefix('#')
@@ -11195,6 +11294,7 @@ fn check_text(shape: Text, s: &str) -> Result<(), &'static str> {
     } else {
         Err(match shape {
             Text::Plain => "must not contain control characters",
+            Text::ComposeFont => "must be family|size (8–128 px)|#RGB or #RRGGBB|font style",
             Text::HexColour => "must be #RRGGBB or empty",
             Text::Slug => "may contain only a-z, 0-9 and -",
             Text::HttpsUrl => "must be an https:// URL",
@@ -13607,11 +13707,15 @@ mod tests {
     }
 
     #[test]
-    fn appearance_font_accepts_manrope() {
+    fn appearance_font_accepts_bundled_presets() {
         let font = lookup("appearance.font").unwrap();
         assert_eq!(
             validate(font, &json!("manrope"), "/value").unwrap(),
             json!("manrope")
+        );
+        assert_eq!(
+            validate(font, &json!("noto-sans-light"), "/value").unwrap(),
+            json!("noto-sans-light")
         );
         assert!(validate(font, &json!("unsupported-font"), "/value").is_err());
     }

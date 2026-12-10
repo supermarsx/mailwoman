@@ -1,6 +1,6 @@
 import {createEffect, onCleanup} from 'solid-js';
 import {settings} from '../api/settings.ts';
-import {UI_TEXT_ACTIVE_PROPERTY, UI_TEXT_MIXED_PROPERTY} from './uiFontToken.ts';
+import {UI_FONT_PRESET_WEIGHT, UI_TEXT_ACTIVE_PROPERTY, UI_TEXT_MIXED_PROPERTY} from './uiFontToken.ts';
 import {MAX_INTERFACE_SCALE_PERCENT, MIN_INTERFACE_SCALE_PERCENT} from './interfaceScale.ts';
 
 /** Scoped to the app lifecycle, reset when settings/account ownership changes. */
@@ -17,10 +17,11 @@ export function useInterfacePreferences(): void {
     }
     const size = map['appearance.fontSize']?.value;
     if (typeof size === 'number' && size >= 12 && size <= 24) {root.style.setProperty('--mw-ui-scale', String(size / 14));root.style.setProperty('--mw-ui-font-size', `${size}px`);}
-    const weight = map['appearance.fontWeight']?.value;
+    const weightEntry = map['appearance.fontWeight'];
+    const weight = weightEntry?.value;
     if (typeof weight === 'string' && ['300','400','500','600'].includes(weight)) {
       const base = Number(weight);
-      root.style.setProperty('--mw-ui-font-weight', weight);
+      root.style.setProperty('--mw-ui-font-weight', weightEntry?.source==='default' && !weightEntry.locked ? `var(${UI_FONT_PRESET_WEIGHT}, ${weight})` : weight);
       root.style.setProperty('--mw-ui-medium-weight', String(Math.min(900, base + 100)));
       root.style.setProperty('--mw-ui-bold-weight', String(Math.min(900, base + 300)));
       root.style.setProperty('--mw-ui-heavy-weight', String(Math.min(900, base + 400)));

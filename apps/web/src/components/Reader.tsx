@@ -89,6 +89,8 @@ import type { SenderControlRequest, SenderControlResult } from './security/model
 import { defaultSenderControl } from './security/model.ts';
 import { createMaxSecurityStore } from '../viewers/max-security.ts';
 import { bodyFrameDoc, escapeHtml } from '../viewers/sandbox.ts';
+import { COMPOSE_FONT_PROFILES, decodeFont, fontCss } from './compose/fontPreferences.ts';
+import { NOTO_SANS_LIGHT_STACK } from './compose/fontCatalog.ts';
 import { imageHostLists, imageHostOf, imageHostState, setImageHostState, type ImageHostLists, type ImageHostState } from '../viewers/imageHostRules.ts';
 import { ImageHostRules } from './ImageHostRules.tsx';
 import { createObjectUrlOwner } from '../viewers/objectUrl.ts';
@@ -128,6 +130,7 @@ import { createRemoteImageLoad } from './remoteImageToast.ts';
 import {mailSelectAllPolicy,registerMailSelectAllTarget,requestMailSelectAll} from '../state/mailSelectAll.ts';
 import { DirectReaderFrame,type ReaderImageProgress } from './DirectReaderFrame.tsx';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
+import {offlinePlainBody,offlinePlainText} from './readerZoom.css.ts';
 import {featureOn,featuresLoaded} from '../state/features.ts';
 import type {OriginalHtml} from '../viewers/originalHtml.ts';
 import { createAddressContactCard, contactComposeInitial, ContactAddresses } from './AddressContactCard.tsx';
@@ -242,6 +245,14 @@ function plainTextOf(email: Email, includePreview = true): string {
     .map((p) => (p.partId !== null ? (values[p.partId]?.value ?? '') : ''))
     .join('\n');
   return text.length > 0 ? text : includePreview ? email.preview ?? '' : '';
+}
+
+function hasPlainBody(email: Email): boolean {
+  const isPlain = (type: string) => type?.split(';', 1)[0]?.trim().toLowerCase() === 'text/plain';
+  return !email.htmlBody?.some(part=>!isPlain(part.type)) && (email.textBody?.some(part =>
+    isPlain(part.type) &&
+    part.partId !== null && email.bodyValues?.[part.partId] !== undefined,
+  ) ?? false);
 }
 
 const MessageTranslation = lazy(() => import('../modules/assist/MessageTranslation.tsx'));
@@ -1019,11 +1030,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const bodyInput=createMemo(()=>{
     const email=app.openEmail(),account=app.accountId();
     if(!email||!account||privacy.loading||grants.loading)return null;
-    const input={email,account,policy:renderPolicy(),original:originalSelected(),securityMode:maxsec.effectiveMode(sender()),decrypted:decryptedHtml(),decryptedSafe:decryptedSafeHtml(),allowSanitizedHtml:allowSanitizedHtml(),scope:htmlRenderScope(),granted:activeGrant()!==null,hostRules:hostRulesKey(),imagesOff:imagesCancelled().has(email.id),fallback:app.sanitizedHtml()};
+    const input={email,account,policy:renderPolicy(),original:originalSelected(),securityMode:maxsec.effectiveMode(sender()),decrypted:decryptedHtml(),decryptedSafe:decryptedSafeHtml(),allowSanitizedHtml:allowSanitizedHtml(),scope:htmlRenderScope(),granted:activeGrant()!==null,hostRules:hostRulesKey(),imagesOff:imagesCancelled().has(email.id),fallback:app.sanitizedHtml(),plain:hasPlainBody(email)};
     const parts=email as unknown as Record<string,unknown>;
     // A mark-read/tag update replaces Email, but does not change its body.
     // Keep processing stable while retaining every content, consent and owner boundary.
-    const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,input.decrypted,input.decryptedSafe,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.fallback,plainTextOf(email),parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
+    const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,input.decrypted,input.decryptedSafe,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.fallback,input.plain,plainTextOf(email),parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
     return {...input,key};
   },undefined,{equals:(before,after)=>before?.key===after?.key});
   type ReaderBody = {
@@ -1043,8 +1054,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       bodyRequest?.abort();
       const request = bodyRequest = new AbortController();
       const current = () => !request.signal.aborted && bodyInput()?.key === k.key;
+      const sourceHtml = k.decrypted ?? (k.plain
+        ? `<pre>${escapeHtml(plainTextOf(k.email))}</pre>`
+        : extractHtmlBody(k.email));
       let html = k.decrypted ?? k.fallback ?? ''; let effective = k.policy; let failed = false;
-      try { if (k.decrypted === null) html = await sanitizeBody({ op: 'reader', html: extractHtmlBody(k.email), blockTrackers: false, cleanLinks: true }); }
+      try { if (k.decrypted === null) html = await sanitizeBody({ op: 'reader', html: sourceHtml, blockTrackers: false, cleanLinks: true }); }
       catch { effective = BLOCKED_POLICY; failed = true; html = `<pre>${escapeHtml(plainTextOf(k.email))}</pre>`; }
       // Only the worker's canonical quarantine wrapper is a verdict; ordinary
       // message text may legitimately mention the marker as an example.
@@ -1054,7 +1068,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         effective=BLOCKED_POLICY;
         if(k.allowSanitizedHtml&&!failed){
           try{
-            const safe=k.decrypted!==null?k.decryptedSafe:await sanitizeBody({op:'readerSafe',html:extractHtmlBody(k.email),blockTrackers:false,cleanLinks:true});
+            const safe=k.decrypted!==null?k.decryptedSafe:await sanitizeBody({op:'readerSafe',html:sourceHtml,blockTrackers:false,cleanLinks:true});
             if(safe!==null&&!safe.startsWith('<pre data-mw-body-blocked="true">')){html=safe;restored=true;effective=k.policy;}
           }catch{failed=true;}
         }
@@ -1062,7 +1076,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       const sanitized=html;
       let original:OriginalHtml|undefined;
       let originalHelpers:typeof import('../viewers/originalHtml.ts')|undefined;
-      if(k.original){try{originalHelpers=await import('../viewers/originalHtml.ts');original=originalHelpers.prepareOriginalHtml(k.decrypted??extractHtmlBody(k.email),k.policy);html=original.html;effective={...k.policy,mode:k.policy.mode==='direct'?'proxy':k.policy.mode,allowDirect:false};}catch{failed=true;effective=BLOCKED_POLICY;}}
+      if(k.original){try{originalHelpers=await import('../viewers/originalHtml.ts');original=originalHelpers.prepareOriginalHtml(sourceHtml,k.policy);html=original.html;effective={...k.policy,mode:k.policy.mode==='direct'?'proxy':k.policy.mode,allowDirect:false};}catch{failed=true;effective=BLOCKED_POLICY;}}
       const cancelled = () => ({ blocked: false, restored:false, original:false,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:undefined as ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']>|undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: '', sanitized: '', refs: { urls: [], cids: [], trackers: 0, files: [], links: [] },cidParts:{} as Record<string,string>, policy: BLOCKED_POLICY, failed: false, images: 0, imageSources:EMPTY_SIGNED.images });
       if (!current()) return cancelled();
       const refs = original?.refs??(blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : readerReferences(html)); const cidParts: Record<string,string> = Object.create(null);
@@ -1162,11 +1176,20 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   };
   const frameOptions = () => ({ appearance: readerAppearance(), themeVars: readerAppearance().colorMode === 'adaptive' ? themeCssVars(app.theme(), { density: app.density() }) : '', tips: { theme: app.theme(), invert: readerAppearance().colorMode === 'invert', labels: { blocked: t('image-tip-not-loaded'), loading: t('image-tip-loading'), error: t('image-tip-error') } } });
   const messageLoading = () => <MessageLoading variant={String(settings()['reader.loading']?.value ?? 'skeleton')} delayMs={Number(settings()['reader.loadingDelayMs']?.value ?? 150)} message={t('mail-reader-loading')} />;
+  const plainFont = createMemo(() => decodeFont(settings()[COMPOSE_FONT_PROFILES.plain]?.value));
+  const renderedPlainText = createMemo<string | null>(() => {
+    const email = app.openEmail(); if (!email) return null;
+    const decrypted = decryptedText(); if (decrypted !== null) return decrypted;
+    const html = decryptedHtml();
+    if (maxsec.effectiveMode(sender()) === 'plain-text') return html ?? plainTextOf(email);
+    if (html === null && !originalSelected() && hasPlainBody(email) && Object.keys(plainFont()).length > 0) return plainTextOf(email);
+    return null;
+  });
   const unreviewedBodySrcdoc = createMemo<string | null>(() => {
     const email = app.openEmail(); if (!email) return null;
     const mode = maxsec.effectiveMode(sender());
-    const text = decryptedText(); if (text !== null) return bodyFrameDoc('plain-text', { text }, frameOptions());
-    if (mode === 'plain-text') return bodyFrameDoc('plain-text', { text: decryptedHtml() ?? plainTextOf(email) }, frameOptions());
+    const text = renderedPlainText();
+    if (text !== null) return bodyFrameDoc('plain-text', { text }, { ...frameOptions(), plainFont: plainFont() });
     const body = currentBody(); if (!body || body.emailId !== email.id || body.account !== app.accountId()) return null;
     if(body.original)return body.html;
     if ((body.blocked&&!body.restored) || mode === 'sanitized-no-media') return bodyFrameDoc('sanitized-no-media', { html: body.html }, frameOptions());
@@ -1556,6 +1579,19 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   /** The body frame is created once and re-used: the document it was last given stays (hidden, `suspended`) while the next message loads. */
   const frameHtml = createMemo<string | null>((previous) => bodyReady() ? bodySrcdoc() : chromeEmail() !== null ? previous : null, null);
   const frameKey = createMemo<string | undefined>((previous) => bodyReady() ? receiptDocumentKey() : previous);
+  const offlinePlain = () => renderedPlainText() !== null && Object.keys(plainFont()).length > 0;
+  const offlineFontStyle = () => {
+    const appearance = readerAppearance();
+    return {
+      'font-size': `${appearance.fontSize}px`,
+      'line-height': String(appearance.lineHeight),
+      'max-width': appearance.contentWidth === 'comfortable' ? '76ch' : appearance.contentWidth === 'wide' ? '110ch' : 'none',
+      ...fontCss(plainFont()),
+    };
+  };
+  createEffect(() => {
+    if ((!app.online() || !browserOnline()) && offlinePlain() && !showDecrypt() && bodyReady()) setBodyPresented(presentationScope());
+  });
 
   async function reloadOpenMessage(): Promise<void> {
     const id = emailId();
@@ -1819,8 +1855,16 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                     missed something, only the fixed hash-authorized address
                     handler runs; the opaque frame cannot access its parent.
                   */}
-                  <Show when={app.online()&&browserOnline()} fallback={<ReaderZoomBox><iframe class="reader__frame" data-testid="reader-offline-frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" onLoad={()=>{if(bodyReady())setBodyPresented(presentationScope());}} srcdoc={bodyFrameDoc('sanitized-no-media',{html:frameHtml()??''},frameOptions())}/></ReaderZoomBox>}>
-                    <DirectReaderFrame selectAllEnabled={mailSelectAllPolicy().mode!=='native'} selectBodyRef={select=>{selectBody=select;}} onSelectAllRequest={()=>requestMailSelectAll(readerRoot)} onReadyChange={ready=>{setFrameReady(ready);setFrameFailed(false);}} onFailed={()=>setFrameFailed(true)} imageRetryAttempts={policy().imageRetryAttempts} imageRetryDelayMs={policy().imageRetryDelayMs} onScroll={scrollChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={<span aria-hidden="true"/>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
+                  <Show when={app.online()&&browserOnline()} fallback={<ReaderZoomBox>
+                    <Show when={offlinePlain()} fallback={<iframe class="reader__frame" data-testid="reader-offline-frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" onLoad={()=>{if(bodyReady())setBodyPresented(presentationScope());}} srcdoc={bodyFrameDoc('sanitized-no-media',{html:frameHtml()??''},frameOptions())}/>}>
+                      {/* Plain text is inserted as a text node because the shell CSP blocks styles in direct offline srcdoc. */}
+                      <div class={offlinePlainBody} role="region" aria-label={t('mail-message-body')} data-color-mode={readerAppearance().colorMode}
+                        onScroll={event=>scrollChrome.observe(event.currentTarget.scrollTop,event.currentTarget.scrollHeight-event.currentTarget.clientHeight)}>
+                        <pre class={offlinePlainText} style={offlineFontStyle()}>{displayText(renderedPlainText())}</pre>
+                      </div>
+                    </Show>
+                  </ReaderZoomBox>}>
+                    <DirectReaderFrame selectAllEnabled={mailSelectAllPolicy().mode!=='native'} selectBodyRef={select=>{selectBody=select;}} onSelectAllRequest={()=>requestMailSelectAll(readerRoot)} onReadyChange={ready=>{setFrameReady(ready);setFrameFailed(false);}} onFailed={()=>setFrameFailed(true)} imageRetryAttempts={policy().imageRetryAttempts} imageRetryDelayMs={policy().imageRetryDelayMs} onScroll={scrollChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} bundledPlainFont={renderedPlainText()!==null && plainFont().family === NOTO_SANS_LIGHT_STACK} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={<span aria-hidden="true"/>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
                   </Show>
               </>}
             >

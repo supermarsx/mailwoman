@@ -10,6 +10,7 @@ import {makeContactsClient,defaultSeed} from '../src/modules/contacts/mockClient
 import {ToastRegion} from '../src/components/toast/ToastRegion.tsx';
 import {CAP_MAIL,type Identity} from '../src/api/jmap-types.ts';
 import {apiFetch} from '../src/api/http.ts';
+import type {ComposeInitial} from '../src/components/compose/reply.ts';
 import '../src/styles/app.css';
 import '../src/styles/workspace.css.ts';
 import '../src/components/detachedWorkspace.css.ts';
@@ -17,6 +18,12 @@ import '../src/theme/themes.css.ts';
 
 const query=new URLSearchParams(location.search),outboxWorkspace=query.has('outbox-workspace');
 const identityWorkspace=query.has('identity-workspace');
+const fontReply: ComposeInitial | undefined = query.has('font-reply') ? {
+  mode: 'reply', to: 'recipient@example.org', cc: '', subject: 'Re: Test',
+  bodyHtml: '<p>My reply</p><p>On Tuesday:</p><blockquote><p>Original message</p></blockquote>',
+  bodyText: 'My reply\n\nOn Tuesday:\n> Original message',
+  inReplyTo: ['original@example.org'], references: [], attachments: [], quotesDecrypted: false,
+} : undefined;
 const client=makeContactsClient(defaultSeed()),jmap=client.jmap,session=client.session;
 const sendAt=new Date(Date.now()+86_400_000).toISOString();
 const submissions=[
@@ -60,7 +67,7 @@ client.jmap=async(request,options)=>{
 render(()=>{
  const app=createAppState(client),[ready,setReady]=createSignal(false);
  onMount(()=>{void app.login({username:'me@example.org',password:'fixture'}).then(async()=>{await app.loadIdentities();setReady(true);});});
- return <AppContext.Provider value={app}><Show when={ready()}><Show when={query.has('settings-workspace')} fallback={outboxWorkspace?<Suspense fallback={<p data-testid="outbox-pane-loading">Loading</p>}><Outbox/></Suspense>:<Compose onClose={()=>{}}/>}>
+ return <AppContext.Provider value={app}><Show when={ready()}><Show when={query.has('settings-workspace')} fallback={outboxWorkspace?<Suspense fallback={<p data-testid="outbox-pane-loading">Loading</p>}><Outbox/></Suspense>:<Compose {...(fontReply ? {initial:fontReply} : {})} onClose={()=>{}}/>}>
   <section class="workspace-pane" data-testid="settings-workspace-pane"><div class="detached-workspace__home"><div class="detached-workspace__portal"><Settings embedded navigation={createSettingsNavigation({section:identityWorkspace?'identities':'appearance'})} onClose={()=>{}}/></div></div></section>
  </Show></Show><ToastRegion/></AppContext.Provider>;
 },document.getElementById('root')!);

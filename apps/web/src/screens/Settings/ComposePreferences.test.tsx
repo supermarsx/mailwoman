@@ -12,6 +12,21 @@ vi.mock('./useSetting.ts', () => ({ useSetting: (key: string, fallback: unknown)
 
 beforeEach(() => { handles.locked = false; handles.save.mockClear(); });
 
+it('saves new, reply and plain text font preferences independently', () => {
+  render(() => <ComposePreferences />);
+  fireEvent.click(screen.getByRole('tab', { name: t('settings-compose-font-title') }));
+  const panel = within(screen.getByRole('tabpanel'));
+  const sizes = panel.getAllByRole('spinbutton', { name: t('settings-compose-font-size') });
+  const styles = panel.getAllByRole('combobox', { name: t('settings-compose-font-style') });
+  const saves = panel.getAllByRole('button', { name: t('settings-compose-font-save') });
+  for (const [index, key] of ['compose.layout.defaultFont', 'compose.layout.replyFont', 'compose.layout.plainTextFont'].entries()) {
+    fireEvent.change(sizes[index]!, { target: { value: String(12 + index * 3) } });
+    fireEvent.change(styles[index]!, { target: { value: 'light-italic' } });
+    fireEvent.click(saves[index]!);
+    expect(handles.save).toHaveBeenLastCalledWith(key, `|${16 + index * 4}||light-italic`);
+  }
+});
+
 // Queries go by role: under jsdom the first getByLabelText after a render reads every element's
 // `labels`, each a scan of the whole document, which took 3-5 s on this ~900-1,400 node page.
 

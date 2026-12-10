@@ -74,6 +74,7 @@ admin-totp-recovery-shared = I codici di ripristino sono condivisi dai secondi f
 admin-totp-remove-detail = Rimuovere questo autenticatore dall'account amministratore. La conferma sicura può usare un altro fattore registrato o un codice di ripristino se l'autenticatore va perso.
 admin-personal-font-inter = Inter
 admin-personal-font-manrope = Manrope
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = Roboto
 admin-personal-font-open-sans = Open Sans
 admin-personal-font-jost = Jost

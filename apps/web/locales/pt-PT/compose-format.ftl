@@ -137,4 +137,5 @@ cfmt-font-preview = Pré-visualização
 cfmt-font-sample = AaBbYyZz A rápida raposa castanha
 cfmt-font-set-default = Definir como predefinição
 cfmt-font-default-set = Guardado como o tipo de letra com que as novas mensagens começam.
+cfmt-font-profile-saved = Guardado como predefinição para este tipo de mensagem.
 cfmt-font-default-failed = Não foi possível guardar o tipo de letra predefinido.

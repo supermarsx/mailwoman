@@ -42,6 +42,24 @@ it('publishes the newest source edit and ignores a late older normalization',asy
  expect(change.mock.calls.at(-1)![0]).toContain('Newest');release({html:'<p>Old</p>',text:'Old'});await Promise.resolve();
  expect(change.mock.calls.at(-1)![0]).not.toContain('Old');
 });
+it('toggles a live preview from the ribbon while keeping the source field and selection',async()=>{
+ const {api,change}=mount();await api.whenReady!();
+ const split=screen.getByRole('button',{name:'Split preview'});
+ expect(split).toHaveAttribute('aria-pressed','false');
+ fireEvent.click(split);
+ const field=await screen.findByRole<HTMLTextAreaElement>('textbox',{name:'HTML source'});
+ expect(split).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByTitle('HTML preview')).toBeInTheDocument();
+ fireEvent.input(field,{target:{value:'<p>Preview me</p>\n<!-- retained in source -->'}});
+ field.focus();field.setSelectionRange(3,10);
+ await api.whenReady!();
+ expect(change.mock.calls.at(-1)?.[0]).toContain('<p>Preview me</p>');
+ fireEvent.click(split);
+ expect(screen.queryByTitle('HTML preview')).toBeNull();
+ expect(screen.getByRole('textbox',{name:'HTML source'})).toBe(field);
+ expect(field.selectionStart).toBe(3);
+ expect(field.selectionEnd).toBe(10);
+});
 it('rejects readiness on sanitization failure and retains the last safe output',async()=>{
  const {api,change}=mount();await api.whenReady!();const field=await sourceField();const last=change.mock.calls.at(-1)![0];
  vi.spyOn(nativeHtml,'normalizeHtmlSource').mockRejectedValue(new Error('Sanitizer unavailable'));

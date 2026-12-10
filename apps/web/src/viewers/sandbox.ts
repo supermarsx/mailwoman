@@ -17,6 +17,7 @@ import {inertEmailDocument,setInertAttribute,stripEmailCssDebugDirectives,type I
 import { apiFetch } from '../api/http.ts';
 import { frameTipParts, withoutImageTitles, type FrameTips } from './frameTooltip.ts';
 import { adaptReaderColors, readerAppearanceCss, readerStyleDeclarations, type ReaderAppearance } from './readerAppearance.ts';
+import { fontCss, type LayoutFont } from '../components/compose/fontPreferences.ts';
 import { BLOCKED_IMAGE_STYLE, blockedImageKind } from './imagePlaceholders.ts';
 
 /** The frozen sandbox token set: no scripts, no same-origin, opaque frame. */
@@ -313,12 +314,19 @@ export function withoutUnsafeLinks(html: string): string {
 export function bodyFrameDoc(
   mode: SecurityMode,
   content: { html?: string | null; text?: string | null },
-  opts: { themeVars?: string; direct?: boolean; serverBase?: string; appearance?: ReaderAppearance; tips?: FrameTips } = {},
+  opts: { themeVars?: string; direct?: boolean; serverBase?: string; appearance?: ReaderAppearance; tips?: FrameTips; plainFont?: LayoutFont } = {},
 ): string {
   const styleVars = opts.themeVars !== undefined && opts.themeVars.length > 0 ? opts.themeVars : '';
+  const plainFont = mode === 'plain-text' && opts.plainFont ? fontCss(opts.plainFont) : {};
+  const { color, ...typography } = plainFont;
+  const styledPlainText = Object.keys(plainFont).length > 0;
+  const fontRule = styledPlainText
+    ? `pre[data-mw-plain-text]{${Object.entries(typography).map(([name,value]) => `${name}:${value}`).join(';')}}` +
+      (color ? `@media screen{body>pre[data-mw-plain-text]{color:${color}!important}}` : '')
+    : '';
   const rawInner =
     mode === 'plain-text'
-      ? `<pre>${escapeHtml(content.text ?? '')}</pre>`
+      ? `<pre${styledPlainText ? ' data-mw-plain-text' : ''}>${escapeHtml(content.text ?? '')}</pre>`
       : mode === 'sanitized-no-media'
         ? withoutBodyMedia(withoutImageTitles(opts.appearance?.colorMode === 'adaptive' ? adaptReaderColors(content.html ?? '') : content.html ?? ''))
         : withBlockedImagePlaceholders(withImageLoadingHints(withoutImageTitles(opts.appearance?.colorMode === 'adaptive' ? adaptReaderColors(content.html ?? '') : content.html ?? '')));
@@ -329,7 +337,7 @@ export function bodyFrameDoc(
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${bodyCsp(mode, opts.direct === true, opts.serverBase)}">` +
-    `<style>${BODY_STYLE}${mode === 'full-sanitized' ? BROKEN_IMAGE_STYLE + IMAGE_LOADING_STYLE : ''}${mode === 'plain-text' ? '' : BLOCKED_IMAGE_STYLE}</style><style>${styleVars}${opts.appearance ? readerAppearanceCss(opts.appearance) : ''}${tip.css}</style></head><body${tip.bodyAttrs}>${inner}</body></html>`
+    `<style>${BODY_STYLE}${mode === 'full-sanitized' ? BROKEN_IMAGE_STYLE + IMAGE_LOADING_STYLE : ''}${mode === 'plain-text' ? '' : BLOCKED_IMAGE_STYLE}</style><style>${styleVars}${opts.appearance ? readerAppearanceCss(opts.appearance) : ''}${fontRule}${tip.css}</style></head><body${tip.bodyAttrs}>${inner}</body></html>`
   );
 }
 

@@ -137,9 +137,12 @@ function apply(theme: ThemeName, accent: AccentId | '', webmail: AppearancePrefs
   syncRootAppearance(themeEntry(theme).appearance);
   // Density and font: this browser's webmail preference, read-only (unchanged by e71a).
   root.setAttribute('data-density', prefs.density ?? webmail?.density ?? 'cozy');
-  const stack = FONT_STACKS[prefs.font ?? webmail?.font ?? 'default'];
+  const font = prefs.font ?? webmail?.font ?? 'default';
+  const stack = FONT_STACKS[font];
   if (stack) root.style.setProperty('--mw-ui-font', stack);
   else root.style.removeProperty('--mw-ui-font');
+  if (font === 'noto-sans-light') root.style.setProperty('--mw-ui-preset-font-weight', '300');
+  else root.style.removeProperty('--mw-ui-preset-font-weight');
 }
 
 /** Apply the console's appearance to `:root` and keep it applied. */

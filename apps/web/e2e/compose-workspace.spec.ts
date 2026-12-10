@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {build,preview,loadConfigFromFile,type PreviewServer} from 'vite';
-import {revealRibbonControl} from './helpers.ts';
+import {revealRibbonControl,selectComposeFormat} from './helpers.ts';
 test.describe('compose and settings workspace',()=>{
  test.describe.configure({mode:'default'});
  let server:PreviewServer,origin:string;
@@ -13,6 +13,56 @@ test.describe('compose and settings workspace',()=>{
   server=await preview({build:options,preview:{host:'127.0.0.1',port:0}});origin=server.resolvedUrls!.local[0]!;
  });
  test.afterAll(async()=>{if(!server)return;if('closeAllConnections' in server.httpServer)server.httpServer.closeAllConnections();await new Promise<void>(resolve=>server.httpServer.close(()=>resolve()));});
+ test('highlights HTML source and toggles a live split preview from the ribbon', async ({page}) => {
+  await page.setViewportSize({width:1280,height:900});
+  await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
+  await page.goto(origin);
+  const form=page.locator('form.compose');
+  const split=form.getByRole('button',{name:'Split preview'});
+  await revealRibbonControl(page,form,split);
+  await split.click();
+  const source=form.getByRole('textbox',{name:'HTML source'});
+  const frame=form.getByTitle('HTML preview');
+  await expect(source).toBeVisible();
+  await expect(frame).toBeVisible();
+  await source.fill('<p>First line</p>\n<p title="example">Second line</p>\n<!-- Source comment -->');
+  const preview=form.frameLocator('iframe[title="HTML preview"]');
+  await expect(preview.getByText('Second line')).toBeVisible();
+  await expect(form.locator('.html-code-field__comment')).toHaveText('<!-- Source comment -->');
+  await expect(form.locator('[data-line-number="3"]')).toHaveText('3');
+  const codeBox=(await source.boundingBox())!, previewBox=(await frame.boundingBox())!;
+  expect(previewBox.x).toBeGreaterThan(codeBox.x+codeBox.width-2);
+  await page.setViewportSize({width:390,height:850});
+  await expect.poll(async()=>((await frame.boundingBox())?.y??0)-((await source.boundingBox())?.y??0)).toBeGreaterThan(40);
+  await form.getByRole('tab',{name:'Message',exact:true}).click();
+  await revealRibbonControl(page,form,split);
+  await split.click();
+  await expect(frame).toHaveCount(0);
+  await expect(source).toHaveValue(/Second line/);
+ });
+ test('shows different fonts for new mail, replies and plain text', async ({page}) => {
+  await page.route('**/api/**', route => route.fulfill({ json: new URL(route.request().url()).pathname === '/api/settings' ? { settings: {
+   'compose.layout.defaultFont': {value: 'noto-sans-light|20|#456789', source: 'user', locked: false},
+   'compose.layout.replyFont': {value: 'georgia|24|#315b79|bold-italic', source: 'domain', locked: true},
+   'compose.layout.plainTextFont': {value: 'courier-new|18||', source: 'user', locked: false},
+  } } : {} }));
+  await page.goto(origin);
+  const form = page.locator('form.compose');
+  const editor = form.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
+  await expect(editor).toHaveCSS('font-family', /Noto Sans Light/);
+  await expect(editor).toHaveCSS('font-weight', '300');
+  await expect(editor).toHaveCSS('font-size', '20px');
+  await page.goto(origin + '?font-reply');
+  await expect(editor).toHaveCSS('font-family', /Georgia/);
+  await expect(editor).toHaveCSS('font-size', '24px');
+  await expect(editor).toHaveCSS('font-style', 'italic');
+  await expect(editor.locator('blockquote')).not.toHaveCSS('font-family', /Georgia/);
+  await selectComposeFormat(page, form, 'plain');
+  const body = form.getByRole('textbox', { name: 'Body' });
+  await expect(body).toHaveCSS('font-family', /Courier New/);
+  await expect(body).toHaveCSS('font-size', '18px');
+  await expect(body).toHaveValue(/My reply/);
+ });
  test('keeps the selected From identity after an edit in another tab',async({page,context})=>{
   let identities=[
    {id:'personal',name:'Personal',email:'me@example.org',isDefault:true},

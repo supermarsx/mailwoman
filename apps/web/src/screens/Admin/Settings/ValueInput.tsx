@@ -23,13 +23,15 @@ import type {SnoozePreset} from '../../../state/snooze.ts';
 // JSON text area for structured values. The caller wires label, help and error
 // (`FormField`) and checks the draft with `parseDraft` before any request.
 
-import { For, Match, Switch, type JSX } from 'solid-js';
+import { For, Match, Show, Switch, type JSX } from 'solid-js';
 import { loadCatalog, formatLanguageName, t } from '../../../i18n';
 import type { SettingKind } from '../../../api/admin/settings.ts';
 import type { FieldWiring } from '../shell/FormField.tsx';
 import type { Draft } from './value.ts';
 import { isJsonKind } from './value.ts';
 import {TemplateLibraryEditor} from '../../../components/compose/TemplateLibraryEditor.tsx';
+import {FontPreferenceFields} from '../../../components/compose/FontPreferenceFields.tsx';
+import {COMPOSE_FONT_PROFILES,decodeFont,encodeFont} from '../../../components/compose/fontPreferences.ts';
 import {templateRows} from '../../../components/compose/responseTemplateModel.ts';
 import * as ux from '../shell/ux.css.ts';
 
@@ -75,6 +77,17 @@ export function ValueInput(props: ValueInputProps): JSX.Element {
       }
     >
       <Match when={props.kind.type==='text'&&props.kind.format==='plain'&&(props.kind.maxLength??0)>2048}><textarea id={props.wiring.id} class={ux.control} rows={6} maxLength={props.kind.maxLength} aria-describedby={props.wiring.describedBy} aria-invalid={props.wiring.invalid} disabled={props.disabled} value={text()} onInput={e=>props.onDraft(e.currentTarget.value)}/></Match>
+      <Match when={props.kind.format==='composeFont'}>
+        <div aria-describedby={props.wiring.describedBy} aria-invalid={props.wiring.invalid}>
+          <Show when={props.settingKey===COMPOSE_FONT_PROFILES.reply}>
+            <label class={ux.checkboxRow}>
+              <input type="checkbox" checked={text()===''} disabled={props.disabled} onChange={event=>props.onDraft(event.currentTarget.checked?'':'||')}/>
+              <span>{t('admin-settings-font-inherit-new')}</span>
+            </label>
+          </Show>
+          <FontPreferenceFields id={props.wiring.id} font={decodeFont(text())} disabled={props.disabled===true||(props.settingKey===COMPOSE_FONT_PROFILES.reply&&text()==='')} onChange={font=>props.onDraft(encodeFont(font))}/>
+        </div>
+      </Match>
       <Match when={props.kind.type==='smartArchiveRules'}><SmartArchiveRulesEditor id={props.wiring.id} describedBy={props.wiring.describedBy} disabled={props.disabled} value={(()=>{try{return readSmartArchiveRules(JSON.parse(text()));}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))}/></Match>
       <Match when={props.kind.type==='preparedMail'}><PreparedMailEditor id={props.wiring.id} describedBy={props.wiring.describedBy} invalid={props.wiring.invalid} disabled={props.disabled} draft={text()} onDraft={props.onDraft}/></Match>
       <Match when={props.kind.type==='databasePool'}><DatabasePoolEditor id={props.wiring.id} describedBy={props.wiring.describedBy} invalid={props.wiring.invalid} disabled={props.disabled} draft={text()} onDraft={props.onDraft}/></Match>

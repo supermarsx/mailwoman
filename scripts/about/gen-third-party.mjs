@@ -91,6 +91,7 @@ const SHIPPED_ARTIFACTS = new Set(['server', 'web', 'plugins']);
 // Assets. `covers` lists the files (prefix match) an entry accounts for.
 export const ASSETS = [
   {kind:'font',name:'Manrope',package:'@fontsource-variable/manrope',licence:'OFL-1.1',repository:'https://github.com/sharanda/manrope',homepage:'https://fonts.google.com/specimen/Manrope',files:['apps/web/public/font-licenses/manrope.txt'],covers:['apps/web/public/font-licenses/manrope.txt'],note:'bundled'},
+  {kind:'font',name:'Noto Sans',package:'@fontsource-variable/noto-sans',licence:'OFL-1.1',repository:'https://github.com/notofonts/latin-greek-cyrillic',homepage:'https://fontsource.org/fonts/noto-sans',files:['apps/web/public/font-licenses/noto-sans.txt'],covers:['apps/web/public/font-licenses/noto-sans.txt'],note:'bundled'},
 
   {
     kind: 'font',

@@ -4,6 +4,7 @@ import {loadCatalog, t} from '../../i18n';
 import {MESSAGE_LIST_GROUPS, MESSAGE_LIST_ORDERS} from '../../components/messageOrder.ts';
 import {CONVERSATIONS_KEY,conversationsAllowed} from '../../components/conversationPreference.ts';
 import {MAX_INTERFACE_SCALE_PERCENT, MIN_INTERFACE_SCALE_PERCENT} from '../../theme/interfaceScale.ts';
+import type {UiFont} from '../../theme/appearance.ts';
 import {useSetting} from './useSetting.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
 import type {CardSpec} from './layout/rows.tsx';
@@ -45,16 +46,21 @@ export const APPEARANCE_TEXT_ROWS=[
 /** Search-index entry: these rows render inside the Appearance text card. */
 export const INTERFACE_CARD:CardSpec={id:'settings-appearance-text-card',section:'appearance',title:'settings-appearance-text-card',help:'settings-appearance-text-card-help',rows:[...fields.map(f=>({id:`preference-${f.key}`,label:labelKey(f.key),...(f.help?{help:f.help}:{})})),...APPEARANCE_TEXT_ROWS]};
 
-export function InterfacePreferences() {
+export function InterfacePreferences(props:{font?:UiFont}) {
   onMount(()=>{void loadCatalog('appearance');void loadCatalog('properties');});
   return <div><For each={fields}>{field=>{
     const setting=useSetting<string|number|boolean>(field.key,field.fallback);
+    const displayedValue=()=>{
+      if(field.key==='mail.messageListPreviewLines')return messagePreviewLines();
+      if(field.key==='appearance.fontWeight'&&props.font==='noto-sans-light'&&setting.entry()?.source==='default'&&!setting.locked()) return '300';
+      return setting.value();
+    };
     const disabled=()=>!setting.entry()||setting.locked()||setting.saving()||(field.key===CONVERSATIONS_KEY&&!conversationsAllowed());
     const id=`preference-${field.key}`;
     return <SettingRow controlId={id} label={t(labelKey(field.key))} {...(field.help?{help:t(field.help)}:{})} handle={setting} resetLabel={t('appearance-preference-inherit')}>{describedBy=>
       <Show when={typeof field.fallback !== 'boolean'} fallback={<input id={id} type="checkbox" checked={setting.value()===true&&(field.key!==CONVERSATIONS_KEY||conversationsAllowed())} disabled={disabled()} aria-describedby={describedBy()} onChange={event=>void setting.set(event.currentTarget.checked)}/> }>
         <Show when={field.choices} fallback={<input id={id} class={css.input} type={field.color?'color':'number'} min={field.min} max={field.max} step="1" aria-describedby={describedBy()} value={field.color ? (setting.value() || '#000000') as string : setting.value() as number} disabled={disabled()} onChange={event=>{if(event.currentTarget.checkValidity()) void setting.set(field.color?event.currentTarget.value:event.currentTarget.valueAsNumber);}}/>}>
-          {choices=><select id={id} class={css.select} value={String(field.key==='mail.messageListPreviewLines'?messagePreviewLines():setting.value())} disabled={disabled()} aria-describedby={describedBy()} onChange={event=>void setting.set(typeof field.fallback==='number'?Number(event.currentTarget.value):event.currentTarget.value)}><For each={choices()}>{choice=><option value={choice}>{t(`${field.choicePrefix??'appearance-preference-option'}-${choice}`)}</option>}</For></select>}
+          {choices=><select id={id} class={css.select} value={String(displayedValue())} disabled={disabled()} aria-describedby={describedBy()} onChange={event=>void setting.set(typeof field.fallback==='number'?Number(event.currentTarget.value):event.currentTarget.value)}><For each={choices()}>{choice=><option value={choice}>{t(`${field.choicePrefix??'appearance-preference-option'}-${choice}`)}</option>}</For></select>}
         </Show>
       </Show>
     }</SettingRow>;

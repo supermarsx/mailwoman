@@ -7,7 +7,8 @@ import {cssColorHex,readableColor,surfaceTone,toggledBackground,UNREADABLE_BELOW
 import {t} from '../../i18n/index.ts';
 import {editorBodyBytes} from './editorCounts.ts';
 import {cleanEmbeddedImageFilename, EMBEDDED_IMAGE_FILENAME} from './inlineImages.ts';
-import {ensureManropePreview} from './nativeFontPreview.ts';
+import {ensureBundledFontPreview} from './nativeFontPreview.ts';
+import {fontCss,type DefaultFontOptions} from './fontPreferences.ts';
 import {nativeHtmlBody,normalizeHtmlSource} from './htmlSource.ts';
 import {HTML_MESSAGE_FONT} from './htmlMessage.ts';
 import {BLOCKED_IMAGE_STYLE,blockedImageKind} from '../../viewers/imagePlaceholders.ts';
@@ -25,9 +26,14 @@ import {materializeLists,dematerializeLists} from './listMarkers.ts';
 import LIST_CSS from './compose-lists.css?raw';
 import type {EditorSlots} from './EditorRibbon.tsx';
 import type {RichTextApi} from './RichTextEditor.tsx';
+import type {VisualPosition} from './draftPresentation.ts';
 
 export interface NativeHtmlBookmark {start:number;end:number;answer?:boolean}
-export interface NativeHtmlVisualApi {capture:()=>Promise<string>;focus:()=>void;insertHtml:(html:string)=>void;refreshImages:()=>void;undo:()=>void;redo:()=>void;historyDepth:()=>{undo:number;redo:number};bookmark:()=>NativeHtmlBookmark|null}
+interface NativeViewOptions {
+ zoom:()=>number;setZoom:(value:number)=>void;markers:()=>boolean;setMarkers:(value:boolean)=>void;
+ contentReady:()=>boolean;position:()=>VisualPosition|undefined;focusOnRestore:()=>boolean;onPosition:()=>void;
+}
+export interface NativeHtmlVisualApi {capture:()=>Promise<string>;focus:()=>void;insertHtml:(html:string)=>void;refreshImages:()=>void;undo:()=>void;redo:()=>void;historyDepth:()=>{undo:number;redo:number};bookmark:()=>NativeHtmlBookmark|null;position:()=>VisualPosition|undefined}
 import type {LinkEdit} from './insert/linkEdit.ts';
 const FRAME_DOCUMENT='<!doctype html><html data-mw-native-document="true"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'none\'; img-src data:; font-src data:; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"></head><body></body></html>';
 
@@ -35,9 +41,10 @@ const FRAME_DOCUMENT='<!doctype html><html data-mw-native-document="true"><head>
  * document, while sandbox and CSP prohibit every child script. Message viewers
  * keep their separate opaque-origin sandbox. Clipboard/drop HTML is sanitized
  * before insertion, so it cannot briefly load resources before being cleaned. */
-export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;spellcheckLanguage?:()=>string|undefined;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void}):JSX.Element {
+export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;spellcheckLanguage?:()=>string|undefined;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void;viewOptions?:NativeViewOptions} & DefaultFontOptions):JSX.Element {
  let frame!:HTMLIFrameElement,editor:HTMLDivElement|undefined,disposed=false,documentRevision=0,changed=false,focusPending=false;
  let styles:string[]=[],viewTimer:ReturnType<typeof setTimeout>|undefined,viewSheet:CSSStyleSheet|undefined,viewSheetDoc:Document|undefined;let undoListeners=()=>{};let pending:Promise<void>=Promise.resolve();let editRevision=0;
+ let restoredView=false;
  const originals=new WeakMap<Element,Map<string,string>>();
  const [ready,setReady]=createSignal(false);
  createEffect(()=>{
@@ -51,7 +58,12 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  const [failed,setFailed]=createSignal(false);
  const [error,setError]=createSignal(''),[version,setVersion]=createSignal(0),[historyIndex,setHistoryIndex]=createSignal(0),[historyLength,setHistoryLength]=createSignal(1),[api,setApi]=createSignal<RichTextApi|null>(null);
  const app=useContext(AppContext);
- const [localBackground,setLocalBackground]=createSignal<ComposeBackground>('theme'),[markers,setMarkers]=createSignal(false);
+ const [localBackground,setLocalBackground]=createSignal<ComposeBackground>('theme');
+ const [localMarkers,setLocalMarkers]=createSignal(false),[localZoom,setLocalZoom]=createSignal(100);
+ const markers=()=>props.viewOptions?.markers()??localMarkers();
+ const zoom=()=>props.viewOptions?.zoom()??localZoom();
+ const setZoom=(value:number)=>(props.viewOptions?.setZoom??setLocalZoom)(value);
+ const toggleMarkers=()=>(props.viewOptions?.setMarkers??setLocalMarkers)(!markers());
  const background=():ComposeBackground=>app?app.appearancePrefs().composeBackground:localBackground();
  const appTone=():'dark'|'light'=>app?.appearance()==='dark'?'dark':'light';
  const dark=()=>surfaceTone(background(),appTone())==='dark';
@@ -68,7 +80,25 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  function answerBlock():HTMLParagraphElement|null {return props.reply?editor?.querySelector(':scope > p, :scope > .mw-email-body > p')??null:null;}
  function focusEditor():void {if(!editor||!ready()){focusPending=true;return;}focusPending=false;if(props.reply&&!commands.range()){const range=editor.ownerDocument.createRange();range.selectNodeContents(answerBlock()??editor);range.collapse(true);commands.setRange(range);}else commands.restore();editor.focus({preventScroll:true});}
  function bookmark():NativeHtmlBookmark|null {const range=commands.range();if(!range||!editor)return null;const before=range.cloneRange();before.selectNodeContents(editor);before.setEnd(range.startContainer,range.startOffset);const answer=answerBlock();return {start:before.toString().length,end:before.toString().length+range.toString().length,...(answer&&answer.contains(range.commonAncestorContainer)&&!(answer.textContent??'').replace(/\u200b/g,'').trim()?{answer:true}:{})};}
- function restoreBookmark(value:NativeHtmlBookmark):void {if(!editor)return;const answer=value.answer?answerBlock():null;if(answer){const range=editor.ownerDocument.createRange();range.selectNodeContents(answer);range.collapse(true);commands.setRange(range);return;}const walker=editor.ownerDocument.createTreeWalker(editor,4),nodes:Text[]=[];let node:Node|null;while((node=walker.nextNode()))nodes.push(node as Text);const locate=(position:number,nextBoundary:boolean):[Node,number]=>{for(const node of nodes){if(position<node.length||(position===node.length&&!nextBoundary))return [node,position];position-=node.length;}return [editor!,editor!.childNodes.length];};const range=editor.ownerDocument.createRange();range.setStart(...locate(value.start,true));range.setEnd(...locate(value.end,value.start===value.end));commands.setRange(range);}
+ function restoreBookmark(value:NativeHtmlBookmark,focus=true):void {if(!editor)return;const answer=value.answer?answerBlock():null;if(answer){const range=editor.ownerDocument.createRange();range.selectNodeContents(answer);range.collapse(true);commands.setRange(range,focus);return;}const walker=editor.ownerDocument.createTreeWalker(editor,4),nodes:Text[]=[];let node:Node|null;while((node=walker.nextNode()))nodes.push(node as Text);const locate=(position:number,nextBoundary:boolean):[Node,number]=>{for(const node of nodes){if(position<node.length||(position===node.length&&!nextBoundary))return [node,position];position-=node.length;}return [editor!,editor!.childNodes.length];};const range=editor.ownerDocument.createRange();range.setStart(...locate(value.start,true));range.setEnd(...locate(value.end,value.start===value.end));commands.setRange(range,focus);}
+ function viewPosition():VisualPosition|undefined {
+  if(!editor||!restoredView)return undefined;
+  const scroll=editor.ownerDocument.scrollingElement,selection=bookmark();
+  return {top:scroll?.scrollTop??0,left:scroll?.scrollLeft??0,...(selection?{bookmark:selection}:{})};
+ }
+ function restoreViewPosition():void {
+  const options=props.viewOptions;
+  if(restoredView||!editor||!options?.contentReady())return;
+  restoredView=true;
+  const position=options.position();
+  if(!position)return;
+  if(position.bookmark) {
+   const active=frame.ownerDocument.activeElement===frame&&editor.ownerDocument.activeElement===editor;
+   restoreBookmark(position.bookmark,options.focusOnRestore()||active);
+  }
+  const scroll=editor.ownerDocument.scrollingElement;
+  if(scroll){scroll.scrollTop=position.top;scroll.scrollLeft=position.left;}
+ }
  function serialize():string {
   if(!editor)return props.html;
   // Restoring a CID on a detached node still starts an image load when the
@@ -127,7 +157,23 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  function scheduleViewColors():void {if(viewTimer===undefined)viewTimer=setTimeout(applyViewColors,120);}
  function installStyles(doc:Document):void {
   const view=doc.defaultView as (Window&{CSSStyleSheet:typeof CSSStyleSheet})|null;
-  if(view){const host=frame.ownerDocument.defaultView?.getComputedStyle(frame),sheet=new view.CSSStyleSheet();sheet.replaceSync(`html,body{margin:0;min-height:100%;background:${host?.backgroundColor||'transparent'};color:${host?.color||'inherit'};color-scheme:${dark()?'dark':'light'}}html{height:100%}body{box-sizing:border-box;height:100%;padding:calc(.6rem - 1px) calc(.7rem - 1px);font:${HTML_MESSAGE_FONT}}#mw-native-editor{box-sizing:border-box;min-height:100%;outline:0}img{max-width:100%;height:auto}`+BLOCKED_IMAGE_STYLE+LIST_CSS+MENTION_FRAME_STYLE+styles.join('\n').replace(/url\([^)]*\bcid:[^)]*\)/gi,'none')+(markers()?'#mw-native-editor :is(p,li,h1,h2,h3,h4,h5,h6)::after{content:"¶";opacity:.5}':''));doc.adoptedStyleSheets=viewSheet&&viewSheetDoc===doc?[sheet,viewSheet]:[sheet];}
+  if(view){
+   const host=frame.ownerDocument.defaultView?.getComputedStyle(frame);
+   const color=host?.color||'inherit';
+   const typography=Object.entries(fontCss(props.defaultFont?.()??{})).map(([key,value])=>`${key}:${value};`).join('');
+   const quote=typography
+    ? `:where(#mw-native-editor :is(blockquote,.mw-quote-body,p:has(+ :is(blockquote,.mw-quote-body)))){font:${HTML_MESSAGE_FONT};color:${color}}` : '';
+   const sheet=new view.CSSStyleSheet();
+   sheet.replaceSync([
+    `html,body{margin:0;min-height:100%;background:${host?.backgroundColor||'transparent'};color:${color};color-scheme:${dark()?'dark':'light'}}`,
+    `html{height:100%}body{box-sizing:border-box;height:100%;padding:calc(.6rem - 1px) calc(.7rem - 1px);font:${HTML_MESSAGE_FONT}}`,
+    `#mw-native-editor{box-sizing:border-box;min-height:100%;outline:0;${typography}}img{max-width:100%;height:auto}`,
+    quote, BLOCKED_IMAGE_STYLE, LIST_CSS, MENTION_FRAME_STYLE,
+    styles.join('\n').replace(/url\([^)]*\bcid:[^)]*\)/gi,'none'),
+    markers()?'#mw-native-editor :is(p,li,h1,h2,h3,h4,h5,h6)::after{content:"¶";opacity:.5}':'',
+   ].join('\n'));
+   doc.adoptedStyleSheets=viewSheet&&viewSheetDoc===doc?[sheet,viewSheet]:[sheet];
+  }
   scheduleViewColors();
  }
  function loadDocument(value=props.html):void {
@@ -240,7 +286,7 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  function loaded():void {
   const doc=frame.contentDocument;if(!doc||disposed||doc.documentElement.getAttribute('data-mw-native-document')!=='true')return;
   if(editor?.ownerDocument===doc&&editor.isConnected)return;
-  undoListeners();editor=doc.createElement('div');editor.id='mw-native-editor';editor.contentEditable='true';editor.tabIndex=0;editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label',t('mail-compose-body'));doc.body.replaceChildren(editor);
+  undoListeners();restoredView=false;editor=doc.createElement('div');editor.id='mw-native-editor';editor.contentEditable='true';editor.tabIndex=0;editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label',t('mail-compose-body'));editor.style.zoom=String(zoom()/100);doc.body.replaceChildren(editor);
   const input=()=>{commands.remember();emit();};const paste=(event:Event)=>insert(event as ClipboardEvent);const drop=(event:Event)=>{const dragEvent=event as DragEvent;const range=doc.caretRangeFromPoint?.(dragEvent.clientX,dragEvent.clientY);if(range){const selection=doc.getSelection();selection?.removeAllRanges();selection?.addRange(range);}insert(dragEvent);};
   const before=(event:Event)=>{const type=(event as InputEvent).inputType;if(['insertFromPaste','insertFromDrop'].includes(type))event.preventDefault();if(type==='historyUndo'||type==='historyRedo'){event.preventDefault();moveHistory(type==='historyUndo'?-1:1);}};
   const key=(event:KeyboardEvent)=>{
@@ -252,7 +298,9 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
    if(event.key.toLowerCase()==='d'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&fontOn()){event.preventDefault();commands.remember();setFontRequest(value=>value+1);return;}
    if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&indentOn()&&commands.current()?.closest('li')){event.preventDefault();commands.remember();format.indent(event.shiftKey?-1:1);return;}
    if(!(event.ctrlKey||event.metaKey)||event.altKey)return;if(event.key.toLowerCase()==='z'||event.key.toLowerCase()==='y'){event.preventDefault();moveHistory(event.key.toLowerCase()==='y'||event.shiftKey?1:-1);}};
-  const selection=()=>commands.remember();
+  const positionChanged=()=>{if(restoredView)props.viewOptions?.onPosition();};
+  const selection=()=>{commands.remember();positionChanged();};
+  doc.addEventListener('scroll',positionChanged,{passive:true});
   const click=(event:Event)=>{const target=event.target as Element|null;
    const item=typeof target?.closest==='function'?target.closest('li[data-mw-checked]'):null;
    if(item&&item.parentElement?.getAttribute('data-mw-list')==='check'){const box=item.getBoundingClientRect(),x=(event as MouseEvent).clientX,rtl=doc.defaultView?.getComputedStyle(item).direction==='rtl';if(rtl?x>box.right:x<box.left){event.preventDefault();commands.remember();format.toggleChecked(item as HTMLElement);return;}}
@@ -262,14 +310,15 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
   const copy=(event:ClipboardEvent)=>{const selection=doc.getSelection();if(!editor||!event.clipboardData||!selection?.rangeCount||selection.isCollapsed)return;const range=selection.getRangeAt(0);if(!editor.contains(range.commonAncestorContainer))return;const inert=doc.implementation.createHTMLDocument(''),container=inert.createElement('div');container.append(inert.importNode(range.cloneContents(),true));container.querySelectorAll('[data-mw-vc]').forEach(shown=>shown.removeAttribute('data-mw-vc'));container.querySelectorAll('[data-mw-ph]').forEach(placeholder=>placeholder.removeAttribute('data-mw-ph'));const sourceImages=Array.from(editor.querySelectorAll('img')).filter(image=>range.intersectsNode(image));Array.from(container.querySelectorAll('img')).forEach((image,index)=>{const source=sourceImages[index];const src=source?originals.get(source)?.get('src'):undefined;if(src)image.setAttribute('src',src);});event.clipboardData.setData('text/html',styles.map(style=>`<style>${style}</style>`).join('')+container.innerHTML);event.clipboardData.setData('text/plain',selection.toString());event.preventDefault();if(event.type==='cut'){doc.execCommand('delete');emit();}};
   doc.addEventListener('input',input);doc.addEventListener('paste',paste);doc.addEventListener('drop',drop);doc.addEventListener('beforeinput',before);doc.addEventListener('click',click);doc.addEventListener('pointerdown',focus);doc.addEventListener('copy',copy);doc.addEventListener('cut',copy);doc.addEventListener('selectionchange',selection);doc.addEventListener('keydown',key);const release=()=>{if(painter.sticky()&&!doc.getSelection()?.isCollapsed){commands.remember();painter.apply();}};doc.addEventListener('mouseup',release);
   const stopMentions=props.mentions&&editor?attachDomMentions(editor,props.mentions,emit):()=>undefined;
-  undoListeners=()=>{stopMentions();doc.removeEventListener('mouseup',release);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('drop',drop);doc.removeEventListener('beforeinput',before);doc.removeEventListener('click',click);doc.removeEventListener('pointerdown',focus);doc.removeEventListener('copy',copy);doc.removeEventListener('cut',copy);doc.removeEventListener('selectionchange',selection);doc.removeEventListener('keydown',key);};
-  loadDocument();history=[props.html];setHistoryIndex(0);setHistoryLength(1);if(props.bookmark)restoreBookmark(props.bookmark);setReady(true);finishReady();if(focusPending)focusEditor();
+  undoListeners=()=>{stopMentions();doc.removeEventListener('mouseup',release);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('drop',drop);doc.removeEventListener('beforeinput',before);doc.removeEventListener('click',click);doc.removeEventListener('pointerdown',focus);doc.removeEventListener('copy',copy);doc.removeEventListener('cut',copy);doc.removeEventListener('selectionchange',selection);doc.removeEventListener('keydown',key);doc.removeEventListener('scroll',positionChanged);};
+  loadDocument();history=[props.html];setHistoryIndex(0);setHistoryLength(1);if(props.bookmark)restoreBookmark(props.bookmark);restoreViewPosition();setReady(true);finishReady();if(focusPending)focusEditor();
  }
- createEffect(()=>{version();if(editor)void ensureManropePreview(editor);});
- createEffect(on(()=>props.revision,()=>{if(ready()){const prior=bookmark();loadDocument();record(props.html);if(prior)restoreBookmark(prior);}},{defer:true}));
- createEffect(()=>{background();app?.theme();app?.appearance();markers();if(ready())queueMicrotask(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});});
+ createEffect(()=>{version();if(editor)void ensureBundledFontPreview(editor);});
+ createEffect(on(()=>props.revision,()=>{if(ready()){const prior=bookmark();loadDocument();record(props.html);if(prior)restoreBookmark(prior);restoreViewPosition();}},{defer:true}));
+ createEffect(()=>{background();app?.theme();app?.appearance();markers();props.defaultFont?.();if(ready())queueMicrotask(()=>{if(!disposed&&editor){installStyles(editor.ownerDocument);void ensureBundledFontPreview(editor);}});});
+ createEffect(()=>{const value=zoom();if(ready()&&editor)editor.style.zoom=String(value/100);});
  onMount(()=>{const root=frame.ownerDocument.documentElement,observer=new MutationObserver(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});observer.observe(root,{attributes:true});onCleanup(()=>observer.disconnect());});
- onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark,insertHtml:value=>{restoreForInsert();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);}};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
+ onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark,position:viewPosition,insertHtml:value=>{restoreForInsert();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);}};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
  onCleanup(()=>{disposed=true;if(viewTimer!==undefined)clearTimeout(viewTimer);finishReady();undoListeners();});
- return <div class={css.visual}><NativeHtmlRibbon commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={value=>{if(editor)editor.style.zoom=String(value/100);}} view={()=>({dark:dark(),markers:markers()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else setMarkers(value=>!value);}}/><iframe ref={frame} class={css.frame} data-surface={background()} title={t('mail-compose-html-visual')} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcdoc={FRAME_DOCUMENT} onLoad={loaded}/><span role="status">{error()|| (failed()?t('mail-compose-html-failed'):'')}</span></div>;
+ return <div class={css.visual}><NativeHtmlRibbon defaultFont={props.defaultFont} saveFont={props.saveFont} canSaveFont={props.canSaveFont} commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={setZoom} view={()=>({dark:dark(),markers:markers(),zoom:zoom()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else toggleMarkers();}}/><iframe ref={frame} class={css.frame} data-surface={background()} title={t('mail-compose-html-visual')} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcdoc={FRAME_DOCUMENT} onLoad={loaded}/><span role="status">{error()|| (failed()?t('mail-compose-html-failed'):'')}</span></div>;
 }

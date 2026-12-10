@@ -10,6 +10,8 @@ import { ColorField } from '../../color/ColorPicker.tsx';
 import { Icon } from '../../Icon.tsx';
 import { t, loadCatalog } from '../../../i18n/index.ts';
 import { COMPOSER_FONTS } from '../fontCatalog.ts';
+import { encodeFont } from '../fontPreferences.ts';
+export { decodeFont, encodeFont } from '../fontPreferences.ts';
 import { RibbonPopover } from '../ribbonParts.tsx';
 import { useComposeFeature } from '../composeFeatures.ts';
 import { COLUMN_PRESETS, MAX_COLUMNS, buildColumnsHtml, equalWidths, mergeColumnsInHtml, type ColumnPreset } from './columns.ts';
@@ -26,9 +28,8 @@ export interface LayoutGroupsProps {
   replaceHtml: (html: string) => void;
   /** Plain-text mode: nothing here can apply. */
   plain: () => boolean;
-  /** Stored default font ("family|size|#color") and a way to save it. */
-  savedFont?: () => string;
   saveFont?: (value: string) => void | Promise<unknown>;
+  canSaveFont?: () => boolean;
   report?: (message: string) => void;
 }
 
@@ -37,20 +38,9 @@ const PADDINGS = [0, 4, 8, 12, 16, 24] as const;
 const LINE_LENGTHS: readonly { id: string; width: number | null }[] = [{ id: 'off', width: null }, { id: 'narrow', width: 520 }, { id: 'comfortable', width: 640 }, { id: 'wide', width: 760 }];
 const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24];
 
-export function encodeFont(f: { family?: string | undefined; size?: number | undefined; color?: string | undefined }): string {
-  return `${f.family ?? ''}|${f.size ?? ''}|${f.color ?? ''}`;
-}
-export function decodeFont(v: string): { family?: string; size?: number; color?: string } {
-  const [family = '', size = '', color = ''] = v.split('|');
-  const out: { family?: string; size?: number; color?: string } = {};
-  if (family) out.family = family;
-  if (/^\d+$/.test(size)) out.size = Number(size);
-  if (/^#[0-9a-f]{6}$/i.test(color)) out.color = color;
-  return out;
-}
-
 export function LayoutGroups(props: LayoutGroupsProps): JSX.Element {
   void loadCatalog('compose-layout');
+  void loadCatalog('compose-format');
   void loadCatalog('color-picker');
   const fColumns = useComposeFeature('layout.columns');
   const fWidth = useComposeFeature('layout.contentWidth');
@@ -205,15 +195,16 @@ export function LayoutGroups(props: LayoutGroupsProps): JSX.Element {
             <For each={COMPOSER_FONTS}>{(f) => <option value={f.stack}>{f.label}</option>}</For>
           </select>
           <select aria-label={t('layout-font-size')} disabled={off()} title={tip()} value={String(font().size ?? resolveTheme(l()).fontSize)} data-testid="layout-font-size" onChange={(e) => set({ font: { ...font(), size: Number(e.currentTarget.value) } })}>
+            <Show when={!SIZES.some(size => size === (font().size ?? resolveTheme(l()).fontSize))}><option value={String(font().size ?? resolveTheme(l()).fontSize)}>{font().size ?? resolveTheme(l()).fontSize} px</option></Show>
             <For each={SIZES}>{(s) => <option value={String(s)}>{s} px</option>}</For>
           </select>
           <ColorField variant="ribbon" showValue={false} label={t('layout-font-color')} value={font().color ?? null} fallback="#000000" emptyLabel={t('layout-automatic')} disabled={off()}
-            onChange={(v) => set({ font: { ...font(), ...(v ? { color: v } : {}) } })} testId="layout-font-color" />
+            onChange={(v) => set({ font: { ...font(), color: v ?? undefined } })} testId="layout-font-color" />
         </RibbonItem>
         <Show when={props.saveFont}>
           <RibbonItem>
-            <button type="button" class="compose-rt__btn" disabled={off()} data-testid="layout-font-default" title={t('layout-font-default-help')}
-              onClick={() => void props.saveFont!(encodeFont({ family: fontStack(), size: font().size ?? resolveTheme(l()).fontSize, color: font().color }))}>
+            <button type="button" class="compose-rt__btn" disabled={off() || props.canSaveFont?.() === false} data-testid="layout-font-default" title={t('layout-font-default-help')}
+              onClick={() => void Promise.resolve(props.saveFont?.(encodeFont({ ...font(), family: fontStack(), size: font().size ?? resolveTheme(l()).fontSize }))).catch(() => props.report?.(t('cfmt-font-default-failed')))}>
               <span class="compose-rib__text">{t('layout-font-default')}</span>
             </button>
           </RibbonItem>

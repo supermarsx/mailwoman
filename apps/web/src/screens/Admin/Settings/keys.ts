@@ -1143,6 +1143,8 @@ export const KNOWN_KEYS: readonly string[] = [
   'consent.telemetry.basis',
   'consent.telemetry.text',
   'compose.layout.defaultFont',
+  'compose.layout.replyFont',
+  'compose.layout.plainTextFont',
   'compose.insert.maxInlineImageMB',
   'compose.insert.imageResizeDefault',
   'compose.replyTo.show',

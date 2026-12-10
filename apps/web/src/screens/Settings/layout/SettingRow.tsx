@@ -24,6 +24,8 @@ export function SettingRow(props: {
   controlId: string; label: string; help?: string; handle: RowHandle; children: (describedBy: () => string) => JSX.Element;
   /** Control sits under the label at full width (textareas, long lists). */
   stacked?: boolean;
+  /** Use controlId as the label for a group of inputs. */
+  group?: boolean;
   /** Replace the default reset (handle.reset) and its text/enabled state. */
   onReset?: () => void; resetLabel?: string; resetDisabled?: boolean;
   /** Show the administrator lock note even when the handle itself is free. */
@@ -33,7 +35,9 @@ export function SettingRow(props: {
   const lockId = (): string => `${props.controlId}-lock`;
   const disabled = (): boolean => props.resetDisabled ?? (!props.handle.entry() || props.handle.locked() || props.handle.saving());
   return <div class={props.stacked ? `${css.row} ${css.rowStacked}` : css.row} data-setting-row>
-    <label class={css.rowLabel} for={props.controlId}>{props.label}</label>
+    {props.group
+      ? <span class={css.rowLabel} id={props.controlId}>{props.label}</span>
+      : <label class={css.rowLabel} for={props.controlId}>{props.label}</label>}
     <Show when={props.help}><p id={helpId()} class={css.rowHelp}>{props.help}</p></Show>
     <div class={css.rowControl}>
       {untrack(() => props.children(() => `${props.help ? helpId() : ''} ${(props.lockNote ?? props.handle.locked()) ? lockId() : ''}`.trim()))}

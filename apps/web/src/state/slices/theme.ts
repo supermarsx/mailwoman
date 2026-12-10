@@ -173,6 +173,8 @@ function apply(p: AppearancePrefs, resolved: ThemeName, appearance: Appearance):
   const stack = FONT_STACKS[p.font];
   if (stack !== null) root.style.setProperty('--mw-ui-font', stack);
   else root.style.removeProperty('--mw-ui-font');
+  if (p.font === 'noto-sans-light') root.style.setProperty('--mw-ui-preset-font-weight', '300');
+  else root.style.removeProperty('--mw-ui-preset-font-weight');
   // What the next boot paints before any module has loaded (t52, bootSplash.ts).
   const props: Record<string, string> = {};
   for (const name of Array.from(root.style)) {

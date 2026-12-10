@@ -166,9 +166,6 @@
 .compose > .field--grow > textarea { resize:none; }
 .compose > .field--grow .compose-rt__surface { flex:1 1 0; min-block-size:0; max-block-size:none; }
 .compose > .field--grow .ProseMirror { min-block-size:100%; box-sizing:border-box; }
-.compose-source { display:flex; flex-direction:column; gap:.4rem; }
-.compose-source textarea { flex:1 1 0; min-block-size:0; resize:none; font-family:monospace; }
-.compose-source p { font-size:.75rem; color:var(--text-dim); margin:0; }
 
 .compose > .compose__header { gap:.35rem; margin-block-end:.3rem; }
 .compose__header-actions { display:flex; align-items:center; justify-content:flex-end; gap:.25rem; flex-wrap:wrap; margin-inline-start:auto; }

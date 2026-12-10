@@ -74,6 +74,7 @@ admin-totp-recovery-shared = 恢复码由你的管理员第二重验证因素共
 admin-totp-remove-detail = 从你的管理员账户中移除此验证器。如果验证器丢失，安全确认可以使用另一个已注册的因素或恢复码。
 admin-personal-font-inter = 内
 admin-personal-font-manrope = 曼德拉
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = 机器人
 admin-personal-font-open-sans = 开放无
 admin-personal-font-jost = 正好

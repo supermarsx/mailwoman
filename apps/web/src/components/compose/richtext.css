@@ -70,6 +70,10 @@
   word-wrap: break-word;
   min-height: 8rem;
 }
+:where(.compose-rt__surface[data-message-font] .ProseMirror :is(blockquote, .mw-quote-body, p:has(+ blockquote))) {
+  font: 14px/1.5 system-ui, sans-serif;
+  color: var(--text);
+}
 .ProseMirror:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: 2px;

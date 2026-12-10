@@ -91,7 +91,7 @@ export function createNativeHtmlCommands(options:{root:()=>HTMLElement|undefined
   sortBlocks:(numeric=false)=>{const host=root(),range=restore();if(!host||!range||range.collapsed)return false;const blocks=Array.from(host.querySelectorAll<HTMLElement>('p,li,h1,h2,h3,h4,h5,h6')).filter(block=>range.intersectsNode(block));if(blocks.length<2||blocks.some(block=>block.parentElement!==blocks[0]!.parentElement))return false;const sorted=[...blocks].sort((a,b)=>(a.textContent??'').localeCompare(b.textContent??'',undefined,{numeric}));const marker=host.ownerDocument.createComment('sort');blocks[0]!.before(marker);for(const block of sorted)marker.before(block);marker.remove();const selected=host.ownerDocument.createRange();selected.setStartBefore(sorted[0]!);selected.setEndAfter(sorted[sorted.length-1]!);saved=selected;restore();remember();options.change();return true;},
   cellStyle:(property:string,value:string)=>{restore();const cells=selectedCells();if(!cells.length)return false;for(const cell of cells)cell.style.setProperty(property,value);remember();options.change();return true;},
   range:()=>saved?.cloneRange()??null,
-  setRange:(range:Range)=>{const host=root();if(host?.contains(range.commonAncestorContainer)){saved=range.cloneRange();restore();remember();}},
+  setRange:(range:Range,focus=true)=>{const host=root();if(host?.contains(range.commonAncestorContainer)){saved=range.cloneRange();if(focus){restore();remember();}else options.selection();}},
   resetSelection:()=>{saved=null;},
  };
 }

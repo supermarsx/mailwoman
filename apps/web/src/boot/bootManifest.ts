@@ -19,7 +19,7 @@ export const BOOT_MANIFEST_ID = 'mw-boot-manifest';
  * (theme/appearance.ts FONT_STACKS, theme/tokens.ts font.ui), in `fontSlug` form.
  * boot.test.ts checks this against FONT_STACKS.
  */
-export const UI_FONT_SLUGS: readonly string[] = ['jost', 'inter', 'roboto', 'open-sans', 'manrope', 'newsreader', 'jetbrains-mono'];
+export const UI_FONT_SLUGS: readonly string[] = ['jost', 'inter', 'roboto', 'open-sans', 'manrope', 'noto-sans-light', 'newsreader', 'jetbrains-mono'];
 
 /** `"Open Sans Variable", system-ui` -> `open-sans`; the same rule boot.js applies. */
 export function fontSlug(stack: string): string {
@@ -94,7 +94,8 @@ export function buildBootManifest(items: readonly ManifestChunk[]): BootManifest
   const extraPacks: Record<string, string> = {};
   for (const item of items) {
     const font = /^assets\/([a-z0-9-]+)-latin-wght-normal-[A-Za-z0-9_-]+\.woff2$/.exec(item.fileName);
-    if (font && UI_FONT_SLUGS.includes(font[1]!)) fonts[font[1]!] = href(item.fileName);
+    const slug = font?.[1] === 'noto-sans' ? 'noto-sans-light' : font?.[1];
+    if (slug && UI_FONT_SLUGS.includes(slug)) fonts[slug] = href(item.fileName);
     const pack = /^assets\/catalog\.([A-Za-z-]+)\.app-[A-Za-z0-9_-]+\.json$/.exec(item.fileName);
     if (pack) packs[pack[1]!] = href(item.fileName);
     const extra = /^assets\/catalog\.([A-Za-z-]+)\.extra-[A-Za-z0-9_-]+\.json$/.exec(item.fileName);

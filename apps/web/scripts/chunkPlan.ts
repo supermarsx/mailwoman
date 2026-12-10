@@ -19,6 +19,7 @@
  *   dialogs       what shared loads lazily: imports nothing above shared
  *   shared-lazy   lazy modules two screens other than the mailbox reach
  *   editor        ProseMirror and the editor UI
+ *   font-preview  bundled font bytes for isolated reader and editor previews
  *   <screen>      login, mail, compose, settings, admin, pim, viewers,
  *                 crypto-ui, plugins, about: what one screen alone reaches
  *   admin-lazy    what the admin shell shares with screens other than the
@@ -77,6 +78,7 @@ export const CHUNK_LAYERS = {
   'brand-paths': 0,
   'brand-index': 0,
   licences: 0,
+  'font-preview': 0,
   'vendor-altcha': 0,
   'vendor-language-detection': 0,
   core: 1,
@@ -183,6 +185,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/components\/Compose\.tsx$/, 'compose'],
   [/^src\/components\/compose\/(?:quote|replyImages|htmlSource|richtext|inlineImages)\.ts$/, 'compose'],
   [/^src\/wasm\/mw-sanitize\/mw_sanitize\.js$/, 'editor'],
+  [/^src\/theme\/notoSansLightAssets\.ts$/, 'font-preview'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],
   [/^src\/screens\/Settings\.tsx$/, 'settings'],
   [/^src\/screens\/Settings\/(?:MailFeaturePreferences|Packages)\.tsx$/, 'settings-lazy'],

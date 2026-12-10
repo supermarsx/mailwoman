@@ -74,6 +74,7 @@ admin-totp-recovery-shared = Kody odzyskiwania są wspólne dla drugich składni
 admin-totp-remove-detail = Usuń tę aplikację uwierzytelniającą z konta administratora. Bezpieczne potwierdzenie może użyć innego zarejestrowanego składnika lub kodu odzyskiwania, jeśli aplikacja zostanie utracona.
 admin-personal-font-inter = Inter
 admin-personal-font-manrope = Manrope
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = Roboto
 admin-personal-font-open-sans = Open Sans
 admin-personal-font-jost = Jost

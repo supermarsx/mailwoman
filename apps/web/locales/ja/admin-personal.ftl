@@ -74,6 +74,7 @@ admin-totp-recovery-shared = リカバリーコードは、管理者の第二要
 admin-totp-remove-detail = この認証アプリを管理者アカウントから削除します。認証アプリを紛失した場合は、安全な確認に、別の登録済みの要素またはリカバリーコードを使えます。
 admin-personal-font-inter = インター
 admin-personal-font-manrope = マノー
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = ロボット
 admin-personal-font-open-sans = オープンなし
 admin-personal-font-jost = ジャスティン

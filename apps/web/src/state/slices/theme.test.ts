@@ -54,6 +54,16 @@ describe('theme slice', () => {
     expect(root().style.getPropertyValue('--mw-ui-font')).toBe('');
   });
 
+  it('uses the Light preset only while Noto Sans Light is selected', () => {
+    const s = createThemeSlice(ctx);
+    expect(root().style.getPropertyValue('--mw-ui-preset-font-weight')).toBe('');
+    s.setUiFont('noto-sans-light');
+    expect(root().style.getPropertyValue('--mw-ui-font')).toContain('Noto Sans Light');
+    expect(root().style.getPropertyValue('--mw-ui-preset-font-weight')).toBe('300');
+    s.setUiFont('inter');
+    expect(root().style.getPropertyValue('--mw-ui-preset-font-weight')).toBe('');
+  });
+
   it('setDensity and setLayout round-trip', () => {
     const s = createThemeSlice(ctx);
     s.setDensity('compact');

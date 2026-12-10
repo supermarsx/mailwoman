@@ -183,7 +183,7 @@ describe('boot.js first-screen downloads (t52w)', () => {
     v: 1,
     mail: ['./assets/mail-AAAA.js', './assets/shared-BBBB.js', './assets/mail-CCCC.css'],
     login: ['./assets/login-DDDD.js', './assets/login-EEEE.css'],
-    fonts: { jost: './assets/jost-latin-wght-normal-FFFF.woff2', inter: './assets/inter-latin-wght-normal-GGGG.woff2' },
+    fonts: { jost: './assets/jost-latin-wght-normal-FFFF.woff2', inter: './assets/inter-latin-wght-normal-GGGG.woff2', 'noto-sans-light': './assets/noto-sans-latin-wght-normal-NNNN.woff2' },
     packs: Object.fromEntries(LOCALES.map((l) => [l, `./assets/catalog.${l}.app-HHHH.json`])),
     sri: { './assets/mail-AAAA.js': 'sha384-mail', './assets/login-DDDD.js': 'sha384-login' },
   };
@@ -275,6 +275,12 @@ describe('boot.js first-screen downloads (t52w)', () => {
     expect(UI_FONT_SLUGS).toContain(fontSlug('"Jost", system-ui'));
   });
 
+  it('preloads the Noto Sans font file for a stored Light interface preset', () => {
+    snapshot({ ...defaultAppearance(), chosen: true }, 'dark', { font: FONT_STACKS['noto-sans-light']! });
+    page();run();
+    expect(links().filter((l)=>l.as==='font').map(l=>l.href)).toEqual(['./assets/noto-sans-latin-wght-normal-NNNN.woff2']);
+  });
+
   it.each([
     [['en-US']], [['de-AT', 'en']], [['pt']], [['pt-AO']], [['pt-BR']], [['pt-PT']], [['pt-MZ', 'de']], [['zh-TW']], [['zh-Hans-CN']], [['ja-JP']], [['es-419']],
     [['nb-NO', 'fr-CA']], [['xx']], [['uk-UA']], [['ar-EG']], [['nl-BE']], [['it-CH']], [['pl']], [['ru-RU']], [['sr-Latn', 'ru']],
@@ -326,6 +332,7 @@ describe('the boot manifest (t52w, bootManifest.ts)', () => {
     chunk('assets/login-1.js', 'login', ['assets/core-1.js'], ['assets/login-1.css']),
     { type: 'asset', fileName: 'assets/jost-latin-wght-normal-1.woff2' },
     { type: 'asset', fileName: 'assets/jost-cyrillic-wght-normal-1.woff2' },
+    { type: 'asset', fileName: 'assets/noto-sans-latin-wght-normal-1.woff2' },
     { type: 'asset', fileName: 'assets/lora-latin-wght-normal-1.woff2' },
     { type: 'asset', fileName: 'assets/catalog.pt-BR.app-1.json' },
     { type: 'asset', fileName: 'assets/catalog.pt-BR.admin-1.json' },
@@ -337,7 +344,7 @@ describe('the boot manifest (t52w, bootManifest.ts)', () => {
       v: 1,
       mail: ['./assets/mail-1.js', './assets/shared-1.js', './assets/mail-1.css', './assets/shared-1.css'],
       login: ['./assets/login-1.js', './assets/login-1.css'],
-      fonts: { jost: './assets/jost-latin-wght-normal-1.woff2' },
+      fonts: { jost: './assets/jost-latin-wght-normal-1.woff2','noto-sans-light':'./assets/noto-sans-latin-wght-normal-1.woff2' },
       packs: { 'pt-BR': './assets/catalog.pt-BR.app-1.json' },
       extraPacks: { 'pt-BR': './assets/catalog.pt-BR.extra-1.json' },
       sri: {},

@@ -67,6 +67,7 @@ cfmt-font-color = Cor
 cfmt-font-default-failed = A fonte padrão não pôde ser salva.
 
 cfmt-font-default-set = Salvo como fonte com a qual as novas mensagens começam.
+cfmt-font-profile-saved = Salvo como padrão para este tipo de mensagem.
 
 cfmt-font-dialog = Fonte…
 

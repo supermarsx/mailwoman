@@ -12,6 +12,7 @@ import { vars } from './contract.css.ts';
 
 /** The inline override the font settings write on `:root`. */
 export const UI_FONT_PROPERTY = '--mw-ui-font';
+export const UI_FONT_PRESET_WEIGHT = '--mw-ui-preset-font-weight';
 /**
  * Text colour. A pack binds text to `var(--mw-ui-text-active, <pack text>)`, so
  * with no text setting the computed value is the pack's own colour, not a
@@ -42,6 +43,6 @@ export function emittedThemeTokens(tokens: ThemeTokens): ThemeTokens {
       selection: `color-mix(in srgb, ${vars.color.accent} ${UI_SELECTION_ACCENT_PERCENT}%, ${vars.color.bg})`,
     },
     a11y: {...tokens.a11y, focusRingColor: vars.color.accent, focusRing: `0 0 0 2px ${vars.color.bg}, 0 0 0 5px ${vars.color.accent}`},
-    weight: {...tokens.weight, regular: 'var(--mw-ui-font-weight, '+tokens.weight.regular+')', medium: `var(--mw-ui-medium-weight, ${tokens.weight.medium})`, bold: `var(--mw-ui-bold-weight, ${tokens.weight.bold})`, heavy: `var(--mw-ui-heavy-weight, ${tokens.weight.heavy})`},
+    weight: {...tokens.weight, regular: `var(--mw-ui-font-weight, var(${UI_FONT_PRESET_WEIGHT}, ${tokens.weight.regular}))`, medium: `var(--mw-ui-medium-weight, ${tokens.weight.medium})`, bold: `var(--mw-ui-bold-weight, ${tokens.weight.bold})`, heavy: `var(--mw-ui-heavy-weight, ${tokens.weight.heavy})`},
     font: { ...tokens.font, ui: `var(${UI_FONT_PROPERTY}, ${tokens.font.ui})` } };
 }

@@ -1,0 +1,103 @@
+.html-code-field {
+  --html-code-line-height: 20px;
+  --html-code-padding: 8px;
+  --html-code-font: 13px/var(--html-code-line-height) ui-monospace, SFMono-Regular, Consolas, monospace;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 12rem;
+  border: var(--border-hair, 1px) solid var(--border-strong, var(--border));
+  border-radius: .375rem;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.html-code-field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.html-code-field__gutter {
+  position: relative;
+  inline-size: calc(6ch + 2 * var(--html-code-padding));
+  overflow: hidden;
+  border-inline-end: var(--border-hair, 1px) solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font: var(--html-code-font);
+  text-align: end;
+  user-select: none;
+}
+
+.html-code-field__gutter > div {
+  position: absolute;
+  inset: var(--html-code-padding) var(--html-code-padding) auto;
+}
+
+.html-code-field__entry {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+  direction: ltr;
+}
+
+.html-code-field__mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.html-code-field__mirror pre,
+.html-code-field textarea.html-code-field__input {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--html-code-padding);
+  border: 0;
+  font: var(--html-code-font);
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  tab-size: 4;
+  white-space: pre;
+  overflow-wrap: normal;
+  text-align: start;
+  text-indent: 0;
+}
+
+.html-code-field textarea.html-code-field__input,
+:root[data-appearance] .html-code-field textarea.html-code-field__input {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  min-block-size: 12rem;
+  border-radius: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  outline: 0;
+  overflow: auto;
+  resize: vertical;
+}
+
+.html-code-field__input::selection {
+  background: var(--selected-bg, var(--accent));
+  color: var(--text);
+}
+
+.html-code-field__entry--plain .html-code-field__mirror { visibility: hidden; }
+.html-code-field__entry--plain textarea.html-code-field__input,
+:root[data-appearance] .html-code-field__entry--plain textarea.html-code-field__input { color: var(--text); }
+
+.html-code-field__tag { color: light-dark(#07677f, #8bddeb); }
+.html-code-field__attribute { color: light-dark(#663598, #ceb5fa); }
+.html-code-field__value { color: light-dark(#236324, #b3e39f); }
+.html-code-field__comment { color: var(--text-dim); }
+.html-code-field__entity { color: light-dark(#945011, #ffcb94); }
+
+@media (forced-colors: active) {
+  .html-code-field__mirror { visibility: hidden; }
+  .html-code-field textarea.html-code-field__input,
+  :root[data-appearance] .html-code-field textarea.html-code-field__input { color: CanvasText; caret-color: CanvasText; }
+  .html-code-field:focus-within { outline-color: Highlight; }
+}

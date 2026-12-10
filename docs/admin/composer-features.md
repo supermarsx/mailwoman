@@ -172,7 +172,7 @@ Three more settings belong to the **Styles** group of the **Format text** tab.
 | **Custom styles per user** ([`compose.styles.maxCustom`](/admin/settings#compose.styles.maxcustom)) | The most custom styles a user keeps, 0 to 100. 0 turns **Custom styles** off | 20 | Same |
 | [`compose.styles.custom`](/admin/settings#compose.styles.custom) | A user's own styles as JSON, written by the gallery | empty | Users, through the gallery |
 
-The **Font dialog** writes its **Set as default** choice to **Default message font** ([`compose.layout.defaultFont`](/admin/settings#compose.layout.defaultfont)), which is the same setting the **Layout** tab uses.
+The **Font dialog** and the **Layout** tab save defaults for new rich-text or HTML messages or for replies and forwards, depending on which type you are editing. The plain-text font is available in **Settings**. Administrators can set and lock each [message font profile](/admin/settings#compose.layout.defaultfont) separately.
 
 ## Troubleshooting
 

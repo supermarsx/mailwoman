@@ -74,6 +74,7 @@ admin-totp-recovery-shared = تُشترك رموز الاسترداد بين ع�
 admin-totp-remove-detail = أزل تطبيق المصادقة هذا من حساب المسؤول الخاص بك. يمكن للتأكيد الآمن استخدام عامل مسجَّل آخر أو رمز استرداد إذا فُقد تطبيق المصادقة.
 admin-personal-font-inter = الـ Inter
 admin-personal-font-manrope = مانرو
+admin-personal-font-noto-sans-light = Noto Sans Light
 admin-personal-font-roboto = روبوت
 admin-personal-font-open-sans = مفتوحة بدون
 admin-personal-font-jost = يوسا

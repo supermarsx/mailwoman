@@ -22,8 +22,8 @@ function bridge(options: { opener?: object | null; openerThrows?: boolean } = {}
   const replaced: string[] = [];
   const sandboxes:string[]=[];
   const frames:Record<string,unknown>[]=[];const afters:unknown[]=[];const removed:unknown[]=[];
-  const channels:{port1:{onmessage:((event:{data:unknown})=>void)|null;start:ReturnType<typeof vi.fn>;close:ReturnType<typeof vi.fn>};port2:object}[]=[];
-  class Channel {port1={onmessage:null as ((event:{data:unknown})=>void)|null,start:vi.fn(),close:vi.fn()};port2={};constructor(){channels.push(this);}}
+  const channels:{port1:{onmessage:((event:{data:unknown})=>void)|null;start:ReturnType<typeof vi.fn>;close:ReturnType<typeof vi.fn>;postMessage:ReturnType<typeof vi.fn>};port2:object}[]=[];
+  class Channel {port1={onmessage:null as ((event:{data:unknown})=>void)|null,start:vi.fn(),close:vi.fn(),postMessage:vi.fn()};port2={};constructor(){channels.push(this);}}
   const frame = (): Record<string, unknown> => {
     const element: Record<string, unknown> = { srcdoc: '', style: {},contentWindow:{postMessage:vi.fn()},clientWidth:500,clientHeight:400,getBoundingClientRect:()=>({left:0,top:0}), setAttribute(name:string,value:string) {if(name==='sandbox')sandboxes.push(value);}, addEventListener() {},
       cloneNode: () => frame(), after(next: unknown) { afters.push(next); }, remove() { removed.push(element); }, replaceWith: (next: { srcdoc: string }) => { replaced.push(next.srcdoc); } };
@@ -38,6 +38,22 @@ function bridge(options: { opener?: object | null; openerThrows?: boolean } = {}
   return { parent, posted, replaced, send, sandboxes,frames,channels,afters,removed };
 }
 const body = (html = '<p>hi</p>') => ({ type: 'mw-reader-frame', token: TOKEN, html, revision: 1 });
+
+it('holds app-owned font bytes for the matching child revision and refuses stale or unauthorized font messages',()=>{
+ const frame=bridge();frame.send(frame.parent,body('<pre data-mw-plain-text>Plain</pre>'));
+ const font={type:'mw-reader-plain-font',token:TOKEN,revision:1,faces:[{data:new ArrayBuffer(64),unicodeRange:'U+0000-00FF'}]};
+ frame.send(frame.parent,font);
+ frame.send({}, {...font,faces:[]});
+ frame.send(frame.parent,{...font,token:'invalid',faces:[]});
+ frame.send(frame.parent,{...font,revision:2,faces:[]});
+ const child=frame.frames.at(-1)!.contentWindow as {postMessage:ReturnType<typeof vi.fn>};
+ frame.send(child,{type:'mw-reader-address-ready'},'null');
+ const init=child.postMessage.mock.calls[0]![0] as {nonce:string};
+ expect(frame.channels[0]!.port1.postMessage).toHaveBeenCalledExactlyOnceWith({type:'plain-font',nonce:init.nonce,revision:1,faces:font.faces});
+ frame.send(frame.parent,{...body(),revision:2});
+ frame.send(frame.parent,font);
+ expect(frame.channels[0]!.port1.postMessage).toHaveBeenCalledTimes(1);
+});
 
 it('forwards image progress only from the authenticated current child with consistent bounded counts',()=>{
  const frame=bridge();frame.send(frame.parent,body());

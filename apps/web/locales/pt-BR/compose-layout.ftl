@@ -317,3 +317,20 @@ mo-threading = Cabeçalhos de conversa
 mo-threading-locked = Seu administrador não permite alterar os cabeçalhos das conversas.
 
 mo-threading-none = Esta mensagem não é uma resposta, portanto não contém respostas ou referências.
+
+settings-compose-font-title = Fontes das mensagens
+settings-compose-font-help = Escolha a família, o tamanho, o estilo e a cor padrão para cada tipo de mensagem.
+settings-compose-font-new = Novas mensagens
+settings-compose-font-reply = Respostas e encaminhamentos
+settings-compose-font-plain = Escrever e ler texto simples
+settings-compose-font-reply-help = Usa a fonte das novas mensagens até você salvar uma escolha diferente.
+settings-compose-font-plain-help = Esta fonte altera a aparência do texto simples no Mailwoman. Os destinatários escolhem como exibir o texto simples no próprio aplicativo de e-mail.
+settings-compose-font-size = Tamanho (pt)
+settings-compose-font-style = Estilo
+settings-compose-font-save = Salvar fonte
+layout-font-style-regular = Regular
+layout-font-style-light = Leve
+layout-font-style-bold = Negrito
+layout-font-style-italic = Itálico
+layout-font-style-bold-italic = Negrito e itálico
+layout-font-style-light-italic = Leve e itálico

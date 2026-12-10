@@ -30,7 +30,7 @@ export interface SettingKind {
   min?: number;
   max?: number;
   values?: string[];
-  format?: 'plain' | 'slug' | 'httpsUrl' | 'httpUrl' | 'upstreamUrl' | 'email' | 'domain' | 'contact';
+  format?: 'plain' | 'composeFont' | 'slug' | 'httpsUrl' | 'httpUrl' | 'upstreamUrl' | 'email' | 'domain' | 'contact';
   maxLength?: number;
   maxItems?: number;
   locales?: string[];

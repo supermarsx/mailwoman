@@ -293,6 +293,7 @@ settings-sessions-actions = 操作
 settings-sessions-revoke-device = 退出 { $device }
 settings-font-inter = 内
 settings-font-manrope = 曼德拉
+settings-font-noto-sans-light = Noto Sans Light
 settings-font-roboto = 机器人
 settings-font-open-sans = 开放无
 settings-font-jost = 正好

@@ -28,6 +28,7 @@ import {
 } from './formatModel.ts';
 import { EFFECTS, type EffectDef, type EffectKind } from './effects.ts';
 import { FontDialog, type FontAdapter } from './FontDialog.tsx';
+import type { DefaultFontOptions } from './fontPreferences.ts';
 import { DEFAULT_SORT, type SortOptions } from './sortModel.ts';
 import './compose-format.css';
 
@@ -178,7 +179,7 @@ function ListPreview(props: { def: ListStyleDef }): JSX.Element {
   );
 }
 
-export function createFormatControls(adapter: FormatAdapter) {
+export function createFormatControls(adapter: FormatAdapter, defaults?: DefaultFontOptions) {
   void loadCatalog('compose-format');
   const ready = (): boolean => adapter.ready?.() ?? true;
   const [fontOpen, setFontOpen] = createSignal(false);
@@ -317,7 +318,7 @@ export function createFormatControls(adapter: FormatAdapter) {
     /** One dialog for both launchers and Ctrl+D. */
     fontDialog: (): JSX.Element => (
       <Feature id="format.fontDialog">
-        <Show when={fontOpen() && adapter.font}>{(font) => <FontDialog adapter={font()} onClose={() => setFontOpen(false)} />}</Show>
+        <Show when={fontOpen() && adapter.font}>{(font) => <FontDialog adapter={font()} defaultFont={defaults?.defaultFont} saveFont={defaults?.saveFont} canSaveFont={defaults?.canSaveFont} onClose={() => setFontOpen(false)} />}</Show>
       </Feature>
     ),
     openFontDialog: (): boolean => { if (!fontOn() || !adapter.font) return false; setFontOpen(true); return true; },

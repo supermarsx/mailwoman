@@ -58,7 +58,9 @@ Choose a ribbon tab to see its tools. The pin at the right end of the tab row is
 
 ### Message
 
-The ribbon opens on **Message**. Use its formatting group to choose the font and size, apply color or highlighting, change case, and add lists. The tab also has signatures, attachments, recipients, labels and importance. Labels are saved on your draft and your saved sent copy. **Message type** switches between plain text, rich text and HTML. In HTML mode, choose **Visual editor** or **HTML source** to switch views.
+The ribbon opens on **Message**. Use its formatting group to choose the font and size, apply color or highlighting, change case, and add lists. The tab also has signatures, attachments, recipients, labels and importance. Labels are saved on your draft and your saved sent copy. **Message type** switches between plain text, rich text and HTML. In HTML mode, choose **Visual editor** or **HTML source** to switch views. The source pane highlights HTML and shows line numbers. Toggle **Split preview** on the ribbon to see a live, read-only rendering alongside the source, or below it in a narrow window.
+
+Reopening an HTML draft in the same browser restores its editor view, split preview, ribbon tab, zoom, formatting marks, and reading or editing position.
 
 ### Format text
 
@@ -76,7 +78,9 @@ To attach a file, open **Attachments** and choose **Attach a file**. The same me
 
 ![The Attachments menu of the Insert tab: Attach a file, Insert account item and Attach from messages.](/screenshots/user-mailbox/compose-attach-menu.webp){.mw-crop}
 
-Open **Signature** on **Message** or **Insert** to choose any saved signature in the composing account. The menu also shows the signatures assigned to your available From identities. Choose the signature and the From address independently. Select **Manage signatures** to create or edit an account signature. See [Account settings](/user/settings/account#signatures).
+**From** lists the saved identities and variants for the mailbox you’re composing from. You can choose a profile while drafting. To send, its address must be authorized for that mailbox.
+
+Open **Signature** on **Message** or **Insert** to choose any saved signature in the composing account. The menu also shows the signatures assigned to your From profiles. Choose the signature and the From address independently. Select **Manage signatures** to create or edit an account signature. See [Account settings](/user/settings/account#signatures).
 
 ### Layout and Table layout
 

@@ -276,6 +276,7 @@ settings-sessions-actions = 操作
 settings-sessions-revoke-device = { $device }からログアウト
 settings-font-inter = インター
 settings-font-manrope = マノー
+settings-font-noto-sans-light = Noto Sans Light
 settings-font-roboto = ロボット
 settings-font-open-sans = オープンなし
 settings-font-jost = ジャスティン

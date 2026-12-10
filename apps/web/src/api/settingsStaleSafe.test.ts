@@ -48,6 +48,7 @@ describe('stale-safe settings allowlist', () => {
     'images.trustedHosts', 'images.blockedHosts', 'links.trustedSenders', 'mail.reader.allowOriginalHtml',
     'mail.reader.unsafeHtmlMode', 'mail.readReceipts', 'mail.requestReadReceipt', 'mail.openTracking', 'mail.send.maxDelayedSeconds',
     'mail.compose.checkMissingAttachment', 'dlp.enabled', 'observability.clientTiming.enabled', 'notifications.enabled',
+    'compose.layout.defaultFont', 'compose.layout.replyFont', 'compose.layout.plainTextFont', 'mail.replyAll.excludeOwnAddresses',
     'notifications.askPermission', 'assistant.enabled', 'assistant.allowSearch', 'mail.showSpam', 'mail.resumeTabs',
     'mail.smartArchive.enabled', 'offline.enabled', 'security.sessionIdleMinutes', 'signin.methods', 'twofa.required',
     'accounts.linkingEnabled', 'accounts.storeLinkedCredentials', 'appearance.customCssEnabled', 'appearance.customJsEnabled',

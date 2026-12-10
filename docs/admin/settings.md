@@ -1372,9 +1372,21 @@ Pictures larger than this many MB (1 to 50, default 10) are not placed in the me
 The size the Picture from file dialog starts with: `original`, `large` (1600 px) or `medium` (1024 px). Default `large`. Users can still pick another size per insert unless an administrator locks the default.
 
 <a id="compose.layout.defaultFont"></a>
-### Default message font (`compose.layout.defaultFont`)
+### New message font (`compose.layout.defaultFont`)
 
-Font family, size and colour a new message starts with, as family|size|#colour. Empty uses the theme font.
+The starting family, size, colour, and style for new rich-text or HTML messages. An empty value follows Mailwoman's automatic font defaults. Existing saved family, size, and colour choices still apply.
+
+<a id="compose.layout.replyFont"></a>
+### Reply and forward font (`compose.layout.replyFont`)
+
+The starting font for the text the user adds to a reply or forward. An empty value inherits the new message font. Clear **Use the new-message font** and leave all four fields automatic to use Mailwoman's automatic defaults for replies.
+
+<a id="compose.layout.plainTextFont"></a>
+### Plain-text font (`compose.layout.plainTextFont`)
+
+The font Mailwoman uses to compose and read plain text. The message carries the original plain text, so recipients use their own reader's font.
+
+Administrators can set or lock each profile independently at server or domain scope. The console edits each profile with font controls. The API accepts `family|size px|colour|style`, with optional fields and a font size from 8 to 128 CSS pixels. The controls show size in points.
 
 <a id="compose.replyTo.show"></a>
 ### Reply-To row (`compose.replyTo.show`)
@@ -4772,7 +4784,9 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="abuse.reportaddress"></a>[`abuse.reportAddress`](#abuse.reportAddress) | email address, up to 254 characters; may be unset | `null` | server, domain | `MW_ABUSE_ADDRESS` (pin) | Applied by the server. `MW_ABUSE_ADDRESS`, when set, wins. |
 | <a id="dlp.adminaddress"></a>[`dlp.adminAddress`](#dlp.adminAddress) | email address, up to 254 characters; may be unset | `null` | server | `MW_DLP_ADMIN` (pin) | Applied by the server. `MW_DLP_ADMIN`, when set, wins. |
 | [`mail.badge.headers`](#mail.badge.headers) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
-| <a id="compose.layout.defaultfont"></a>[`compose.layout.defaultFont`](#compose.layout.defaultFont) | text, up to 200 characters | `""` | server, domain, user |  | Applied by the web app only. |
+| <a id="compose.layout.defaultfont"></a>[`compose.layout.defaultFont`](#compose.layout.defaultFont) | font profile, up to 200 characters | `""` | server, domain, user |  | Applied by the web app only. |
+| <a id="compose.layout.replyfont"></a>[`compose.layout.replyFont`](#compose.layout.replyFont) | font profile, up to 200 characters | `""` | server, domain, user |  | Applied by the web app only. |
+| <a id="compose.layout.plaintextfont"></a>[`compose.layout.plainTextFont`](#compose.layout.plainTextFont) | font profile, up to 200 characters | `""` | server, domain, user |  | Applied by the web app only. |
 | <a id="compose.replyto.show"></a>[`compose.replyTo.show`](#compose.replyTo.show) | one of `auto`, `always`, `never` | `"auto"` | server, domain, user |  | Applied by the web app only. |
 | <a id="compose.replyto.allowoverride"></a>[`compose.replyTo.allowOverride`](#compose.replyTo.allowOverride) | on or off | `true` | server, domain |  | Applied by the server and the web app. |
 | <a id="compose.sentfolder.mode"></a>[`compose.sentFolder.mode`](#compose.sentFolder.mode) | one of `default`, `fixed`, `byRecipient`, `byIdentity`, `bySubjectRule` | `"default"` | server, domain, user |  | Applied by the web app only. |

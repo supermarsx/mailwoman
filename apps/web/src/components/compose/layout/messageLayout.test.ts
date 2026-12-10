@@ -44,6 +44,21 @@ it('a forward-style body without blockquote is wrapped whole', () => {
   expect(quoteStart(root('<p>a</p><p>b</p>'))).toBe(-1);
 });
 
+it('round-trips the font on authored text above a native forward without styling the original', () => {
+  const font = { family: '"Noto Sans Light", "Noto Sans", Arial, sans-serif', size: 64, color: '#315b79', style: 'light-italic' } as const;
+  const html = '<div class="mw-email-body"><p>My note</p><hr><p>From: Bob</p><div class="mw-quote-body"><p>Original</p></div></div>';
+  const joined = joinLayout({ font }, html);
+  const node = root(joined);
+  const content = node.querySelector<HTMLElement>('[data-mw-content]')!;
+  expect(content.textContent).toBe('My note');
+  expect(content.style.fontFamily).toContain('"Noto Sans Light"');
+  expect(content.style.fontSize).toBe('64px');
+  expect(content.style.fontWeight).toBe('300');
+  expect(content.style.fontStyle).toBe('italic');
+  expect(node.querySelector('.mw-quote-body')?.closest('table')).toBeNull();
+  expect(splitLayout(joined)).toEqual({ layout: { font }, html });
+});
+
 it('sanitises layouts read from a draft', () => {
   const bad = sanitiseLayout({ theme: 'evil', pageColor: 'red;background:url(x)', width: 99999, font: { family: 'a;}</style>', size: 4, color: '#GGG' }, spacing: 'huge', dir: 'up' });
   expect(bad).toEqual({});

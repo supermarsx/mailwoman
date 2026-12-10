@@ -3,6 +3,7 @@ import {createSignal} from 'solid-js';
 import {offlineVault} from '../../offline/vault.ts';
 import {uuidv7} from '../../platform/uuid.ts';
 import {isComposeLabelId} from '../../api/composeLabels.ts';
+import {clearDraftPresentation, removeDraftPresentation} from './draftPresentation.ts';
 // Local draft persistence for the universal Drafts drawer (W9).
 //
 // Composer drafts are sealed into the encrypted offline vault so a
@@ -236,12 +237,14 @@ export function saveDraft(draft: StoredDraft, options?: { allowEmpty?: boolean }
 /** Remove a draft by id (e.g. after it is sent or discarded). */
 export function deleteDraft(id: string, accountId: string | null,storageAuthority:string|null|undefined): void {
   if (!accountId||!storageAuthority) return;
+  removeDraftPresentation({accountId, storageAuthority, draftId:id});
   write(read().filter((d) => d.id !== id || d.accountId !== accountId || d.storageAuthority!==storageAuthority),{kind:'delete',id,accountId,storageAuthority});
 }
 
 /** Remove every stored draft (logout: the next person at this browser must not
  *  be offered the previous account's unsent mail). */
 export function clearDrafts(): void {
+  clearDraftPresentation();
   draftGeneration++;localRevision++;memory=[];seenLegacy=undefined;hydrating=undefined;
   schedule(async()=>{await (await offlineVault()).clear('composer-drafts');});
   try {
