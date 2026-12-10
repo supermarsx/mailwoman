@@ -23,7 +23,7 @@ use crate::{
 use sqlx::{ConnectOptions, Row};
 use std::{
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// Upper bound on rows per page and keys per acknowledgement call. Callers with
@@ -88,6 +88,7 @@ pub struct PgIndexJournalLease {
     exclusive: bool,
     started: Instant,
     last_verified: AtomicU64,
+    last_verified_wall: AtomicU64,
     lost: AtomicBool,
 }
 
@@ -110,12 +111,16 @@ impl PgIndexJournalLease {
     }
 
     pub fn recently_verified(&self) -> bool {
+        let last = self.last_verified.load(Ordering::Acquire);
+        // The monotonic clock can pause during host suspension. Recheck the
+        // session after such a pause even if little monotonic time has passed.
+        let wall_recent = wall_ms()
+            .and_then(|now| now.checked_sub(self.last_verified_wall.load(Ordering::Relaxed)))
+            .is_some_and(|age| age < LEASE_FRESHNESS_MS);
         !self.lost.load(Ordering::Acquire)
-            && self
-                .now_ms()
-                .saturating_sub(self.last_verified.load(Ordering::Acquire))
-                < LEASE_FRESHNESS_MS
-            && self.last_verified.load(Ordering::Acquire) != 0
+            && last != 0
+            && self.now_ms().saturating_sub(last) < LEASE_FRESHNESS_MS
+            && wall_recent
     }
 
     /// Validate the lifetime of the dedicated session. Pooler reassignment or
@@ -138,6 +143,7 @@ impl PgIndexJournalLease {
             ));
         }
         let started = self.now_ms();
+        let started_wall = wall_ms().unwrap_or_default();
         let matches: Result<bool, _> = journal_io(
             sqlx::query_scalar(
                 "SELECT NOT pg_is_in_recovery() AND pg_backend_pid()=$1
@@ -150,6 +156,8 @@ impl PgIndexJournalLease {
         .await;
         match matches {
             Ok(true) => {
+                self.last_verified_wall
+                    .store(started_wall, Ordering::Relaxed);
                 self.last_verified.store(started, Ordering::Release);
                 Ok(())
             }
@@ -216,6 +224,15 @@ impl PgIndexJournalLease {
     }
 }
 
+fn wall_ms() -> Option<u64> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis()
+        .try_into()
+        .ok()
+}
+
 fn encode_acknowledgement_rows(ids: &[i64]) -> Result<String, StoreError> {
     if ids.len() > MAX_INDEX_JOURNAL_BATCH || ids.iter().any(|id| *id <= 0) {
         return Err(invalid("invalid index journal acknowledgement IDs"));
@@ -268,6 +285,7 @@ impl Store {
             exclusive,
             started: Instant::now(),
             last_verified: AtomicU64::new(0),
+            last_verified_wall: AtomicU64::new(0),
             lost: AtomicBool::new(false),
         };
         // A previous engine whose connection died may still be using its last

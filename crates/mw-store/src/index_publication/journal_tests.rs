@@ -727,6 +727,11 @@ async fn postgres_acknowledges_visible_rows_only(store: &Store) {
     assert!(store.claim_pg_index_journal(true).await.is_err());
     drop((shared_a, shared_b));
     let exclusive = store.claim_pg_index_journal(true).await.unwrap();
+    exclusive.last_verified_wall.store(0, Ordering::Relaxed);
+    assert!(
+        !exclusive.recently_verified(),
+        "an old wall-clock proof is stale"
+    );
     assert!(store.claim_pg_index_journal(false).await.is_err());
     assert!(store.claim_pg_index_journal(true).await.is_err());
     exclusive.set_capture(true).await.unwrap();
