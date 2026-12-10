@@ -76,11 +76,15 @@ fn admin_v6() -> V6Config {
     }
 }
 
-async fn spawn_server() -> String {
+async fn spawn_server(sink: Option<Arc<dyn WebhookActionSink>>) -> String {
     let app = build_app_full(config(), admin_v6())
         .await
         .expect("server boots")
         .0;
+    let app = match sink {
+        Some(sink) => app.layer(axum::Extension(sink)),
+        None => app,
+    };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -148,13 +152,12 @@ fn run_rules() -> Value {
 }
 
 /// Inbound: per-webhook secret, bound account, allowed actions, timestamp window,
-/// nonce once. Ends with the process-global sink cleared.
+/// nonce once.
 #[tokio::test]
 async fn inbound_calls_are_signed_per_webhook_and_cannot_be_replayed() {
-    let server = spawn_server().await;
-    let admin = admin_client(&server).await;
     let sink = Arc::new(InMemoryWebhookActionSink::new());
-    webhooks::set_inbound_dispatcher(Some(sink.clone() as Arc<dyn WebhookActionSink>));
+    let server = spawn_server(Some(sink.clone())).await;
+    let admin = admin_client(&server).await;
 
     let made: Value = admin
         .post(format!("{server}/admin/webhooks"))
@@ -302,15 +305,13 @@ async fn inbound_calls_are_signed_per_webhook_and_cannot_be_replayed() {
     )
     .await;
     assert_eq!(s, 401, "a deleted webhook accepts nothing");
-
-    webhooks::set_inbound_dispatcher(None);
 }
 
 /// Admin: outbound URLs go through the egress gate at registration; list hides
 /// secrets and carries an etag; a stale If-Match is 412; writes are audited.
 #[tokio::test]
 async fn admin_registration_checks_the_url_and_audits() {
-    let server = spawn_server().await;
+    let server = spawn_server(None).await;
     let admin = admin_client(&server).await;
 
     // Not signed in: 401.

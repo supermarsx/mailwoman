@@ -9,7 +9,7 @@
 //! later returns, including an authentication rejection, is final for that
 //! attempt: credentials are never replayed to a second backend.
 //!
-//! Health is process-local. A backend that failed its check is moved behind the
+//! Health is local to the store, login domain and protocol. A backend that failed its check is moved behind the
 //! healthy ones for a backoff that doubles per consecutive failure (30 s up to
 //! 15 min). When the backoff of the selected backend ends it is tried first
 //! again, and one success clears its record, so connections return to it.
@@ -36,19 +36,30 @@ struct Health {
     failures: u32,
     down_until: Instant,
 }
-static HEALTH: OnceLock<Mutex<HashMap<String, Health>>> = OnceLock::new();
-fn health() -> &'static Mutex<HashMap<String, Health>> {
+#[derive(Clone, Copy)]
+pub(crate) struct BackendScope<'a> {
+    pub store: uuid::Uuid,
+    pub domain: &'a str,
+    pub protocol: &'a str,
+}
+
+type HealthKey = (uuid::Uuid, String, String, String, u16);
+static HEALTH: OnceLock<Mutex<HashMap<HealthKey, Health>>> = OnceLock::new();
+
+fn health() -> &'static Mutex<HashMap<HealthKey, Health>> {
     HEALTH.get_or_init(Default::default)
 }
-fn key(endpoint: &Endpoint) -> String {
-    format!(
-        "{}:{}",
+fn key(scope: BackendScope<'_>, endpoint: &Endpoint) -> HealthKey {
+    (
+        scope.store,
+        scope.domain.to_owned(),
+        scope.protocol.to_owned(),
         endpoint
             .host
             .trim_matches(['[', ']'])
             .trim_end_matches('.')
             .to_ascii_lowercase(),
-        endpoint.port
+        endpoint.port,
     )
 }
 
@@ -57,17 +68,17 @@ pub(crate) fn backoff(failures: u32) -> Duration {
     BASE_BACKOFF.saturating_mul(1u32 << shift).min(MAX_BACKOFF)
 }
 
-fn in_backoff(endpoint: &Endpoint, now: Instant) -> bool {
+fn in_backoff(scope: BackendScope<'_>, endpoint: &Endpoint, now: Instant) -> bool {
     health()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get(&key(endpoint))
+        .get(&key(scope, endpoint))
         .is_some_and(|h| h.down_until > now)
 }
-fn mark_down(endpoint: &Endpoint, now: Instant) {
+fn mark_down(scope: BackendScope<'_>, endpoint: &Endpoint, now: Instant) {
     let mut all = health().lock().unwrap_or_else(|e| e.into_inner());
     all.retain(|_, h| h.down_until + MAX_BACKOFF > now);
-    let k = key(endpoint);
+    let k = key(scope, endpoint);
     if all.len() >= MAX_TRACKED && !all.contains_key(&k) {
         return;
     }
@@ -79,18 +90,18 @@ fn mark_down(endpoint: &Endpoint, now: Instant) {
     entry.down_until = now + backoff(entry.failures);
 }
 /// Returns whether the backend had a failure record (it was down).
-fn mark_up(endpoint: &Endpoint) -> bool {
+fn mark_up(scope: BackendScope<'_>, endpoint: &Endpoint) -> bool {
     health()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .remove(&key(endpoint))
+        .remove(&key(scope, endpoint))
         .is_some()
 }
 
 /// Candidate order: healthy backends in configured order, then those in backoff.
-pub(crate) fn order(chain: &[(String, Endpoint)], now: Instant) -> Vec<usize> {
+fn order(scope: BackendScope<'_>, chain: &[(String, Endpoint)], now: Instant) -> Vec<usize> {
     let (healthy, resting): (Vec<usize>, Vec<usize>) =
-        (0..chain.len()).partition(|&i| !in_backoff(&chain[i].1, now));
+        (0..chain.len()).partition(|&i| !in_backoff(scope, &chain[i].1, now));
     healthy
         .into_iter()
         .chain(resting)
@@ -121,7 +132,7 @@ pub(crate) struct Chosen<T> {
 /// Walk `chain` with the credential-free `check`. `domain` and backend IDs are
 /// written to the operations log (Admin > Application logs); hosts are not.
 pub(crate) async fn choose<T, F, Fut>(
-    domain: &str,
+    scope: BackendScope<'_>,
     chain: &[(String, Endpoint)],
     check: F,
 ) -> Result<Chosen<T>, LoginFailure>
@@ -131,11 +142,12 @@ where
 {
     let mut last = LoginFailure::new(LoginFailureReason::NotConfigured);
     let mut failed: Option<(usize, LoginFailureReason)> = None;
-    for index in order(chain, Instant::now()) {
+    let domain = scope.domain;
+    for index in order(scope, chain, Instant::now()) {
         let (id, endpoint) = &chain[index];
         match check(endpoint.clone()).await {
             Ok(value) => {
-                let recovered = mark_up(endpoint);
+                let recovered = mark_up(scope, endpoint);
                 if let Some((from, reason)) = failed {
                     tracing::warn!(
                         target: "mailwoman::backend_failover",
@@ -171,7 +183,7 @@ where
                 if !allows_failover(failure.reason) {
                     return Err(failure);
                 }
-                mark_down(endpoint, Instant::now());
+                mark_down(scope, endpoint, Instant::now());
                 if failed.is_none() {
                     failed = Some((index, failure.reason));
                 }
@@ -220,13 +232,20 @@ mod tests {
         io::Error::new(io::ErrorKind::ConnectionRefused, "refused")
     }
 
-    // Each test uses its own host names; the health map is process-wide.
+    fn scope() -> BackendScope<'static> {
+        BackendScope {
+            store: uuid::Uuid::new_v4(),
+            domain: "example.test",
+            protocol: "imap",
+        }
+    }
+
     #[tokio::test]
     async fn a_dead_selected_backend_fails_over_to_the_next() {
         let chain = chain(&["a1.fo.test", "b1.fo.test", "c1.fo.test"]);
         let checked = Arc::new(Mutex::new(Vec::new()));
         let seen = checked.clone();
-        let chosen = choose("example.test", &chain, move |e: Endpoint| {
+        let chosen = choose(scope(), &chain, move |e: Endpoint| {
             seen.lock().unwrap().push(e.host.clone());
             async move {
                 if e.host.starts_with("a1") {
@@ -251,7 +270,7 @@ mod tests {
             ))
         };
         let chain1 = chain(&["a2.fo.test", "b2.fo.test"]);
-        let chosen = choose("example.test", &chain1, move |e: Endpoint| async move {
+        let chosen = choose(scope(), &chain1, move |e: Endpoint| async move {
             if e.host.starts_with("a2") {
                 Err(tls())
             } else {
@@ -265,7 +284,7 @@ mod tests {
         let chain2 = chain(&["a3.fo.test", "b3.fo.test"]);
         let calls = Arc::new(AtomicUsize::new(0));
         let n = calls.clone();
-        let error = choose("example.test", &chain2, move |_e: Endpoint| {
+        let error = choose(scope(), &chain2, move |_e: Endpoint| {
             n.fetch_add(1, Ordering::SeqCst);
             async {
                 Err::<(), _>(io::Error::new(
@@ -293,22 +312,31 @@ mod tests {
     async fn backoff_moves_a_failed_backend_back_and_success_returns_to_it() {
         let chain = chain(&["a4.fo.test", "b4.fo.test"]);
         let now = Instant::now();
-        assert_eq!(order(&chain, now), [0, 1]);
-        mark_down(&chain[0].1, now);
-        assert_eq!(order(&chain, now), [1, 0], "resting backend goes last");
+        let scope = scope();
+        assert_eq!(order(scope, &chain, now), [0, 1]);
+        mark_down(scope, &chain[0].1, now);
         assert_eq!(
-            order(&chain, now + backoff(1) + Duration::from_millis(1)),
+            order(scope, &chain, now),
+            [1, 0],
+            "resting backend goes last"
+        );
+        assert_eq!(
+            order(scope, &chain, now + backoff(1) + Duration::from_millis(1)),
             [0, 1],
             "after its backoff the selected backend is first again"
         );
-        mark_down(&chain[0].1, now);
+        mark_down(scope, &chain[0].1, now);
         assert_eq!(
-            health().lock().unwrap()[&key(&chain[0].1)].failures,
+            health().lock().unwrap()[&key(scope, &chain[0].1)].failures,
             2,
             "consecutive failures lengthen the backoff"
         );
-        assert!(mark_up(&chain[0].1));
-        assert_eq!(order(&chain, now), [0, 1], "one success clears the record");
+        assert!(mark_up(scope, &chain[0].1));
+        assert_eq!(
+            order(scope, &chain, now),
+            [0, 1],
+            "one success clears the record"
+        );
         assert_eq!(backoff(1), Duration::from_secs(30));
         assert_eq!(backoff(2), Duration::from_secs(60));
         assert_eq!(backoff(40), MAX_BACKOFF);
@@ -317,6 +345,7 @@ mod tests {
     #[tokio::test]
     async fn connections_return_to_the_selected_backend_once_its_backoff_ends() {
         let chain = chain(&["a6.fo.test", "b6.fo.test"]);
+        let scope = scope();
         let down = Arc::new(AtomicUsize::new(1));
         let check = |down: Arc<AtomicUsize>| {
             move |e: Endpoint| {
@@ -330,14 +359,10 @@ mod tests {
                 }
             }
         };
-        let first = choose("example.test", &chain, check(down.clone()))
-            .await
-            .unwrap();
+        let first = choose(scope, &chain, check(down.clone())).await.unwrap();
         assert_eq!(first.index, 1, "dead selected backend: fallback used");
         down.store(0, Ordering::SeqCst);
-        let resting = choose("example.test", &chain, check(down.clone()))
-            .await
-            .unwrap();
+        let resting = choose(scope, &chain, check(down.clone())).await.unwrap();
         assert_eq!(
             resting.index, 1,
             "still resting: the fallback is checked first"
@@ -346,14 +371,17 @@ mod tests {
         health()
             .lock()
             .unwrap()
-            .get_mut(&key(&chain[0].1))
+            .get_mut(&key(scope, &chain[0].1))
             .unwrap()
             .down_until = Instant::now();
-        let back = choose("example.test", &chain, check(down.clone()))
-            .await
-            .unwrap();
+        let back = choose(scope, &chain, check(down.clone())).await.unwrap();
         assert_eq!(back.index, 0, "sticky return to the selected backend");
-        assert!(!health().lock().unwrap().contains_key(&key(&chain[0].1)));
+        assert!(
+            !health()
+                .lock()
+                .unwrap()
+                .contains_key(&key(scope, &chain[0].1))
+        );
     }
 
     #[tokio::test]
@@ -362,7 +390,7 @@ mod tests {
         long.push(("d5".into(), endpoint("d5.fo.test")));
         let calls = Arc::new(AtomicUsize::new(0));
         let n = calls.clone();
-        let error = choose("example.test", &long, move |_e: Endpoint| {
+        let error = choose(scope(), &long, move |_e: Endpoint| {
             n.fetch_add(1, Ordering::SeqCst);
             async { Err::<(), _>(refused()) }
         })
@@ -370,5 +398,29 @@ mod tests {
         .unwrap_err();
         assert_eq!(error.reason, LoginFailureReason::Connect);
         assert_eq!(calls.load(Ordering::SeqCst), MAX_BACKENDS);
+    }
+
+    #[test]
+    fn a_shared_endpoint_has_independent_failover_backoff() {
+        let chain = chain(&["primary.fo.test", "backup.fo.test"]);
+        let primary = scope();
+        let now = Instant::now();
+        mark_down(primary, &chain[0].1, now);
+        assert_eq!(order(primary, &chain, now), [1, 0]);
+        for other in [
+            scope(),
+            BackendScope {
+                domain: "another.test",
+                ..primary
+            },
+            BackendScope {
+                protocol: "pop3",
+                ..primary
+            },
+        ] {
+            assert_eq!(order(other, &chain, now), [0, 1]);
+            assert!(!mark_up(other, &chain[0].1));
+        }
+        assert_eq!(order(primary, &chain, now), [1, 0]);
     }
 }

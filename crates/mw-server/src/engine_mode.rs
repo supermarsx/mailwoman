@@ -1052,7 +1052,11 @@ async fn resolve_domain_transports(
             }
             let (domain, plan) = (&domain, &plan);
             let chosen = crate::domain_selection::failover::choose(
-                domain,
+                crate::domain_selection::failover::BackendScope {
+                    store: store.instance_id(),
+                    domain,
+                    protocol,
+                },
                 &chain,
                 move |candidate| async move {
                     let resolved = crate::domain_security::resolve_endpoint(

@@ -24,7 +24,7 @@ use serde_json::json;
 
 use mw_server::webhooks::{
     self, InMemoryWebhookActionSink, NONCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER,
-    WEBHOOK_ID_HEADER, WebhookActionSink, set_inbound_dispatcher,
+    WEBHOOK_ID_HEADER, WebhookActionSink,
 };
 use mw_server::{AppConfig, build_app};
 use mw_store::{ServerKey, Store};
@@ -36,7 +36,7 @@ const KEY_HEX: &str = "16a5e2e0b1c4d3f2a1b0c9d8e7f6a5b416a5e2e0b1c4d3f2a1b0c9d8e
 mod common;
 use common::test_db;
 
-async fn spawn_server() -> (String, String) {
+async fn spawn_server(sink: Arc<dyn WebhookActionSink>) -> (String, String) {
     let base = test_db::unique_dir("mw-t16-routes");
     let db_path = base.join("mw.db").to_string_lossy().into_owned();
     let web = base.join("web");
@@ -55,7 +55,10 @@ async fn spawn_server() -> (String, String) {
         hardening: mw_server::HardeningConfig::default(),
         security: mw_server::SecurityConfig::default(),
     };
-    let app = build_app(config).await.unwrap();
+    let app = build_app(config)
+        .await
+        .unwrap()
+        .layer(axum::Extension(sink));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -68,9 +71,10 @@ async fn spawn_server() -> (String, String) {
 
 #[tokio::test]
 async fn inbound_webhook_fires_the_wired_action_sink() {
-    // The inbound dispatcher is process-global; this test owns it, so run it
-    // single-threaded (the conformance job passes --test-threads=1).
-    let (base, db_path) = spawn_server().await;
+    let sink = Arc::new(InMemoryWebhookActionSink::new());
+    let (base, db_path) = spawn_server(sink.clone()).await;
+    let unrelated_sink = Arc::new(InMemoryWebhookActionSink::new());
+    let (unrelated_base, _) = spawn_server(unrelated_sink.clone()).await;
 
     let secret = b"t16-inbound-secret".to_vec();
     let store = Store::open(&db_path, ServerKey::from_hex(KEY_HEX).unwrap())
@@ -88,8 +92,6 @@ async fn inbound_webhook_fires_the_wired_action_sink() {
         )
         .await
         .unwrap();
-    let sink = Arc::new(InMemoryWebhookActionSink::new());
-    set_inbound_dispatcher(Some(sink.clone() as Arc<dyn WebhookActionSink>));
 
     let payload = json!({
         "account": "alice@example.org",
@@ -136,6 +138,18 @@ async fn inbound_webhook_fires_the_wired_action_sink() {
     assert_eq!(fired.len(), 1, "exactly one action fired");
     assert_eq!(fired[0].0, "alice@example.org", "for the right account");
 
+    let wrong_instance = c
+        .post(format!("{unrelated_base}/api/webhooks/inbound"))
+        .header(WEBHOOK_ID_HEADER, "whin_t16")
+        .header(TIMESTAMP_HEADER, &ts)
+        .header(NONCE_HEADER, nonce)
+        .header(SIGNATURE_HEADER, &signature)
+        .body(body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong_instance.status(), 401);
+
     // A BAD signature is refused (never reaches the sink).
     let bad = c
         .post(format!("{base}/api/webhooks/inbound"))
@@ -155,8 +169,7 @@ async fn inbound_webhook_fires_the_wired_action_sink() {
         "the rejected call did not fire the sink"
     );
 
-    // Clean up the process-global wiring for any peer test.
-    set_inbound_dispatcher(None);
+    assert!(unrelated_sink.dispatched().is_empty());
 }
 
 // ── W7: the MSG (CFB) + DOCX (OOXML) export transform the route serves ────────

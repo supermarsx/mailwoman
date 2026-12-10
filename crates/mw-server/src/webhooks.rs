@@ -51,7 +51,7 @@ use async_trait::async_trait;
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::{Extension, Path as UrlPath, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -614,18 +614,6 @@ fn reject_legacy_inbound_secret_with(is_set: impl Fn(&str) -> bool) -> anyhow::R
     Ok(())
 }
 
-/// The dispatcher that runs an inbound webhook's action against the engine. `None`
-/// (the default, and proxy mode) → an authenticated call is answered `202
-/// {"dispatched": false}`. The engine-backed sink is injected at mount.
-static INBOUND_SINK: std::sync::RwLock<Option<Arc<dyn WebhookActionSink>>> =
-    std::sync::RwLock::new(None);
-
-/// Install (or clear) the inbound-action dispatcher. The mount injects an
-/// engine-backed [`WebhookActionSink`]; tests install an in-memory double.
-pub fn set_inbound_dispatcher(sink: Option<Arc<dyn WebhookActionSink>>) {
-    *INBOUND_SINK.write().expect("inbound sink lock") = sink;
-}
-
 /// The minimal envelope an inbound `run_rules` action evaluates the account's stored
 /// mail rules against. Only header-shaped fields — never a full body dump in a log.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
@@ -859,6 +847,7 @@ fn error_json(status: StatusCode, error: &str) -> Response {
 /// run; `502` the dispatcher failed; `202` otherwise, with the opaque fired count.
 pub(crate) async fn inbound_webhook(
     State(state): State<AppState>,
+    sink: Option<Extension<Arc<dyn WebhookActionSink>>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -917,8 +906,7 @@ pub(crate) async fn inbound_webhook(
         tracing::warn!("inbound webhook {} last-used update failed: {e}", hook.id);
     }
 
-    let sink = INBOUND_SINK.read().expect("inbound sink lock").clone();
-    let Some(sink) = sink else {
+    let Some(Extension(sink)) = sink else {
         // Authenticated + parsed, but no engine dispatcher (proxy mode).
         metrics::counter!("mw_webhook_inbound_total", "result" => "no_dispatcher").increment(1);
         return (StatusCode::ACCEPTED, Json(json!({ "dispatched": false }))).into_response();
@@ -948,8 +936,12 @@ pub(crate) async fn inbound_webhook(
 
 /// The inbound endpoint, merged by `lib.rs`. The admin routes are registered
 /// through the admin registry ([`register_admin`]).
-pub(crate) fn router() -> Router<AppState> {
-    Router::new().route("/api/webhooks/inbound", post(inbound_webhook))
+pub(crate) fn router(sink: Option<Arc<dyn WebhookActionSink>>) -> Router<AppState> {
+    let inbound = Router::new().route("/api/webhooks/inbound", post(inbound_webhook));
+    match sink {
+        Some(sink) => inbound.layer(Extension(sink)),
+        None => inbound,
+    }
 }
 
 /// The admin webhook routes, registered by `admin_router::endpoints`:

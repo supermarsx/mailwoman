@@ -1438,17 +1438,6 @@ async fn build_app_inner(
     }
     telemetry_config::record_active(obs.telemetry.clone());
     errors::set_error_config(errors::ErrorConfig::from_env());
-    // A5 (t16 e10, e9 handoff): inject the engine-backed inbound-webhook action sink,
-    // mirroring the outbound `WebhookRegistryAdapter` wiring above. Until this is set
-    // the inbound endpoint authenticates but returns `202 {dispatched:false}`. Engine
-    // mode only (the sink evaluates stored rules / applies JMAP mutations through the
-    // engine); proxy mode has no engine, so inbound stays a no-op there.
-    if let Some(engine) = &engine {
-        webhooks::set_inbound_dispatcher(Some(Arc::new(EngineWebhookActionSink {
-            engine: Arc::downgrade(engine),
-        })));
-    }
-
     // Engine wiring (plan §3 e10): attach the layered cache, the zero-access
     // posture source (0007 `zeroaccess_accounts`), and the audit/webhook feed.
     // Inert in proxy mode (no engine) — the default path is byte-unchanged.
@@ -1780,6 +1769,11 @@ fn router(
         .merge(ui_plugins::ui_plugins_router())
         .merge(masked::masked_router());
 
+    let inbound_actions = state.engine.as_ref().map(|engine| {
+        Arc::new(EngineWebhookActionSink {
+            engine: Arc::downgrade(engine),
+        }) as Arc<dyn webhooks::WebhookActionSink>
+    });
     // t32-e24a: every admin route registered with a capability.
     let mut v6 = admin_routes
         .merge(oauth::routes())
@@ -1790,7 +1784,7 @@ fn router(
         .merge(t10_routes)
         .route("/metrics", get(observability::metrics))
         .route("/errors", post(errors::report_error))
-        .merge(webhooks::router());
+        .merge(webhooks::router(inbound_actions));
     if let Some(mcp) = mcp_router {
         // The MCP router is a self-contained `Router<()>` (its own `Arc<McpServer>`
         // state); mount it as a service so it need not share `AppState`. The e11b
@@ -2116,7 +2110,7 @@ fn router(
 
 /// Drives an authenticated inbound webhook's mapped action against the real engine
 /// (the parallel of the outbound [`stores_v6::WebhookRegistryAdapter`]). Installed at
-/// boot in engine mode via [`webhooks::set_inbound_dispatcher`].
+/// boot in engine mode on the same router that authenticates the webhook.
 ///
 ///   * [`InboundAction::RunRules`] re-evaluates the account's stored GUI/Sieve rules
 ///     ([`Engine::get_rules`] + [`mw_sieve::evaluate_all`]) against the supplied
@@ -2129,8 +2123,6 @@ fn router(
 ///     (`Copy`/`Forward`/`ReplyTemplate`/`Notify`/`Stop`) are recognized as a no-op
 ///     (`fired: 0`), mirroring the engine's own ingest-time rule application.
 struct EngineWebhookActionSink {
-    /// Weak: the sink lives in a process-wide slot, so a strong reference kept
-    /// the last app's engine (and its store) alive after that app was dropped.
     engine: std::sync::Weak<Engine>,
 }
 

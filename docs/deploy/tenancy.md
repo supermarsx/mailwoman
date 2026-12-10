@@ -43,3 +43,9 @@ Back up each state directory with its own backup destination and recipient. Supp
 ## Shared deployments
 
 A single installation can serve several mail domains and delegate some administration by domain. These controls are intended for domains administered within the same trust boundary. Use dedicated stacks for organizations that require isolated data and independent administrators. See [Domains](../admin/domains.md) and [Scaling and high availability](scaling.md).
+
+### Shared-tenant isolation requirements
+
+Shared-tenant support requires a stable tenant ID independent of domain aliases and domain deletion or recreation. The verified public origin must bind each request to a tenant before authentication. Sessions, mail account IDs, directory and provisioning records, and service credentials must carry the same tenant ID. A tenant administrator's authority must derive from that binding on every request.
+
+The same boundary must extend to linked accounts and background work, including caches, search and upload storage, upstream sync, internal and external events, audit and export, and backup and restore. Qualification must show that two tenants can use the same local account and resource IDs and that changing an alias, replaying an old token, or reassigning a worker cannot expose the other tenant's data.
