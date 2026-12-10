@@ -36,7 +36,7 @@ links to its SPEC section and owner as work begins.
 
 **Update (release 26.10):** the deferred-spec tail below shipped — additively, over the
 frozen V7 surfaces — in the rolling `26.10` release. See the `26.10` entry in
-`VERSIONING.md` for the full changelog and the two non-blocking follow-ups.
+`versioning.md` for the full changelog and the two non-blocking follow-ups.
 
 - [x] **UI-plugin (TypeScript sandboxed) tier** (§22.2) — **shipped in 26.10**: approved
       plugins render in an opaque-origin `<iframe sandbox="allow-scripts">` (no

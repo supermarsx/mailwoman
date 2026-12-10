@@ -1,6 +1,6 @@
 # cargo-mutants configuration — mutation testing (SPEC §25), added in 26.19 (t19-e14).
 #
-# SPEC.md:1481-1482 asks for mutation testing on `mw-crypto`, `mw-sanitize` and
+# spec.md:1481-1482 asks for mutation testing on `mw-crypto`, `mw-sanitize` and
 # `mw-export`. This file is the scope of record; `.github/workflows/mutants.yml`
 # runs it nightly and non-blocking. Rationale, cost, and what to do with a
 # surviving mutant: docs/testing/mutation.md.
@@ -36,7 +36,7 @@ exclude_globs = [
 
 # ── Test invocation ──────────────────────────────────────────────────────────
 # `--test-threads=1` is the repo's canonical gate (see `.cargo/config.toml`'s
-# `gate` alias and VERSIONING.md). Mutation testing re-runs a suite hundreds of
+# `gate` alias and versioning.md). Mutation testing re-runs a suite hundreds of
 # times, so a flake rate that is tolerable once becomes a stream of
 # unattributable "caught" results here. Kept single-threaded for the same reason
 # the release gate is.

@@ -128,7 +128,7 @@ fn facade_router_serves_complete_source_bound_build_inventory_policy_and_head() 
                         "attachment; filename=SECURITY.md"
                     );
                     let policy = to_bytes(response.into_body(), 512 * 1024).await.unwrap();
-                    assert_eq!(&policy[..], include_bytes!("../../../SECURITY.md"));
+                    assert_eq!(&policy[..], include_bytes!("../../../security.md"));
                     assert_eq!(facts["securityPolicySha256"], sha(&policy));
 
                     let response = router

@@ -133,10 +133,10 @@ and can replace a themed deployment after an unrelated app commit.
 
 ## Project-level
 
-- [`../SPEC.md`](https://github.com/supermarsx/mailwoman/blob/master/SPEC.md) — the product and architecture specification,
+- [`../spec.md`](https://github.com/supermarsx/mailwoman/blob/master/spec.md) — the product and architecture specification,
   including what is **cut** or **specced-not-built**, which it says out loud.
-- [`../VERSIONING.md`](https://github.com/supermarsx/mailwoman/blob/master/VERSIONING.md) — the rolling `YY.N` scheme and the
+- [`../versioning.md`](https://github.com/supermarsx/mailwoman/blob/master/versioning.md) — the rolling `YY.N` scheme and the
   **release history**, where each entry records what a release was believed to
   deliver at the time, with later corrections appended rather than rewritten.
-- [`../SECURITY.md`](https://github.com/supermarsx/mailwoman/blob/master/SECURITY.md) — reporting a vulnerability.
+- [`../security.md`](https://github.com/supermarsx/mailwoman/blob/master/security.md) — reporting a vulnerability.
 - [Engineering history notes](./ROADMAP-1.0.md).

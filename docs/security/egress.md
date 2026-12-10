@@ -224,7 +224,7 @@ files). Signing out or revoking the session invalidates its tokens.
 ## Reporting
 
 Security contact and disclosure policy:
-[SECURITY.md](https://github.com/supermarsx/mailwoman/blob/master/SECURITY.md).
+[security.md](https://github.com/supermarsx/mailwoman/blob/master/security.md).
 
 ## Related
 

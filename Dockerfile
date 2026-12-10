@@ -70,7 +70,7 @@ RUN find dist/pdfjs -type f ! -name '*.gz' ! -name '*.br' -delete \
 # Both build stages need every workspace manifest, even for unselected members.
 # ---------------------------------------------------------------------------
 FROM scratch AS rust-source
-COPY Cargo.toml Cargo.lock rust-toolchain.toml SECURITY.md /src/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml security.md /src/
 COPY .cargo /src/.cargo
 COPY vendor /src/vendor
 COPY crates /src/crates

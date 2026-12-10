@@ -49,9 +49,9 @@ export default defineConfig({
    {text:'Project',items:[
     {text:'Documentation map',link:'/README'},
     {text:'Engineering practices',link:'/engineering-practices'},
-    {text:'Specification (SPEC.md)',link:`${repo}/blob/master/SPEC.md`},
-    {text:'Versioning & releases',link:`${repo}/blob/master/VERSIONING.md`},
-    {text:'Security policy',link:`${repo}/blob/master/SECURITY.md`},
+    {text:'Specification (spec.md)',link:`${repo}/blob/master/spec.md`},
+    {text:'Versioning & releases',link:`${repo}/blob/master/versioning.md`},
+    {text:'Security policy',link:`${repo}/blob/master/security.md`},
    ]},
   ],
   sidebar,

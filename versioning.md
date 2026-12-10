@@ -380,9 +380,9 @@ already-tagged release (`26.1.1`); normal forward progress increments `N`
   `delete_account_message_embeddings` remains an operator escape hatch with no caller, because there
   is no account-disconnect path in the tree to hang it on.
 
-  **Docs and claims.** SPEC, the deployment docs and `SECURITY.md` were reconciled against the code
+  **Docs and claims.** SPEC, the deployment docs and `security.md` were reconciled against the code
   rather than against the lane reports, a new operator reverse-proxy page was written, and three
-  source comments that asserted behaviour the code does not have were corrected. `SECURITY.md`'s
+  source comments that asserted behaviour the code does not have were corrected. `security.md`'s
   honest-boundaries section still said OIDC/SAML SSO was "not built" while `crates/mw-sso` ships both
   — wrong in the safe direction, but a boundaries section that is wrong at all devalues every line in
   it. Seven ledger rows were judged to need **implementing rather than correcting** and are carried

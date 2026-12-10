@@ -44,7 +44,7 @@ control.
 
 ## Supported versions
 
-Mailwoman uses a **rolling `YY.N`** version scheme (`VERSIONING.md`): `YY` is the year and
+Mailwoman uses a **rolling `YY.N`** version scheme (`versioning.md`): `YY` is the year and
 `N` increments per release, resetting each year. There is no long-term-support branch — the
 project is developed in the open and moves forward on the rolling line.
 
@@ -56,11 +56,11 @@ project is developed in the open and moves forward on the rolling line.
 The supported version is deliberately **not** restated as a number here. This row
 previously named a fixed baseline (`26.8.0`) and had been stale for ten releases —
 which is the same failure mode this file's *Honest scope boundaries* section exists
-to avoid. The authoritative list of tags is `VERSIONING.md`; the newest one is the
+to avoid. The authoritative list of tags is `versioning.md`; the newest one is the
 supported one.
 
 Security fixes are applied to the current rolling line; users on older releases should
-upgrade. (Note: SPEC §27 refers to a "1.0" maturity milestone; per `VERSIONING.md` and the
+upgrade. (Note: SPEC §27 refers to a "1.0" maturity milestone; per `versioning.md` and the
 1.0 hardening plan, "1.0" is a maturity label on the rolling line — the actual release tag
 remains rolling `YY.N` unless a documented scheme change is adopted.)
 

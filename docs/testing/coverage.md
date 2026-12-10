@@ -170,7 +170,7 @@ Two places to edit a floor would guarantee they disagree.
 
 A whole-workspace instrumented pass is exactly the shape that trips this repo's
 known `_sqlx_migrations` cross-binary flake, and `--test-threads=1` is already
-the canonical release gate (see `VERSIONING.md` / the 26.18 notes). Running
+the canonical release gate (see `versioning.md` / the 26.18 notes). Running
 single-threaded here is slower but correct, and it means the coverage workflow
 does not depend on the separate test-isolation work landing first.
 

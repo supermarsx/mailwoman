@@ -81,7 +81,7 @@ fn produce() -> anyhow::Result<ProductBuildInfo> {
     );
     let lock = fs::read(root.join("Cargo.lock"))?;
     let pnpm = fs::read(root.join("apps/web/pnpm-lock.yaml")).ok();
-    let policy = fs::read(root.join("SECURITY.md"))?;
+    let policy = fs::read(root.join("security.md"))?;
     let target = actual_test_target()?;
     let epoch = std::env::var("SOURCE_DATE_EPOCH").ok();
     let support = std::env::var("MW_PRODUCT_SUPPORT_UNTIL").ok();

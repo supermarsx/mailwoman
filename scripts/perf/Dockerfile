@@ -4,7 +4,7 @@
 ARG MW_BUILD_REVISION
 ARG MW_BUILD_RELEASE_TAG=
 FROM scratch AS rust-source
-COPY Cargo.toml Cargo.lock rust-toolchain.toml SECURITY.md /src/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml security.md /src/
 COPY .cargo /src/.cargo
 COPY vendor /src/vendor
 COPY crates /src/crates

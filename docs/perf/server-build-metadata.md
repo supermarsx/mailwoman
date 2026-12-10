@@ -5,7 +5,7 @@ Status: source prototype. No compiler, runtime or build-speed result is claimed.
 `mw-server` retains its package name, `mw_server` public host API, `mailwoman`
 binary and integration-test directory. Its library target is now the small
 `src/facade.rs`. It owns the revision-sensitive build script and compiled public
-metadata, backend workspace inventory and SECURITY.md bytes.
+metadata, backend workspace inventory and security.md bytes.
 
 `mw-server-core` compiles the existing `crates/mw-server/src/lib.rs` and modules
 through an explicit library path. Source files stay in place, so later security
@@ -92,7 +92,7 @@ Capture all core/facade/binary timing units. Renaming the old large unit does no
 remove cold compiler work and is not a speedup. Use the same source, jobs,
 toolchain, features, inputs and codegen flags for matched builds, with other
 compilers/load stopped. Record cold work, a repeat, and the same small handler
-edit. Separately change only the frontend lock, SECURITY.md or revision in an
+edit. Separately change only the frontend lock, security.md or revision in an
 owned checkout: actual Cargo artifacts must show core reuse while the served
 metadata/hash changes correctly. A lock change that changes effective dependency
 versions, or a package-version/compiler/profile change, can legitimately rebuild

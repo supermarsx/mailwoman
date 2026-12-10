@@ -182,7 +182,7 @@ not a dependency), Dovecot/Greenmail, the mock AI assistant endpoint.
 
 ## 7. Honest scope boundaries (do not audit as shipped)
 
-Recorded here and in [`SECURITY.md`](https://github.com/supermarsx/mailwoman/blob/master/SECURITY.md) / orchestration state so an
+Recorded here and in [`security.md`](https://github.com/supermarsx/mailwoman/blob/master/security.md) / orchestration state so an
 auditor does not mistake groundwork for a guarantee:
 
 - **Zero-access protects data at rest, not a malicious active proxying server.**

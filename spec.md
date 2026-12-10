@@ -154,7 +154,7 @@ that scale before 1.0 (see §2).
   ever stretches that far) Google CASA assessment for a shared Gmail OAuth
   client (§28.6). Budget items the project can't fund simply have a
   bring-your-own path instead.
-- **Security policy:** `SECURITY.md` with a 90-day coordinated disclosure
+- **Security policy:** `security.md` with a 90-day coordinated disclosure
   window, a security contact, and signed release artifacts (Sigstore/cosign +
   SLSA provenance).
 
@@ -1895,10 +1895,10 @@ mailwoman/
 │  ├─ testing/           # coverage + mutation procedures
 │  ├─ bridges/ integrations/ plugins/ perf/ export/
 ├─ fixtures/             # email torture corpus, protocol recordings, ICS/MSG suites
-├─ SPEC.md               # this document
-├─ VERSIONING.md         # release history
+├─ spec.md               # this document
+├─ versioning.md         # release history
 ├─ license.md            # MIT
-├─ SECURITY.md
+├─ security.md
 └─ readme.md
 ```
 

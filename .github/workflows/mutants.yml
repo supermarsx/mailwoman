@@ -2,7 +2,7 @@ name: mutants
 
 # Mutation testing (SPEC §25), added in 26.19 (t19-e14).
 #
-# SPEC.md:1481-1482 asks for mutation testing on `mw-crypto`, `mw-sanitize` and
+# spec.md:1481-1482 asks for mutation testing on `mw-crypto`, `mw-sanitize` and
 # `mw-export`. Coverage says a line ran; mutation testing says the line's
 # behaviour was actually pinned by an assertion. The two are complementary and
 # the coverage half lives in `coverage.yml` / docs/testing/coverage.md.

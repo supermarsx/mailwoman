@@ -7,7 +7,7 @@
 **Self-hosted webmail and personal workspace for the mail accounts you already use.**
 
 [![CI status](https://img.shields.io/github/actions/workflow/status/supermarsx/mailwoman/ci.yml?branch=master&style=flat-square&label=ci&labelColor=111111)](https://github.com/supermarsx/mailwoman/actions/workflows/ci.yml)
-[![Latest release tag](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsupermarsx%2Fmailwoman%2Ftags&query=%24%5B0%5D.name&label=release&style=flat-square&labelColor=111111&color=f5c400)](VERSIONING.md)
+[![Latest release tag](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsupermarsx%2Fmailwoman%2Ftags&query=%24%5B0%5D.name&label=release&style=flat-square&labelColor=111111&color=f5c400)](versioning.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4d7cff?style=flat-square&labelColor=111111)](license.md)
 
 [Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](#documentation) · [Status](#project-status)
@@ -164,7 +164,7 @@ flowchart LR
 - **`plugins/`**: first-party plugins (provider bridges, spam trainers, Nextcloud, masked email).
 - **`packaging/`**, **`deploy/`**: Helm, Flatpak, winget, F-Droid, systemd and fail2ban material.
 
-The [technical specification](SPEC.md) describes the full design, including what is cut or not yet built.
+The [technical specification](spec.md) describes the full design, including what is cut or not yet built.
 
 ## Documentation
 
@@ -185,12 +185,12 @@ deployment mode, the provider's capabilities and administrator policy.
 
 Releases use a rolling **`YY.N`** scheme with bare git tags (`26.18`, `26.19`, …);
 `N` resets each calendar year and package manifests use `YY.N.0`. The release
-history, including later corrections, is in [VERSIONING.md](VERSIONING.md).
+history, including later corrections, is in [versioning.md](versioning.md).
 
 ## Security
 
 Report vulnerabilities privately through GitHub's private vulnerability
-reporting, not in a public issue. [SECURITY.md](SECURITY.md) covers the process,
+reporting, not in a public issue. [security.md](security.md) covers the process,
 supported versions and the scope of Mailwoman's security properties.
 
 ## Contributing

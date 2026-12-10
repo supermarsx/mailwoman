@@ -35,7 +35,7 @@ export function main(args=process.argv.slice(2)){
  const policy=readFileSync(join(built.out_dir,'security-policy.txt'));
  let pnpm=null;try{pnpm=readFileSync('apps/web/pnpm-lock.yaml');}catch(error){if(error.code!=='ENOENT')throw error;}
  validatePublicSources(metadata,policy,pnpm);
- if(!policy.equals(readFileSync('SECURITY.md')))throw new Error('Compiled security policy is stale');
+ if(!policy.equals(readFileSync('security.md')))throw new Error('Compiled security policy is stale');
  mkdirSync(output,{recursive:true});writeFileSync(join(output,'software-bom.cdx.json'),raw);writeFileSync(join(output,'product-security.json'),JSON.stringify(metadata,null,2)+'\n');
  writeFileSync(join(output,'SECURITY.md'),policy);
  writeFileSync(join(output,'SHA256SUMS'),['software-bom.cdx.json','product-security.json','SECURITY.md'].map(file=>`${createHash('sha256').update(readFileSync(join(output,file))).digest('hex')}  ${file}`).join('\n')+'\n');

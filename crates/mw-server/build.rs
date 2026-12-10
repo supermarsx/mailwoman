@@ -22,7 +22,7 @@ fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
     let root = Path::new(&manifest).parent().unwrap().parent().unwrap();
     let output = env::var("OUT_DIR").unwrap();
-    for file in ["Cargo.lock", "apps/web/pnpm-lock.yaml", "SECURITY.md"] {
+    for file in ["Cargo.lock", "apps/web/pnpm-lock.yaml", "security.md"] {
         println!("cargo:rerun-if-changed={}", root.join(file).display());
     }
     for key in [
@@ -66,7 +66,7 @@ fn main() {
         fs::read(root.join("Cargo.lock")).expect("Cargo.lock required for product inventory");
     let pnpm = fs::read(root.join("apps/web/pnpm-lock.yaml")).ok();
     let policy =
-        fs::read(root.join("SECURITY.md")).expect("SECURITY.md required for product inventory");
+        fs::read(root.join("security.md")).expect("security.md required for product inventory");
     let version = env::var("CARGO_PKG_VERSION").unwrap();
     let target = env::var("TARGET").unwrap();
     println!("cargo:rustc-env=MW_PRODUCT_REVISION={revision}");

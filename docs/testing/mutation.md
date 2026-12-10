@@ -110,7 +110,7 @@ happened.
 ### The `--test-threads=1` cost, specifically
 
 `.cargo/mutants.toml` runs tests single-threaded, matching the repo's canonical
-gate (`.cargo/config.toml`'s `gate` alias, `VERSIONING.md`). On `mw-crypto` that
+gate (`.cargo/config.toml`'s `gate` alias, `versioning.md`). On `mw-crypto` that
 is the difference between:
 
 ```

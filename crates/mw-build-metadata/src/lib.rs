@@ -122,7 +122,7 @@ pub fn generate(input: Inputs<'_>) -> Result<Artifacts, String> {
     if !support.is_empty() && !valid_date(support) {
         return Err("MW_PRODUCT_SUPPORT_UNTIL must be YYYY-MM-DD".into());
     }
-    std::str::from_utf8(input.security_policy).map_err(|_| "SECURITY.md must be UTF-8")?;
+    std::str::from_utf8(input.security_policy).map_err(|_| "security.md must be UTF-8")?;
     let lock = std::str::from_utf8(input.cargo_lock).map_err(|_| "Cargo.lock must be UTF-8")?;
     let parsed: toml::Value =
         toml::from_str(lock).map_err(|error| format!("Invalid Cargo.lock: {error}"))?;
@@ -131,7 +131,7 @@ pub fn generate(input: Inputs<'_>) -> Result<Artifacts, String> {
         .and_then(toml::Value::as_array)
         .ok_or("Cargo.lock package inventory missing")?;
     if packages.is_empty() || input.security_policy.is_empty() {
-        return Err("Complete package inventory and SECURITY.md are required".into());
+        return Err("Complete package inventory and security.md are required".into());
     }
     if packages.iter().any(|package| {
         package.get("name").and_then(toml::Value::as_str).is_none()
