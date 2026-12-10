@@ -39,7 +39,7 @@ COPY docs /docs
 # Hidden source maps: embedded for the server's stack-trace resolver, never served.
 ARG MW_SOURCEMAP=hidden
 RUN --mount=type=cache,id=mailwoman-web-transform-v1,target=/web/node_modules/.vite,sharing=shared \
-    MW_SOURCEMAP=$MW_SOURCEMAP pnpm build
+    MW_SOURCEMAP=$MW_SOURCEMAP pnpm build && test -s dist/sw.js
 # -> /web/dist
 
 # ---------------------------------------------------------------------------

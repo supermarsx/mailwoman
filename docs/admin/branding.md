@@ -54,7 +54,7 @@ An upload stays private until you save. Only an image that the saved branding re
 | **Browser icon** | The browser tab, the Apple touch icon, and the mailbox and admin sign-in cards when a logo is unavailable | 1024 px on each side |
 | **Sign-in background** | A decorative background of the sign-in page | 2560 px on each side |
 
-Both sign-in pages use the **Logo** first, then the **Browser icon**, then the built-in Mailwoman icon. This also applies during two-step verification. To show one custom image in the browser tab and on the sign-in cards, upload it under **Browser icon** and leave **Logo** empty. Choose **Restore default** and save to clear a custom image.
+Both sign-in pages use the custom **Logo** first, then the custom **Browser icon**. The default card displays the product name. This also applies during two-step verification. To show one custom image in the browser tab and on the sign-in cards, upload it under **Browser icon** and leave **Logo** empty. Choose **Restore default** and save to clear a custom image.
 
 ## Set the installed app icons
 
@@ -81,7 +81,7 @@ The save is checked against the revision you loaded. If another administrator sa
 | --- | --- | --- | --- |
 | **Product name** ([`appearance.brandName`](/admin/settings#appearance.brandname)) | Product name shown to everyone | `Mailwoman` | Administrators with `branding.manage` on this screen, or any administrator who can edit the setting in **Settings** |
 | **Sign-in notice** ([`login.notice`](/admin/settings#login.notice)) | Text on the sign-in pages | none | Same as above |
-| **Logo**, **Browser icon**, **Sign-in background** | Optional images | none, the built-in mark and the theme background | Administrators with `branding.manage` |
+| **Logo**, **Browser icon**, **Sign-in background** | Optional images | Sign-in shows the product name and theme background. The browser tab uses the built-in icon. | Administrators with `branding.manage` |
 | **Installed app icon (192 px)**, **Installed app icon (512 px)**, **Maskable installed app icon (512 px)** | Icons in the web app manifest | none, the icons that ship with Mailwoman | Administrators with `branding.manage` |
 
 The product name and the sign-in notice are the same values as the two settings in the table, so a change made in **Settings** shows here and the other way round.

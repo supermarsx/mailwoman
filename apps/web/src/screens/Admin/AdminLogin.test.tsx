@@ -104,7 +104,7 @@ describe('Admin sign-in gate — second step (TOTP)', () => {
       fireEvent.error(mark());
       expect(mark()).toHaveAttribute('src', faviconUrl);
       fireEvent.error(mark());
-      expect(mark()).toHaveAttribute('src', '/favicon.svg');
+      expect(mark()).toBeNull();
     } finally {
       vi.unstubAllGlobals();
       clearPublicConfigCache();

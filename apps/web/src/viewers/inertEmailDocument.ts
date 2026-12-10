@@ -1,6 +1,7 @@
 import {parse,defaultTreeAdapter as tree,type DefaultTreeAdapterTypes as T} from 'parse5';
 
 export type InertEmailDocument=Pick<Document,'body'|'head'|'documentElement'|'querySelectorAll'>;
+export const stripEmailCssDebugDirectives=(css:string):string=>css.replace(/\/\*[#@]\s*source(?:Mapping)?URL\s*=[\s\S]*?\*\//gi,'');
 const authoredStyles=new WeakMap<Element,string>();
 /** Patch validation must inspect authored URLs before CSSOM can drop invalid CSS. */
 export const authoredEmailStyle=(element:Element):string|null=>authoredStyles.get(element)??element.getAttribute('style');
@@ -30,7 +31,7 @@ export function inertEmailDocument(source:string):InertEmailDocument {
   for(const child of children){const converted=node(child);if(converted)target.appendChild(converted);}
   // Sender CSS debug directives are not usable from opaque email documents.
   // Leaving empty/relative map hints makes Firefox DevTools resolve about:srcdoc.
-  if(value.tagName==='style')element.textContent=(element.textContent??'').replace(/\/\*[#@]\s*source(?:Mapping)?URL\s*=[\s\S]*?\*\//gi,'');
+  if(value.tagName==='style')element.textContent=stripEmailCssDebugDirectives(element.textContent??'');
   return element;
  }
  const parsed=parse(source),html=parsed.childNodes.find(value=>tree.isElementNode(value)&&value.tagName==='html');

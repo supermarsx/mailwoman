@@ -11,6 +11,7 @@
 
 import { THEMES } from '../theme/tokens.ts';
 import type { ThemeName } from '../theme/contract.css.ts';
+import { inertEmailDocument, type InertEmailDocument } from './inertEmailDocument.ts';
 
 /** Localized strings for the three placeholder states, resolved by the parent. */
 export interface FrameTipLabels { blocked: string; loading: string; error: string }
@@ -21,9 +22,9 @@ export const TIP_ATTR = 'data-mw-tip';
 
 /** Remove every native tooltip source from body images. Run on already sanitized HTML. */
 export function withoutImageTitles(html: string): string {
-  if (!/<img\b/i.test(html) || !/\btitle\s*=/i.test(html) || typeof DOMParser === 'undefined') return html;
-  let doc: Document;
-  try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch { return html; }
+  if (!/<img\b/i.test(html) || !/\btitle\s*=/i.test(html) || typeof document === 'undefined') return html;
+  let doc: InertEmailDocument;
+  try { doc = inertEmailDocument(html); } catch { return html; }
   let changed = false;
   const move = (from: Element, img: Element): void => {
     const title = (from.getAttribute('title') ?? '').trim();

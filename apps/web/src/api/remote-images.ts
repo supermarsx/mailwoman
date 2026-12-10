@@ -33,6 +33,7 @@
 import { withBase } from './basePath.ts';
 import { apiFetch, type ApiRequestInit } from './http.ts';
 import { failureOf } from './recovery.ts';
+import { inertEmailDocument, type InertEmailDocument } from '../viewers/inertEmailDocument.ts';
 
 /** The 4 grant scopes (0016 `scope_kind`). */
 export type GrantScopeKind = 'single' | 'all' | 'per-sender' | 'per-domain' | 'trackers-single';
@@ -204,11 +205,11 @@ export function rewriteGrantedImages(
   if (sanitizedHtml === null) return null;
   if (!granted || rawHtml === null || rawHtml === '') return sanitizedHtml;
 
-  let rawDoc: Document;
-  let cleanDoc: Document;
+  let rawDoc: InertEmailDocument;
+  let cleanDoc: InertEmailDocument;
   try {
-    rawDoc = new DOMParser().parseFromString(rawHtml, 'text/html');
-    cleanDoc = new DOMParser().parseFromString(sanitizedHtml, 'text/html');
+    rawDoc = inertEmailDocument(rawHtml);
+    cleanDoc = inertEmailDocument(sanitizedHtml);
   } catch {
     return sanitizedHtml;
   }
@@ -265,10 +266,10 @@ export function scopeFor(kind: GrantScopeKind, ctx: { emailId: string; sender: s
  * no-same-origin frame contract intact.
  */
 export function analyzeBlockedContent(sanitizedHtml: string | null): BlockedContentReport {
-  if (sanitizedHtml === null || sanitizedHtml === '') return EMPTY_REPORT;
-  let doc: Document;
+  if (sanitizedHtml === null || !/data-mw-blocked-host/i.test(sanitizedHtml)) return EMPTY_REPORT;
+  let doc: InertEmailDocument;
   try {
-    doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html');
+    doc = inertEmailDocument(sanitizedHtml);
   } catch {
     return EMPTY_REPORT;
   }

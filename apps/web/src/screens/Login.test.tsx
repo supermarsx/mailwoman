@@ -273,11 +273,13 @@ describe('Login › 2FA', () => {
         throw new TwoFactorRequired({ pendingToken: 'tok', factors: ['totp', 'recovery'] });
       }),
     });
-    renderLogin(client);
+    const { container } = renderLogin(client);
+    expect(container.querySelector('[data-signin-brand-mark]')).toBeNull();
     submitCreds();
 
     // The second-factor challenge replaces the credential form…
     expect(await screen.findByTestId('twofa-challenge')).toBeInTheDocument();
+    expect(container.querySelector('[data-signin-brand-mark]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
     // …and NO session bootstrap ran (no downgrade: /api/me is never consulted).
     expect(client.me).not.toHaveBeenCalled();

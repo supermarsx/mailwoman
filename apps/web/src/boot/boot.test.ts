@@ -216,7 +216,7 @@ describe('boot.js first-screen downloads (t52w)', () => {
   });
   afterEach(() => { page(null); history.replaceState(null, '', '/'); vi.restoreAllMocks(); });
 
-  it('with a session last time: fetches the mailbox files (scripts with SRI), parks them by URL, preloads the font and the pack', async () => {
+  it('with a session last time: fetches the mailbox files (scripts with SRI), parks them by URL, and preloads the locale pack', async () => {
     localStorage.setItem('mw.boot.session', '1');
     page();
     run();
@@ -226,10 +226,8 @@ describe('boot.js first-screen downloads (t52w)', () => {
     expect(Object.keys(parked())).toEqual(MANIFEST.mail.map(abs));
     expect(await parked()[abs('./assets/mail-AAAA.js')]).toBe(true);
     expect(links()).toEqual([
-      { as: 'font', href: './assets/jost-latin-wght-normal-FFFF.woff2', cors: '' },
       { as: 'fetch', href: './assets/catalog.en.app-HHHH.json', cors: '' },
     ]);
-    expect(document.head.querySelector('link[as="font"]')!.getAttribute('type')).toBe('font/woff2');
   });
 
   it('without a session: the sign-in files instead; on a consent page: no chunk at all', () => {
@@ -242,7 +240,7 @@ describe('boot.js first-screen downloads (t52w)', () => {
     page();
     run();
     expect(fetched).toEqual([]);
-    expect(links().map((l) => l.as)).toEqual(['font', 'fetch']);
+    expect(links().map((l) => l.as)).toEqual(['fetch']);
   });
 
   it('a failed download resolves false (the import retries it, chunkRetry.ts)', async () => {
@@ -261,6 +259,7 @@ describe('boot.js first-screen downloads (t52w)', () => {
     page();
     run();
     expect(links().filter((l) => l.as === 'font').map((l) => l.href)).toEqual(['./assets/inter-latin-wght-normal-GGGG.woff2']);
+    expect(document.head.querySelector('link[as="font"]')!.getAttribute('type')).toBe('font/woff2');
     snapshot({ ...defaultAppearance(), chosen: true }, 'dark', { font: FONT_STACKS.system! });
     page();
     run();

@@ -153,8 +153,8 @@
         if (typeof sri === 'string') init.integrity = sri;
         if (!early[url]) early[url] = fetch(url, init).then(function (r) { return r.ok ? r.arrayBuffer().then(function () { return true; }) : false; }, function () { return false; });
       }
-      // The UI face: the stored font override's first family, else the theme's (Jost).
-      var stack = snap !== null && typeof snap === 'object' && typeof snap.font === 'string' && snap.font !== '' ? snap.font : 'Jost';
+      // Preload a face only when the stored appearance identifies it.
+      var stack = snap !== null && typeof snap === 'object' && typeof snap.font === 'string' ? snap.font : '';
       var family = stack.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase().replace(/ variable$/, '').replace(/\s+/g, '-');
       if (manifest.fonts && Object.prototype.hasOwnProperty.call(manifest.fonts, family)) add(manifest.fonts[family], 'font');
       // The active locale, as screens/Settings/language.ts and i18n/locales.ts

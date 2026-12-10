@@ -1,4 +1,4 @@
-import {inertEmailDocument,setInertAttribute,type InertEmailDocument} from './inertEmailDocument.ts';
+import {inertEmailDocument,setInertAttribute,stripEmailCssDebugDirectives,type InertEmailDocument} from './inertEmailDocument.ts';
 // Sandboxed-container helpers for the attachment viewers (plan §1.7 / §2.4).
 //
 // Image / text / audio / video render inside an `<iframe sandbox="">` — the
@@ -322,7 +322,8 @@ export function bodyFrameDoc(
       : mode === 'sanitized-no-media'
         ? withoutBodyMedia(withoutImageTitles(opts.appearance?.colorMode === 'adaptive' ? adaptReaderColors(content.html ?? '') : content.html ?? ''))
         : withBlockedImagePlaceholders(withImageLoadingHints(withoutImageTitles(opts.appearance?.colorMode === 'adaptive' ? adaptReaderColors(content.html ?? '') : content.html ?? '')));
-  const inner = mode === 'plain-text' ? rawInner : withoutUnsafeLinks(rawInner);
+  const inner = mode === 'plain-text' ? rawInner : withoutUnsafeLinks(rawInner)
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, stripEmailCssDebugDirectives);
   // The themed image tooltip is drawn by the frame handler, so only HTML modes get it.
   const tip = mode === 'plain-text' ? { css: '', bodyAttrs: '' } : frameTipParts(opts.tips);
   return (
