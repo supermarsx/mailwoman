@@ -89,8 +89,8 @@ settings-sig-error-name = Donnez un nom à la signature.
 settings-sig-error-generic = La signature n’a pas pu être enregistrée.
 
 settings-ident-title = Identités
-settings-ident-virtual-reply = Utiliser les alias autorisés pour les réponses
-settings-ident-virtual-reply-help = Utilise l’adresse de livraison d’origine si elle est autorisée à envoyer du courrier et n’a pas d’identité enregistrée. Cela s’applique uniquement à la réponse.
+settings-ident-virtual-reply = Utiliser l’adresse de livraison pour les réponses
+settings-ident-virtual-reply-help = Utilise l’adresse de livraison d’origine si aucune identité enregistrée ne correspond et que le système de messagerie confirme que l’adresse est disponible.
 settings-ident-intro = Le nom et l’adresse sous lesquels vous envoyez. Chaque identité peut utiliser sa propre signature.
 settings-ident-new = Nouvelle identité
 settings-ident-name-label = Nom affiché

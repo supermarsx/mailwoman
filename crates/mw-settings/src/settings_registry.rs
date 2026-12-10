@@ -182,6 +182,7 @@ pub enum Kind {
     /// Editable, bounded send-time choices.
     SendLaterPresets,
     FilePreviews,
+    SenderRestrictions,
     Bool,
     Int {
         min: i64,
@@ -330,6 +331,7 @@ impl Kind {
                 json!({ "type": "intList", "min": min, "max": max, "maxItems": max_len })
             }
             Kind::QuietHours => json!({ "type": "quietHours" }),
+            Kind::SenderRestrictions => json!({ "type": "senderRestrictions" }),
             Kind::Links { max_len } => json!({ "type": "links", "maxItems": max_len }),
         }
     }
@@ -3258,6 +3260,14 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "mail",
         "use an authorized original delivery address as the From address of a reply when it has no saved identity"
+    ),
+    def!(
+        crate::sender_restrictions::KEY,
+        Kind::SenderRestrictions,
+        "{}",
+        Scopes::GlobalDomainAdminUser,
+        "mail",
+        "restrict outgoing From addresses by exact address, domain, or full-address pattern"
     ),
     def!(
         "mail.modifierSelection",
@@ -12188,6 +12198,11 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
             }
             Ok(value.clone())
         }
+        Kind::SenderRestrictions => {
+            crate::sender_restrictions::SenderRestrictions::parse(value)
+                .map_err(|error| Refusal::invalid(field, &error))?;
+            Ok(value.clone())
+        }
         Kind::QuietHours => {
             let Some(obj) = value.as_object() else {
                 return bad("must be {start, end}".into());
@@ -13723,10 +13738,7 @@ mod tests {
     #[test]
     fn interface_scale_accepts_up_to_four_hundred_percent() {
         let scale = lookup("appearance.uiScale").unwrap();
-        assert_eq!(
-            validate(scale, &json!(400), "/value").unwrap(),
-            json!(400)
-        );
+        assert_eq!(validate(scale, &json!(400), "/value").unwrap(), json!(400));
         assert!(validate(scale, &json!(401), "/value").is_err());
     }
 

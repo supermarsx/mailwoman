@@ -170,6 +170,24 @@ pub(crate) async fn admit(
             return Err((axum::http::StatusCode::FORBIDDEN,axum::Json(serde_json::json!({"error":"delivery status requests are disabled by administrator policy"}))).into_response());
         }
     }
+    if (proxy_submission || (state.engine.is_none() && receipt_send))
+        && !{
+            let rules = proxy_sender_restrictions(state, session)
+                .await
+                .map_err(|_| axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response())?;
+            !rules.is_restricted()
+                || (!receipt_send
+                    && receipt_proxy::allows_sender(request, &session.account_id, &rules))
+        }
+    {
+        return Err((
+            axum::http::StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({
+                "code": "forbiddenFrom",
+                "error": "The administrator's sender policy requires a permitted From on a verifiable immediate composition."
+            })),
+        ).into_response());
+    }
     if receipt_send || proxy_submission || proxy_email_write {
         let policy =
             crate::settings_routes::effective_for_session(state, session, "mail.readReceipts")
@@ -197,6 +215,14 @@ pub(crate) async fn admit(
         crate::user_router::require_feature(state, &subject, feature).await?;
     }
     Ok(())
+}
+
+pub(crate) async fn proxy_sender_restrictions(
+    state: &AppState,
+    session: &mw_store::Session,
+) -> Result<mw_settings::sender_restrictions::SenderRestrictions, mw_engine::backend::EngineError> {
+    let subject = UserSubject::resolved(&state.store, session).await?;
+    mw_engine::identity::resolve_sender_restrictions(&state.store, &subject.as_subject()).await
 }
 
 fn requests_exact_sender_domain(request: &Value) -> bool {

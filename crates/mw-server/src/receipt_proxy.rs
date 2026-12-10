@@ -278,6 +278,45 @@ pub(super) fn allows(request: &Value, account: &str) -> bool {
         .is_ok_and(|messages| messages.into_iter().all(ordinary_composition))
 }
 
+pub(super) fn allows_sender(
+    request: &Value,
+    account: &str,
+    restrictions: &mw_settings::sender_restrictions::SenderRestrictions,
+) -> bool {
+    let permitted = |address: &Value| {
+        address["email"]
+            .as_str()
+            .is_some_and(|email| !email.is_empty() && restrictions.allows(email))
+    };
+    let single_permitted = |value: &Value| {
+        value
+            .as_array()
+            .is_some_and(|list| list.len() == 1 && permitted(&list[0]))
+    };
+    let Ok(messages) = proposed_messages(request, account) else {
+        return false;
+    };
+    messages.into_iter().all(|message| {
+        ordinary_composition(message)
+            && single_permitted(&message["from"])
+            && (message["sender"].is_null() || single_permitted(&message["sender"]))
+    }) && request["methodCalls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|call| call[0] == "EmailSubmission/set")
+        .filter_map(|call| call[1]["create"].as_object())
+        .flat_map(|creates| creates.values())
+        .all(|submission| {
+            let envelope = &submission["envelope"];
+            envelope.is_null()
+                || envelope.as_object().is_some_and(|properties| {
+                    !properties.keys().any(|key| key.starts_with('#'))
+                        && (envelope["mailFrom"].is_null() || permitted(&envelope["mailFrom"]))
+                })
+        })
+}
+
 fn ordinary_composition(message: &Value) -> bool {
     let Some(object) = message.as_object() else {
         return false;
@@ -386,6 +425,32 @@ mod tests {
     use serde_json::json;
     fn compose(message: Value) -> Value {
         json!({"methodCalls":[["Email/set",{"accountId":"a","create":{"draft":message}},"e"],["EmailSubmission/set",{"accountId":"a","create":{"send":{"emailId":"#draft"}}},"s"]]})
+    }
+    #[test]
+    fn sender_policy_checks_mime_from_and_explicit_envelope() {
+        let rules = mw_settings::sender_restrictions::SenderRestrictions::parse(
+            &json!({"addresses":["allowed@example.org"]}),
+        )
+        .unwrap();
+        let permitted = json!({"from":[{"email":"allowed@example.org"}]});
+        let mut request = compose(permitted.clone());
+        assert!(allows_sender(&request, "a", &rules));
+        request["methodCalls"][1][1]["create"]["send"]["envelope"] =
+            json!({"mailFrom":{"email":"denied@example.org"}});
+        assert!(!allows_sender(&request, "a", &rules));
+        assert!(!allows_sender(
+            &compose(json!({"from":[{"email":"denied@example.org"}]})),
+            "a",
+            &rules
+        ));
+        assert!(!allows_sender(
+            &compose(json!({"blobId":"unchecked"})),
+            "a",
+            &rules
+        ));
+        let mut request = compose(permitted);
+        request["methodCalls"][1][1]["create"]["send"]["emailId"] = json!("existing");
+        assert!(!allows_sender(&request, "a", &rules));
     }
     #[test]
     fn ordinary_compose_allowed_but_raw_reports_and_header_overrides_refused() {

@@ -93,11 +93,9 @@ fn prepare(msg: Outgoing, primary_address: &str) -> Result<(Vec<u8>, Vec<String>
         .map_err(|_| unsupported("invalid SMTP envelope"))?;
     let headers = submission_headers(&msg.raw)?;
     let from = mailbox_list(headers.from.as_deref().unwrap_or_default())?;
-    if from.as_slice() != [primary_address] || canonical_mailbox(&msg.mail_from)? != primary_address
-    {
-        return Err(unsupported(
-            "From and the envelope sender must match the primary address",
-        ));
+    let envelope_from = canonical_mailbox(&msg.mail_from)?;
+    if from.as_slice() != [envelope_from.as_str()] {
+        return Err(unsupported("From and the envelope sender must match"));
     }
     if let Some(sender) = headers.sender
         && mailbox_list(&sender)?.as_slice() != [primary_address]
@@ -351,6 +349,22 @@ mod tests {
         };
         assert!(!client_id.is_empty() && client_id.len() <= 40);
         assert!(account_id.is_none() && template_id.is_none() && save_in_sent_items);
+        assert_eq!(mime, raw);
+    }
+
+    #[test]
+    fn active_sync_passes_an_alias_to_upstream_with_a_matching_envelope() {
+        let msg = Outgoing {
+            mail_from: "alias@example.test".into(),
+            rcpt_to: vec!["user@example.test".into()],
+            raw: b"From: Alias <alias@example.test>\r\nTo: user@example.test\r\n\r\nHello\r\n"
+                .to_vec(),
+        };
+        let raw = msg.raw.clone();
+        let (body, _) = prepare(msg, "me@example.test").unwrap();
+        let SendMail::Compose { mime, .. } = SendMail::decode(VERSION, &body).unwrap() else {
+            panic!("expected ComposeMail");
+        };
         assert_eq!(mime, raw);
     }
 

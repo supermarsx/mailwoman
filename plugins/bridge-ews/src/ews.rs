@@ -318,6 +318,42 @@ pub fn create_item_send_request(raw_mime: &[u8]) -> String {
     ))
 }
 
+/// A single, explicit CreateItem response from Exchange refusing the sender.
+/// Other or malformed responses do not establish the outcome of submission.
+pub fn send_as_denied(xml: &str) -> bool {
+    let mut reader = Reader::from_str(xml);
+    let mut denied = None;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(start))
+                if start.local_name().as_ref() == b"CreateItemResponseMessage" =>
+            {
+                if denied.is_some() {
+                    return false;
+                }
+                let Ok(body) = reader.read_to_end(start.name()) else {
+                    return false;
+                };
+                let Some(body) = xml.get(body.start as usize..body.end as usize) else {
+                    return false;
+                };
+                denied = Some(
+                    attr_val(&start, "ResponseClass").as_deref() == Some("Error")
+                        && soap::texts_of(body, "ResponseCode") == ["ErrorSendAsDenied"],
+                );
+            }
+            Ok(Event::Empty(start))
+                if start.local_name().as_ref() == b"CreateItemResponseMessage" =>
+            {
+                return false;
+            }
+            Ok(Event::Eof) => return denied.unwrap_or(false),
+            Err(_) => return false,
+            _ => {}
+        }
+    }
+}
+
 /// The item id assigned to a just-sent/created message (if the server echoes one).
 pub fn parse_created_item_id(xml: &str) -> Result<Option<EwsItem>, String> {
     if !soap::is_success(xml) {
@@ -555,6 +591,29 @@ mod tests {
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].formatted(), "John Doe <john.doe@corp.example>");
         assert_eq!(g[1].email, "jane.roe@corp.example");
+    }
+
+    #[test]
+    fn send_as_denial_requires_an_explicit_create_item_refusal() {
+        let response = r#"<m:CreateItemResponseMessage ResponseClass="Error">
+          <m:MessageText>Sensitive provider text</m:MessageText>
+          <m:ResponseCode>ErrorSendAsDenied</m:ResponseCode>
+        </m:CreateItemResponseMessage>"#;
+        assert!(send_as_denied(response));
+        assert!(!send_as_denied(&response.replace("CreateItem", "GetItem")));
+        assert!(!send_as_denied(
+            &response.replace("\"Error\"", "\"Warning\"")
+        ));
+        assert!(!send_as_denied(
+            &response.replace("ErrorSendAsDenied", "ErrorServerBusy")
+        ));
+        assert!(!send_as_denied(
+            response
+                .split("</m:CreateItemResponseMessage>")
+                .next()
+                .unwrap()
+        ));
+        assert!(!send_as_denied(&format!("{response}{response}")));
     }
 
     #[test]

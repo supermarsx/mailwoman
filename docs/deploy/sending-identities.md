@@ -4,17 +4,9 @@ Users choose the address they send from among their **identities** (personal set
 
 ## Which From addresses a user may send from
 
-In engine mode (IMAP or POP3 with SMTP, JMAP submission or EWS), an address is allowed for an account when it is:
+When a submission transport authenticates as the mailbox, its upstream mail server decides which From addresses it accepts. Mailwoman can offer a saved profile to the upstream even when the transport cannot advertise a list of Send As permissions. Set up or revoke delegates and aliases in the upstream server. An enabled Mailwoman masked address remains scoped to its owning mailbox.
 
-1. the account's own sign-in address; or
-2. listed in the `MW_ALLOWED_FROMS` environment variable; or
-3. an enabled masked alias that belongs to this account.
-
-Nothing else grants permission: not an identity row the user created, not sharing the account's domain, not the identity ID a client sends. Comparison ignores letter case.
-
-::: warning MW_ALLOWED_FROMS applies to every account
-`MW_ALLOWED_FROMS` is one list for the whole server. Every account may send from every address in it. Use it only for addresses that all users of the server are meant to share, such as a common team address, and only when every account belongs to people trusted to use them.
-:::
+An unauthenticated relay or a transport with no verified mailbox authority uses Mailwoman's local safeguards. The mailbox address, its enabled masked addresses, and addresses explicitly listed in `MW_ALLOWED_FROMS` are eligible. `MW_ALLOWED_FROMS` is deployment-wide, so restrict its use to single-account installs or addresses deliberately shared by all accounts using these transports. Authenticated upstreams still decide what they accept.
 
 `MW_ALLOWED_FROMS` is either a list of addresses separated by commas, spaces or new lines, or a JSON array with display names and reply-to addresses:
 
@@ -25,17 +17,22 @@ MW_ALLOWED_FROMS='[{"email":"team@example.com","name":"Example Team","replyTo":"
 
 It is part of the server's environment, so a change takes effect after a restart; there is no console setting for it. A value that cannot be parsed counts as an empty list.
 
-In proxy mode, the upstream JMAP server decides. When the web app resolves the sender of a message, Mailwoman asks the upstream server for the account's identities (`Identity/get`) and accepts only an address it lists; if that request fails, the address is refused. The submission itself is then checked by the upstream server.
+In proxy mode, the upstream JMAP server advertises sending identities through `Identity/get` and enforces submission. The composer can use an advertised address as an automatic reply sender. When the upstream cannot advertise permissions, an original delivery address can select a saved profile, and the final permission decision is deferred to submission. An unconfigured temporary alias requires a positive authorization check.
+
+## Optional Mailwoman restrictions
+
+Open **Admin → Users → [mailbox] → Sender restrictions** to set an account policy or inspect the inherited one. The default adds no Mailwoman restriction. Rules can match an exact address, an exact domain, or a full-address Rust regular expression. Within a policy, matching any rule permits the address to proceed to the upstream. Presets cover the mailbox's own address, plus-tag variants, and the mailbox's domain. The preview uses the same matcher that runs before submission.
+
+Native queued delivery resolves the current restriction again before transmitting. With a restriction enabled on a JMAP proxy, Mailwoman can inspect an immediate composition and its submission in the same request. Existing opaque drafts, deferred upstream sends, and upstream read receipts cannot be checked at delivery by Mailwoman and are refused under that restriction.
 
 ## When the check runs
 
 - **Not when an identity is saved.** An identity is a profile, not a permission: users can save any address in it. An identity with an address that is not allowed simply cannot be used to send.
-- **When the web app picks the sender.** The composer asks the server whether the chosen From address is allowed (`POST /api/account/sender/resolve`).
-- **When identities are listed to mail clients.** JMAP `Identity/get` returns only identities whose address is allowed at that moment, so an identity that lost its permission disappears from the composer of JMAP clients.
-- **When a message is submitted.** The message must have exactly one From address, it must be allowed, and when the client names an identity, that identity must belong to the account and carry the same address. Otherwise the submission is refused with `forbiddenFrom` ("This sending address is not authorized for this account. Choose an authorized identity.").
-- **When a queued message is finally sent.** Scheduled and queued mail is checked again against the message's own headers: exactly one `From` header, and its address still allowed. Removing an address from `MW_ALLOWED_FROMS` or disabling a masked alias therefore also stops mail already waiting in the queue. Mail already handed to the mail server cannot be recalled.
+- **When the web app picks the sender.** `POST /api/account/sender/resolve` checks applicable restrictions and tells the composer when permission is deferred to the upstream server.
+- **When a message is submitted.** The message must have one From address. A named identity must belong to the account and carry the same address. The submission transport and applicable Mailwoman restrictions can each refuse it.
+- **When a queued message is finally sent.** The native engine checks the persisted From address and current policy before delivery. The upstream enforces its current Send As permissions when it receives the queued message.
 
-The same rule also applies to read receipts, calendar invitations, and drafts saved with a chosen identity.
+Drafts retain the intended From in editor state. The saved MIME copy can use the mailbox address if the selected identity is unavailable.
 
 ## What the check does not prove
 
@@ -48,7 +45,7 @@ These rules apply to the identities a user stores in Mailwoman:
 - Each account has exactly one default identity. The first identity created becomes the default; making another one the default clears the previous one. Deleting the default makes the oldest remaining base identity the default (or the oldest remaining variant when only variants are left). The default is what the composer and reply-address matching fall back to.
 - A **variant** belongs to a base identity of the same account and has its own label, display name and address (which may equal the base's). Optional fields it leaves empty (reply-to, automatic Bcc, organization, OpenPGP key, signatures, Sent folder) are taken from the base. Variants are one level deep.
 - Deleting a base identity that has variants is refused with `409` and the code `has_variants` unless the request says what to do with them: `?variants=delete` removes them too, `?variants=promote` keeps them as ordinary identities with the inherited fields copied in.
-- A variant's address must be allowed on its own, like any identity.
+- A variant's address is subject to the same sending checks as any other profile.
 
 Mail clients using JMAP see variants as ordinary identities with the inherited fields filled in.
 
@@ -56,8 +53,8 @@ Mail clients using JMAP see variants as ordinary identities with the inherited f
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Sending from an identity is refused with `forbiddenFrom` | Its address is not the sign-in address, not in `MW_ALLOWED_FROMS` and not an enabled masked alias of the account | Use an allowed address, or add it to `MW_ALLOWED_FROMS` and restart, if every user may use it |
-| An identity is missing from a JMAP mail client's list | Its address is not allowed | As above |
+| Sending from an identity is refused | The upstream server or an applicable Mailwoman restriction refused it | Check the mailbox's Send As permissions upstream and review its effective Sender restrictions in the admin console |
+| An identity is missing from an upstream JMAP list | The upstream has not advertised it for that mailbox | Check the sending identities in the upstream provider |
 | A scheduled message failed with "message must have exactly one From header" | The message had no or several `From` headers | Send it again with one sender |
 
 ## Related

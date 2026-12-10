@@ -292,10 +292,17 @@ describe('Compose', () => {
     await allowSendChecks({ 'mail.replyFromMode': { value: 'default', source: 'user', locked: false } });
     expect(from).toHaveValue('id1');
   });
-  it.each([true, false])('uses a virtual reply sender only when authorized (%s)', async (authorized) => {
+  it.each([
+    { savedProfile: false, authority: 'verified', selected: 'virtual' },
+    { savedProfile: false, authority: 'upstream', selected: 'id1' },
+    { savedProfile: false, authority: 'refused', selected: 'id1' },
+    { savedProfile: true, authority: 'verified', selected: 'saved-alias' },
+    { savedProfile: true, authority: 'upstream', selected: 'saved-alias' },
+    { savedProfile: true, authority: 'refused', selected: 'id1' },
+  ])('uses the right reply address ($savedProfile saved profile, $authority authority)', async ({ savedProfile, authority, selected }) => {
     const alias = 'inbox+project@corp.example';
     const initial = { mode: 'reply' as const, to: 'alice@outside.test', cc: '', subject: 'Re: Plans', bodyText: 'Q', bodyHtml: '<p>Q</p>', inReplyTo: [], references: [], attachments: [], quotesDecrypted: false, received: { to: [], cc: [], headers: { 'x-original-to': [alias] } } };
-    const resolve = vi.fn(() => authorized ? json({ email: alias, identityId: null }) : json({}, 403));
+    const resolve = vi.fn(() => authority === 'refused' ? json({ code: 'forbiddenFrom' }, 403) : json({ email: alias, identityId: null, authority }));
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/api/account/sender/resolve')) return resolve();
       if (url.endsWith('/api/me')) return json({ accountId: 'acct1', username: 'me@example.org', storageAuthority: 'test-storage-authority-acct1' });
@@ -303,19 +310,20 @@ describe('Compose', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     try {
-      const identities = [...IDENTITIES];
+      const profile = { ...IDENTITIES[1]!, id:'saved-alias', email:alias, name:'Saved reply profile' };
+      const identities = savedProfile ? [...IDENTITIES,{...profile,submissionIdentityId:null}] : [...IDENTITIES];
       const app = createOwnedAppState(makeClient({ identities }));
       await app.login({ username: 'me@example.org', password: 'p' });
       await app.loadIdentities();
-      await allowSendChecks({ 'mail.replyFrom.useVirtualIdentity': { value: true, source: 'user', locked: false }, 'realtime.actions.preferWebSocket': { value: false, source: 'user', locked: false } });
+      await allowSendChecks({ 'mail.replyFrom.useVirtualIdentity': { value: !savedProfile, source: 'user', locked: false }, 'realtime.actions.preferWebSocket': { value: false, source: 'user', locked: false } });
       render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined} initial={initial}/></AppContext.Provider>);
       await waitFor(() => expect(resolve).toHaveBeenCalledOnce(), { timeout: 2500 });
       await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled(), { timeout: 2500 });
-      expect(app.identities()).toEqual(IDENTITIES);
+      expect(app.identities()).toEqual(identities);
       expect(fetcher.mock.calls.some(([url]) => url.includes('/api/account/identities'))).toBe(false);
-      if (authorized) {
+      if (selected === 'virtual') {
         expect(screen.getByLabelText(/^From address for this message/)).toHaveValue(alias);
-        identities.push({ ...IDENTITIES[1]!, id:'saved-alias', email:alias, name:'Saved reply profile' });
+        identities.push(profile);
         await app.loadIdentities({ strict:true });
         await waitFor(() => expect(screen.queryByLabelText(/^From address for this message/)).toBeNull());
         fireEvent.click(screen.getByRole('button', { name:'From' }));
@@ -323,7 +331,8 @@ describe('Compose', () => {
       } else {
         expect(screen.queryByLabelText(/^From address for this message/)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'From' }));
-        expect(screen.getByLabelText('From')).toHaveValue('id1');
+        expect(screen.getByLabelText('From')).toHaveValue(selected);
+        if (selected === 'id1') expect(screen.queryByTestId('compose-from-hint')?.textContent ?? '').not.toContain(alias);
       }
     } finally { vi.unstubAllGlobals(); }
   }, 15_000);

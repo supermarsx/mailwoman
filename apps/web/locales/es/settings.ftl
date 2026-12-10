@@ -89,8 +89,8 @@ settings-sig-error-name = Asigne un nombre a la firma.
 settings-sig-error-generic = No se pudo guardar la firma.
 
 settings-ident-title = Identidades
-settings-ident-virtual-reply = Usar alias autorizados en las respuestas
-settings-ident-virtual-reply-help = Usa la dirección de entrega original si está autorizada para enviar correo y no tiene una identidad guardada. Solo se aplica a la respuesta.
+settings-ident-virtual-reply = Usar la dirección de entrega en las respuestas
+settings-ident-virtual-reply-help = Usa la dirección de entrega original si ninguna identidad guardada coincide y el sistema de correo confirma que la dirección está disponible.
 settings-ident-intro = El nombre y la dirección con los que envía. Cada identidad puede usar su propia firma.
 settings-ident-new = Nueva identidad
 settings-ident-name-label = Nombre para mostrar

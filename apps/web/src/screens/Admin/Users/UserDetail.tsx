@@ -18,6 +18,7 @@ import * as auditCss from '../shell/audit.css.ts';
 import * as css from '../admin.css.ts';
 import { UserAccessActions } from '../UserAccessActions.tsx';
 import { UserFeatureProfile } from './UserFeatureProfile.tsx';
+import { UserSenderRestrictions } from './UserSenderRestrictions.tsx';
 import { UserComplianceTab } from './UserComplianceTab.tsx';
 import { AdminSessions } from '../Sessions.tsx';
 import { resolveUserTab, visibleUserTabs, type UserTabId } from './userTabs.ts';
@@ -110,6 +111,9 @@ export function UserDetail(props: { id: string; tab?: string }): JSX.Element {
             <Index each={one()}>{(u) => <section class={css.card}><h3>{t('admin-users-col-quota')}</h3><p>{u().quota ? `${u().quota?.bytesLimit} / ${u().quota?.msgLimit}` : '—'}</p></section>}</Index>
           </Show>
           <Show when={tab.id === 'profile'}><UserFeatureProfile accountId={props.id} /></Show>
+          <Show when={tab.id === 'senders'}><Show when={props.id} keyed>{id =>
+            <UserSenderRestrictions accountId={id} label={ident()?.loginAddress ?? ident()?.address ?? id} />
+          }</Show></Show>
           <Show when={tab.id === 'security'}>
             <Index each={one()}>{(u) => <section class={css.card}><h3>{t('admin-users-col-flags')}</h3><For each={[
               ['forcePasswordChange', 'admin-users-force-change-for', 'admin-users-force-change-help'],
@@ -118,7 +122,7 @@ export function UserDetail(props: { id: string; tab?: string }): JSX.Element {
           </Show>
           <Show when={tab.id === 'sessions'}>
             <Index each={one()}>{(u) => <section class={css.card}><h3>{t('admin-users-col-sessions')}</h3><button type="button" class="btn btn--ghost" disabled={!(shell?.can.can('users.revoke_sessions') ?? true)} aria-label={t('admin-users-revoke-for', { account: u().accountId })} onClick={() => void onRevoke(u())}>{t('admin-revoke')}</button></section>}</Index>
-            <Show when={shell?.can.can('sessions.read') ?? true}><Index each={one()}>{(u) => <AdminSessions accountId={u().accountId} />}</Index></Show>
+            <Show when={shell?.can.can('sessions.read') ?? true}><Index each={one()}>{(u) => <AdminSessions accountId={u().accountId} onAccountBlocked={reload} />}</Index></Show>
           </Show>
           <Show when={tab.id === 'compliance'}><UserComplianceTab addresses={addresses()} onCount={setOpenRequests} /></Show>
           <Show when={tab.id === 'access'}>

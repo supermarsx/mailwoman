@@ -105,8 +105,8 @@ settings-sig-error-generic = Nie udało się zapisać podpisu.
 
 # Identities
 settings-ident-title = Tożsamości
-settings-ident-virtual-reply = Używaj autoryzowanych aliasów w odpowiedziach
-settings-ident-virtual-reply-help = Używa pierwotnego adresu dostarczenia, jeśli może wysyłać pocztę i nie ma zapisanej tożsamości. Dotyczy tylko odpowiedzi.
+settings-ident-virtual-reply = Używaj adresu dostarczenia w odpowiedziach
+settings-ident-virtual-reply-help = Używa pierwotnego adresu dostarczenia, gdy żadna zapisana tożsamość nie pasuje, a system poczty potwierdzi dostępność adresu.
 settings-ident-intro = Nazwa i adres, pod którymi wysyłasz wiadomości. Każda tożsamość może mieć własny podpis.
 settings-ident-new = Nowa tożsamość
 settings-ident-name-label = Wyświetlana nazwa

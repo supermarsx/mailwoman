@@ -4564,8 +4564,12 @@ impl Engine {
                 );
             }
         }
-        if !crate::identity::sender_address_allowed(self.store(), account_id, &rt.identity, &sender).await
-            .map_err(|_| json!({"type":"serverFail", "description":"sender authority could not be checked"}))? { return Err(denied()); }
+        if self.sender_eligibility_for(account_id, rt, &sender).await
+            .map_err(|_| json!({"type":"serverFail", "description":"sender authority could not be checked"}))?
+            == crate::identity::SenderEligibility::Denied
+        {
+            return Err(denied());
+        }
         Ok(())
     }
 
@@ -5223,15 +5227,17 @@ impl Engine {
             .store()
             .list_native_personal_identities(account_id)
             .await?;
+        let restrictions = self.sender_restrictions_for(account_id, rt).await?;
         let mut allowed = Vec::new();
         for row in rows {
-            if crate::identity::sender_address_allowed(
+            if restrictions.allows(&row.email) && crate::identity::sender_authority(
                 self.store(),
                 account_id,
                 &rt.identity,
                 &row.email,
+                rt.upstream_sender_authority,
             )
-            .await?
+            .await? == crate::identity::SenderEligibility::Local
             {
                 allowed.push(row);
             }
@@ -6434,6 +6440,9 @@ impl Engine {
         self.authorize_submission_sender(account_id, rt, &actual_email, identity_id)
             .await
             .map_err(|error| {
+                if error["type"] == "serverFail" {
+                    return NotSent::transient(EngineError::PreDispatchBusy);
+                }
                 NotSent::permanent(EngineError::Unsupported(
                     error["description"]
                         .as_str()
@@ -6511,10 +6520,9 @@ impl Engine {
         // was refused, in which case it never sent DATA. Refused recipients stay
         // refused, so this is not retried.
         if result.accepted.is_empty() {
-            return Err(NotSent::permanent(EngineError::Protocol(format!(
-                "all recipients rejected: {:?}",
-                result.rejected
-            ))));
+            return Err(NotSent::permanent(EngineError::Protocol(
+                "the SMTP server rejected every recipient; nothing was sent".into(),
+            )));
         }
         Ok(Transmitted {
             raw,

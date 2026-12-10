@@ -1460,17 +1460,19 @@ async fn register(
     // an alias the account may not send as is refused fail-closed. A non-alias
     // `From` is forwarded byte-unchanged. Bridge/plugin accounts are not wrapped
     // (they send through the provider's own identity, see `v7_mount`).
-    let base: Arc<dyn MailSubmitter> =
-        crate::jmap_submission::for_account(engine.store(), account_id)
-            .await?
-            .unwrap_or_else(|| Arc::new(submitter));
+    let jmap = crate::jmap_submission::for_account(engine.store(), account_id).await?;
+    // Both configured transports here are built from this mailbox's saved
+    // login, including any domain-specific wire username transformation.
+    let upstream_sender_authority = jmap.is_some() || submitter.authenticates();
+    let base: Arc<dyn MailSubmitter> = jmap.unwrap_or_else(|| Arc::new(submitter));
     let masked =
         crate::masked::MaskedSubmitter::new(engine.store().clone(), account_id.to_string(), base);
     let mut runtime = AccountRuntime::new(
         backend,
         Arc::new(masked) as Arc<dyn MailSubmitter>,
         identity,
-    );
+    )
+    .with_upstream_sender_authority(upstream_sender_authority);
     runtime.credential_revision = credential_revision;
     runtime.dav = Some(crate::nextcloud_pim::config());
     runtime.dav_transport = Some(crate::nextcloud_pim_transport::ManagedTransport::runtime(

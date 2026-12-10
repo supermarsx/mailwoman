@@ -104,6 +104,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'mail.forwardMode',
   'mail.signaturePosition',
   'mail.allowSend',
+  'mail.senderRestrictions',
   'mail.allowReply',
   'mail.allowForward',
   'mail.allowDownload',

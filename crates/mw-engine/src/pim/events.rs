@@ -162,7 +162,7 @@ impl Engine {
         )
         .await?;
         // iTIP REQUEST to attendees that expect a reply (organizer send, §2.6).
-        self.maybe_send_request(rt, &json).await;
+        self.maybe_send_request(account_id, rt, &json).await;
         Ok(id)
     }
 
@@ -867,7 +867,7 @@ impl Engine {
                     } else {
                         "REPLY"
                     };
-                    self.submit_itip(rt, &me, &[org], method, &title_of(&json), &ics)
+                    self.submit_itip(account_id, rt, &me, &[org], method, &title_of(&json), &ics)
                         .await
                         .is_ok()
                 }
@@ -932,6 +932,7 @@ impl Engine {
     /// reason fit for the log; nothing is sent then.
     pub(super) async fn submit_itip(
         &self,
+        account_id: &str,
         rt: &AccountRuntime,
         from: &str,
         to: &[String],
@@ -939,6 +940,13 @@ impl Engine {
         title: &str,
         ics: &str,
     ) -> std::result::Result<(), String> {
+        if !self
+            .locally_authorized_sender(account_id, rt, from)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            return Err("calendar sender is not authorized by sender policy".into());
+        }
         let envelope = mw_smtp::validate_reverse_path(from)
             .and_then(|()| to.iter().try_for_each(|r| mw_smtp::validate_mailbox(r)));
         if let Err(e) = envelope {
@@ -1112,7 +1120,7 @@ impl Engine {
     }
 
     /// Send an iTIP REQUEST for a create/update when attendees expect a reply.
-    async fn maybe_send_request(&self, rt: &AccountRuntime, json: &Value) {
+    async fn maybe_send_request(&self, account_id: &str, rt: &AccountRuntime, json: &Value) {
         let recipients: Vec<String> = json
             .get("participants")
             .and_then(Value::as_object)
@@ -1128,8 +1136,15 @@ impl Engine {
             return;
         }
         let from = rt.identity.clone();
-        self.send_itip(rt, &from, &recipients, json, mw_ics::ItipMethod::Request)
-            .await;
+        self.send_itip(
+            account_id,
+            rt,
+            &from,
+            &recipients,
+            json,
+            mw_ics::ItipMethod::Request,
+        )
+        .await;
     }
 
     /// Frame an iTIP method as a `text/calendar` message and submit it (§2.6).
@@ -1142,6 +1157,7 @@ impl Engine {
     /// and nothing is built or sent.
     async fn send_itip(
         &self,
+        account_id: &str,
         rt: &AccountRuntime,
         from: &str,
         to: &[String],
@@ -1164,6 +1180,7 @@ impl Engine {
         };
         let _ = self
             .submit_itip(
+                account_id,
                 rt,
                 from,
                 to,

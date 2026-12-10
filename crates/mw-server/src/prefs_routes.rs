@@ -705,12 +705,16 @@ async fn identities_upsert(
     }
 }
 
-/// Outer None is denied; inner None is native authority without a saved profile.
+struct ResolvedSender {
+    identity_id: Option<String>,
+    deferred: bool,
+}
+
 async fn resolve_sender_identity(
     state: &AppState,
     session: &mw_store::Session,
     address: &str,
-) -> Result<Option<Option<String>>, ()> {
+) -> Result<Option<ResolvedSender>, ()> {
     if address.is_empty() || address.trim() != address || address.chars().any(char::is_control) {
         return Ok(None);
     }
@@ -730,11 +734,29 @@ async fn resolve_sender_identity(
         crate::engine_mode::ensure_account(engine, &session.account_id)
             .await
             .map_err(|_| ())?;
-        return engine
-            .sender_address_allowed(&session.account_id, address)
+        use mw_engine::identity::SenderEligibility::{Denied, Local, Upstream};
+        return match engine
+            .sender_eligibility(&session.account_id, address)
             .await
-            .map(|allowed| allowed.then_some(None))
-            .map_err(|_| ());
+            .map_err(|_| ())?
+        {
+            Denied => Ok(None),
+            Local => Ok(Some(ResolvedSender {
+                identity_id: None,
+                deferred: false,
+            })),
+            Upstream => Ok(Some(ResolvedSender {
+                identity_id: None,
+                deferred: true,
+            })),
+        };
+    }
+    if !crate::feature_jmap::proxy_sender_restrictions(state, session)
+        .await
+        .map_err(|_| ())?
+        .allows(address)
+    {
+        return Ok(None);
     }
     let client = crate::upstream_client(
         &state.security,
@@ -785,7 +807,12 @@ async fn resolve_sender_identity(
         Some(identity) => identity["id"]
             .as_str()
             .filter(|id| !id.is_empty() && id.len() <= 1024 && !id.chars().any(char::is_control))
-            .map(|id| Some(Some(id.to_owned())))
+            .map(|id| {
+                Some(ResolvedSender {
+                    identity_id: Some(id.to_owned()),
+                    deferred: false,
+                })
+            })
             .ok_or(()),
     }
 }

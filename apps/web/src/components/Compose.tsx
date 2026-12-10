@@ -389,11 +389,11 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [autoPick, setAutoPick] = createSignal<ReplyIdentityChoice | null>(null);
   let identityTouched = false;
   let automaticVirtualSender: string | undefined;
-  let pendingVirtualSender: string | undefined;
+  let pendingReplySender: string | undefined;
   function cancelReplySender(): void {
     replySenderRequest?.abort();
     replySenderRequest = undefined;
-    pendingVirtualSender = undefined;
+    pendingReplySender = undefined;
     setResolvingReplySender(false);
   }
   onCleanup(() => replySenderRequest?.abort());
@@ -793,12 +793,17 @@ export function Compose(props: DraftAttachmentHandlers & {
     }
     const priority = parseHeaderPriority(configuredPriority);
     const choice = chooseReplyIdentity(list, received, mode, priority);
-    const candidate = initial.mode !== 'forward' && (mode === 'match' || mode === 'ask') && allowVirtual === true
+    const profile = list.find(item => item.id === choice.identityId && item.submissionIdentityId === null);
+    const fallback = profile
+      ? chooseReplyIdentity(list.filter(item => item.submissionIdentityId !== null), received, mode, priority)
+      : choice;
+    const virtual = initial.mode !== 'forward' && (mode === 'match' || mode === 'ask') && allowVirtual === true
       ? virtualReplyAddress(received, priority, choice) : undefined;
-    const address = candidate && isMailbox(candidate) && !list.some(item => bareAddress(item.email) === candidate)
-      ? candidate : undefined;
-    if (address && automaticVirtualSender === address) return;
-    const alreadyResolving = !!address && pendingVirtualSender === address;
+    const address = profile ? bareAddress(profile.email)
+      : virtual && !list.some(item => bareAddress(item.email) === virtual) ? virtual : undefined;
+    if (!profile && address && automaticVirtualSender === address) return;
+    const resolutionKey = address ? JSON.stringify([profile?.id, address]) : undefined;
+    const alreadyResolving = !!resolutionKey && pendingReplySender === resolutionKey;
     if (!alreadyResolving) cancelReplySender();
     batch(() => {
       if (automaticVirtualSender !== undefined) {
@@ -806,28 +811,33 @@ export function Compose(props: DraftAttachmentHandlers & {
         setFromOverride('');
         setCustomFrom(false);
       }
-      setIdentityId(choice.identityId ?? '');
-      setAutoPick(choice.identityId === null ? null : choice);
+      setIdentityId(fallback.identityId ?? '');
+      setAutoPick(fallback.identityId === null ? null : fallback);
     });
     const owner = composerAuthority();
-    if (!address || alreadyResolving || !owner?.storageAuthority || !ownsDraft()) return;
+    if (!address || !isMailbox(address) || alreadyResolving || !owner?.storageAuthority || !ownsDraft()) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const timeout = setTimeout(() => controller.abort(), 8000);
     replySenderRequest = controller;
-    pendingVirtualSender = address;
+    pendingReplySender = resolutionKey;
     setResolvingReplySender(true);
     const finish = (): void => {
       clearTimeout(timeout);
       if (replySenderRequest !== controller) return;
       replySenderRequest = undefined;
-      pendingVirtualSender = undefined;
+      pendingReplySender = undefined;
       setResolvingReplySender(false);
     };
     signal.addEventListener('abort', finish, { once: true });
     void resolveSender(address, owner, signal).then(sender => {
       if (signal.aborted || busy() || identityTouched || customFrom() || !ownsDraft() || !preferenceAccountIsCurrent(owner)) return;
-      if (pendingVirtualSender !== address || !settingsConfirmed() || settings()['mail.replyFrom.useVirtualIdentity']?.value !== true) return;
+      if (pendingReplySender !== resolutionKey || !settingsConfirmed()) return;
+      if (profile) {
+        batch(() => {setIdentityId(profile.id);setAutoPick(choice);});
+        return;
+      }
+      if (sender.authority === 'upstream' || settings()['mail.replyFrom.useVirtualIdentity']?.value !== true) return;
       batch(() => {
         automaticVirtualSender = address;
         setAutoPick(null);

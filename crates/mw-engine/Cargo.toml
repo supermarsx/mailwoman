@@ -16,6 +16,7 @@ tracing = { workspace = true }
 chrono = { workspace = true }
 mw-jmap = { workspace = true }
 mw-store = { workspace = true }
+mw-settings = { path = "../mw-settings" }
 # V6 (plan §3 e10): the layered cache. A leaf crate over `mw-store` (no cycle:
 # mw-cache depends on mw-store, mw-store does not depend on the engine). The
 # engine uses it for cache-aside on the header-window / message-body read paths

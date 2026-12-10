@@ -87,8 +87,8 @@ settings-sig-error-name = 署名に名前を付けてください。
 settings-sig-error-generic = 署名を保存できませんでした。
 
 settings-ident-title = 差出人情報
-settings-ident-virtual-reply = 返信に許可済みのエイリアスを使用
-settings-ident-virtual-reply-help = 元の配信先アドレスに送信権限があり、保存済みの差出人情報がない場合に使用します。このアドレスは返信にのみ適用されます。
+settings-ident-virtual-reply = 返信に配信先アドレスを使用
+settings-ident-virtual-reply-help = 保存済みの差出人情報に一致するものがなく、メールシステムが利用可能と確認した場合に、元の配信先アドレスを使用します。
 settings-ident-intro = 送信時に使う名前とアドレスです。差出人情報ごとに別の署名を使えます。
 settings-ident-new = 新しい差出人情報
 settings-ident-name-label = 表示名

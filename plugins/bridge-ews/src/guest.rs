@@ -393,8 +393,13 @@ impl ab::Guest for Component {
         _msg_flags: Vec<Flag>,
     ) -> Result<MessageRef, PluginError> {
         let xml = ews_call(&ews::create_item_send_request(&raw))?;
+        if ews::send_as_denied(&xml) {
+            return Err(PluginError::Unsupported(
+                "Exchange rejected the sender address (ErrorSendAsDenied); nothing was sent".into(),
+            ));
+        }
         let item = ews::parse_created_item_id(&xml)
-            .map_err(protocol)?
+            .map_err(|_| protocol("EWS CreateItem did not confirm delivery"))?
             .ok_or_else(|| protocol("CreateItem returned no ItemId"))?;
         Ok(msgref(&item.id, &item.change_key, &mbox))
     }

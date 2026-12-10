@@ -8,7 +8,19 @@
 //! deployment supplies the allowed-from set via this config. `Identity/get`/`query`
 //! merge both.
 
+use crate::account::AccountRuntime;
+use crate::backend::{EngineError, Result as EngineResult};
+use mw_settings::sender_restrictions::{KEY, SenderRestrictions};
+use mw_store::settings_policy::{ResolveInput, SettingScope, SettingSubject, resolve};
 use serde::{Deserialize, Serialize};
+
+/// Eligibility to submit an address, distinct from upstream acceptance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SenderEligibility {
+    Denied,
+    Local,
+    Upstream,
+}
 
 /// A sending identity (§2.1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,33 +90,167 @@ pub async fn sender_address_allowed(
     primary: &str,
     address: &str,
 ) -> Result<bool, mw_store::StoreError> {
-    if address.is_empty() || address.chars().any(char::is_control) {
-        return Ok(false);
+    Ok(
+        sender_authority(store, account_id, primary, address, false).await?
+            == SenderEligibility::Local,
+    )
+}
+
+pub(crate) async fn sender_authority(
+    store: &mw_store::Store,
+    account_id: &str,
+    primary: &str,
+    address: &str,
+    upstream: bool,
+) -> Result<SenderEligibility, mw_store::StoreError> {
+    if mw_smtp::validate_mailbox(address).is_err() {
+        return Ok(SenderEligibility::Denied);
     }
-    if address.eq_ignore_ascii_case(primary)
-        || load_server_identities()
+    // An alias that belongs to another account, or an inactive alias, cannot
+    // be used through either the local directory or a delegated transport.
+    let normalized_alias = address.rsplit_once('@').and_then(|(local, domain)| {
+        if domain.is_ascii() {
+            return None;
+        }
+        mw_store::settings_policy::normalize_policy_domain(domain)
+            .ok()
+            .map(|domain| format!("{local}@{domain}"))
+    });
+    if let Some(alias) = store
+        .get_masked_email_by_addr(normalized_alias.as_deref().unwrap_or(address))
+        .await?
+    {
+        return Ok(
+            if alias.account_id == account_id && alias.state == "enabled" {
+                SenderEligibility::Local
+            } else {
+                SenderEligibility::Denied
+            },
+        );
+    }
+    if address.eq_ignore_ascii_case(primary) {
+        return Ok(SenderEligibility::Local);
+    }
+    if upstream {
+        return Ok(SenderEligibility::Upstream);
+    }
+    Ok(
+        if load_server_identities()
             .iter()
             .any(|identity| identity.email.eq_ignore_ascii_case(address))
-    {
-        return Ok(true);
-    }
-    Ok(store
-        .get_masked_email_by_addr(address)
-        .await?
-        .is_some_and(|alias| alias.account_id == account_id && alias.state == "enabled"))
+        {
+            SenderEligibility::Local
+        } else {
+            SenderEligibility::Denied
+        },
+    )
+}
+
+/// Resolve the same administrator scopes for native submission and upstream
+/// JMAP. User-editable preference rows never grant sending authority.
+pub async fn resolve_sender_restrictions(
+    store: &mw_store::Store,
+    subject: &SettingSubject<'_>,
+) -> EngineResult<SenderRestrictions> {
+    let (rows, policies) = store
+        .setting_values_and_policies_for_subject(subject, &[KEY])
+        .await?;
+    let applicable = rows
+        .iter()
+        .filter(|row| row.key == KEY && row.scope != SettingScope::User)
+        .collect::<Vec<_>>();
+    let raw = resolve(&ResolveInput {
+        floor: "{}",
+        policy: policies.first(),
+        values: &applicable,
+        ..Default::default()
+    })
+    .value;
+    SenderRestrictions::from_stored_json(&raw)
+        .map_err(|_| EngineError::Unsupported("invalid sender restrictions".into()))
 }
 
 impl crate::Engine {
-    /// Check current sending authority for the account's runtime identity.
+    /// Check whether an address is eligible for the account's submission path.
+    /// Delegated eligibility is separate from the provider's final decision.
+    pub async fn sender_eligibility(
+        &self,
+        account_id: &str,
+        address: &str,
+    ) -> EngineResult<SenderEligibility> {
+        let runtime = self
+            .runtime(account_id)
+            .ok_or_else(|| EngineError::Auth("account is not connected".into()))?;
+        self.sender_eligibility_for(account_id, &runtime, address)
+            .await
+    }
+
+    pub(crate) async fn sender_eligibility_for(
+        &self,
+        account_id: &str,
+        runtime: &AccountRuntime,
+        address: &str,
+    ) -> EngineResult<SenderEligibility> {
+        let eligibility = sender_authority(
+            self.store(),
+            account_id,
+            &runtime.identity,
+            address,
+            runtime.upstream_sender_authority,
+        )
+        .await?;
+        if eligibility == SenderEligibility::Denied {
+            return Ok(eligibility);
+        }
+        let restrictions = self.sender_restrictions_for(account_id, runtime).await?;
+        Ok(if restrictions.allows(address) {
+            eligibility
+        } else {
+            SenderEligibility::Denied
+        })
+    }
+
+    pub(crate) async fn sender_restrictions_for(
+        &self,
+        account_id: &str,
+        runtime: &AccountRuntime,
+    ) -> EngineResult<SenderRestrictions> {
+        resolve_sender_restrictions(
+            self.store(),
+            &SettingSubject {
+                personal_owner: None,
+                account_id,
+                domain: runtime
+                    .identity
+                    .rsplit_once('@')
+                    .map_or("", |(_, domain)| domain),
+                address: &runtime.identity,
+            },
+        )
+        .await
+    }
+
+    /// Whether this sender is locally known and allowed by current policy.
+    /// Automatic submissions such as receipts require local identification.
+    pub(crate) async fn locally_authorized_sender(
+        &self,
+        account_id: &str,
+        runtime: &AccountRuntime,
+        address: &str,
+    ) -> EngineResult<bool> {
+        Ok(self
+            .sender_eligibility_for(account_id, runtime, address)
+            .await?
+            == SenderEligibility::Local)
+    }
+
+    /// Check eligibility without claiming that the provider verified the sender.
     pub async fn sender_address_allowed(
         &self,
         account_id: &str,
         address: &str,
     ) -> crate::backend::Result<bool> {
-        let runtime = self
-            .runtime(account_id)
-            .ok_or_else(|| crate::backend::EngineError::Auth("account is not connected".into()))?;
-        Ok(sender_address_allowed(self.store(), account_id, &runtime.identity, address).await?)
+        Ok(self.sender_eligibility(account_id, address).await? != SenderEligibility::Denied)
     }
 }
 

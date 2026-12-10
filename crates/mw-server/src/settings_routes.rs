@@ -13,6 +13,8 @@
 //!   and `PUT|DELETE /admin/settings/{key}/users/{id}` `{value}` — a domain value
 //!   and an admin's value for one user (`id` is the account id, or the canonical
 //!   address for `limit.*`/`quota.*`).
+//! * `GET /admin/settings/mail.senderRestrictions/users/{id}` — the stored
+//!   override, its write ETag, and the effective policy for that account.
 //!
 //! Refusals are `{code, detail, field}` ([`AdminApiError`]): `422 invalidValue`
 //! with a JSON pointer, `403 useDedicatedRoute` for `signin.*`, `409 pinnedByEnv`
@@ -49,6 +51,7 @@ use axum::routing::{get, put};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use mw_settings::sender_restrictions::{KEY as SENDER_RESTRICTIONS, SenderRestrictions};
 use mw_store::settings_policy::{SettingPolicyRow, SettingScope, SettingSubject, SettingValueRow};
 
 use crate::AppState;
@@ -104,6 +107,18 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
         "/settings/{key}/domains/{domain}",
         Capability::SettingsWrite,
         delete_domain,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/settings/{key}/users/{id}",
+        Capability::SettingsUserValues,
+        get_user_override,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/settings/mail.senderRestrictions/users/{id}/preview",
+        Capability::SettingsUserValues,
+        preview_sender_rules,
     );
     r.admin_endpoint(
         Method::PUT,
@@ -1085,6 +1100,121 @@ async fn require_user(
     Ok(domain)
 }
 
+async fn require_sender_policy_user(
+    state: &AppState,
+    ctx: &AdminCtx,
+    id: &str,
+) -> Result<(String, String), AdminApiError> {
+    let identity = state
+        .store
+        .audit_identity("user", id)
+        .await?
+        .ok_or_else(|| AdminApiError::not_found("Unknown account."))?;
+    let address = state
+        .store
+        .canonical_policy_address(identity.address.as_deref().unwrap_or_default())
+        .await?;
+    let domain = domain_of(&address);
+    if domain.is_empty() {
+        ctx.require_unscoped(Capability::SettingsUserValues)?;
+    } else {
+        ctx.require_domain(&domain)?;
+    }
+    if state.store.native_personal_subject(id).await?.is_none() {
+        return Err(AdminApiError::conflict(
+            "senderPolicyNeedsNativeAccount",
+            "Per-user sender restrictions require a verified native mailbox.",
+        ));
+    }
+    Ok((domain, address))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SenderRulePreview {
+    sender: String,
+    rules: Value,
+}
+
+async fn preview_sender_rules(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    UrlPath(id): UrlPath<String>,
+    AdminJson(body): AdminJson<SenderRulePreview>,
+) -> Result<Response, AdminApiError> {
+    require_sender_policy_user(&state, &ctx, &id).await?;
+    let sender = body.sender.trim();
+    if sender.len() > 254 || SenderRestrictions::parse(&json!({"addresses":[sender]})).is_err() {
+        return Err(AdminApiError::invalid(
+            "invalidValue",
+            "Enter a complete email address.",
+            "/sender",
+        ));
+    }
+    let rules = SenderRestrictions::parse(&body.rules)
+        .map_err(|detail| AdminApiError::invalid("invalidValue", detail, "/rules"))?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(json!({"matches": rules.allows(sender)})),
+    )
+        .into_response())
+}
+
+async fn get_user_override(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    UrlPath((key, id)): UrlPath<(String, String)>,
+) -> Result<Response, AdminApiError> {
+    if key != SENDER_RESTRICTIONS {
+        return Err(AdminApiError::not_found(
+            "No per-user editor for this setting.",
+        ));
+    }
+    let def = def_of(&key)?;
+    let (domain, address) = require_sender_policy_user(&state, &ctx, &id).await?;
+    let subject = SettingSubject {
+        personal_owner: None,
+        account_id: &id,
+        domain: &domain,
+        address: &address,
+    };
+    let inputs = state
+        .store
+        .settings_resolution_inputs_for(&subject, &key)
+        .await?;
+    let effective = registry::resolve_loaded(
+        def,
+        &key,
+        &inputs.canonical.as_subject(),
+        inputs.policies.iter().find(|row| row.key == key),
+        &inputs.values,
+        &registry::process_env,
+    );
+    let stored = inputs
+        .values
+        .iter()
+        .find(|row| row.key == key && row.scope == SettingScope::AdminUser && row.scope_id == id);
+    let mut value = value_json(stored);
+    let etag = etag_of(&value);
+    if stored.is_some() {
+        value["etag"] = json!(etag);
+    }
+    Ok(with_etag(
+        (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(json!({
+                "value": value,
+                "effective": {
+                    "value": effective.value,
+                    "source": effective.source.as_str(),
+                    "locked": effective.locked_by.is_some(),
+                },
+            })),
+        ),
+        &etag,
+    ))
+}
+
 async fn put_user(
     State(state): State<AppState>,
     ctx: AdminCtx,
@@ -1094,7 +1224,11 @@ async fn put_user(
 ) -> Result<Response, AdminApiError> {
     let def = def_of(&key)?;
     let id = user_scope_id(&state.store, def, &id).await?;
-    let domain = require_user(&state, &ctx, &id).await?;
+    let domain = if key == SENDER_RESTRICTIONS {
+        Some(require_sender_policy_user(&state, &ctx, &id).await?.0)
+    } else {
+        require_user(&state, &ctx, &id).await?
+    };
     check_scoped_write(def, &key, SettingScope::AdminUser)?;
     let value = registry::validate(def, &body.value, "/value").map_err(refusal)?;
     let actor = actor_of(&ctx, Capability::SettingsUserValues);
@@ -1152,7 +1286,11 @@ async fn delete_user(
 ) -> Result<Response, AdminApiError> {
     let def = def_of(&key)?;
     let id = user_scope_id(&state.store, def, &id).await?;
-    require_user(&state, &ctx, &id).await?;
+    if key == SENDER_RESTRICTIONS {
+        require_sender_policy_user(&state, &ctx, &id).await?;
+    } else {
+        require_user(&state, &ctx, &id).await?;
+    }
     registry::refuse_if_dedicated(def).map_err(refusal)?;
     let current = state
         .store

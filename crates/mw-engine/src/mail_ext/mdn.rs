@@ -677,13 +677,9 @@ impl Engine {
         };
 
         // Saved identity profiles are presentation, never sender grants.
-        match crate::identity::sender_address_allowed(
-            self.store(),
-            account_id,
-            &rt.identity,
-            &own_address,
-        )
-        .await
+        match self
+            .locally_authorized_sender(account_id, &rt, &own_address)
+            .await
         {
             Ok(true) => {}
             Ok(false) => {
@@ -908,13 +904,9 @@ impl Engine {
         delivery: Delivery,
     ) -> Result<()> {
         // Recheck at dispatch too: authority can change while the receipt is prepared.
-        if !crate::identity::sender_address_allowed(
-            self.store(),
-            &msg.account_id,
-            &rt.identity,
-            own_address,
-        )
-        .await?
+        if !self
+            .locally_authorized_sender(&msg.account_id, rt, own_address)
+            .await?
         {
             return Err(EngineError::Unsupported(
                 "receipt sender is no longer authorized".into(),

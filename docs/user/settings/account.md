@@ -67,9 +67,9 @@ These preferences belong to the account you are signed in with. While a linked m
 
 ## Identities
 
-Turn on **Use authorized aliases for replies** to keep the original delivery address as From when reply matching is enabled, the address has no saved identity, and your mailbox can send from it. The address is kept with that draft.
+Turn on **Use the delivery address for replies** to use an original delivery address when reply matching finds no saved identity and the mail system confirms the address is available. The address is kept with that draft.
 
-An `X-Original-To` address selects a saved identity only when the addresses match. With aliases off, or when the address is unauthorized, the composer falls back to an available identity. Draft sender choices do not edit the identity list.
+An `X-Original-To` address can select a matching saved identity. When the mail server checks permissions at submission, you can enter a one-message address in **From** and the server decides whether to accept it. Mailwoman uses a saved sender for replies when it cannot confirm an unsaved delivery address in advance. Draft sender choices are separate from the saved identity list.
 
 Open drafts update their **From** choices when you save an identity for that mailbox. A draft using the default follows changes to the default sender. If you choose a specific identity, the draft keeps that selection while it is available and displays any edits to the profile.
 

@@ -89,8 +89,8 @@ settings-sig-error-name = Geben Sie der Signatur einen Namen.
 settings-sig-error-generic = Die Signatur konnte nicht gespeichert werden.
 
 settings-ident-title = Identitäten
-settings-ident-virtual-reply = Absenderalias für Antworten verwenden
-settings-ident-virtual-reply-help = Verwendet die ursprüngliche Zustelladresse, wenn sie zum Senden berechtigt ist und keine gespeicherte Identität hat. Gilt nur für die Antwort.
+settings-ident-virtual-reply = Zustelladresse für Antworten verwenden
+settings-ident-virtual-reply-help = Verwendet die ursprüngliche Zustelladresse, wenn keine gespeicherte Identität passt und das Mailsystem die Adresse als verfügbar bestätigt.
 settings-ident-intro = Der Name und die Adresse, mit denen Sie senden. Jede Identität kann eine eigene Signatur verwenden.
 settings-ident-new = Neue Identität
 settings-ident-name-label = Anzeigename

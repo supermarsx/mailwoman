@@ -430,6 +430,113 @@ async fn the_overview_describes_every_key_with_an_etag() {
 // ── resolution order ───────────────────────────────────────────────────────────
 
 #[tokio::test]
+async fn native_sender_policy_preview_and_conditional_writes() {
+    let (s, _pop, _user, account) = engine_user("mw-sender-policy").await;
+    let admin = admin(&s.base).await;
+    let url = format!(
+        "{}/admin/settings/mail.senderRestrictions/users/{account}",
+        s.base
+    );
+    let preview = format!("{url}/preview");
+
+    let initial = admin.get(&url).send().await.unwrap();
+    assert_eq!(initial.status(), 200);
+    let empty_tag = initial
+        .headers()
+        .get(reqwest::header::ETAG)
+        .unwrap()
+        .clone();
+    let initial: Value = initial.json().await.unwrap();
+    assert!(initial["value"].is_null());
+    assert_eq!(
+        initial["effective"],
+        json!({"value": {}, "source": "default", "locked": false})
+    );
+
+    let rules = json!({"addresses": ["reader@example.org"], "patterns": [r"reader\+[a-z0-9]+@example\.org"]});
+    let sample = json!({"sender":"READER+Sales@example.org","rules":rules});
+    assert_eq!(send(client().post(&preview).json(&sample)).await.0, 401);
+    assert_eq!(
+        send(admin.post(&preview).json(&sample)).await,
+        (200, json!({"matches":true}))
+    );
+    assert_eq!(
+        send(
+            admin
+                .post(&preview)
+                .json(&json!({"sender":"reader+sales@example.org.other","rules":rules}))
+        )
+        .await,
+        (200, json!({"matches":false})),
+    );
+    assert_eq!(
+        send(
+            admin
+                .post(&preview)
+                .json(&json!({"sender":"reader@example.org","rules":{"patterns":["("]}}))
+        )
+        .await
+        .0,
+        422,
+    );
+    assert_eq!(send(admin.get(&url)).await.1["value"], Value::Null);
+
+    let (status, direct) = send(
+        admin
+            .put(&url)
+            .header(reqwest::header::IF_MATCH, &empty_tag)
+            .json(&json!({"value":rules})),
+    )
+    .await;
+    assert_eq!(status, 200, "{direct}");
+    let (status, effective) = send(admin.get(&url)).await;
+    assert_eq!(status, 200, "{effective}");
+    assert_eq!(effective["value"]["value"], rules);
+    assert_eq!(effective["effective"]["source"], "admin_user");
+    assert_eq!(
+        send(
+            admin
+                .put(&url)
+                .header(reqwest::header::IF_MATCH, empty_tag)
+                .json(&json!({"value":{}}))
+        )
+        .await
+        .0,
+        412,
+    );
+
+    let inherited = json!({"domains":["example.org"]});
+    let (status, body) = send(
+        admin
+            .put(format!(
+                "{}/admin/settings/mail.senderRestrictions/domains/example.org",
+                s.base
+            ))
+            .json(&json!({"value":inherited,"locked":true})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        send(admin.get(&url)).await.1["effective"],
+        json!({"value":inherited,"source":"domain","locked":true})
+    );
+    assert_eq!(
+        send(
+            admin
+                .delete(&url)
+                .header(reqwest::header::IF_MATCH, direct["etag"].as_str().unwrap())
+        )
+        .await
+        .0,
+        204,
+    );
+    let (status, final_state) = send(admin.get(&url)).await;
+    assert_eq!(status, 200, "{final_state}");
+    assert_eq!(final_state["value"], Value::Null);
+    assert_eq!(final_state["effective"]["value"], inherited);
+}
+
+#[tokio::test]
 async fn resolution_follows_the_scope_order_and_locks() {
     let (s, _pop, u, account) = engine_user("mw-t32-f01-order").await;
     let a = admin(&s.base).await;

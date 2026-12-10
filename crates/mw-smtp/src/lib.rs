@@ -69,6 +69,24 @@ pub struct SubmissionResult {
     pub rejected: Vec<(String, String)>,
 }
 
+/// The point in SMTP delivery where the server returned a final negative reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RejectionPhase {
+    MailFrom,
+    Data,
+    Message,
+}
+
+impl std::fmt::Display for RejectionPhase {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::MailFrom => "the sender address",
+            Self::Data => "the message before transfer",
+            Self::Message => "the message",
+        })
+    }
+}
+
 /// Errors from SMTP submission.
 #[derive(Debug, thiserror::Error)]
 pub enum SmtpError {
@@ -85,6 +103,9 @@ pub enum SmtpError {
     /// Malformed or unexpected protocol reply.
     #[error("smtp protocol error: {0}")]
     Protocol(String),
+    /// Explicit 4xx or 5xx SMTP refusal. Peer-controlled text is not retained.
+    #[error("the SMTP server rejected {phase} (reply {code}); nothing was sent")]
+    Rejected { phase: RejectionPhase, code: u16 },
     /// An envelope address was refused before it was written to the wire (see
     /// [`validate_mailbox`]). The text holds the value debug-escaped and
     /// truncated, never raw.
@@ -297,6 +318,11 @@ type Connected = (
 );
 
 impl Submitter {
+    /// Whether this transport authenticates to the upstream submission server.
+    pub fn authenticates(&self) -> bool {
+        !matches!(self.config.credentials, Credentials::None)
+    }
+
     /// Construct a submitter for the given server configuration.
     pub fn new(config: SubmitConfig) -> Self {
         Self {

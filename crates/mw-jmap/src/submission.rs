@@ -161,10 +161,10 @@ impl Submitter {
             other => other?,
         };
         if commit && !(200..300).contains(&response.status) {
-            return Err(if matches!(response.status, 401 | 403) {
-                Error::Auth
-            } else {
-                Error::Uncertain
+            return Err(match response.status {
+                401 => Error::Auth,
+                403 => Error::Unsupported("upstream JMAP denied the submission (HTTP 403)".into()),
+                _ => Error::Uncertain,
             });
         }
         success(response.status)?;
@@ -437,6 +437,7 @@ mod tests {
         calls: Mutex<Vec<(String, String, Vec<u8>)>>,
         lost: bool,
         refused: bool,
+        submit_status: Option<u16>,
         bad_ack: bool,
         method_error: Option<String>,
         no_drafts: bool,
@@ -499,6 +500,13 @@ mod tests {
                     json!({"list":[{"id":"drafts","role":"drafts","myRights":{"mayAddItems":true}}]})
                 }
                 "Email/import" => json!({"created":{"stage":{"id":"staged"}}}),
+                "EmailSubmission/set" if self.submit_status.is_some() => {
+                    return Ok(HttpResponse {
+                        status: self.submit_status.unwrap(),
+                        body: b"sensitive upstream explanation".to_vec(),
+                        location: None,
+                    });
+                }
                 "EmailSubmission/set" if self.method_error.is_some() => {
                     return Ok(reply(
                         json!({"methodResponses":[["error",{"type":self.method_error},"request"]],"sessionState":"s"}),
@@ -531,6 +539,34 @@ mod tests {
     fn recipients() -> Vec<String> {
         vec!["to@example.test".into(), "hidden@example.test".into()]
     }
+    #[tokio::test]
+    async fn commit_http_forbidden_is_a_refusal_without_credential_rejection() {
+        for status in [401, 403, 500] {
+            let fixture = Arc::new(Fixture {
+                submit_status: Some(status),
+                ..Fixture::new()
+            });
+            let error = client(fixture)
+                .submit(
+                    "me@example.test",
+                    &recipients(),
+                    b"From: me@example.test\r\n\r\nUnsent",
+                    &EnvelopeOptions::default(),
+                )
+                .await
+                .unwrap_err();
+            match status {
+                401 => assert!(matches!(error, Error::Auth)),
+                403 => {
+                    assert!(matches!(error, Error::Unsupported(_)));
+                    assert!(error.to_string().contains("HTTP 403"));
+                    assert!(!error.to_string().contains("sensitive"));
+                }
+                _ => assert!(matches!(error, Error::Uncertain)),
+            }
+        }
+    }
+
     #[tokio::test]
     async fn raw_mime_envelope_and_staging_cleanup_are_preserved() {
         let fixture = Arc::new(Fixture::new());

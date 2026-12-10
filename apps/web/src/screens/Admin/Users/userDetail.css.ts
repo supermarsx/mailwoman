@@ -21,3 +21,6 @@ export const status = style({
 export const panel = style({ display: 'flex', flexDirection: 'column', gap: vars.space[4], minInlineSize: 0, selectors: { '&[hidden]': { display: 'none' } } });
 export const facts = style({ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: vars.space[4], rowGap: vars.space[1], margin: 0, minInlineSize: 0 });
 export const list = style({ display: 'flex', flexDirection: 'column', gap: vars.space[2], margin: 0, padding: 0, listStyle: 'none' });
+export const senderRuleGrid = style({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 12rem), 1fr))', gap: vars.space[3], alignItems: 'start' });
+export const senderRuleValues = style({ margin: 0, display: 'flex', flexWrap: 'wrap', gap: vars.space[2], overflowWrap: 'anywhere' });
+export const senderRuleActions = style({ display: 'flex', flexWrap: 'wrap', alignSelf: 'end', alignItems: 'center', gap: vars.space[2] });

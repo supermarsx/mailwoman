@@ -11,7 +11,10 @@ use base64::prelude::*;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::sasl;
-use crate::{Credentials, DsnNotify, DsnRet, SmtpError, validate_mailbox, validate_reverse_path};
+use crate::{
+    Credentials, DsnNotify, DsnRet, RejectionPhase, SmtpError, validate_mailbox,
+    validate_reverse_path,
+};
 
 /// Hard cap on a single CRLF-terminated reply line, to bound memory against a
 /// hostile or broken server that never sends a newline.
@@ -203,12 +206,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
         let mut lines = Vec::new();
         loop {
             let line = self.read_line().await?;
-            if line.len() < 3 {
-                return Err(SmtpError::Protocol(format!("short reply line {line:?}")));
-            }
-            let code: u16 = line[..3]
-                .parse()
-                .map_err(|_| SmtpError::Protocol(format!("bad reply code {line:?}")))?;
+            let code: u16 = line
+                .get(..3)
+                .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| SmtpError::Protocol("invalid SMTP reply code".into()))?;
             let sep = line.as_bytes().get(3).copied();
             lines.push(line.get(4..).unwrap_or("").to_string());
             if sep != Some(b'-') {
@@ -557,11 +559,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
         let reply = self.command(&cmd).await?;
         if reply.is_positive() {
             Ok(())
+        } else if (400..600).contains(&reply.code) {
+            Err(SmtpError::Rejected {
+                phase: RejectionPhase::MailFrom,
+                code: reply.code,
+            })
         } else {
             Err(SmtpError::Protocol(format!(
-                "MAIL FROM rejected: {} {}",
-                reply.code,
-                reply.text()
+                "unexpected MAIL FROM reply {}",
+                reply.code
             )))
         }
     }
@@ -637,11 +643,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
     pub(crate) async fn data(&mut self, raw: &[u8]) -> Result<(), SmtpError> {
         let reply = self.command("DATA\r\n").await?;
         if reply.code != 354 {
-            return Err(SmtpError::Protocol(format!(
-                "DATA rejected: {} {}",
-                reply.code,
-                reply.text()
-            )));
+            return Err(if (400..600).contains(&reply.code) {
+                SmtpError::Rejected {
+                    phase: RejectionPhase::Data,
+                    code: reply.code,
+                }
+            } else {
+                SmtpError::Protocol(format!("unexpected DATA reply {}", reply.code))
+            });
         }
         let mut payload = Vec::with_capacity(raw.len() + 32);
         data_lines(raw, true, &mut payload);
@@ -661,11 +670,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
                 "unexpected final reply".into(),
             ))
         } else {
-            Err(SmtpError::Protocol(format!(
-                "message rejected after DATA: {} {}",
-                reply.code,
-                reply.text()
-            )))
+            Err(SmtpError::Rejected {
+                phase: RejectionPhase::Message,
+                code: reply.code,
+            })
         }
     }
 
@@ -699,11 +707,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
                 "unexpected final reply".into(),
             ))
         } else {
-            Err(SmtpError::Protocol(format!(
-                "message rejected after BDAT: {} {}",
-                reply.code,
-                reply.text()
-            )))
+            Err(SmtpError::Rejected {
+                phase: RejectionPhase::Message,
+                code: reply.code,
+            })
         }
     }
 
@@ -1002,6 +1009,67 @@ mod tests {
             );
             assert_eq!(wire, "", "{bad:?} reached the wire");
         }
+    }
+
+    #[tokio::test]
+    async fn smtp_transaction_refusals_keep_only_the_phase_and_status() {
+        for (command, replies, expected_phase, expected_code) in [
+            (
+                "MAIL",
+                "550 private sender details\r\n",
+                RejectionPhase::MailFrom,
+                550,
+            ),
+            (
+                "DATA",
+                "451 private policy details\r\n",
+                RejectionPhase::Data,
+                451,
+            ),
+            (
+                "DATA",
+                "354 start\r\n554 private policy details\r\n",
+                RejectionPhase::Message,
+                554,
+            ),
+            (
+                "BDAT",
+                "550 private policy details\r\n",
+                RejectionPhase::Message,
+                550,
+            ),
+        ] {
+            let (client, mut server) = tokio::io::duplex(4096);
+            server.write_all(replies.as_bytes()).await.unwrap();
+            let mut connection = Connection::new(client);
+            let error = match command {
+                "MAIL" => {
+                    connection
+                        .mail_from("sender@example.com", &MailParams::default())
+                        .await
+                }
+                "DATA" => connection.data(b"test message").await,
+                "BDAT" => connection.bdat(b"test message").await,
+                _ => unreachable!(),
+            }
+            .unwrap_err();
+            assert!(
+                matches!(error, SmtpError::Rejected {phase, code}
+                if phase == expected_phase && code == expected_code),
+                "{error}"
+            );
+            assert!(!error.to_string().contains("private"));
+        }
+        let (client, mut server) = tokio::io::duplex(128);
+        server
+            .write_all("abé private reply\r\n".as_bytes())
+            .await
+            .unwrap();
+        let error = Connection::new(client).read_reply().await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "smtp protocol error: invalid SMTP reply code"
+        );
     }
 
     #[tokio::test]

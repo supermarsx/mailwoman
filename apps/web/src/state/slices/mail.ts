@@ -3114,6 +3114,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
 
     const identity = input.identity ?? null;
     const addressToResolve = input.fromOverride ?? (identity?.submissionIdentityId === null ? identity.email : undefined);
+    // The resolver supplies a provider identity where required. A deferred native
+    // sender goes through submission unchanged for the mail server to enforce.
     const resolved = addressToResolve === undefined ? null : await resolveSender(addressToResolve, authority);
     requireCurrent();
     const useSavedProfile = input.fromOverride === undefined;

@@ -90,6 +90,10 @@ impl MailSubmitter for Submitter {
                     EngineError::Unsupported(m)
                 }
                 mw_smtp::SmtpError::DeliveryUncertain(m) => EngineError::SubmissionUncertain(m),
+                e @ mw_smtp::SmtpError::Rejected {
+                    code: 500..=599, ..
+                } => EngineError::Unsupported(e.to_string()),
+                e @ mw_smtp::SmtpError::Rejected { .. } => EngineError::Transport(e.to_string()),
                 mw_smtp::SmtpError::Transport(m) => EngineError::Transport(m),
                 mw_smtp::SmtpError::Protocol(m) => EngineError::Protocol(m),
                 e @ mw_smtp::SmtpError::InvalidAddress(_) => EngineError::Protocol(e.to_string()),
@@ -116,6 +120,9 @@ pub struct AccountRuntime {
     pub submitter: Arc<dyn MailSubmitter>,
     /// Original transport retained so re-registration never stacks policy wrappers.
     pub(crate) original_submitter: Option<Arc<dyn MailSubmitter>>,
+    /// The transport uses this mailbox's submission credentials and can decide
+    /// whether to accept a From address that Mailwoman has not verified.
+    pub(crate) upstream_sender_authority: bool,
     /// The account's own address, used as `From`/`MAIL FROM` when composing.
     pub identity: String,
     /// A running change-ingestion loop, kept alive so its `Drop`/`stop` fires
@@ -149,6 +156,7 @@ impl AccountRuntime {
             backend,
             submitter,
             original_submitter: None,
+            upstream_sender_authority: false,
             identity: identity.into(),
             watch: None,
             credential_revision: None,
@@ -159,6 +167,12 @@ impl AccountRuntime {
             folder_status: Arc::default(),
             mail_sync_locks: Arc::default(),
         }
+    }
+
+    /// Delegate unknown senders only on a mailbox-authenticated transport.
+    pub fn with_upstream_sender_authority(mut self, enabled: bool) -> Self {
+        self.upstream_sender_authority = enabled;
+        self
     }
 
     /// Attach a guarded PIM transport. Its implementation rechecks live authority.

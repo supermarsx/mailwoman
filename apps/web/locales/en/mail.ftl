@@ -801,7 +801,7 @@ mail-compose-from-custom = Another authorized address…
 mail-compose-from-alias = From address for this message
 mail-compose-from-alias-help = Use an alias you are authorized to send from. This changes only this draft; authorization is checked before sending.
 mail-compose-from-refused = This address is not authorized for sending from this account.
-mail-compose-from-unavailable = Could not verify this sender address. Your message has not been sent.
+mail-compose-from-unavailable = Could not prepare this From address. Your message has not been sent.
 mail-compose-from-invalid = Enter one valid email address for the sender.
 
 mail-compose-from-toggle = Show or hide the sender for this message

@@ -51,7 +51,7 @@ export function toDraft(kind: SettingKind, value: unknown): Draft {
 
 /** Whether a kind is edited as JSON text. */
 export function isJsonKind(kind: SettingKind): boolean {
-  return ['assistantConfigurations','smartArchiveRules','assistantLimits','assistantRules','assistantTriggers','folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','sendLaterPresets','filePreviews','databasePool','preparedMail'].includes(kind.type);
+  return ['assistantConfigurations','smartArchiveRules','assistantLimits','assistantRules','assistantTriggers','folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','sendLaterPresets','filePreviews','databasePool','preparedMail','senderRestrictions'].includes(kind.type);
 }
 
 /** Check a draft against the declared type and bounds; the server checks again. */

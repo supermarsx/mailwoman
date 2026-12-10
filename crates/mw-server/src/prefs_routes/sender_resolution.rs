@@ -38,7 +38,11 @@ async fn resolve_inner(state: &AppState, headers: &HeaderMap, body: Request) -> 
         return bad_request("Enter one email address without a display name.");
     }
     match resolve_sender_identity(state, &session, &body.email).await {
-        Ok(Some(identity)) => Json(json!({"email":body.email,"identityId":identity})).into_response(),
+        Ok(Some(sender)) => Json(json!({
+            "email":body.email,
+            "identityId":sender.identity_id,
+            "authority":if sender.deferred { "upstream" } else { "verified" }
+        })).into_response(),
         Ok(None) => (StatusCode::FORBIDDEN, Json(json!({"code":"forbiddenFrom","error":"This sending address is not authorized for this account."}))).into_response(),
         Err(()) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"code":"senderAuthorityUnavailable","error":"Sending authority could not be verified."}))).into_response(),
     }

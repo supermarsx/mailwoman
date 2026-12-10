@@ -526,7 +526,7 @@ describe('mail slice — what a send puts on the wire', () => {
   });
 
   it('uses a one-message alias without changing or submitting the selected native identity', async () => {
-    vi.mocked(resolveSender).mockResolvedValue({email:'alias@example.org',identityId:null});
+    vi.mocked(resolveSender).mockResolvedValue({email:'alias@example.org',identityId:null,authority:'upstream'});
     await withInbox([email('a')],async(mail,{jmap})=>{
       jmap.mockClear();
       await mail.sendMessage({to:'you@example.org',subject:'Alias',htmlBody:'<p>x</p>',fromOverride:'alias@example.org',identity:{id:'old-id',name:'Old',email:'me@example.org',replyTo:null,signatureHtml:null,signatureText:null,sentMailboxId:null}});
@@ -535,6 +535,7 @@ describe('mail slice — what a send puts on the wire', () => {
       expect(draft.from).toEqual([{name:null,email:'alias@example.org'}]);
       const submission=(request.methodCalls[1]![1]['create'] as Record<string,Record<string,unknown>>)['send']!;
       expect(submission.identityId).toBeUndefined();
+      expect(submission.envelope).toMatchObject({mailFrom:{email:'alias@example.org'}});
     });
   });
 
@@ -565,7 +566,7 @@ describe('mail slice — what a send puts on the wire', () => {
     });
   });
 
-  it('checks current authorization before sending with a saved profile missing a verified sender ID', async () => {
+  it('honors a sender resolution refusal for a saved profile without a provider identity ID', async () => {
     vi.mocked(resolveSender).mockRejectedValue(new Error('forbiddenFrom'));
     await withInbox([email('a')], async (mail, { jmap }) => {
       jmap.mockClear();
@@ -578,6 +579,39 @@ describe('mail slice — what a send puts on the wire', () => {
       })).rejects.toThrow('forbiddenFrom');
       expect(resolveSender).toHaveBeenLastCalledWith('alias@example.org', expect.anything());
       expect(sendRequests(jmap)).toHaveLength(0);
+    });
+  });
+
+  it('leaves authorization of a saved From to the mail server when the resolver defers it', async () => {
+    vi.mocked(resolveSender).mockResolvedValue({email:'alias@example.org',identityId:null,authority:'upstream'});
+    await withInbox([email('a')], async (mail, { jmap, toast }) => {
+      jmap.mockClear();
+      toast.mockClear();
+      jmap.mockImplementationOnce(async () => ({
+        sessionState:'s',
+        methodResponses:[
+          ['Email/set',{accountId:'acct1',created:{draft:{id:'draft1'}}},'set'],
+          ['EmailSubmission/set',{accountId:'acct1',notCreated:{send:{type:'forbiddenFrom',description:'From address refused'}}},'submit'],
+        ],
+      }));
+      await expect(mail.sendMessage({
+        to:'you@example.org',subject:'Work reply',htmlBody:'<p>Text</p>',
+        identity:{
+          id:'saved-work',submissionIdentityId:null,name:'Work team',
+          email:'alias@example.org',replyTo:'replies@example.org',signatureHtml:null,signatureText:null,sentMailboxId:null,
+        },
+      })).rejects.toThrow('From address refused');
+      const sends=sendRequests(jmap);
+      expect(sends).toHaveLength(1);
+      const [emailSet,submissionSet]=sends[0]!.methodCalls;
+      expect(emailSet?.[1]).toMatchObject({create:{draft:{
+        from:[{name:'Work team',email:'alias@example.org'}],
+        replyTo:[{name:null,email:'replies@example.org'}],
+      }}});
+      expect(submissionSet?.[1]).toMatchObject({create:{send:{envelope:{mailFrom:{email:'alias@example.org'}}}}});
+      expect(submissionSet?.[1]).not.toHaveProperty('create.send.identityId');
+      expect(mail.pendingUndo()).toBeNull();
+      expect(toast).not.toHaveBeenCalled();
     });
   });
 

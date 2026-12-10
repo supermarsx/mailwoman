@@ -288,10 +288,9 @@ impl Client {
             opened.policy_key,
             opened.folders,
         ));
-        let submitter: Arc<dyn mw_engine::account::MailSubmitter> = if identity.send_disabled
-            != Some(true)
-            && opened.capabilities.supports_command(Command::SendMail)
-        {
+        let can_submit = identity.send_disabled != Some(true)
+            && opened.capabilities.supports_command(Command::SendMail);
+        let submitter: Arc<dyn mw_engine::account::MailSubmitter> = if can_submit {
             Arc::new(
                 crate::active_sync_upstream_send::ActiveSyncSubmitter::new(
                     self,
@@ -305,7 +304,8 @@ impl Client {
             Arc::new(ReadOnlySubmitter)
         };
         Ok((
-            mw_engine::account::AccountRuntime::new(backend, submitter, primary),
+            mw_engine::account::AccountRuntime::new(backend, submitter, primary)
+                .with_upstream_sender_authority(can_submit),
             opened.policy_key,
         ))
     }

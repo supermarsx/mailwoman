@@ -2718,7 +2718,7 @@ impl mw_engine::account::MailSubmitter for BridgeSubmitter {
             // Surface the failure (never silently drop). Content-free: bridge id + the
             // coarse backend error only.
             tracing::warn!(
-                "bridge '{}' send did not confirm acceptance: {e}",
+                "bridge '{}' send did not confirm acceptance",
                 self.bridge_id
             );
             // The opaque submit export does not expose an HTTP/transport phase.
@@ -3302,7 +3302,7 @@ pub async fn load_plugin_backends(
                 bridge_id: b.bridge_id.clone(),
             }) as Arc<dyn mw_engine::account::MailSubmitter>,
             identity,
-        );
+        ).with_upstream_sender_authority(b.bridge_id == "bridge-ews");
         if store
             .get_account(&b.account_id)
             .await
@@ -3381,7 +3381,7 @@ pub(crate) async fn activate_oauth(
             bridge_id: bridge.into(),
         }),
         identity,
-    );
+    ).with_upstream_sender_authority(bridge == "bridge-ews");
     account_runtime.credential_revision = Some(
         store
             .account_credential_revision(account)
@@ -3461,7 +3461,7 @@ pub(crate) async fn activate_ews(
             bridge_id: "bridge-ews".into(),
         }),
         identity,
-    );
+    ).with_upstream_sender_authority(true);
     account_runtime.credential_revision = Some(
         store
             .account_credential_revision(account)

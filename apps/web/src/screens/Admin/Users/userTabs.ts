@@ -6,12 +6,13 @@
 
 import type { Can, Capability } from '../shell/can.ts';
 
-export type UserTabId = 'overview' | 'profile' | 'security' | 'sessions' | 'compliance' | 'access';
+export type UserTabId = 'overview' | 'profile' | 'senders' | 'security' | 'sessions' | 'compliance' | 'access';
 export interface UserTab { id: UserTabId; label: string; capability?: Capability }
 
 export const USER_TABS: readonly UserTab[] = [
   { id: 'overview', label: 'admin-user-tab-overview' },
   { id: 'profile', label: 'admin-user-tab-profile', capability: 'settings.user_values' },
+  { id: 'senders', label: 'admin-user-tab-senders', capability: 'settings.user_values' },
   { id: 'security', label: 'admin-user-tab-security' },
   { id: 'sessions', label: 'admin-user-tab-sessions' },
   { id: 'compliance', label: 'admin-user-tab-compliance', capability: 'data_export.run' },

@@ -1960,6 +1960,247 @@ fn dlp_test_policy(action: &str, domains: Vec<&str>) -> String {
 }
 
 #[tokio::test]
+async fn scoped_sender_delegation_rechecks_administrator_restrictions_on_release() {
+    use mw_engine::identity::SenderEligibility::{Denied, Local, Upstream};
+    use mw_settings::sender_restrictions::KEY;
+    use mw_store::settings_policy::{SettingScope, SettingValueRow};
+
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    let sender = "alias@upstream.example";
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Denied
+    );
+    h.engine.register_backend(
+        h.account_id.clone(),
+        AccountRuntime::new(h.backend.clone(), h.submitter.clone(), "me@example.org")
+            .with_upstream_sender_authority(true),
+    );
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Upstream
+    );
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, "me@example.org")
+            .await
+            .unwrap(),
+        Local
+    );
+
+    let write = async |scope, scope_id: &str, value: Value, locked| {
+        h.engine
+            .store()
+            .put_setting_value(&SettingValueRow {
+                scope,
+                scope_id: scope_id.into(),
+                key: KEY.into(),
+                value: value.to_string(),
+                locked,
+                updated_by: "fixture".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap()
+    };
+    write(
+        SettingScope::Domain,
+        "example.org",
+        json!({"domains":["example.org"]}),
+        false,
+    )
+    .await;
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Denied
+    );
+    write(SettingScope::User, &h.account_id, json!({}), false).await;
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Denied
+    );
+    write(
+        SettingScope::AdminUser,
+        &h.account_id,
+        json!({"addresses":[sender]}),
+        false,
+    )
+    .await;
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Upstream
+    );
+
+    let queued = jmap(&h, json!([
+        ["Email/set",{"create":{"draft":{"from":[{"email":sender}],"to":[{"email":"friend@example.org"}],"subject":"Queued sender"}}},"draft"],
+        ["EmailSubmission/set",{"create":{"send":{"emailId":"#draft","mailwomanHold":"manual"}}},"submit"]
+    ])).await;
+    let submission = method_result(&queued, "submit")["created"]["send"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{queued}"));
+    write(
+        SettingScope::Domain,
+        "example.org",
+        json!({"domains":["example.org"]}),
+        true,
+    )
+    .await;
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, sender)
+            .await
+            .unwrap(),
+        Denied
+    );
+    let released = jmap(
+        &h,
+        json!([["EmailSubmission/set",{"update":{submission:{"mailwomanHold":null}}},"release"]]),
+    )
+    .await;
+    assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0, "{released}");
+    let result = jmap(
+        &h,
+        json!([["EmailSubmission/get",{"ids":[submission]},"get"]]),
+    )
+    .await;
+    assert_eq!(
+        method_result(&result, "get")["list"][0]["undoStatus"],
+        "canceled",
+        "{result}"
+    );
+}
+
+#[tokio::test]
+async fn scoped_sender_delegation_never_uses_an_inactive_masked_alias() {
+    use mw_engine::identity::SenderEligibility::{Denied, Local};
+
+    let h = setup().await;
+    h.engine.register_backend(
+        h.account_id.clone(),
+        AccountRuntime::new(h.backend.clone(), h.submitter.clone(), "me@example.org")
+            .with_upstream_sender_authority(true),
+    );
+    let alias = "masked@alias.example";
+    h.engine
+        .store()
+        .put_masked_email(&mw_store::MaskedEmailRow {
+            id: "owned-alias".into(),
+            account_id: h.account_id.clone(),
+            alias_addr: alias.into(),
+            target_desc: "fixture".into(),
+            state: "enabled".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            last_used_at: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, alias)
+            .await
+            .unwrap(),
+        Local
+    );
+    h.engine
+        .store()
+        .set_masked_email_state("owned-alias", "disabled")
+        .await
+        .unwrap();
+    assert_eq!(
+        h.engine
+            .sender_eligibility(&h.account_id, alias)
+            .await
+            .unwrap(),
+        Denied
+    );
+}
+
+#[tokio::test]
+async fn smtp_sender_refusal_is_terminal_only_for_permanent_replies() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    for (code, terminal) in [(451, false), (550, true)] {
+        let h = setup().await;
+        h.engine.resync(&h.account_id).await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = listener.local_addr().unwrap();
+        let smtp = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = socket.into_split();
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            writer.write_all(b"220 loopback SMTP\r\n").await.unwrap();
+            reader.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with("EHLO "));
+            writer.write_all(b"250 loopback SMTP\r\n").await.unwrap();
+            line.clear();
+            reader.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "MAIL FROM:<me@example.org>\r\n");
+            writer
+                .write_all(format!("{code} sensitive provider reply\r\n").as_bytes())
+                .await
+                .unwrap();
+        });
+        h.engine.register_backend(
+            h.account_id.clone(),
+            AccountRuntime::new(
+                h.backend.clone(),
+                Arc::new(mw_smtp::Submitter::new(mw_smtp::SubmitConfig {
+                    host: "127.0.0.1".into(),
+                    port: endpoint.port(),
+                    security: mw_smtp::Security::Plaintext,
+                    credentials: mw_smtp::Credentials::None,
+                    ehlo_name: "test".into(),
+                })),
+                "me@example.org",
+            ),
+        );
+        let queued = jmap(&h, json!([
+            ["Email/set",{"create":{"draft":{"to":[{"email":"friend@example.org"}],"subject":"Queued sender"}}},"draft"],
+            ["EmailSubmission/set",{"create":{"send":{"emailId":"#draft","mailwomanHoldSeconds":60}}},"submit"]
+        ])).await;
+        let id = method_result(&queued, "submit")["created"]["send"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{queued}"));
+        h.engine
+            .dispatch_tick_at(chrono::Utc::now() + chrono::Duration::minutes(2))
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), smtp)
+            .await
+            .unwrap()
+            .unwrap();
+        let attempt = h
+            .engine
+            .store()
+            .get_submission_attempts(id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(attempt.next_attempt_at.is_none(), terminal);
+        let error = attempt.last_error.unwrap();
+        assert!(error.contains(&format!("reply {code}")), "{error}");
+        assert!(!error.contains("sensitive"), "{error}");
+    }
+}
+
+#[tokio::test]
 async fn dlp_policy_changed_during_hold_is_rechecked_before_dispatch() {
     let h = setup().await;
     h.engine.resync(&h.account_id).await.unwrap();
@@ -2141,6 +2382,73 @@ async fn account_draft_confirmed_append_is_unsent_and_resumable() {
     assert_eq!(messages.len(), 1);
     assert!(messages[0].2.contains(&Flag::Draft));
     assert!(String::from_utf8_lossy(&messages[0].1).contains("editable body"));
+}
+
+#[tokio::test]
+async fn account_draft_falls_back_to_mailbox_for_unavailable_senders() {
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    for (id, name, email) in [
+        ("allowed", "Mailbox name", "me@example.org"),
+        (
+            "denied",
+            "Unverified name",
+            "original-recipient@example.net",
+        ),
+    ] {
+        h.engine
+            .store()
+            .upsert_native_personal_identity(&mw_store::IdentityRow {
+                id: id.into(),
+                account_id: h.account_id.clone(),
+                name: name.into(),
+                email: email.into(),
+                source: "configured".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+
+    let spec = json!({"subject":"Unsent reply","to":[{"email":"friend@example.org"}]});
+    for (id, name) in [
+        ("allowed", Some("Mailbox name")),
+        ("denied", None),
+        ("deleted", None),
+    ] {
+        let draft = h
+            .engine
+            .prepare_account_draft(&h.account_id, &spec, Some(id))
+            .await
+            .unwrap();
+        let email = h.engine.persist_account_draft(draft).await.unwrap();
+        {
+            let upstream = h.backend.state.lock().unwrap();
+            let raw = &upstream.messages["Drafts"].last().unwrap().1;
+            let parsed = mw_mime::parse(raw).unwrap().email.from.unwrap();
+            assert_eq!(parsed[0].email, "me@example.org", "{id}");
+            assert_eq!(
+                parsed[0].name.as_deref().filter(|name| !name.is_empty()),
+                name,
+                "{id}"
+            );
+        }
+        if id != "allowed" {
+            let response = jmap(
+                &h,
+                json!([["EmailSubmission/set", {"create":{"send":{
+                "emailId":email,"identityId":id
+            }}},"submit"]]),
+            )
+            .await;
+            assert_eq!(
+                method_result(&response, "submit")["notCreated"]["send"]["type"],
+                "invalidProperties",
+                "{id}"
+            );
+        }
+    }
+    assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -2402,73 +2710,6 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
         "alreadyStripped"
     );
     assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
-async fn account_draft_falls_back_to_mailbox_for_unavailable_senders() {
-    let h = setup().await;
-    h.engine.resync(&h.account_id).await.unwrap();
-    for (id, name, email) in [
-        ("allowed", "Mailbox name", "me@example.org"),
-        (
-            "denied",
-            "Unverified name",
-            "original-recipient@example.net",
-        ),
-    ] {
-        h.engine
-            .store()
-            .upsert_native_personal_identity(&mw_store::IdentityRow {
-                id: id.into(),
-                account_id: h.account_id.clone(),
-                name: name.into(),
-                email: email.into(),
-                source: "configured".into(),
-                ..Default::default()
-            })
-            .await
-            .unwrap();
-    }
-
-    let spec = json!({"subject":"Unsent reply","to":[{"email":"friend@example.org"}]});
-    for (id, name) in [
-        ("allowed", Some("Mailbox name")),
-        ("denied", None),
-        ("deleted", None),
-    ] {
-        let draft = h
-            .engine
-            .prepare_account_draft(&h.account_id, &spec, Some(id))
-            .await
-            .unwrap();
-        let email = h.engine.persist_account_draft(draft).await.unwrap();
-        {
-            let upstream = h.backend.state.lock().unwrap();
-            let raw = &upstream.messages["Drafts"].last().unwrap().1;
-            let parsed = mw_mime::parse(raw).unwrap().email.from.unwrap();
-            assert_eq!(parsed[0].email, "me@example.org", "{id}");
-            assert_eq!(
-                parsed[0].name.as_deref().filter(|name| !name.is_empty()),
-                name,
-                "{id}"
-            );
-        }
-        if id != "allowed" {
-            let response = jmap(
-                &h,
-                json!([["EmailSubmission/set", {"create":{"send":{
-                "emailId":email,"identityId":id
-            }}},"submit"]]),
-            )
-            .await;
-            assert_eq!(
-                method_result(&response, "submit")["notCreated"]["send"]["type"],
-                "invalidProperties",
-                "{id}"
-            );
-        }
-    }
-    assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

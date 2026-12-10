@@ -735,7 +735,7 @@ mail-compose-from-custom = Outro endereço autorizado…
 mail-compose-from-alias = Endereço do remetente desta mensagem
 mail-compose-from-alias-help = Utilize um alias a partir do qual tenha autorização para enviar. Altera apenas este rascunho; a autorização é verificada antes do envio.
 mail-compose-from-refused = Este endereço não está autorizado para envio a partir desta conta.
-mail-compose-from-unavailable = Não foi possível verificar este endereço de remetente. A mensagem não foi enviada.
+mail-compose-from-unavailable = Não foi possível preparar este endereço de remetente. A mensagem não foi enviada.
 mail-compose-from-invalid = Introduza um único endereço de e-mail válido para o remetente.
 
 mail-compose-from-toggle = Mostrar ou ocultar o remetente desta mensagem
