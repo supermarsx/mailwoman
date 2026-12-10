@@ -4679,7 +4679,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.requestreadreceipt"></a>[`mail.requestReadReceipt`](#mail.requestReadReceipt) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.requestdeliveryreceipt"></a>[`mail.requestDeliveryReceipt`](#mail.requestDeliveryReceipt) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.showfrom"></a>[`mail.showFrom`](#mail.showFrom) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
-| <a id="mail.replyall.excludeownaddresses"></a>[`mail.replyAll.excludeOwnAddresses`](#mail.replyAll.excludeOwnAddresses) | boolean | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.replyall.excludeownaddresses"></a>[`mail.replyAll.excludeOwnAddresses`](#mail.replyAll.excludeOwnAddresses) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.replyfrommode"></a>[`mail.replyFromMode`](#mail.replyFromMode) | one of `match`, `default`, `ask`, `keep` | `"match"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.replyfrom.headerpriority"></a>[`mail.replyFrom.headerPriority`](#mail.replyFrom.headerPriority) | list of up to 8 strings, each up to 32 characters | `["Delivered-To","X-Original-To","To","Cc"]` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.replyfrom.usevirtualidentity"></a>[`mail.replyFrom.useVirtualIdentity`](#mail.replyFrom.useVirtualIdentity) | boolean | `false` | server, domain, user |  | Applied by the web app only. |
