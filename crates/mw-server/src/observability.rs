@@ -314,7 +314,8 @@ pub fn shutdown_otlp() {
 /// inside the tokio runtime.
 pub fn init_otlp(config: &ObservabilityConfig) -> anyhow::Result<Option<OtelGuard>> {
     use opentelemetry::trace::TracerProvider as _;
-    use opentelemetry_otlp::WithExportConfig as _;
+    use opentelemetry_otlp::tonic_types::transport::ClientTlsConfig;
+    use opentelemetry_otlp::{WithExportConfig as _, WithTonicConfig as _};
 
     let Some(endpoint) = config.otlp_endpoint.clone() else {
         return Ok(None);
@@ -324,6 +325,7 @@ pub fn init_otlp(config: &ObservabilityConfig) -> anyhow::Result<Option<OtelGuar
     if OTLP_INITIALIZED.get().is_some() {
         return Ok(None);
     }
+    crate::tls::install_crypto_provider();
 
     let resource = opentelemetry_sdk::Resource::builder()
         .with_service_name(config.service_name.clone())
@@ -333,12 +335,23 @@ pub fn init_otlp(config: &ObservabilityConfig) -> anyhow::Result<Option<OtelGuar
         ))
         .build();
     let timeout = std::time::Duration::from_millis(config.telemetry.export_timeout_ms);
+    // The OTLP exporter builds its tonic channel from a shared URI. Set TLS
+    // explicitly for HTTPS so it verifies the collector against the system roots.
+    let tls = endpoint
+        .parse::<axum::http::Uri>()
+        .ok()
+        .filter(|uri| uri.scheme() == Some(&axum::http::uri::Scheme::HTTPS))
+        .map(|_| ClientTlsConfig::new().with_enabled_roots());
     let tracer_provider = if config.telemetry.traces {
-        let span_exporter = opentelemetry_otlp::SpanExporter::builder()
+        let builder = opentelemetry_otlp::SpanExporter::builder()
             .with_tonic()
             .with_endpoint(endpoint.clone())
-            .with_timeout(timeout)
-            .build()?;
+            .with_timeout(timeout);
+        let builder = match tls.clone() {
+            Some(tls) => builder.with_tls_config(tls),
+            None => builder,
+        };
+        let span_exporter = builder.build()?;
         let batch = opentelemetry_sdk::trace::BatchConfigBuilder::default()
             .with_max_queue_size(config.telemetry.span_queue_size)
             .with_max_export_batch_size(config.telemetry.span_batch_size)
@@ -366,11 +379,15 @@ pub fn init_otlp(config: &ObservabilityConfig) -> anyhow::Result<Option<OtelGuar
     // Register the provider for direct OTel instrumentation. The tracing bridge
     // must explicitly use OtelGuard::tracer; its default tracer is a no-op.
     let meter_provider = if config.telemetry.metrics {
-        let metric_exporter = opentelemetry_otlp::MetricExporter::builder()
+        let builder = opentelemetry_otlp::MetricExporter::builder()
             .with_tonic()
             .with_endpoint(endpoint)
-            .with_timeout(timeout)
-            .build()?;
+            .with_timeout(timeout);
+        let builder = match tls {
+            Some(tls) => builder.with_tls_config(tls),
+            None => builder,
+        };
+        let metric_exporter = builder.build()?;
         let reader = opentelemetry_sdk::metrics::PeriodicReader::builder(metric_exporter)
             .with_interval(std::time::Duration::from_secs(
                 config.telemetry.metrics_interval_secs,

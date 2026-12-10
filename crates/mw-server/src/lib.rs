@@ -1285,6 +1285,7 @@ async fn build_app_inner(
     engine_factory: Option<Box<dyn FnOnce(&Store) -> Arc<mw_engine::Engine> + Send>>,
     product_build_info: ProductBuildInfo,
 ) -> anyhow::Result<(Router, PushHandle)> {
+    tls::install_crypto_provider();
     // Refuse the `MW_ADMIN_*` variables nothing applies, check the ones the security
     // policy overlay applies, and set the admin cookie name (t29-e6).
     webhooks::reject_legacy_inbound_secret()?;

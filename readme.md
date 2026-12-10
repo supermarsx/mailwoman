@@ -40,6 +40,7 @@ wrap the same client.
 **Privacy and encryption**
 - Messages render in a sandbox. Remote images and links are controlled per message or per sender. Authentication and delivery details can be inspected. [Privacy](docs/admin/privacy.md) · [Delivery status](docs/deploy/delivery-status.md)
 - OpenPGP and S/MIME, with private-key operations in the browser. Optional zero-access storage. [Message encryption](docs/security/crypto.md) · [Zero-access storage](docs/security/zero-access.md)
+- Hybrid post-quantum key exchange for direct HTTPS, HTTP/3, and supported outbound TLS and SSH connections. [Post-quantum coverage](docs/security/crypto.md#post-quantum-status)
 
 **Workspace**
 - Calendar and contacts next to mail, with CalDAV and CardDAV connections. [DAV setup](docs/deploy/caldav-carddav.md)

@@ -7,11 +7,8 @@
 //! order**, and an offline GAL cache (via `mw-cache::CacheClass::GalDirectory`).
 //! LDAP-bind **login** (§18.3) reuses this crate's connection layer.
 //!
-//! `ldap3` is configured **rustls-only** (`default-features=false,
-//! features=["tls-rustls-ring"]`) so **no openssl/native-tls** enters the tree
-//! (deny.toml ban); the `no_openssl_in_tree` test asserts it structurally from
-//! `Cargo.lock`. The `-ring` provider matches the workspace's rustls provider (no
-//! aws-lc-sys C).
+//! LDAP TLS uses rustls with the workspace AWS-LC provider. The
+//! `no_openssl_in_tree` test checks the dependency policy against `Cargo.lock`.
 //!
 //! ## Architecture
 //! The public [`DirectorySource`] logic (priority merge, paging, group-expand,

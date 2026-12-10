@@ -105,15 +105,15 @@ fn explain(e: io::Error, floor: MinTls) -> String {
 /// client certificate, rustls's own verifier. `MinTls::V12` is the rustls safe
 /// default (1.2 and 1.3). Private — see the module comment.
 fn build_config(roots: rustls::RootCertStore, floor: MinTls) -> Arc<ClientConfig> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider);
     let builder = match floor {
         MinTls::V12 => builder
             .with_safe_default_protocol_versions()
-            .expect("ring provider supports the safe default protocol versions"),
+            .expect("the native TLS provider supports the safe default protocol versions"),
         MinTls::V13 => builder
             .with_protocol_versions(&[&rustls::version::TLS13])
-            .expect("ring provider supports TLS 1.3"),
+            .expect("the native TLS provider supports TLS 1.3"),
     };
     Arc::new(builder.with_root_certificates(roots).with_no_client_auth())
 }
@@ -440,6 +440,7 @@ mod tests {
     /// versions, and the root store that trusts exactly its certificate.
     async fn tls_origin(
         versions: &'static [&'static rustls::SupportedProtocolVersion],
+        provider: rustls::crypto::CryptoProvider,
     ) -> (std::net::SocketAddr, rustls::RootCertStore) {
         use tokio::io::AsyncReadExt;
         let issued = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
@@ -448,8 +449,7 @@ mod tests {
             rustls_pki_types::PrivateKeyDer::try_from(issued.signing_key.serialize_der()).unwrap();
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert.clone()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let config = rustls::ServerConfig::builder_with_provider(provider)
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
             .with_protocol_versions(versions)
             .unwrap()
             .with_no_client_auth()
@@ -474,6 +474,7 @@ mod tests {
 
     /// The protocol versions of a peer that has not been upgraded past TLS 1.2.
     static ONLY_TLS12: &[&rustls::SupportedProtocolVersion] = &[&rustls::version::TLS12];
+    static ONLY_TLS13: &[&rustls::SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
     /// One origin handshake through this module's `handshake` at the floor in
     /// force, trusting `roots` in place of the webpki set. Returns the negotiated
@@ -497,8 +498,9 @@ mod tests {
     /// not change.
     #[tokio::test]
     async fn a_tls13_floor_refuses_a_tls12_only_origin_and_names_the_reason() {
-        let (only12, roots12) = tls_origin(ONLY_TLS12).await;
-        let (both, roots_both) = tls_origin(rustls::ALL_VERSIONS).await;
+        let legacy = rustls::crypto::ring::default_provider();
+        let (only12, roots12) = tls_origin(ONLY_TLS12, legacy.clone()).await;
+        let (both, roots_both) = tls_origin(rustls::ALL_VERSIONS, legacy).await;
 
         // Precondition: unset, the floor is 1.2 and the 1.2-only origin is
         // reachable through this harness.
@@ -539,5 +541,24 @@ mod tests {
             origin_handshake(only12, &roots12).await.unwrap(),
             rustls::ProtocolVersion::TLSv1_2
         );
+    }
+
+    #[tokio::test]
+    async fn tls_to_the_origin_prefers_hybrid_key_exchange() {
+        let (addr, roots) = tls_origin(
+            ONLY_TLS13,
+            rustls::crypto::aws_lc_rs::default_provider(),
+        )
+        .await;
+        let tcp = TcpStream::connect(addr).await.unwrap();
+        let connector = TlsConnector::from(build_config(roots, MinTls::V13));
+        let stream = handshake(connector, MinTls::V13, tcp.into(), "localhost")
+            .await
+            .unwrap();
+        let TunnelStream::Tls(stream) = stream else {
+            panic!("expected a TLS stream");
+        };
+        let group = stream.get_ref().1.negotiated_key_exchange_group().unwrap();
+        assert_eq!(group.name(), rustls::NamedGroup::X25519MLKEM768);
     }
 }

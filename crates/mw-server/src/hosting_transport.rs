@@ -91,7 +91,7 @@ pub(crate) async fn perform(
         _ => return Err(PanelError::new("invalid-tls-version")),
     };
     let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_protocol_versions(versions)
     .map_err(|_| PanelError::new("invalid-tls-version"))?

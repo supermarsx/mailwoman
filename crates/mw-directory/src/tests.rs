@@ -655,7 +655,7 @@ async fn cache_disabled_when_ttl_zero() {
 #[test]
 fn no_openssl_in_tree() {
     // ldap3 defaults to native-tls (→ openssl), which is BANNED. We force
-    // `default-features=false, features=["tls-rustls"]`. This test proves the
+    // `default-features=false, features=["tls-rustls-aws-lc-rs"]`. This test proves the
     // guarantee STRUCTURALLY from the workspace Cargo.lock: the `ldap3` package's
     // transitive dependency closure must contain no openssl/native-tls, AND those
     // C-TLS packages must not appear anywhere in the workspace at all.

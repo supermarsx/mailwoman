@@ -169,10 +169,10 @@ async fn connect_with_roots_and_policy(
     decision: &mw_mail_transport::TransportDecision,
 ) -> Result<TlsUpgrade, SmtpError> {
     let floor = min_tls();
-    // Pin the ring provider explicitly rather than relying on a process-global
+    // Select the native provider explicitly rather than relying on a process-global
     // default being installed (the crate may be embedded in a host that never
     // installs one).
-    let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+    let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider.clone());
     let builder = match floor {
         MinTls::V12 => builder.with_safe_default_protocol_versions(),

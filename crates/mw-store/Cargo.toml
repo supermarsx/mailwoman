@@ -17,13 +17,8 @@ mw-platform-fs = { path = "../mw-platform-fs" }
 mw-sqlite-status = { path = "../mw-sqlite-status" }
 async-stream = "0.3.6"
 tokio = { workspace = true }
-# V6 (t6-e1): enable the Postgres backend + pure-Rust rustls TLS ON TOP of the
-# workspace SQLite defaults. `tls-rustls` resolves to `tls-rustls-ring-webpki`
-# (ring + webpki-roots) — pure Rust, NO openssl / native-tls / aws-lc C code.
-# SQLite stays the default backend (chosen by DSN in `Store::open`); these only
-# add the Postgres code path. Features unify across the workspace but the default
-# runtime backend is unchanged.
-sqlx = { workspace = true, features = ["postgres", "tls-rustls"] }
+# Enable PostgreSQL with AWS-LC rustls. The DSN selects the backend.
+sqlx = { workspace = true, features = ["postgres", "tls-rustls-aws-lc-rs"] }
 chacha20poly1305 = { workspace = true }
 rand = { workspace = true }
 uuid = { workspace = true }
@@ -58,7 +53,7 @@ tempfile = "3"
 # The dual-backend parity + migrate-store integration tests open a raw Postgres
 # pool (to TRUNCATE between runs and read ciphertext columns directly) when
 # `DATABASE_URL_PG`/`MW_TEST_PG` is set; they run SQLite-only otherwise.
-sqlx = { workspace = true, features = ["postgres", "tls-rustls"] }
+sqlx = { workspace = true, features = ["postgres", "tls-rustls-aws-lc-rs"] }
 # t25-e1: the shared skip/gate convention, so the three env-gated Postgres legs in
 # `src/v2.rs`'s `#[cfg(test)]` module honour `MW_REQUIRE_LIVE` — a skip becomes a
 # failure in the CI job that boots Postgres. It has to be a crate rather than the

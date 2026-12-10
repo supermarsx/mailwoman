@@ -194,8 +194,8 @@ ENTRYPOINT ["/usr/local/bin/mw-mock-jmap"]
 # ---------------------------------------------------------------------------
 # Stage 5 — build-musl: statically link the server + render worker against musl
 # libc, so the runtime image can be `FROM scratch` (no libc, no shell, no
-# package manager, nothing to attack). The whole floor is pure-Rust/rustls, so
-# no C/OpenSSL is pulled in and the static link is self-contained.
+# package manager). TLS uses rustls and statically linked AWS-LC, so the
+# resulting image needs no runtime system TLS libraries.
 #
 # The Alpine rust image targets musl natively; RUSTFLAGS static-links the
 # crt so the binaries have zero shared-object dependencies.

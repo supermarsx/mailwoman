@@ -80,9 +80,16 @@ DKIM, SPF, DMARC and ARC results, the `Received` chain and attachment risk are c
 
 ## Post-quantum status
 
-- OpenPGP and S/MIME use classical algorithms only. No post-quantum OpenPGP algorithm is implemented.
-- TLS uses rustls with the `ring` provider. The hybrid post-quantum key exchange (X25519MLKEM768) is not enabled.
-- At first start the server stores a copy of its server key wrapped with a hybrid X25519 + ML-KEM-768 key, but discards the secret needed to unwrap it, so that copy protects nothing (see [Encryption at rest](./encryption-at-rest.md)).
+| Surface | Post-quantum coverage |
+|---|---|
+| Direct HTTPS and HTTP/3 | TLS 1.3 prefers `X25519MLKEM768`, a hybrid of X25519 and ML-KEM-768. The client must offer the group. A TLS-terminating reverse proxy uses its own key exchange. See [HTTPS deployment](../deploy/acme.md#post-quantum-key-exchange). |
+| Outbound server connections | Native TLS prefers the same hybrid group for connections including mail with TLS, HTTPS egress, PostgreSQL, Redis/Valkey, LDAP and HTTPS telemetry. The remote service must support the group. |
+| SSH tunnels | The client prefers `mlkem768x25519-sha256`. An administrator can require it per tunnel and see the negotiated algorithm in the saved connection test. See [SSH tunnels](../admin/ssh-tunnels.md). |
+| TLS certificate signatures and SSH authentication | The hybrid transport options protect key establishment. Certificate signatures and SSH host or user authentication still use their own keys and algorithms. |
+| OpenPGP and S/MIME | Mailwoman currently uses classical message encryption and signing algorithms. [Post-quantum OpenPGP](https://www.rfc-editor.org/info/rfc9980/) requires compatible keys and message support at both endpoints. |
+| Stored data | Active storage encryption uses symmetric keys. The experimental X25519 + ML-KEM-768 wrap generated on first start has no retained unwrapping secret and adds no protection to the active server key. See [Encryption at rest](./encryption-at-rest.md). |
+
+Browser and native app connections negotiate through their browser or WebView. For a particular deployment, check the TLS session at the public endpoint. A hybrid connection protects its hop and does not change the algorithms protecting an email message after delivery.
 
 ## What this protects against, and what it does not
 

@@ -10,7 +10,7 @@ repository.workspace = true
 # Redis/Valkey (`fred`, rustls TLS, NO openssl) → store fall-through, with the
 # per-class scope matrix and the STRUCTURAL zero-access `PlaintextDerived`
 # exclusion. `fred`/`moka` are pre-declared in the root workspace manifest (e0);
-# here we reference them via `{ workspace = true }` and pin the pure-Rust rustls
+# here we reference them via `{ workspace = true }` and pin the rustls
 # TLS + interface features. `mw-store` is the durable fall-through tier (its
 # FROZEN public API only — this crate never edits mw-store).
 [dependencies]
@@ -23,9 +23,8 @@ bytes = { workspace = true }
 moka = { workspace = true }
 # t55: contained memory-layer panics are counted (mw_cache_memory_panics_total).
 metrics = { workspace = true }
-# rustls + ring TLS ONLY (no native-tls / openssl); `i-std` pulls the standard
-# command interfaces (keys/strings/etc.) this cache uses.
-fred = { workspace = true, features = ["enable-rustls-ring"] }
+# Fred's AWS-LC rustls feature keeps native CA roots for rediss:// verification.
+fred = { workspace = true, features = ["enable-rustls"] }
 mw-store = { workspace = true }
 
 [dev-dependencies]

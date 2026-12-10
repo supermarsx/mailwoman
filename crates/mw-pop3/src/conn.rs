@@ -722,13 +722,13 @@ fn channel_binding(conn: &rustls::ClientConnection) -> Option<(&'static str, Vec
     }
 }
 
-/// The client configuration for `roots` at `floor`: explicit `ring` provider, no
+/// The client configuration for `roots` at `floor`: explicit native provider, no
 /// client certificate. `MinTls::V12` is the rustls safe default (1.2 and 1.3).
 fn tls_client_config(
     roots: rustls::RootCertStore,
     floor: MinTls,
 ) -> Result<Arc<rustls::ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(provider);
     let builder = match floor {
         MinTls::V12 => builder.with_safe_default_protocol_versions(),

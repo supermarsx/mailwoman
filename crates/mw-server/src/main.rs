@@ -470,6 +470,7 @@ struct HealthArgs {
 /// process may use; see `mw_server::runtime_workers`). An invalid value refuses
 /// start-up before anything else runs.
 fn main() -> std::process::ExitCode {
+    mw_server::tls::install_crypto_provider();
     let plan = match mw_server::runtime_workers::from_env() {
         Ok(plan) => plan,
         Err(error) => {

@@ -1,4 +1,4 @@
-//! rustls client configuration (ring provider + webpki-roots).
+//! rustls client configuration with hybrid key exchange and WebPKI roots.
 //!
 //! Built with an explicit `ring` [`CryptoProvider`] rather than relying on a
 //! process-global default, so the crate is self-contained and does not depend
@@ -120,7 +120,7 @@ pub(crate) fn connector_with_options(options: &mw_net::TlsOptions) -> ImapResult
 /// Build with the caller's verified trust anchors and the process TLS floor.
 fn connector_with_roots(roots: rustls::RootCertStore) -> ImapResult<Connector> {
     let floor = min_tls();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider);
     let builder = match floor {
         MinTls::V12 => builder.with_safe_default_protocol_versions(),

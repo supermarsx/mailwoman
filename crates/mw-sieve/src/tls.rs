@@ -120,7 +120,7 @@ pub(crate) fn connector_with_options(options: &mw_net::TlsOptions) -> crate::Res
 /// Build with the caller's verified trust anchors and the process TLS floor.
 fn connector_with_roots(roots: rustls::RootCertStore) -> crate::Result<Connector> {
     let floor = min_tls();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider);
     let builder = match floor {
         MinTls::V12 => builder.with_safe_default_protocol_versions(),

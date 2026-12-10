@@ -99,13 +99,12 @@ native and `wasm32`.
 | Key/password hash at rest | Argon2id | `argon2` (API keys, admin) |
 | Webhook MAC | HMAC-SHA256 | `hmac` + `sha2` |
 | Plugin signing | Ed25519 (detached) | `ed25519-dalek` (via `mw-crypto`) |
-| PQC (groundwork) | hybrid X25519 + **ML-KEM-768** key-wrap of the store seal key | `ml-kem` — **UNAUDITED**, not a user-facing E2EE claim; OpenPGP-PQC behind off-by-default `pqc` feature |
+| Hybrid key establishment | `X25519MLKEM768` (TLS 1.3), `mlkem768x25519-sha256` (SSH) | rustls with AWS-LC, vendored russh |
+| PQC key-wrap groundwork | hybrid X25519 + **ML-KEM-768** key-wrap of the store seal key | The recipient secret is discarded. The operational store still uses its usual symmetric key. |
 | Memory hygiene | zeroize-on-lock | `zeroize` |
 | TLS | rustls throughout | **openssl banned** (`deny.toml [bans]`) |
 
-**TLS hybrid** (X25519MLKEM768) is **not enabled** — the tree ships the `ring` provider;
-enabling `aws-lc-rs` needs a license decision (OpenSSL-derived components) recorded in
-`deny.toml` first. Not a shipped surface.
+Native TLS prefers the hybrid group when both peers support it. The AWS-LC dependency license review is recorded in `deny.toml`. [Post-quantum coverage](../crypto.md#post-quantum-status)
 
 ## 5. The sandbox boundary (WASM plugin host)
 
@@ -187,8 +186,7 @@ Recorded here and in [`SECURITY.md`](https://github.com/supermarsx/mailwoman/blo
 auditor does not mistake groundwork for a guarantee:
 
 - **Zero-access protects data at rest, not a malicious active proxying server.**
-- **`ml-kem` is unaudited**; PQC is store-key-wrap groundwork, not a user E2EE claim; TLS
-  hybrid is off.
+- **The experimental store key wrap is outside the active protection boundary.** Transport key exchange has separate hybrid support. Message encryption and authentication use their own algorithms.
 - **Prompt injection is bounded, not solved** (provenance + least authority).
 - **MCP unattended-send** is unreachable without an admin-countersigned key (26.7: the
   resolver isn't wired, so sends land in the Outbox — the safe default).

@@ -144,7 +144,7 @@ imap-proto = "0.16"
 mail-parser = "0.11"
 mail-builder = "0.4"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "prefer-post-quantum"] }
 rustls-pki-types = "1"
 webpki-roots = "1"
 encoding_rs = "0.8"
@@ -209,18 +209,15 @@ chrono-tz = "0.10"
 #   wasm-bindgen/js-sys/web-sys/getrandom — the wasm-pack browser boundary;
 #                 Apache-2.0/MIT. getrandom uses its `wasm_js` JS backend on wasm32
 #                 (see scripts/build-wasm.* + crates/mw-crypto notes) — e1/e8 wire it.
-#   VET-BEFORE-ENABLE: aws-lc-rs (only if TLS-hybrid X25519MLKEM768 is enabled,
-#                 plan §1.7/§1.11) — Apache-2.0/ISC + OpenSSL-licensed C; NOT a V4
-#                 gate. Left OUT of the build until vetted (flagged in deny.toml).
+#   aws-lc-rs  — rustls native TLS with hybrid X25519MLKEM768 key exchange.
+#                 The bundled AWS-LC license review is recorded in deny.toml.
 pgp = "0.20"
 cms = "=0.3.0-pre.2"
 x509-cert = "0.3"
 rsa = "=0.10.0-rc.18"
 p256 = "0.14"
 ml-kem = "0.3"
-# default-features OFF drops the crate's default `aws-lc-rs` provider (plan §1.11
-# VET-BEFORE-ENABLE — not a V4 gate); consumers (mw-engine) opt into the hickory
-# resolver + arc + report features. Keeps the license floor + Windows build clean.
+# Consumers opt in only to the mail authentication and resolver features they need.
 mail-auth = { version = "0.11", default-features = false }
 sha2 = "0.11"
 sha1 = "0.11"
@@ -305,7 +302,7 @@ argon2 = "0.5"
 rmcp = "0.9"
 hmac = "0.13"
 opentelemetry = "0.31"
-opentelemetry-otlp = { version = "0.31", default-features = false, features = ["grpc-tonic", "tls-roots", "trace", "metrics"] }
+opentelemetry-otlp = { version = "0.31", default-features = false, features = ["grpc-tonic", "tls-roots", "tls-aws-lc", "trace", "metrics"] }
 tracing-opentelemetry = "0.32"
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.17", default-features = false }
@@ -368,7 +365,7 @@ metrics-exporter-prometheus = { version = "0.17", default-features = false }
 wasmtime = "50.0.4"
 wasmtime-wasi = "50.0.4"
 wit-bindgen = "0.46"
-ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
+ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 docx-rs = "0.4.22"
 cfb = "0.10"
 

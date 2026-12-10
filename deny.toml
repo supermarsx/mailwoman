@@ -26,10 +26,10 @@
 #   not yet linked into the tree (so not yet in Cargo.lock / this check); the e0
 #   `mw-crypto` stub links only serde/zeroize + (on wasm) wasm-bindgen. When e1
 #   wires rPGP/RustCrypto/ml-kem they land under the allow-list below unchanged.
-# VET-BEFORE-ENABLE: `aws-lc-rs` (only if TLS-hybrid X25519MLKEM768 is enabled,
-#   plan §1.7/§1.11) — Apache-2.0 / ISC + OpenSSL-licensed C components. NOT a V4
-#   gate; left OUT of the build until its license floor is vetted. If enabled, its
-#   OpenSSL-derived license needs an explicit allow decision recorded here first.
+# Native rustls hybrid X25519MLKEM768 uses aws-lc-rs 1.19 and bundled aws-lc-sys
+# 0.47. Their SPDX expressions are satisfied by the existing ISC, Apache-2.0,
+# MIT and BSD-3-Clause entries. The crate includes its upstream license and
+# notices. The separate openssl and openssl-sys crate bans still apply.
 #
 # V5 (26.6.0) new dependencies — the Tauri v2 thin-shell stack (plan §1.5/§1.10),
 # all confirmed permissive (MIT OR Apache-2.0), pulled in by the new shell crates

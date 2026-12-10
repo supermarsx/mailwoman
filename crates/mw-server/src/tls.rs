@@ -214,14 +214,14 @@ impl ResolvesServerCert for ReloadableResolver {
 }
 
 /// Parse a cert chain + private key from PEM files and build a verified
-/// [`CertifiedKey`] using the ring provider.
+/// [`CertifiedKey`] using the native TLS provider.
 fn load_certified_key(cert_path: &PathBuf, key_path: &PathBuf) -> anyhow::Result<CertifiedKey> {
     let certs = load_certs(cert_path)?;
     if certs.is_empty() {
         return Err(anyhow!("no certificates in {}", cert_path.display()));
     }
     let key = load_key(key_path)?;
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     CertifiedKey::from_der(certs, key, &provider).with_context(|| {
         format!(
             "cert/key in {} do not form a usable pair",
@@ -284,6 +284,13 @@ enum Acceptor {
     Acme(AcmeAcceptor),
 }
 
+/// Select the provider for dependencies that use rustls's process default.
+pub fn install_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+}
+
 /// A TCP listener that terminates TLS before handing streams to axum.
 ///
 /// The TCP side is a [`ProxyAcceptor`], so when `MW_PROXY_PROTOCOL` is enabled the
@@ -341,10 +348,7 @@ impl TlsListener {
             TlsConfig::Acme { domains, .. } => validate_acme_domains(domains)?,
             TlsConfig::External { .. } => Vec::new(),
         };
-        // `ServerConfig::builder()` (here and inside rustls-acme) needs a
-        // process-wide crypto provider. Install ring's once; ignore if another
-        // component already did.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        install_crypto_provider();
         let tcp = TcpListener::bind(addr)
             .await
             .with_context(|| format!("binding {addr}"))?;
@@ -429,9 +433,13 @@ impl TlsListener {
             return None;
         }
         Some(
-            ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
-                .with_no_client_auth()
-                .with_cert_resolver(self.resolver.clone()),
+            ServerConfig::builder_with_provider(
+                rustls::crypto::aws_lc_rs::default_provider().into(),
+            )
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .expect("the native TLS provider supports TLS 1.3")
+            .with_no_client_auth()
+            .with_cert_resolver(self.resolver.clone()),
         )
     }
 
@@ -519,10 +527,13 @@ pub fn validate_acme_domains(domains: &[String]) -> anyhow::Result<Vec<String>> 
 /// the rustls defaults (1.2 and 1.3) for [`MinTls::V12`], 1.3 alone for
 /// [`MinTls::V13`].
 fn server_config(resolver: Arc<dyn ResolvesServerCert>, floor: MinTls) -> ServerConfig {
+    let builder =
+        ServerConfig::builder_with_provider(rustls::crypto::aws_lc_rs::default_provider().into());
     let builder = match floor {
-        MinTls::V12 => ServerConfig::builder(),
-        MinTls::V13 => ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13]),
-    };
+        MinTls::V12 => builder.with_safe_default_protocol_versions(),
+        MinTls::V13 => builder.with_protocol_versions(&[&rustls::version::TLS13]),
+    }
+    .expect("the native TLS provider supports the configured protocol versions");
     let mut config = builder.with_no_client_auth().with_cert_resolver(resolver);
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     config

@@ -135,14 +135,21 @@ impl Running {
     }
 
     fn tls(&self, alpn: &[u8]) -> ClientConfig {
+        self.tls_with_provider(alpn, rustls::crypto::ring::default_provider())
+    }
+
+    fn tls_with_provider(
+        &self,
+        alpn: &[u8],
+        provider: rustls::crypto::CryptoProvider,
+    ) -> ClientConfig {
         let mut roots = RootCertStore::empty();
         roots.add(self.cert.cert.der().clone()).unwrap();
-        let mut tls =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+        let mut tls = ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         tls.alpn_protocols = vec![alpn.to_vec()];
         tls
     }
@@ -190,8 +197,12 @@ impl Running {
     }
 
     async fn quic(&self) -> QuicClient {
+        self.quic_with(self.tls(b"h3")).await
+    }
+
+    async fn quic_with(&self, config: ClientConfig) -> QuicClient {
         let mut endpoint = quinn::Endpoint::client(SocketAddr::from((LOOPBACK, 0))).unwrap();
-        let tls = quinn::crypto::rustls::QuicClientConfig::try_from(self.tls(b"h3")).unwrap();
+        let tls = quinn::crypto::rustls::QuicClientConfig::try_from(config).unwrap();
         endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(tls)));
         let conn = timeout(DEADLINE, endpoint.connect(self.addr, "127.0.0.1").unwrap())
             .await
@@ -270,6 +281,48 @@ async fn request_h3(
     let response = stream.recv_response().await.unwrap();
     assert_eq!(response.version(), Version::HTTP_3);
     (response, recv_body(&mut stream).await)
+}
+
+#[tokio::test]
+async fn direct_https_negotiates_post_quantum_key_exchange_over_tcp_and_quic() {
+    let server = Running::start(available_dual_protocol_address(), "http://127.0.0.1:1", &[]).await;
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    let group = rustls::NamedGroup::X25519MLKEM768;
+    let tcp = TcpStream::connect(server.addr).await.unwrap();
+    let tls = timeout(
+        DEADLINE,
+        tokio_rustls::TlsConnector::from(Arc::new(
+            server.tls_with_provider(b"h2", provider.clone()),
+        ))
+        .connect(ServerName::try_from("127.0.0.1").unwrap(), tcp),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        tls.get_ref()
+            .1
+            .negotiated_key_exchange_group()
+            .unwrap()
+            .name(),
+        group
+    );
+
+    let mut hybrid_only = provider;
+    hybrid_only
+        .kx_groups
+        .retain(|candidate| candidate.name() == group);
+    let mut quic = server
+        .quic_with(server.tls_with_provider(b"h3", hybrid_only))
+        .await;
+    let (response, body) = request_h3(
+        &mut quic.send,
+        server.request("/healthz").body(()).unwrap(),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body, "ok");
 }
 
 #[tokio::test]

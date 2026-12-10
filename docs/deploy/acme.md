@@ -32,6 +32,12 @@ Some HTTP/3 clients send an empty DATA frame before more request data. The
 current HTTP/3 library rejects that upload. HTTP/2 is available for those
 clients. [Upstream issue](https://github.com/hyperium/h3/issues/372)
 
+### Post-quantum key exchange
+
+Mailwoman’s direct HTTPS listener prefers `X25519MLKEM768` for TLS 1.3, over both TCP and QUIC. The hybrid combines ML-KEM-768 with X25519. Older clients can still negotiate a classical key exchange under the configured minimum TLS version. If a reverse proxy terminates HTTPS, its TLS configuration and the browser or installed app’s web engine determine what the public connection negotiates.
+
+Native outbound TLS also prefers the hybrid group on Mailwoman-managed connections, including supported mail protocols. Each upstream server must support the group for it to be used. The hybrid protects key establishment. Certificate signatures, SSH credentials, OpenPGP, and S/MIME have their own algorithms and interoperability requirements.
+
 ## Requirements
 
 For ACME:
