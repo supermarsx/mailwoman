@@ -184,6 +184,14 @@ A hidden path keeps scanners and casual sign-in attempts away from the console, 
 
 ![The Console address tab of the Security centre: what the console address does, the current address (masked) and buttons to copy, share or email it.](/screenshots/deploy/admin-console-address.webp){.mw-crop}
 
+### Scheduled console address rotation
+
+Set `MW_ADMIN_PATH_ROTATION_HOURS` to a whole number from `1` to `8760` on a server that uses a database-managed console path. Unset the variable or set it to `0` to turn rotation off, the default. The first enabled startup starts the interval. The first restart after the deadline generates and applies a new address. Arrange timed restarts with your service manager if you want changes on a regular schedule. A pending manual address change takes precedence and starts a fresh interval when it is applied.
+
+`MW_ADMIN_PATH` disables rotation while it pins the address. Deployments created by `deploy.sh init` set this variable in `app.env`. Before removing a pin, store a private path for the next start. Run `mailwoman admin console-path set` or `generate` in an operator shell with `MW_ADMIN_PATH` unset for that invocation and the service database configuration available. Remove the pin in the service environment and recreate the container if you changed its environment.
+
+**Security centre** > **Console address** shows the configured interval and when a restart becomes eligible to rotate it. After a due restart, use `mailwoman admin console-path show` on the server to recover the new URL path. Keep your reverse proxy's network restrictions on the management host or listener so they continue to apply when the path changes. An old address stops serving the console after the restart.
+
 ## Reverse proxy and TLS
 
 Run Mailwoman behind a reverse proxy that terminates TLS, or let the server get certificates itself:

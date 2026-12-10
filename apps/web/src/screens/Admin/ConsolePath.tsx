@@ -11,6 +11,7 @@ import {consolePathApi,validChosenPath,type ConsolePathApi,type ConsolePathChang
 import {basePath} from '../../api/basePath.ts';
 import { InlineLoading } from '../../components/InlineLoading.tsx';
 import {loadCatalog,t} from '../../i18n';
+import {formatDateTime} from '../../i18n/format.ts';
 import {ConfirmDialog} from './shell/ConfirmDialog.tsx';
 import {ConsolePathMail} from './ConsolePathMail.tsx';
 import {Feedback,describeAdminError} from './shell/Feedback.tsx';
@@ -66,6 +67,12 @@ export function ConsolePath(props:{readOnly:boolean;api?:ConsolePathApi;mailApi?
       <p><strong>{t('admin-console-path-current')}</strong> <code data-testid="console-path-current">{address(v().path)}</code></p>{shareActions(v().path)}
       <div class={ux.pageActions}><ConsolePathMail pending={v().pending!=null} {...(props.mailApi?{api:props.mailApi}:{})}/></div>
       <p class={css.note}>{t(`admin-console-path-source-${v().source}`)}</p>
+      <Show when={v().rotationHours} fallback={<p class={css.note}>{t(pinned()?'admin-console-path-rotation-pinned':'admin-console-path-rotation-off')}</p>}>{hours=>
+        <div>
+          <p class={css.note}>{t('admin-console-path-rotation-on',{hours:hours()})}</p>
+          <Show when={v().nextRotationAt}>{due=><p class={css.note}>{t('admin-console-path-rotation-due',{time:formatDateTime(due())||due()})}</p>}</Show>
+        </div>
+      }</Show>
       <Show when={v().legacyDefault}><p role="alert" class={css.error}>{t('admin-console-path-legacy')}</p></Show>
       <Show when={v().pending}>{p=><div><p role="status" data-testid="console-path-pending">{t('admin-console-path-pending',{address:address(p())})}</p>{shareActions(p())}</div>}</Show>
       <Show when={!pinned()&&!props.readOnly}>

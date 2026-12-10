@@ -17,6 +17,7 @@ describe('console address (t76)',()=>{
     const save=vi.fn(async()=>({data:view({pending:'/ops-console-t76x'}),etag:'"two"',status:200}));
     renderInShell(()=><ConsolePath readOnly={false} api={api(view(),save)}/>);
     expect(await screen.findByTestId('console-path-current')).toHaveTextContent('/k7tq2xw9m4hrb3cz8npd');
+    expect(screen.getByText(/Scheduled rotation is off/)).toBeVisible();
     expect(screen.getByText(/does not separate the console from the mail app/)).toBeVisible();
     const input=screen.getByLabelText('New path');
     fireEvent.input(input,{target:{value:'/short'}});
@@ -35,10 +36,16 @@ describe('console address (t76)',()=>{
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Save new address'}));
     await waitFor(()=>expect(save).toHaveBeenCalledWith({generate:true},'"one"'));
   });
+  it('shows the configured interval and explains that a restart applies it',async()=>{
+    renderInShell(()=><ConsolePath readOnly api={api(view({rotationHours:24,nextRotationAt:'2030-01-02T03:04:05Z'}))}/>);
+    expect(await screen.findByText(/Rotation interval is 24 hours/)).toHaveTextContent('first restart');
+    expect(screen.getByText(/Eligible to rotate at a restart/)).toBeVisible();
+  });
   it('warns about /admin and offers no change while MW_ADMIN_PATH pins the path or the admin cannot write',async()=>{
     const first=renderInShell(()=><ConsolePath readOnly={false} api={api(view({path:'/admin',source:'env',pinnedBy:'MW_ADMIN_PATH',legacyDefault:true}))}/>);
     expect(await screen.findByText(/first address scanners try/)).toBeVisible();
     expect(screen.getByText(/Set by MW_ADMIN_PATH/)).toBeVisible();
+    expect(screen.getByText(/Scheduled rotation is off while MW_ADMIN_PATH/)).toBeVisible();
     expect(screen.queryByLabelText('New path')).toBeNull();
     first.unmount();
     renderInShell(()=><ConsolePath readOnly api={api(view())}/>);

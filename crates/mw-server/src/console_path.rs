@@ -60,6 +60,7 @@ use crate::admin_router::AdminRegistrar;
 use crate::capabilities::Capability;
 
 mod mail;
+mod rotation;
 
 /// The console path chosen for this deployment (`/…`, relative to the deploy
 /// prefix). The next start applies it unless `MW_ADMIN_PATH` is set.
@@ -197,7 +198,7 @@ pub(crate) async fn resolve(store: &Store, overlay: &EnvOverlay) -> anyhow::Resu
     let provision = PROVISION.load(Ordering::SeqCst);
     let stored = store.get_setting(STORED_KEY).await?;
     let base = crate::base_path_from_env();
-    let (path, src) = if let Some(env) = &overlay.admin_path {
+    let (mut path, src) = if let Some(env) = &overlay.admin_path {
         (env.clone(), Source::Env)
     } else if let Some(stored) = stored.clone() {
         validate_admin_path(&stored).map_err(|why| {
@@ -243,6 +244,34 @@ pub(crate) async fn resolve(store: &Store, overlay: &EnvOverlay) -> anyhow::Resu
     } else {
         (DEFAULT_ADMIN_PATH.to_string(), Source::Default)
     };
+    let applied = if provision {
+        store.get_setting(APPLIED_KEY).await?
+    } else {
+        None
+    };
+    let rotation_hours = if provision && src != Source::Env {
+        rotation::configured_hours()?
+    } else {
+        None
+    };
+    let anchor = if provision {
+        rotation::load(store).await?
+    } else {
+        None
+    };
+    let now = chrono::Utc::now().timestamp();
+    if let Some(hours) = rotation_hours {
+        path = rotation::rotate_if_due(
+            store,
+            path,
+            applied.as_deref(),
+            anchor.as_ref(),
+            hours,
+            now,
+            &base,
+        )
+        .await?;
+    }
     crate::client_access::check_console_path(store, &path).await?;
     mw_admin::config::set_admin_path(Some(&path));
     *SOURCE
@@ -269,7 +298,6 @@ pub(crate) async fn resolve(store: &Store, overlay: &EnvOverlay) -> anyhow::Resu
         // An in-process test server: nothing to record, no sessions to end.
         return Ok(());
     }
-    let applied = store.get_setting(APPLIED_KEY).await?;
     if applied.as_deref() != Some(path.as_str()) {
         if let Some(previous) = applied {
             let ended = end_admin_sessions(store).await?;
@@ -289,6 +317,7 @@ pub(crate) async fn resolve(store: &Store, overlay: &EnvOverlay) -> anyhow::Resu
         }
         store.set_setting(APPLIED_KEY, &path).await?;
     }
+    rotation::record(store, anchor.as_ref(), rotation_hours.is_some(), &path, now).await?;
     Ok(())
 }
 
@@ -314,6 +343,19 @@ async fn snapshot_with_stored(state: &AppState) -> Result<(Value, Option<String>
     let path = admin_path();
     let src = source();
     let pending = stored.clone().filter(|s| src != Source::Env && *s != path);
+    let rotation_hours = if src != Source::Env && PROVISION.load(Ordering::SeqCst) {
+        rotation::configured_hours().map_err(AdminApiError::internal)?
+    } else {
+        None
+    };
+    let next_rotation = if let Some(hours) = rotation_hours {
+        rotation::load(&state.store)
+            .await
+            .map_err(AdminApiError::internal)?
+            .and_then(|anchor| anchor.next_at(&path, hours))
+    } else {
+        None
+    };
     Ok((
         json!({
             "path": path,
@@ -322,6 +364,8 @@ async fn snapshot_with_stored(state: &AppState) -> Result<(Value, Option<String>
             "pinnedBy": (src == Source::Env).then_some(EnvOverlay::ADMIN_PATH_VAR),
             "legacyDefault": path.eq_ignore_ascii_case(DEFAULT_ADMIN_PATH),
             "minLength": MIN_CHOSEN_ADMIN_PATH_LEN,
+            "rotationHours": rotation_hours,
+            "nextRotationAt": next_rotation,
         }),
         stored,
     ))

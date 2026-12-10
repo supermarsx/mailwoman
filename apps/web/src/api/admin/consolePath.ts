@@ -14,6 +14,9 @@ export interface ConsolePathView {
   legacyDefault:boolean;
   /** Shortest path (characters after the `/`) the server accepts here. */
   minLength:number;
+  /** Startup rotation interval and first eligible restart, if configured. */
+  rotationHours?:number|null;
+  nextRotationAt?:string|null;
   restartRequired?:boolean;
 }
 export type ConsolePathChange={path:string}|{generate:true};

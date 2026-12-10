@@ -35,6 +35,7 @@ achieve.
 | `MW_ADMIN_ENV_LOGIN` | `on` | `off` stops the environment credential from signing in. |
 | `MW_ADMIN_SESSION_COOKIE` | `mw_admin_session` | Cookie name: 1 to 64 characters from `A-Z a-z 0-9 _ - .`. |
 | `MW_ADMIN_PATH` | stored path | Pins the console path (see [Console path](#console-path)). |
+| `MW_ADMIN_PATH_ROTATION_HOURS` | `0` | Rotates a database-managed address at the first restart after the configured interval. |
 | `MW_ADMIN_MIN_TLS`, `MW_ADMIN_REQUIRE_2FA` | unset | Pin two fields of the [security policy](#security-policy). |
 
 An invalid value stops the server at start with an error naming the variable. So

@@ -126,6 +126,7 @@ The console path, the break-glass administrator and the console session.
 |---|---|
 | [`MW_ADMIN_ENABLED`](../admin/configuration.md#mw-admin-enabled) | admin console on or off |
 | [`MW_ADMIN_PATH`](../admin/configuration.md#mw-admin-path) | console and admin API path; unset, the stored path (generated on a new install, /admin kept on an upgrade) |
+| [`MW_ADMIN_PATH_ROTATION_HOURS`](../admin/configuration.md#mw-admin-path-rotation-hours) | optional database-managed console URL rotation at restart |
 | [`MW_ADMIN_USER`](../admin/configuration.md#mw-admin-user) | environment admin user name (break-glass) |
 | [`MW_ADMIN_PASSWORD`](../admin/configuration.md#mw-admin-password) | environment admin password (break-glass) |
 | [`MW_ADMIN_ENV_LOGIN`](../admin/configuration.md#mw-admin-env-login) | whether the environment admin may sign in (off turns it off) |
