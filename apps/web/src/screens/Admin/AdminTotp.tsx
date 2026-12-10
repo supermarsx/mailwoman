@@ -1,8 +1,8 @@
 import { InlineLoading } from '../../components/InlineLoading.tsx';
-import {For,Show,createMemo,createSignal,onMount,type JSX} from 'solid-js';
+import {For,Show,createSignal,onMount,type JSX} from 'solid-js';
 import {adminTotpApi,type AdminTotpApi,type AdminTotpSetup} from '../../api/admin/totp.ts';
 import {loadCatalog,t} from '../../i18n';
-import {encodeQr,qrToSvg} from '../../modules/keys/qr.ts';
+import {createQrSvg} from '../../modules/keys/lazyQr.ts';
 import {ConfirmDialog} from './shell/ConfirmDialog.tsx';
 import {describeAdminError,Feedback} from './shell/Feedback.tsx';
 import {useDirtyGuard} from './shell/useDirtyGuard.ts';
@@ -11,7 +11,8 @@ import * as personal from './personal.css.ts';
 export function AdminTotp(props:{api?:AdminTotpApi;back:()=>void}):JSX.Element {
  const api=props.api??adminTotpApi;const[loaded,setLoaded]=createSignal(false);const[enrolled,setEnrolled]=createSignal(false);const[remaining,setRemaining]=createSignal(0);const[setup,setSetup]=createSignal<AdminTotpSetup>();const[code,setCode]=createSignal('');const[codes,setCodes]=createSignal<string[]>([]);const[busy,setBusy]=createSignal(false);const[error,setError]=createSignal<string>();const[removing,setRemoving]=createSignal(false);const[rotating,setRotating]=createSignal(false);
  useDirtyGuard(()=>!!setup()||codes().length>0);
- const qr=createMemo(()=>{const value=setup();if(!value)return undefined;try{return`data:image/svg+xml,${encodeURIComponent(qrToSvg(encodeQr(value.otpauthUri)))}`;}catch{return undefined;}});
+ const qrSvg=createQrSvg(()=>setup()?.otpauthUri);
+ const qr=()=>{const svg=qrSvg();return svg===undefined?undefined:`data:image/svg+xml,${encodeURIComponent(svg)}`;};
  async function refresh():Promise<void>{const status=await api.status();setEnrolled(status.totpEnrolled);setRemaining(status.recoveryRemaining);setLoaded(true);}
  async function run(action:()=>Promise<void>):Promise<void>{if(busy())return;setBusy(true);setError(undefined);try{await action();}catch(cause){setError(describeAdminError(cause));}finally{setBusy(false);}}
  onMount(()=>{void loadCatalog('admin-personal');void run(refresh);});

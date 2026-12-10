@@ -174,6 +174,9 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/screens\/SharingDialog\.tsx$/, 'mail-lazy'],
   [/^src\/state\/smartArchivePlanner\.ts$/, 'core-lazy'],
   [/^src\/components\/SmartArchivePicker\.tsx$/, 'core-lazy'],
+  // Fingerprint QR codes also work offline, so keep the optional encoder in
+  // the app's deferred precache tier.
+  [/^src\/modules\/keys\/qr\.ts$/, 'core-lazy'],
   [/^src\/components\/properties\/(?:Bulk|Folder|Message)Properties\.tsx$/, 'dialogs'],
   [/^src\/components\/exportDialog\/ExportDialog\.tsx$/, 'dialogs'],
   [/^src\/modules\/contacts\/SaveContactsDialog\.tsx$/, 'dialogs'],

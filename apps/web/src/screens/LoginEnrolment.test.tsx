@@ -67,7 +67,7 @@ describe('LoginEnrolment › authenticator app', () => {
     await reachSetup();
     expect(api.totpBegin).toHaveBeenCalledWith('tok');
     expect(screen.getByTestId('enrol-totp-secret')).toHaveTextContent(SETUP.secret);
-    expect(screen.getByTestId('enrol-totp-qr').getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+    expect((await screen.findByTestId('enrol-totp-qr')).getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
     expect(screen.getByRole('img', { name: 'QR code for adding this account to an authenticator app' })).toBeInTheDocument();
 
     enterCode(' 123 456 ');

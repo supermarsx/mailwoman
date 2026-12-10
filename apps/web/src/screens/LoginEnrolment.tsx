@@ -17,7 +17,7 @@ import { t, loadCatalog } from '../i18n';
 import { ApiError } from '../api/errors.ts';
 import { loginEnrolmentApi, type LoginEnrolmentApi, type LoginTotpSetup } from '../api/loginEnrolment.ts';
 import type { LoginChallenge } from '../api/client.ts';
-import { encodeQr, qrToSvg } from '../modules/keys/qr.ts';
+import { createQrSvg } from '../modules/keys/lazyQr.ts';
 import { passkeySupported, registerPasskey } from './Settings/webauthn.ts';
 import { PASSKEY_POLICY_CODES } from './Settings/service.ts';
 import * as css from './Settings/styles.css.ts';
@@ -175,11 +175,14 @@ export function LoginEnrolment(props: LoginEnrolmentProps): JSX.Element {
     }, () => step);
   };
 
-  const qr = createMemo(() => {
+  const qrSvg = createQrSvg(() => {
     const current = phase();
-    if (current.kind !== 'totp') return undefined;
-    try { return `data:image/svg+xml,${encodeURIComponent(qrToSvg(encodeQr(current.setup.otpauthUri)))}`; } catch { return undefined; }
+    return current.kind === 'totp' ? current.setup.otpauthUri : undefined;
   });
+  const qr = () => {
+    const svg = qrSvg();
+    return svg === undefined ? undefined : `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  };
 
   const title = (): string => (phase().kind === 'codes' ? t('settings-2fa-recovery-title') : t('login-2fa-enrol-title'));
   const canGoBack = (): boolean => phase().kind !== 'codes';

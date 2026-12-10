@@ -84,7 +84,8 @@ describe('KeysModule', () => {
     const card = await screen.findByRole('article', { name: t('keys-key-card', { name: isolate('me@example.org') }) });
     const words = within(card).getByRole('list', { name: 'Fingerprint safe words' });
     expect(words.querySelectorAll('li')).toHaveLength(10); // 160-bit fingerprint → 10 proquints
-    expect(within(card).getByRole('img', { name: 'Fingerprint QR code' })).toBeInTheDocument();
+    const qr = within(card).getByRole('img', { name: 'Fingerprint QR code' });
+    await waitFor(() => expect(qr.querySelector('svg')).toBeInTheDocument());
   });
 
   it('generates a new own key through the worker stub and lists it', async () => {

@@ -24,7 +24,7 @@ import type { Id } from '../../api/jmap-types.ts';
 import type { ImportPreview, KeyLookupSource } from '../../state/slices/keys.ts';
 import { t, loadCatalog, isolate } from '../../i18n';
 import { fingerprintWords, groupFingerprint } from './proquint.ts';
-import { encodeQr, qrToSvg } from './qr.ts';
+import { createQrSvg } from './lazyQr.ts';
 import * as css from './keys.css.ts';
 
 const TRUST_OPTIONS: KeyTrust[] = ['unverified', 'tofu', 'verified', 'revoked'];
@@ -295,7 +295,7 @@ function KeyDetail(props: { key: CryptoKey }): JSX.Element {
   const app = useApp();
   const key = (): CryptoKey => props.key;
   const words = createMemo(() => fingerprintWords(key().fingerprint));
-  const qrSvg = createMemo(() => qrToSvg(encodeQr(key().fingerprint)));
+  const qrSvg = createQrSvg(() => key().fingerprint);
   const [backup, setBackup] = createSignal<string | null>(null);
   const [associateContact, setAssociateContact] = createSignal<Id>('');
 
@@ -344,7 +344,7 @@ function KeyDetail(props: { key: CryptoKey }): JSX.Element {
       <div class={css.fieldGroup}>
         <span class={css.fieldLabel}>{t('keys-scan-label')}</span>
         {/* QR SVG is generated in-module from the fingerprint — never user HTML. */}
-        <div class={css.qr} role="img" aria-label={t('keys-qr-label')} innerHTML={qrSvg()} />
+        <div class={css.qr} role="img" aria-label={t('keys-qr-label')} innerHTML={qrSvg() ?? ''} />
       </div>
 
       <div class={css.fieldGroup}>

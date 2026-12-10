@@ -4,20 +4,18 @@
 // layer (it waits for the consent configuration request anyway, which starts at
 // boot as before), the custom snooze dialog (opened from a menu) and the storage
 // and notification permission prompts (they ask after the mailbox is up).
-import {createSignal,type Component} from 'solid-js';
+import {createSignal} from 'solid-js';
 
 /**
- * A getter for a component that loads on the first read. It returns undefined
- * until the module is in; reading it in a computation (`<Dynamic component={get()}/>`)
- * renders the component once it arrives. A failed load is retried on the next read.
+ * A reactive getter for a value that loads on the first read. It returns
+ * undefined until the value arrives. A failed load is retried on the next read.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any props: each call site names its component.
-export function lazyLayer<T extends Component<any>>(load:()=>Promise<T>):()=>T|undefined {
- const [component,setComponent]=createSignal<T>();
+export function lazyLayer<T>(load:()=>Promise<T>):()=>T|undefined {
+ const [value,setValue]=createSignal<T>();
  let pending:Promise<void>|undefined;
  return ()=>{
-  pending??=load().then(value=>{setComponent(()=>value);},()=>{pending=undefined;});
-  return component();
+  pending??=load().then(loaded=>{setValue(()=>loaded);},()=>{pending=undefined;});
+  return value();
  };
 }
 
