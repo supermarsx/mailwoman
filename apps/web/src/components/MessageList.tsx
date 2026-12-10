@@ -196,6 +196,10 @@ function FolderChip(props:{email:Email}): JSX.Element {
 function MentionMark(props:{mentioned:boolean}):JSX.Element {
  return <Show when={props.mentioned}><span class="list__attach" role="img" aria-label={t('mail-mentions-me')} title={t('mail-mentions-me-help')} data-testid="row-mentions-me">@</span></Show>;
 }
+function AttachmentMark(props:{present:boolean}):JSX.Element {
+ const label=()=>t('mail-has-attachment');
+ return <Show when={props.present}><span class="list__attach" role="img" aria-label={label()} title={label()}><Icon name="attachment"/></span></Show>;
+}
 function FollowUpFinishedMark(props:{email:Email}):JSX.Element {
  const label=()=>t('mail-follow-up-finished');
  return <Show when={props.email.keywords?.['mw-followup-completed']===true}>
@@ -255,7 +259,7 @@ export function messageRowHeight(density:Density,table:boolean,lines:PreviewLine
  return Math.max(minimum,Math.ceil((table?({compact:36,cozy:44,relaxed:52}[density])+lines*line:ROW_HEIGHTS[density]+(lines-1)*line)+fontExtra+2*folderViewValue('rowSpacing',folderId)));
 }
 
-function MessageTableContent(props:{email:Email;folderId?:string|undefined;selected:boolean;previewLines:PreviewLines;metadata?:JSX.Element}):JSX.Element {
+function MessageTableContent(props:{email:Email;folderId?:string|undefined;selected:boolean;previewLines:PreviewLines;metadata?:JSX.Element;hasAttachment?:boolean}):JSX.Element {
  const columns=()=>folderViewValue('columns',props.folderId);
  const value=(column:ViewColumn):JSX.Element=>{
   const email=props.email;
@@ -267,7 +271,7 @@ function MessageTableContent(props:{email:Email;folderId?:string|undefined;selec
    case 'importance':return <PriorityMark priority={priorityOf(email)}/>;
   }
  };
- return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged" role="img" aria-label={t('mail-flagged')}><Icon name="flag"/></span></Show><Show when={hasFileAttachments(props.email)}><span class="list__attach" aria-label={t('mail-has-attachment')}><Icon name="attachment"/></span></Show><FollowUpFinishedMark email={props.email}/></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(messagePreviewText(props.email.preview))}</span></Show></>;
+ return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged" role="img" aria-label={t('mail-flagged')}><Icon name="flag"/></span></Show><AttachmentMark present={props.hasAttachment??hasFileAttachments(props.email)}/><FollowUpFinishedMark email={props.email}/></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(messagePreviewText(props.email.preview))}</span></Show></>;
 }
 
 /** Shared row presentation for the main list and independently opened folder tabs. */
@@ -290,9 +294,7 @@ export function MessageRowContent(props:{email:Email;selected:boolean;replyDraft
           </Show>
           <Show when={props.sourceMetadata!==false}><MentionMark mentioned={mentionsAny(email().mailwomanMentions,ownMentionAddresses(app))}/></Show>
           <PriorityMark priority={priorityOf(email())}/>
-          <Show when={hasFileAttachments(email())}>
-            <span class="list__attach" aria-label={t('mail-has-attachment')}><Icon name="attachment" /></span>
-          </Show>
+          <AttachmentMark present={hasFileAttachments(email())}/>
           <FollowUpFinishedMark email={email()}/>
           <Show when={email().keywords?.['$answered'] === true}>
             <span class="list__attach" data-testid="row-answered" role="img" aria-label={t('mail-answered')} title={t('mail-answered')}><Icon name="reply" /></span>
@@ -434,9 +436,7 @@ function ThreadHeadRow(props: {
           </span>
           <MentionMark mentioned={props.mentioned===true}/>
           <PriorityMark priority={props.row.priority ?? priorityOf(rep())}/>
-          <Show when={hasFileAttachments(props.row)}>
-            <span class="list__attach" aria-label={t('mail-has-attachment')}><Icon name="attachment" /></span>
-          </Show>
+          <AttachmentMark present={hasFileAttachments(props.row)}/>
           <FollowUpFinishedMark email={rep()}/>
           <Show when={props.answered}><span class="list__attach" data-testid="row-answered" role="img" aria-label={t('mail-answered')} title={t('mail-answered')}><Icon name="reply"/></span></Show>
           <Show when={props.forwarded}><span class="list__attach" data-testid="row-forwarded" role="img" aria-label={t('mail-forwarded')} title={t('mail-forwarded')}><Icon name="forward"/></span></Show>
@@ -445,7 +445,7 @@ function ThreadHeadRow(props: {
         </span>
         <span class="list__subject">{displayText(rep().subject ?? t('mail-no-subject'))}</span>
         <Show when={messagePreviewLines(app.selectedMailboxId()??undefined)>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[messagePreviewLines(app.selectedMailboxId()??undefined)]}`}><EventHint hint={rep().mailwomanCalendar} />{displayText(messagePreviewText(rep().preview))}</span></Show>
-        </>}><MessageTableContent email={rep()} selected={props.selected} previewLines={messagePreviewLines(app.selectedMailboxId()??undefined)} metadata={<span class={thread.count}>{props.row.count}</span>}/></Show>
+        </>}><MessageTableContent email={rep()} selected={props.selected} previewLines={messagePreviewLines(app.selectedMailboxId()??undefined)} hasAttachment={hasFileAttachments(props.row)} metadata={<span class={thread.count}>{props.row.count}</span>}/></Show>
       </button>
       <FolderChip email={rep()}/>
       <MessageActions email={rep()} onMore={e=>props.contextMenu.open(e,rep(),true)} contextOpen={props.contextMenu.isOpen(rep().id)}/>
