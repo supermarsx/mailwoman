@@ -389,6 +389,18 @@ impl Store {
         );
         let mut total = 0u64;
         let mut more = false;
+        if rc {
+            // Handle expiry is checked again inside DELETE. A read-only
+            // preflight lets the common empty sweep avoid the SQLite writer.
+            let probe = format!("SELECT 1 FROM {} WHERE {cond} LIMIT 1", t.table);
+            if bind_cut(q(stmt(probe)))
+                .fetch_optional(&self.backend)
+                .await?
+                .is_none()
+            {
+                return Ok(Swept { rows: 0, more });
+            }
+        }
         for i in 0..max_batches.max(1) {
             let n = bind_cut(q(stmt(sql.clone())))
                 .bind(batch)

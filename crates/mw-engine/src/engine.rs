@@ -2819,7 +2819,6 @@ async fn watch_loop(
             Ok(new_handle) => {
                 handle = new_handle;
                 rx = new_rx;
-                backoff = Duration::from_secs(1); // reconnected — reset backoff
                 if let Err(e) = engine.resync_after_change(&account_id, "INBOX").await {
                     if matches!(e, EngineError::Auth(_)) {
                         engine
@@ -2829,6 +2828,9 @@ async fn watch_loop(
                     }
                     tracing::warn!("resync after watch reconnect failed for {account_id}: {e}");
                 } else {
+                    // A watch handshake can succeed while the upstream mailbox
+                    // is still unavailable. Reset only after catch-up succeeds.
+                    backoff = Duration::from_secs(1);
                     engine.broadcast_state(&account_id).await;
                 }
             }

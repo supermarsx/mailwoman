@@ -468,8 +468,10 @@ impl Store {
         }
         let cutoff = now.saturating_sub(detail_days * 86400);
         let mut tx = self.backend.begin().await?;
-        let rows=q(r#"SELECT instance_id,bucket_seconds,bucket_start,counts_json FROM request_metrics_bucket WHERE bucket_start+bucket_seconds<=?1 AND counts_json LIKE '%"paths":%' ORDER BY bucket_start LIMIT 200"#)
-            .bind(cutoff).fetch_all_tx(&mut tx).await?;
+        // Express the cutoff as a range for each supported bucket width so
+        // the database can use request_metrics_range before inspecting JSON.
+        let rows=q(r#"SELECT instance_id,bucket_seconds,bucket_start,counts_json FROM request_metrics_bucket WHERE ((bucket_seconds=60 AND bucket_start<=?1) OR (bucket_seconds=3600 AND bucket_start<=?2)) AND counts_json LIKE '%"paths":%' ORDER BY bucket_start LIMIT 200"#)
+            .bind(cutoff.saturating_sub(60)).bind(cutoff.saturating_sub(3600)).fetch_all_tx(&mut tx).await?;
         let mut changed = 0;
         for row in rows {
             let mut counts: Counts = serde_json::from_str(&row.get_string("counts_json"))
