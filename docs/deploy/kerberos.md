@@ -1,34 +1,35 @@
 # Kerberos
 
-Mailwoman does not implement Kerberos. It cannot sign people in with a Kerberos ticket, and it never presents one to another server. This page lists what that means for each place where Kerberos might be expected, and what you can use instead.
+Mailwoman can use Kerberos or NTLMv2 through system GSSAPI when connecting to an [Exchange Web Services backend](../admin/domain-providers.md). Mailwoman acquires a credential for the signed-in account using its Exchange password and uses it inside the server for EWS. This is upstream authentication. Webmail sign-in continues to use the deployment's configured [sign-in method](../admin/sso.md).
 
-## What is not available
+## Linux runtime
 
-| Where | What Mailwoman does instead |
-|---|---|
-| Signing in to webmail from a domain-joined browser (SPNEGO, "Negotiate") | Not supported. People sign in with a password, through a [single sign-on provider](../admin/sso.md) (OpenID Connect or SAML 2.0), or through [header authentication](./reverse-proxy.md#header-authentication) behind a proxy that has already authenticated them. |
-| Connecting to IMAP, POP3 or SMTP servers with GSSAPI | Not supported. Mailwoman signs in to mail servers with the user's password. |
-| Binding to an LDAP directory with GSSAPI | Not supported. Directory connections use a simple bind (a DN and password) over LDAPS or StartTLS, or no bind at all. See [LDAP directory](./ldap.md). |
-| Connecting to Exchange Web Services (EWS) | Mailwoman uses Basic or NTLMv2 authentication over verified TLS. The console says so beside the EWS settings: "Kerberos requires a separately configured gateway." |
+Use the dynamically linked Linux build with MIT GSSAPI installed. On Debian, the relevant packages are `libgssapi-krb5-2` and, for **NTLMv2 (GSSAPI)**, `gss-ntlmssp`. The statically linked scratch image cannot load system GSSAPI.
 
-## Exchange servers that accept only Kerberos
+The NTLM mechanism's LM compatibility level must be at least 3. The mechanism and packaged image use level 3 by default.
 
-If your Exchange server accepts only Kerberos for EWS, put a gateway in front of it that you run yourself:
+Build the image variant with those packages:
 
-1. The gateway accepts Basic or NTLMv2 over TLS from Mailwoman.
-2. The gateway authenticates to Exchange with Kerberos on the user's behalf.
-3. In the domain's EWS settings, enter the gateway's address as the **Exchange Web Services endpoint**, and set **EWS authentication** to the method the gateway accepts. See [Domain-selected EWS accounts](../admin/domain-providers.md).
+```sh
+docker build --target runtime-gssapi \
+  --build-arg "MW_BUILD_REVISION=$(git rev-parse HEAD)" \
+  -t mailwoman:gssapi .
+```
 
-Mailwoman does not check how the gateway authenticates to Exchange: from Mailwoman's side it is an ordinary EWS server. Configuring the gateway (for example Kerberos constrained delegation) is outside Mailwoman and is not covered by this manual.
+Use this image in your Compose file. For Kerberos, mount the site's `krb5.conf` read-only under `/etc/krb5.conf`, or supply it in a derived image. Deployments managed by the script can use `./deploy.sh deploy --image mailwoman:gssapi`, using the derived image tag when it carries the realm configuration. Keep the configuration readable to the Mailwoman service user. The server needs network access to the configured KDC and a verified HTTPS route to Exchange.
 
-::: warning
-With Basic authentication, Mailwoman sends the user's password to the gateway. Use TLS between Mailwoman and the gateway, and restrict who can reach the gateway.
-:::
+## Exchange backend
+
+1. Register the `HTTP/<exchange-host>` service principal for the Exchange HTTPS endpoint. Use that fully qualified hostname in the Mailwoman backend URL.
+2. Configure the system realm and host-to-realm mapping. Use the backend username format to match the exact spelling of the user's Kerberos principal. Keep the existing backend username spelling when switching an enrolled account to or from Kerberos.
+3. Select **Kerberos (GSSAPI)** or **NTLMv2 (GSSAPI)** in the EWS backend. For NTLM, enter the Windows domain.
+4. Run the authenticated backend diagnostic with an account on that domain. A reachability check alone only verifies the route and TLS.
+
+Each GSSAPI exchange uses the account's own credential. The server does not read the user's browser tickets, use the process default ticket cache, or request delegation. IMAP, POP3, SMTP and LDAP keep their existing authentication methods.
 
 ## Related
 
+- [Exchange (EWS) bridge](../bridges/ews.md)
 - [Single sign-on](../admin/sso.md)
 - [Header authentication](./reverse-proxy.md#header-authentication)
 - [LDAP directory](./ldap.md)
-- [Domain-selected EWS accounts](../admin/domain-providers.md)
-- [EWS bridge](../bridges/ews.md)

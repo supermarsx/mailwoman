@@ -351,12 +351,8 @@ metrics-exporter-prometheus = { version = "0.17", default-features = false }
 #     MIT OR Apache-2.0. e5 layers its own MS-OXMSG on top + a CFB fuzz target.
 #   quick-xml — REUSED (already declared for V3 mw-ics/mw-dav) for the EWS SOAP
 #     subset (bridge-ews) + OXMSG XML; no new entry needed.
-#   pure-Rust NTLM (EWS on-prem auth, bridge-ews, R2) — TODO(e11): VET the exact
-#     crate before declaring (candidate: `ntlmclient`, MIT — verify it is pure-Rust
-#     with NO GSSAPI/C and clears the license floor). If none is clean, e11
-#     HAND-ROLLS the NTLMv2 message flow (plan §5/§6 R2). Kerberos stays a
-#     documented gap (BYO reverse-proxy-auth; native post-1.0). NOT declared here
-#     to avoid pinning an unvetted crate.
+#   EWS NTLMv2 uses the bridge's Rust implementation. For native Kerberos and
+#     NTLMv2, mw-server-core can load the Linux system GSSAPI library at runtime.
 #   Assist adapters (mw-assist) + Nextcloud (plugins/nextcloud) — NO new dep:
 #     hand-rolled JSON over the existing `reqwest`(rustls) (+ `quick-xml` for
 #     Nextcloud OCS/WebDAV), following the V6 `rmcp` lesson (plan §5).

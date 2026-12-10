@@ -9,6 +9,7 @@
 #
 # The deployment script selects `runtime-static`. The dev compose stack selects
 # `mock` explicitly; `runtime` remains available for distroless deployments.
+# Use `runtime-gssapi` for Exchange installations using native GSSAPI.
 #
 # Every base image is named by tag AND digest (`name:tag@sha256:<index digest>`),
 # so a rebuild uses the same bytes until the digest is changed here.
@@ -169,6 +170,32 @@ ENV MW_BIND=0.0.0.0:8080 \
 EXPOSE 8080
 VOLUME ["/data"]
 USER nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["/usr/local/bin/mailwoman", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/mailwoman"]
+CMD ["serve"]
+
+# Opt-in glibc image for Linux system GSSAPI. The normal scratch and distroless
+# images carry no system authentication libraries.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime-gssapi
+ARG MW_BUILD_REVISION
+LABEL org.opencontainers.image.revision=${MW_BUILD_REVISION}
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libgssapi-krb5-2 gss-ntlmssp \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=runtime /usr/local/bin/mailwoman /usr/local/bin/mailwoman
+COPY --from=runtime /usr/local/bin/mw-render /usr/local/bin/mw-render
+COPY --from=runtime /usr/lib/mailwoman /usr/lib/mailwoman
+COPY --from=runtime --chown=65532:65532 /data /data
+ENV MW_BIND=0.0.0.0:8080 \
+    MW_DB_PATH=/data/mailwoman.db \
+    MW_RENDER_BIN=/usr/local/bin/mw-render \
+    MW_PLUGIN_DIR=/usr/lib/mailwoman/plugins \
+    MW_WEB_DIR=/usr/lib/mailwoman/web \
+    LM_COMPAT_LEVEL=3
+EXPOSE 8080
+VOLUME ["/data"]
+USER 65532:65532
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["/usr/local/bin/mailwoman", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/mailwoman"]

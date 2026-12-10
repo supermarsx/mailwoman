@@ -22,7 +22,8 @@ A domain can use a Microsoft Exchange server as its mail backend through Exchang
 3. Enter the **Exchange Web Services endpoint**: the exact HTTPS address, normally ending in `/EWS/Exchange.asmx`. It must not contain a user name, password, query string or fragment.
 4. Choose **EWS authentication**:
    - **HTTPS Basic**: the user's address (formatted by **Authentication username format**) and password, over verified TLS.
-   - **NTLMv2**: enter the **Windows domain (NTLM)** (up to 128 letters, digits, periods, underscores or hyphens) and optionally a **Workstation (optional)** name.
+   - **NTLMv2** or **NTLMv2 (GSSAPI)** requires the **Windows domain (NTLM)**. The built-in NTLMv2 mode also accepts an optional workstation name.
+   - **Kerberos (GSSAPI)** uses the backend username as the Kerberos principal. Both GSSAPI options require the Linux system GSSAPI runtime and a fully qualified Exchange service hostname.
 
    A failed authentication never falls back to the other method.
 
@@ -45,7 +46,7 @@ When adding or renewing an EWS mailbox in **Linked mailboxes**, a backend-policy
 
 ## Kerberos
 
-Mailwoman does not speak Kerberos to Exchange. An Exchange server that accepts only Kerberos needs a gateway in front of it that accepts Basic or NTLMv2 from Mailwoman; see [Kerberos](../deploy/kerberos.md).
+Select **Kerberos (GSSAPI)** for an Exchange EWS endpoint that requires Kerberos. Use the host registered for the Exchange HTTP service and configure the Kerberos realm for the server runtime. See [Kerberos deployment](../deploy/kerberos.md).
 
 ## Troubleshooting
 

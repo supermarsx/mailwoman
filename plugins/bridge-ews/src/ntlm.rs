@@ -1,6 +1,5 @@
 //! Pure-Rust NTLMv2 message flow (MS-NLMP) for on-prem EWS `Authorization: NTLM`
-//! (plan §3 e11, R2). **No GSSAPI, no C, no Kerberos** — Kerberos-SSO is a
-//! documented gap (BYO reverse-proxy-auth; native post-1.0). This builds the
+//! (plan §3 e11, R2). This builds the
 //! NEGOTIATE (Type 1) and AUTHENTICATE (Type 3) messages and parses the CHALLENGE
 //! (Type 2), computing the NTLMv2 response over the hand-rolled [`crate::md`]
 //! primitives. Correctness is pinned by the MS-NLMP §4.2.4 `NTOWFv2` vector below.

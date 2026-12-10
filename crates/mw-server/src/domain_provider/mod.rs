@@ -1,5 +1,6 @@
 //! Domain-selected provider authentication. All destinations are operator-owned.
 pub(crate) mod config;
+pub(crate) mod native_auth;
 mod probe;
 
 use config::EwsConfig;
@@ -290,6 +291,7 @@ pub(crate) async fn login(
             domain_binding: &selected.binding,
             ca_pem: selected.config.ca_pem.as_deref(),
             password,
+            kerberos_principal: selected.config.authentication == config::EwsAuth::Kerberos,
         })
         .await
         .map_err(|_| LoginFailure::new(Reason::Storage))?;

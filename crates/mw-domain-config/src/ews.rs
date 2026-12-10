@@ -7,6 +7,15 @@ pub enum EwsAuth {
     #[default]
     Basic,
     Ntlm,
+    Kerberos,
+    #[serde(rename = "gssapi-ntlm")]
+    GssapiNtlm,
+}
+
+impl EwsAuth {
+    pub fn uses_gssapi(&self) -> bool {
+        matches!(self, Self::Kerberos | Self::GssapiNtlm)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,8 +80,16 @@ impl EwsConfig {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        self.endpoint()?;
+        let endpoint = self.endpoint()?;
         self.roots()?;
+        if self.authentication.uses_gssapi()
+            && !endpoint.host_str().is_some_and(|host| {
+                host.trim_end_matches('.').contains('.')
+                    && host.parse::<std::net::IpAddr>().is_err()
+            })
+        {
+            return Err("GSSAPI requires an EWS DNS hostname".into());
+        }
         let identifier = |value: &str, limit: usize| {
             value.len() <= limit
                 && value
@@ -81,7 +98,8 @@ impl EwsConfig {
         };
         if !identifier(&self.ntlm_domain, 128)
             || !identifier(&self.workstation, 64)
-            || (self.authentication == EwsAuth::Ntlm && self.ntlm_domain.is_empty())
+            || (matches!(self.authentication, EwsAuth::Ntlm | EwsAuth::GssapiNtlm)
+                && self.ntlm_domain.is_empty())
         {
             return Err("NTLM requires a valid domain; workstation is optional".into());
         }
@@ -89,7 +107,26 @@ impl EwsConfig {
     }
     pub fn credential_identity(&self, username: &str) -> Result<(String, String, String), String> {
         self.validate()?;
-        if self.authentication == EwsAuth::Basic {
+        if self.authentication == EwsAuth::Kerberos {
+            let (user, realm) = username
+                .split_once('@')
+                .map_or((username, None), |(user, realm)| (user, Some(realm)));
+            if username.len() > 512
+                || username.chars().any(char::is_control)
+                || user.is_empty()
+                || user.trim() != user
+                || user.contains(['\\', '/', ':'])
+                || realm.is_some_and(|realm| {
+                    realm.is_empty()
+                        || !realm.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_')
+                        })
+                })
+            {
+                return Err("invalid EWS Kerberos principal".into());
+            }
+        }
+        if matches!(self.authentication, EwsAuth::Basic | EwsAuth::Kerberos) {
             return Ok((username.into(), String::new(), String::new()));
         }
         let user = if let Some((domain, user)) = username.split_once('\\') {
@@ -102,6 +139,9 @@ impl EwsConfig {
         };
         if user.is_empty() || user.len() > 320 || user.chars().any(char::is_control) {
             return Err("invalid NTLM username".into());
+        }
+        if self.authentication == EwsAuth::GssapiNtlm && user.contains(['\\', '@']) {
+            return Err("invalid GSSAPI NTLM username".into());
         }
         Ok((
             user.into(),
@@ -147,5 +187,49 @@ mod tests {
         assert!(invalid.validate().is_err());
         config.ca_pem = Some("not a certificate".into());
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn integrated_authentication_uses_exact_dns_authority_and_account_identity() {
+        let mut kerberos: EwsConfig = serde_json::from_value(serde_json::json!({
+            "endpointUrl": "https://exchange.example.test/EWS/Exchange.asmx",
+            "authentication": "kerberos",
+        }))
+        .unwrap();
+        assert!(kerberos.authentication.uses_gssapi());
+        assert_eq!(
+            kerberos.credential_identity("alice@EXAMPLE.TEST").unwrap(),
+            ("alice@EXAMPLE.TEST".into(), String::new(), String::new())
+        );
+        for invalid in [
+            "alice@",
+            "CORP\\alice",
+            "alex@WITH SPACE",
+            "alex@REALM@OTHER",
+        ] {
+            assert!(kerberos.credential_identity(invalid).is_err());
+        }
+        for endpoint in [
+            "https://127.0.0.1/EWS",
+            "https://[::1]/EWS",
+            "https://exchange/EWS",
+        ] {
+            kerberos.endpoint_url = endpoint.into();
+            assert!(kerberos.validate().is_err());
+        }
+        let mut ntlm: EwsConfig = serde_json::from_value(serde_json::json!({
+            "endpointUrl": "https://exchange.example.test/EWS/Exchange.asmx",
+            "authentication": "gssapi-ntlm",
+            "ntlmDomain": "CORP",
+        }))
+        .unwrap();
+        assert!(ntlm.authentication.uses_gssapi());
+        assert_eq!(
+            ntlm.credential_identity("corp\\alice").unwrap(),
+            ("alice".into(), "CORP".into(), String::new())
+        );
+        assert!(ntlm.credential_identity("FOREIGN\\alice").is_err());
+        ntlm.ntlm_domain.clear();
+        assert!(ntlm.validate().is_err());
     }
 }

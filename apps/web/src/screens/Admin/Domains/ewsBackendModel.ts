@@ -2,13 +2,16 @@ import type { DomainBackend } from '../../../api/admin/domains.ts';
 
 export function ewsBackendProblem(row: DomainBackend): string | null {
   const config = row.ews;
-  if (!config || !['basic','ntlm'].includes(config.authentication) || row.endpoint || row.sessionUrl || row.role !== 'mail') return 'backend-ews-invalid';
+  if (!config || !['basic', 'ntlm', 'kerberos', 'gssapi-ntlm'].includes(config.authentication) || row.endpoint || row.sessionUrl || row.role !== 'mail') return 'backend-ews-invalid';
+  const native = config.authentication === 'kerberos' || config.authentication === 'gssapi-ntlm';
+  const ntlm = config.authentication === 'ntlm' || config.authentication === 'gssapi-ntlm';
   const identifier=(value:string,max:number)=>value.length<=max&&/^[A-Za-z0-9._-]*$/u.test(value);
-  if(config.authentication==='ntlm'&&!config.ntlmDomain||config.ntlmDomain!==undefined&&!identifier(config.ntlmDomain,128)||config.workstation!==undefined&&!identifier(config.workstation,64))return 'backend-ews-invalid';
+  if(ntlm&&!config.ntlmDomain||config.ntlmDomain!==undefined&&!identifier(config.ntlmDomain,128)||config.workstation!==undefined&&!identifier(config.workstation,64))return 'backend-ews-invalid';
   try {
     const value = config.endpointUrl;
     const url = new URL(value);
     if (value.length > 2048 || [...value].some(char => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127) || url.protocol !== 'https:' || !url.hostname || url.username || url.password || value.includes('?') || value.includes('#')) return 'backend-ews-invalid';
+    if (native && (!url.hostname.replace(/\.$/u, '').includes('.') || /^[\d.]+$/u.test(url.hostname) || url.hostname.startsWith('['))) return 'backend-ews-gssapi-host';
   } catch { return 'backend-ews-invalid'; }
   if (config.caPem !== undefined) {
     const pem = config.caPem;

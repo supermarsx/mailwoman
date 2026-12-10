@@ -8,13 +8,13 @@ The EWS bridge connects mailboxes on an on-premises Exchange Server to Mailwoman
 
 Unlike the Graph and Gmail bridges, the EWS bridge is configured by an administrator on a domain, not by each user. Users sign in with their Exchange username and password.
 
-The bridge plugin (`bridge-ews`) can reach only the EWS host of the account it is bound to. The server keeps the credential sealed and hands it to the plugin for each call; the plugin does not store it between calls.
+The bridge plugin (`bridge-ews`) can reach only the EWS endpoint of the account it is bound to. The server seals the account credential at rest. In GSSAPI modes, the server handles authentication and gives the plugin the SOAP result.
 
 ## Before you start
 
 - The server runs in engine mode.
 - The Exchange server is reachable over HTTPS from the Mailwoman server and its certificate is trusted, or you have the CA certificates to add (see below).
-- Exchange accepts HTTPS Basic or NTLMv2 on the EWS endpoint. Kerberos is not supported; see [Kerberos](#kerberos).
+- Exchange accepts the selected authentication method on the EWS endpoint. For Kerberos or NTLM through the system mechanism, see [Integrated authentication](#kerberos).
 - An administrator has approved and enabled `bridge-ews` and granted it `account-backend` and `net`. See [Plugins](../plugins/index.md#approve-and-enable). Private Exchange servers also need an internal-destination entry for the **Approved plugin and provider requests** traffic class in **Egress**.
 - **Plugins** and the individual integration permission for `bridge-ews` are on for the users (`cap.plugins`, default on).
 
@@ -24,8 +24,8 @@ The bridge plugin (`bridge-ews`) can reach only the EWS host of the account it i
 2. Choose **Add backend**.
 3. Under **Protocol and service** choose **EWS**. EWS handles both mail and submission, so disable separate SMTP and Sieve backends on this domain, or select another mail backend; the form refuses to save otherwise.
 4. Enter the **Exchange Web Services endpoint**, an exact HTTPS URL such as `https://exchange.example.org/EWS/Exchange.asmx`. A URL with credentials, a query string or a fragment is refused.
-5. Choose the **EWS authentication**: **HTTPS Basic** or **NTLMv2**.
-6. For NTLMv2, enter the **Windows domain (NTLM)** (required, up to 128 letters, digits, `.`, `_` or `-`) and, optionally, the **Workstation (optional)** (up to 64 of the same characters).
+5. Choose **HTTPS Basic**, **NTLMv2**, **Kerberos (GSSAPI)** or **NTLMv2 (GSSAPI)** to match the Exchange virtual directory and the Mailwoman runtime.
+6. For either NTLMv2 mode, enter the **Windows domain (NTLM)** (up to 128 letters, digits, periods, underscores or hyphens). The built-in NTLMv2 mode also accepts an optional workstation name.
 7. Optionally paste **Additional origin CA certificates (optional)**: PEM certificates only, one to eight, at most 64 KiB, no private keys. Hostname and certificate chain checks stay on.
 8. Save.
 
@@ -42,7 +42,8 @@ Authentication failures never fall back to another method or another backend.
 A user signs in to Mailwoman with their address and password. The server sends the username to Exchange as follows:
 
 - **HTTPS Basic:** the username configured for the backend (by default the full email address).
-- **NTLMv2:** the user name without a domain. `user@example.org` is sent as `user`. `CORP\user` is accepted when `CORP` matches the configured Windows domain (case-insensitive); another domain is refused.
+- **NTLMv2** and **NTLMv2 (GSSAPI)** use the configured Windows domain. The account name is `user` for `user@example.org`. A `CORP\user` login must match the configured Windows domain.
+- **Kerberos (GSSAPI)** uses the backend username as the Kerberos client principal. Configure the username format and realm to match the account in Active Directory.
 
 ## What works
 
@@ -61,7 +62,13 @@ The plugin also contains code for the global address list, rooms, Out-of-Office,
 
 ## Kerberos
 
-Kerberos is not supported. The bridge authenticates to Exchange only with HTTPS Basic or NTLMv2, never presents a Kerberos ticket and does not speak SPNEGO. If your Exchange server accepts only Kerberos for EWS, the endpoint you enter must be a gateway you run that accepts Basic or NTLMv2 from Mailwoman. Mailwoman treats it as an ordinary EWS server and does not check how it authenticates to Exchange. Setting up such a gateway is outside this manual; the domain form says the same: "Kerberos requires a separately configured gateway."
+Both GSSAPI modes require the Linux dynamic build with system MIT GSSAPI. The packaged `runtime-gssapi` image includes MIT GSSAPI and the NTLM mechanism.
+
+- Use the fully qualified DNS name registered for the Exchange HTTP service. Configure the system Kerberos realm mapping and ensure that Mailwoman can reach its KDC.
+- **Kerberos (GSSAPI)** uses SPNEGO and verifies the server's mutual-authentication token before accepting a successful SOAP response.
+- **NTLMv2 (GSSAPI)** uses the system NTLM mechanism and binds its exchange to a single verified TLS connection. Both integrated modes use the selected user's credential with no shared service identity or automatic fallback to another authentication method.
+
+See [Kerberos deployment](../deploy/kerberos.md) for the runtime setup.
 
 ## Limits
 
@@ -83,5 +90,5 @@ Kerberos is not supported. The bridge authenticates to Exchange only with HTTPS 
 
 - [Mail provider bridges](./index.md)
 - [Plugins](../plugins/index.md)
-- [What Mailwoman supports instead of Kerberos](../deploy/kerberos.md)
+- [Kerberos deployment](../deploy/kerberos.md)
 - [Domains](../admin/domains.md)

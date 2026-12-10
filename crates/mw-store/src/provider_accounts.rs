@@ -21,6 +21,7 @@ pub struct VerifiedEwsEnrollment<'a> {
     pub domain_binding: &'a str,
     pub ca_pem: Option<&'a str>,
     pub password: &'a str,
+    pub kerberos_principal: bool,
 }
 
 fn projection(row: &crate::backend::Row) -> ProviderAccount {
@@ -125,7 +126,7 @@ impl Store {
         q("UPDATE settings SET value=value WHERE key='provider:enrollment-lock'")
             .execute_tx(&mut transaction)
             .await?;
-        let existing = q("SELECT account_id,endpoint_url,backend_username,login_address,domain_binding,ca_pem,revision FROM account_provider WHERE provider='ews' AND endpoint_url=?1 AND backend_username=?2")
+        let existing = q("SELECT account_id,endpoint_url,backend_username,login_address,domain_binding,ca_pem,revision,sealed_credential FROM account_provider WHERE provider='ews' AND endpoint_url=?1 AND backend_username=?2")
             .bind(verified.endpoint_url).bind(&backend_username).fetch_all_tx(&mut transaction).await?.pop();
         let previous = existing.as_ref().map(projection);
         if let Some(previous) = &previous {
@@ -185,6 +186,22 @@ impl Store {
         let object = policy
             .as_object_mut()
             .ok_or_else(|| StoreError::Corrupt("invalid provider account policy".into()))?;
+        let exact_principal =
+            verified.kerberos_principal || object.contains_key("ews_kerberos_principal");
+        if exact_principal {
+            // Legacy EWS account lookup is case-insensitive. A Kerberos realm
+            // can distinguish principals with the same case-folded name.
+            if let Some(row) = &existing {
+                let Credentials { username, password } = self.open_ews_credential(&account, row)?;
+                let _password = zeroize::Zeroizing::new(password);
+                if username != verified.backend_username {
+                    return Err(StoreError::Corrupt(
+                        "EWS Kerberos principal changed spelling".into(),
+                    ));
+                }
+            }
+            object.insert("ews_kerberos_principal".into(), true.into());
+        }
         object.insert("domain_binding".into(), verified.domain_binding.into());
         object.remove("credential_rejected");
         let policy = policy.to_string();
@@ -214,7 +231,15 @@ impl Store {
         account: &str,
     ) -> Result<Option<Credentials>, StoreError> {
         let Some(row) = q("SELECT endpoint_url,backend_username,domain_binding,sealed_credential FROM account_provider WHERE account_id=?1 AND provider='ews'").bind(account).fetch_optional(&self.backend).await? else { return Ok(None) };
-        let clear = self.key.open_bound(
+        Ok(Some(self.open_ews_credential(account, &row)?))
+    }
+
+    fn open_ews_credential(
+        &self,
+        account: &str,
+        row: &crate::backend::Row,
+    ) -> Result<Credentials, StoreError> {
+        let clear = zeroize::Zeroizing::new(self.key.open_bound(
             &row.get_blob("sealed_credential"),
             "provider-ews-credential-v1",
             &[
@@ -223,8 +248,8 @@ impl Store {
                 &row.get_string("backend_username"),
                 &row.get_string("domain_binding"),
             ],
-        )?;
-        Ok(Some(crate::decode_creds(&clear)?))
+        )?);
+        crate::decode_creds(&clear)
     }
 }
 
@@ -240,6 +265,67 @@ mod tests {
                 .unwrap(),
         )
         .await;
+    }
+
+    #[tokio::test]
+    async fn kerberos_mode_switches_cannot_replace_a_case_distinct_principal() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let binding = "a".repeat(64);
+        let enroll = |backend_username, kerberos_principal| VerifiedEwsEnrollment {
+            endpoint_url: "https://exchange.example/EWS",
+            backend_username,
+            login_address: "alice@example.test",
+            domain_binding: &binding,
+            ca_pem: None,
+            password: "synthetic-secret",
+            kerberos_principal,
+        };
+        let basic = store
+            .enroll_verified_ews(enroll("Alice@EXAMPLE.TEST", false))
+            .await
+            .unwrap();
+        assert!(
+            store
+                .enroll_verified_ews(enroll("alice@EXAMPLE.TEST", true))
+                .await
+                .is_err()
+        );
+        let kerberos = store
+            .enroll_verified_ews(enroll("Alice@EXAMPLE.TEST", true))
+            .await
+            .unwrap();
+        assert_eq!(basic.account_id, kerberos.account_id);
+        assert!(
+            store
+                .enroll_verified_ews(enroll("Alice@example.test", true))
+                .await
+                .is_err()
+        );
+        assert!(
+            store
+                .enroll_verified_ews(enroll("alice@EXAMPLE.TEST", false))
+                .await
+                .is_err()
+        );
+        let switched_back = store
+            .enroll_verified_ews(enroll("Alice@EXAMPLE.TEST", false))
+            .await
+            .unwrap();
+        assert_eq!(kerberos.account_id, switched_back.account_id);
+        assert!(
+            store
+                .enroll_verified_ews(enroll("Alice@example.test", true))
+                .await
+                .is_err()
+        );
+        let credentials = store
+            .provider_ews_credentials(&kerberos.account_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(credentials.username, "Alice@EXAMPLE.TEST");
     }
 
     #[tokio::test]
@@ -279,6 +365,7 @@ mod tests {
             domain_binding: binding.as_str(),
             ca_pem: None,
             password: "synthetic-secret",
+            kerberos_principal: false,
         };
         let first = store
             .enroll_verified_ews(enroll(

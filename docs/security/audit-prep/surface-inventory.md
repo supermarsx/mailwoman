@@ -196,7 +196,9 @@ auditor does not mistake groundwork for a guarantee:
   `App.tsx`) — corrected 26.19, this line said "unimplemented" and had been wrong since
   26.2. Audit it. The plugin WIT still exports mail only (calendar/tasks/reactions
   fixture-tested, not seam-wired).
-- **EWS Kerberos** is a documented BYO gap (reverse-proxy auth); native is post-1.0.
+- **EWS integrated authentication** uses system GSSAPI in the opt-in Linux runtime. Audit the
+  explicit account credential, the exact HTTPS endpoint and TLS channel binding, and the final
+  Kerberos mutual authentication token. The bridge guest receives the SOAP response.
 - **Screen capture is controlled in the shells only.** OS-enforced exclusion is real on
   Windows/macOS/Android. The **browser watermark does not render** — server config and
   route exist, the web client has no consumer — so a web deployment has no capture

@@ -152,6 +152,7 @@ pub(super) async fn fetch(
             .map_err(|_| "invalid plugin permissions")?;
         let mut endpoint_grant = false;
         let mut additional_roots = Vec::new();
+        let mut native_provider = None;
         let canonical = if let Some(account) = account {
             if matches!(plugin, "bridge-ews" | "bridge-graph" | "bridge-gmail") {
                 let binding = store
@@ -186,7 +187,11 @@ pub(super) async fn fetch(
             if plugin == "bridge-ews" {
                 if let Some(selected) = provider {
                     endpoint_grant = url == selected.config.endpoint()?;
-                    additional_roots = selected.config.roots()?;
+                    if selected.config.authentication.uses_gssapi() {
+                        native_provider = Some(selected);
+                    } else {
+                        additional_roots = selected.config.roots()?;
+                    }
                 } else {
                     let credential = store
                         .get_ews_account_cred(account)
@@ -240,6 +245,31 @@ pub(super) async fn fetch(
         let plan = crate::image_proxy::load_plan(store)
             .await
             .map_err(|_| "plugin egress unavailable")?;
+        if let Some(selected) = native_provider {
+            use crate::domain_provider::native_auth::{Request, exchange};
+            use zeroize::Zeroizing;
+
+            let account = account.ok_or("provider credentials require a bound account")?;
+            let credential = store
+                .provider_ews_credentials(account)
+                .await
+                .map_err(|_| "provider credentials unavailable")?
+                .ok_or("provider credentials unavailable")?;
+            let password = Zeroizing::new(credential.password);
+            return match exchange(Request {
+                plan: &plan,
+                domain: &selected.policy_domain,
+                config: &selected.config,
+                username: &credential.username,
+                password: &password,
+                http: req,
+            })
+            .await
+            {
+                Ok(response) => Ok(response),
+                Err(error) => error.guest_response(),
+            };
+        }
         let connection = authentication_connection(plugin, account, &req.url, &mut req.headers)?;
         let metadata = mw_egress::ResponseMetadata::default();
         let body = req.body.as_deref().map(|bytes| mw_egress::OutBody {
@@ -571,6 +601,7 @@ mod tests {
                 domain_binding: &selected.binding,
                 ca_pem: None,
                 password: "fixture",
+                kerberos_principal: false,
             })
             .await
             .unwrap();

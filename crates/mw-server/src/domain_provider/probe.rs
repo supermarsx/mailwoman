@@ -8,12 +8,13 @@ use mw_plugin::{
 };
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 struct Context {
     store: mw_store::Store,
     selected: SelectedEws,
     wire_username: String,
-    password: String,
+    password: Zeroizing<String>,
     policy_account: Option<String>,
     scope: String,
     transport_failure: Mutex<Option<LoginFailureReason>>,
@@ -73,13 +74,16 @@ impl InvocationPolicy for Context {
 impl BasicCredentialProvider for Context {
     async fn credentials(&self, account: &str) -> Result<BasicCredentials, String> {
         self.admit("bridge-ews", Some(account)).await?;
+        if self.selected.config.authentication.uses_gssapi() {
+            return super::native_auth::guest_credentials(&self.selected.config);
+        }
         let (user, domain, workstation) = self
             .selected
             .config
             .credential_identity(&self.wire_username)?;
         Ok(BasicCredentials {
             user,
-            password: self.password.clone(),
+            password: self.password.to_string(),
             domain,
             workstation,
             endpoint: self.selected.config.endpoint()?.to_string(),
@@ -113,6 +117,34 @@ impl HttpFetcher for Context {
         let plan = crate::image_proxy::load_plan(&self.store)
             .await
             .map_err(|_| "provider egress unavailable")?;
+        if self.selected.config.authentication.uses_gssapi() {
+            use super::native_auth::{Request, exchange};
+            return match exchange(Request {
+                plan: &plan,
+                domain: &self.selected.policy_domain,
+                config: &self.selected.config,
+                username: &self.wire_username,
+                password: &self.password,
+                http: request,
+            })
+            .await
+            {
+                Ok(response) => Ok(response),
+                Err(error) => {
+                    let reason = error.reason();
+                    *self
+                        .transport_failure
+                        .lock()
+                        .expect("provider transport result") = Some(reason);
+                    tracing::warn!(
+                        provider = "ews",
+                        reason = reason.code(),
+                        "EWS integrated authentication failed"
+                    );
+                    error.guest_response()
+                }
+            };
+        }
         let roots = self.selected.config.roots()?;
         let connection = crate::v7_mount::plugin_transport::authentication_connection(
             plugin,
@@ -209,7 +241,7 @@ pub(super) async fn authenticate(
             store: store.clone(),
             selected: selected.clone(),
             wire_username: username.into(),
-            password: password.into(),
+            password: Zeroizing::new(password.into()),
             policy_account: policy_account.map(str::to_owned),
             scope: uuid::Uuid::new_v4().to_string(),
             transport_failure: Mutex::new(None),

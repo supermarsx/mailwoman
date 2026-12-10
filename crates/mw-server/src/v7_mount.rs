@@ -171,6 +171,9 @@ impl BasicCredentialProvider for StoreEwsCredProvider {
         if let Some(selected) =
             crate::domain_provider::stored_selection(&self.store, account).await?
         {
+            if selected.config.authentication.uses_gssapi() {
+                return crate::domain_provider::native_auth::guest_credentials(&selected.config);
+            }
             let credential = self
                 .store
                 .provider_ews_credentials(account)

@@ -20,11 +20,9 @@
 //! path, and Outlook voting buttons.
 //!
 //! ## Auth (plan §3 e11, R2)
-//! **Basic + pure-Rust NTLMv2** ([`ntlm`], over the hand-rolled [`md`] primitives —
-//! zero new dependencies, no GSSAPI/C). **Kerberos is a DOCUMENTED GAP:** pure-Rust
-//! Kerberos/GSSAPI is not viable within the permissive license floor, so
-//! Kerberos-SSO is a **BYO-reverse-proxy-auth** deployment path, tracked as a
-//! post-1.0 native item — the bridge never pretends to do Kerberos.
+//! The guest handles Basic and the built-in NTLMv2 flow ([`ntlm`], [`md`]).
+//! The server handles native Kerberos and NTLMv2 through system GSSAPI before
+//! returning the SOAP result to the guest.
 //!
 //! ## Crate shape
 //! The pure protocol core ([`md`]/[`ntlm`]/[`soap`]/[`ews`]/[`pim`]/[`wire`])

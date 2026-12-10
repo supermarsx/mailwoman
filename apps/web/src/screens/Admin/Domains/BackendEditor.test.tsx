@@ -111,7 +111,7 @@ it('selects NTLM explicitly, requires its domain and saves the exact handshake c
  const source={...domain,upstream:{version:2 as const,backends:[ews]}},save=vi.fn<typeof domainsApi.save>(async()=>source);
  const {container}=renderInShell(()=><BackendEditor domain={source} backend={ews} api={{...domainsApi,save}} advancedReady={true} onSaved={async()=>{}} onBack={()=>{}}/>);
  const authentication=await screen.findByLabelText(/^EWS authentication/) as HTMLSelectElement;
- expect([...authentication.options].map(option=>option.value)).toEqual(['basic','ntlm']);
+ expect([...authentication.options].map(option=>option.value)).toEqual(['basic','ntlm','kerberos','gssapi-ntlm']);
  expect(screen.queryByLabelText(/^Windows domain \(NTLM\)/)).toBeNull();
  fireEvent.change(authentication,{target:{value:'ntlm'}});
  const ntlmDomain=screen.getByLabelText(/^Windows domain \(NTLM\)/),workstation=screen.getByLabelText(/^Workstation \(optional\)/);
@@ -139,6 +139,38 @@ it('refuses selected EWS with active SMTP before any save', async()=>{
  fireEvent.submit(screen.getByRole('button',{name:'Save backend'}).closest('form')!);
  await screen.findByText(/The selected EWS backend supplies submission/);
  expect(save).not.toHaveBeenCalled();
+});
+
+it.each(['kerberos', 'gssapi-ntlm'] as const)('saves the EWS %s mode with a DNS endpoint', async authentication => {
+  const endpointUrl = 'https://exchange.example.org/EWS/Exchange.asmx';
+  const ews = { id: 'exchange', role: 'mail' as const, protocol: 'ews' as const, ews: { endpointUrl, authentication: 'basic' as const } };
+  const source: DomainDetail = { ...domain, upstream: { version: 2, backends: [ews] } };
+  const save = vi.fn<typeof domainsApi.save>(async () => source);
+  renderInShell(() => <BackendEditor domain={source} backend={ews} api={{ ...domainsApi, save }} advancedReady={true} onSaved={async () => {}} onBack={() => {}} />);
+
+  fireEvent.change(await screen.findByLabelText(/^EWS authentication/), { target: { value: authentication } });
+  expect(screen.queryByLabelText(/^Workstation \(optional\)/)).toBeNull();
+  const windowsDomain = screen.queryByLabelText(/^Windows domain \(NTLM\)/);
+  if (authentication === 'gssapi-ntlm') {
+    expect(windowsDomain).toBeRequired();
+    fireEvent.input(windowsDomain!, { target: { value: 'CORP' } });
+  } else {
+    expect(windowsDomain).toBeNull();
+  }
+
+  const form = screen.getByRole('button', { name: 'Save backend' }).closest('form')!;
+  const endpoint = screen.getByLabelText(/^Exchange Web Services endpoint/);
+  fireEvent.input(endpoint, { target: { value: 'https://192.0.2.1/EWS/Exchange.asmx' } });
+  fireEvent.submit(form);
+  await screen.findByText(/Use the fully qualified DNS name/);
+  expect(save).not.toHaveBeenCalled();
+
+  fireEvent.input(endpoint, { target: { value: endpointUrl } });
+  fireEvent.submit(form);
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0]?.[1].upstream?.backends?.[0]?.ews).toMatchObject({
+    endpointUrl, authentication, ...(authentication === 'gssapi-ntlm' ? { ntlmDomain: 'CORP' } : {}),
+  });
 });
 
 it('keeps the failover flag when a backend is saved, and the list toggles it', async () => {
