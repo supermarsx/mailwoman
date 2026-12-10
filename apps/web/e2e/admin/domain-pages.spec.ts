@@ -1,7 +1,7 @@
 import { test, expect } from '../csrf.ts';
 import { ADMIN } from './admin-path.ts';
 
-test('domain list actions open exclusive editors and clone without enabling mail @phone', async ({ page }) => {
+test('domain list actions open exclusive editors and clone without enabling mail @phone', async ({ page }, testInfo) => {
   await page.goto(ADMIN);
   await page.getByLabel('Admin username').fill('root');
   await page.getByLabel('Password', { exact: true }).fill('hunter2');
@@ -17,9 +17,11 @@ test('domain list actions open exclusive editors and clone without enabling mail
     const alias = `alias-${name}`;
     expect((await page.request.put(`${ADMIN}/domains/${name}/aliases/${alias}`, { headers: { 'if-match': detail.mappingEtag } })).ok()).toBe(true);
     await page.goto(`${ADMIN}#/domains`);
-    await expect(page.getByRole('table', { name: 'Domains' })).toBeVisible();
+    const phone = testInfo.project.name === 'phone';
+    const list = page.getByRole(phone ? 'list' : 'table', { name: 'Domains', exact: true });
+    await expect(list).toBeVisible();
     await page.getByRole('searchbox', { name: 'Find a domain' }).fill(alias);
-    const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) });
+    const row = list.getByRole(phone ? 'listitem' : 'row').filter({ has: page.getByRole('link', { name, exact: true }) });
     await expect(row.getByText(alias, { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath('domain-table-aliases.png'), fullPage: true });
