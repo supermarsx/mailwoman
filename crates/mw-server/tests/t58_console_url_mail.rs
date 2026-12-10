@@ -395,7 +395,7 @@ async fn the_message_carries_the_absolute_address_under_a_sub_path_behind_a_prox
         "{html}"
     );
     assert!(html.contains("lang=\"de\""));
-    for secret in [ADMIN_PASS, "mw_admin_session", "mw_csrf"] {
+    for secret in [ADMIN_PASS, "mw_admin_session", "mw_csrf", "mw_admin_csrf"] {
         assert!(!text.contains(secret) && !html.contains(secret), "{secret}");
     }
 

@@ -14,7 +14,7 @@ achieve.
   Being signed in to a mailbox gives no administrator rights; an administrator
   session is created only by signing in at the console.
 - **Own session cookie.** The console uses its own cookie (`mw_admin_session`
-  unless `MW_ADMIN_SESSION_COOKIE` names another; `mw_session` and `mw_csrf` are
+  unless `MW_ADMIN_SESSION_COOKIE` names another; `mw_session`, `mw_csrf` and `mw_admin_csrf` are
   refused). Its `Path` is the console path, so the browser does not send it to the
   mail app.
 - **Own factors.** Administrator passkeys, authenticator secrets and recovery
@@ -107,7 +107,7 @@ Administrator passwords set in the console need at least 12 characters (at most
   another host, or that repeats `Host`, `Origin`, `Referer` or `Sec-Fetch-Site`
   is refused with `403`. When `MW_CSRF_STRICT=true` (the default of the
   install script; the server's own default is `false`), a cookie-authenticated
-  write must also send `X-CSRF-Token` equal to the `mw_csrf` cookie, and that
+  write must also send `X-CSRF-Token` equal to the `mw_admin_csrf` cookie, and that
   token must be the HMAC-SHA256 of the console session id under the server key. A
   mailbox session's token does not authorise a console request, or the other way
   round.

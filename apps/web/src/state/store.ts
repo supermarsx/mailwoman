@@ -8,7 +8,7 @@ import {seedOfflineHttp} from '../offline/httpCache.ts';
 import {settings,settingsConfirmed} from '../api/settings.ts';
 import {accountUiPreferences} from '../api/accountPreferences.ts';
 import {preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
-import {identityChange,startIdentityChanges} from '../api/identityChanges.ts';
+import {identityChange,notifyIdentityChange,startIdentityChanges} from '../api/identityChanges.ts';
 import {createFamilyIncomingMail} from '../realtime/familyIncomingMail.ts';
 import {activeLinkedMailbox} from '../api/linkedMailboxSession.ts';
 import {createIncomingMail,type IncomingMail} from '../realtime/incomingMail.ts';
@@ -189,7 +189,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
   const outbox = accountScopedSlice(ctx,createOutboxSlice);
   onCleanup(startIdentityChanges());
   createEffect(on(identityChange,owner=>{
-    if(owner&&owner===preferenceAccount())void outbox.loadIdentities({strict:true}).catch(()=>undefined);
+    if(owner&&owner===preferenceAccount())void outbox.loadIdentities({ifStarted:true}).catch(()=>undefined);
   },{defer:true}));
   const submissionAccepted = (): void => { void outbox.refreshOutbox(true).catch(() => undefined); };
   const offline = createOfflineSlice({ ...ctx, submissionAccepted });
@@ -241,8 +241,12 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
   const preferenceRefresh=createPreferenceRefresh();
   onCleanup(()=>preferenceRefresh.dispose());
   const realtime = createRealtimeSlice(ctx, {
-    onMailboxChanged:frame=>{if(frame.changed.Email!==undefined||frame.changed.Mailbox!==undefined)familyIncoming.changed(frame.link,frame.storageAuthority);},
-    onCatchUp:reason=>{preferenceRefresh.caughtUp(reason==='open');incoming.changed();familyIncoming.changed();void mail.refreshCurrentMailbox();},
+    onMailboxChanged:frame=>{
+      if(frame.changed.Email!==undefined||frame.changed.Mailbox!==undefined)familyIncoming.changed(frame.link,frame.storageAuthority);
+      const owner=preferenceAccount();
+      if(frame.changed.Identity!==undefined&&owner?.storageAuthority===frame.storageAuthority&&frame.link===(activeLinkedMailbox()?.linkId??null))notifyIdentityChange(owner,false);
+    },
+    onCatchUp:reason=>{preferenceRefresh.caughtUp(reason==='open');incoming.changed();familyIncoming.changed();void mail.refreshCurrentMailbox();notifyIdentityChange(preferenceAccount(),false);},
     onChanged: (accountId, types, first) => {
       if(types.includes('Settings')){if(first)preferenceRefresh.atLoad('frame');else preferenceRefresh.changed();}
       if (accountId !== mail.accountId()) return;

@@ -275,7 +275,7 @@ export async function applySeeds(browser, stack, names) {
   const seeds = expandSeeds(names).map((s) => expand(s, stack));
   const adminContext = await browser.newContext({ userAgent: userAgent() });
   try {
-    const client = api(adminContext, stack.base);
+    const client = api(adminContext, stack.base, stack.adminPath);
     await client.signInAdmin(stack);
     for (const seed of seeds) {
       // Some console writes (outbound proxies, single sign-on, Nextcloud) need a
@@ -318,7 +318,7 @@ export async function applySeeds(browser, stack, names) {
   if (seeds.some((s) => s.adminSettingsLast)) {
     const last = await browser.newContext({ userAgent: userAgent(), storageState: stack.adminState });
     try {
-      const client = api(last, stack.base);
+      const client = api(last, stack.base, stack.adminPath);
       for (const seed of seeds) {
         for (const [key, value] of Object.entries(seed.adminSettingsLast ?? {})) {
           await client.must('PUT', `${stack.adminPath}/settings/${key}`, { globalValue: value });
@@ -334,7 +334,7 @@ export async function applySeeds(browser, stack, names) {
 export async function putAdminSetting(browser, stack, key, value) {
   const context = await browser.newContext({ userAgent: userAgent(), storageState: stack.adminState });
   try {
-    await api(context, stack.base).must('PUT', `${stack.adminPath}/settings/${key}`, { globalValue: value });
+    await api(context, stack.base, stack.adminPath).must('PUT', `${stack.adminPath}/settings/${key}`, { globalValue: value });
   } finally {
     await context.close();
   }

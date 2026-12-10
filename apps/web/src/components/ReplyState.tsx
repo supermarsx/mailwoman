@@ -22,7 +22,8 @@ export function ReaderReplyState(props:{answered:boolean;drafts:readonly ReplyDr
   setBusy(true);
   const notice=toast.info(t('mail-draft-discarding'),{busy:true,duration:Infinity,testId:'draft-discard-progress'});
   try{await discardReplyDraft(owner,draft);}catch(error){
-   if(preferenceAccountIsCurrent(owner))toast.error(t(error instanceof Error&&error.message==='draftConflict'?'mail-draft-conflict':'mail-draft-discard-pending'));
+   const problem=error instanceof Error?error.message:'';
+   if(preferenceAccountIsCurrent(owner))toast.error(t(problem==='draftConflict'?'mail-draft-conflict':problem==='draftSaveUncertain'?'mail-draft-uncertain':'mail-draft-discard-pending'));
   }finally{toast.dismiss(notice);setBusy(false);}
  }
  return <><confirm.Dialog/><Show when={props.answered||draftsById().size>0}>

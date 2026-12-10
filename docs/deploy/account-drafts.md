@@ -8,6 +8,8 @@ The composer can save a message you are writing to the **Drafts** folder of your
 
 An open account draft refreshes automatically after another Mailwoman session saves it, provided your editor has no unsaved changes. If you have edits in progress, the composer keeps them and leaves the server version available to the other device. Choose **Save as copy** to keep both versions in your account.
 
+Removing a draft clears its ongoing reply indicator on other devices when they receive the mailbox update. If that draft is open for editing, the composer keeps your text and offers **Save as copy**.
+
 ## Before you start
 
 Account drafts work only when all of the following are true:

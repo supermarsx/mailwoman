@@ -160,6 +160,14 @@ pub(crate) static INVENTORY: &[Entry] = &[
         true,
     ),
     c(
+        "admin-csrf",
+        "mw_admin_csrf",
+        "necessary",
+        "Protects requests made in the admin console against forgery. Page script reads it to echo it back.",
+        Lifetime::BrowserSession,
+        false,
+    ),
+    c(
         "admin-browser",
         "mw_admin_browser",
         "necessary",
@@ -544,6 +552,7 @@ mod tests {
     fn the_server_cookie_names_are_in_the_inventory() {
         for name in [
             crate::hardening::CSRF_COOKIE,
+            crate::hardening::ADMIN_CSRF_COOKIE,
             "mw_session",
             "mw_admin_session",
             crate::analytics_tag::ADMIN_BROWSER_COOKIE,
@@ -643,7 +652,7 @@ mod tests {
             .filter(|e| e.kind == "cookie" && !e.http_only)
             .map(|e| e.pattern)
             .collect();
-        assert_eq!(readable, ["mw_csrf"]);
+        assert_eq!(readable, ["mw_csrf", "mw_admin_csrf"]);
     }
 
     #[test]

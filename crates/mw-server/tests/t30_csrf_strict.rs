@@ -156,14 +156,19 @@ fn cookie_value(set: &[String], name: &str) -> Option<String> {
 struct Signed {
     /// `name=value` of the session cookie (`mw_admin_session` or `mw_session`).
     session: String,
-    /// The value of the `mw_csrf` cookie.
+    /// Proof for the session cookie.
     token: String,
 }
 
 impl Signed {
     /// The `Cookie` header a browser sends: session and token cookie.
     fn cookies(&self) -> String {
-        format!("{}; mw_csrf={}", self.session, self.token)
+        let name = if self.session.starts_with("mw_admin_session=") {
+            "mw_admin_csrf"
+        } else {
+            "mw_csrf"
+        };
+        format!("{}; {name}={}", self.session, self.token)
     }
 }
 
@@ -183,7 +188,7 @@ async fn admin_login(c: &reqwest::Client, base: &str) -> Signed {
             "mw_admin_session={}",
             cookie_value(&set, "mw_admin_session").expect("login sets the admin cookie")
         ),
-        token: cookie_value(&set, "mw_csrf").expect("login sets mw_csrf"),
+        token: cookie_value(&set, "mw_admin_csrf").expect("login sets mw_admin_csrf"),
     }
 }
 
@@ -208,7 +213,7 @@ async fn admin_step_up(c: &reqwest::Client, base: &str, admin: &mut Signed) {
     let rotated =
         cookie_value(&set, "mw_admin_session").expect("step-up rotates the admin session id");
     admin.session = format!("mw_admin_session={rotated}");
-    admin.token = cookie_value(&set, "mw_csrf").expect("step-up reissues mw_csrf");
+    admin.token = cookie_value(&set, "mw_admin_csrf").expect("step-up reissues mw_admin_csrf");
 }
 
 /// `_mock` is the server's only listed upstream, which it signs in to; the login
@@ -372,11 +377,12 @@ async fn admin_login_is_not_asked_for_a_token_and_issues_one() {
     assert!(set[0].contains("HttpOnly"));
 
     // The token cookie is readable by the page and same-site only.
-    let csrf = set_cookie_for(&set, "mw_csrf").expect("login sets mw_csrf");
+    let csrf = set_cookie_for(&set, "mw_admin_csrf").expect("login sets mw_admin_csrf");
+    assert!(set_cookie_for(&set, "mw_csrf").is_none());
     assert!(!csrf.contains("HttpOnly"), "the page must read it: {csrf}");
     assert!(csrf.contains("SameSite=Strict"), "{csrf}");
     assert!(csrf.contains("Path=/"), "{csrf}");
-    let token = cookie_value(&set, "mw_csrf").unwrap();
+    let token = cookie_value(&set, "mw_admin_csrf").unwrap();
     assert!(token.len() >= 24, "an unguessable token, got {token:?}");
     assert_eq!(body["csrfToken"], token.as_str(), "body repeats the cookie");
     assert_eq!(body["username"], ADMIN_USER);
@@ -466,7 +472,7 @@ async fn an_admin_write_needs_the_token() {
     .await;
     assert!(
         is_token_refusal(&no_cookie),
-        "no mw_csrf cookie: {no_cookie:?}"
+        "no admin proof cookie: {no_cookie:?}"
     );
     assert!(
         !ban_listed(&c, &base, &admin, ip).await,
@@ -537,7 +543,7 @@ async fn admin_session_issues_a_token_only_when_the_client_has_none() {
         .unwrap();
     assert_eq!(resp.status(), 200);
     assert!(
-        set_cookie_for(&set_cookies(&resp), "mw_csrf").is_none(),
+        set_cookie_for(&set_cookies(&resp), "mw_admin_csrf").is_none(),
         "an existing token is kept"
     );
     let body: Value = resp.json().await.unwrap();
@@ -554,7 +560,7 @@ async fn admin_session_issues_a_token_only_when_the_client_has_none() {
         .unwrap();
     assert_eq!(resp.status(), 200);
     let set = set_cookies(&resp);
-    let issued = cookie_value(&set, "mw_csrf").expect("a token is issued");
+    let issued = cookie_value(&set, "mw_admin_csrf").expect("a token is issued");
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["csrfToken"], issued.as_str());
     let recovered = Signed {
@@ -1008,7 +1014,7 @@ async fn self_made_and_other_session_tokens_are_refused_and_mixed_cookies_are_ro
             &send(&c, &base, &admin_write, Some(&cookies), Some(token), None).await
         ));
     }
-    let mixed = format!(
+    let legacy = format!(
         "{}; {}; mw_csrf={}",
         admin.session, mailbox.session, admin.token
     );
@@ -1017,7 +1023,7 @@ async fn self_made_and_other_session_tokens_are_refused_and_mixed_cookies_are_ro
             &c,
             &base,
             &admin_write,
-            Some(&mixed),
+            Some(&legacy),
             Some(&admin.token),
             None
         )
@@ -1025,44 +1031,67 @@ async fn self_made_and_other_session_tokens_are_refused_and_mixed_cookies_are_ro
         .0,
         200
     );
-    let mailbox_write = call("POST", "/api/session/rotate", None);
+    let mailbox_write = call(
+        "POST",
+        "/jmap/api",
+        Some(json!({"using":["urn:ietf:params:jmap:core"], "methodCalls":[]})),
+    );
     assert!(is_token_refusal(
         &send(
             &c,
             &base,
             &mailbox_write,
-            Some(&mixed),
+            Some(&legacy),
             Some(&admin.token),
             None
         )
         .await
     ));
-    let mixed = format!(
-        "{}; {}; mw_csrf={}",
-        admin.session, mailbox.session, mailbox.token
-    );
-    assert_eq!(
-        send(
-            &c,
-            &base,
-            &mailbox_write,
-            Some(&mixed),
-            Some(&mailbox.token),
-            None
-        )
-        .await
-        .0,
-        200
-    );
-    // A session read repairs a CSRF cookie left over from another signed-in tab.
+    // Both apps can use their own proof concurrently once the admin cookie
+    // has migrated, and a header from the other app cannot authorize a write.
+    let mixed = format!("{}; {}", admin.cookies(), mailbox.cookies());
+    for (write, proof, crossed) in [
+        (&admin_write, &admin.token, &mailbox.token),
+        (&mailbox_write, &mailbox.token, &admin.token),
+    ] {
+        assert!(is_token_refusal(
+            &send(&c, &base, write, Some(&mixed), Some(crossed), None).await
+        ));
+        assert_eq!(
+            send(&c, &base, write, Some(&mixed), Some(proof), None)
+                .await
+                .0,
+            200,
+        );
+    }
+
+    // A legacy session migrates without setting the mailbox proof cookie.
     let repaired = c
         .get(format!("{base}/admin/session"))
-        .header("Cookie", &mixed)
+        .header("Cookie", &legacy)
         .send()
         .await
         .unwrap();
+    let set = set_cookies(&repaired);
     assert_eq!(
-        cookie_value(&set_cookies(&repaired), "mw_csrf"),
-        Some(admin.token)
+        cookie_value(&set, "mw_admin_csrf").as_deref(),
+        Some(admin.token.as_str()),
     );
+    assert!(set_cookie_for(&set, "mw_csrf").is_none());
+
+    let logged_out = c
+        .post(format!("{base}/admin/logout"))
+        .header("Cookie", &mixed)
+        .header("x-csrf-token", &admin.token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(logged_out.status(), 204);
+    let set = set_cookies(&logged_out);
+    assert!(
+        set_cookie_for(&set, "mw_admin_csrf")
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+    assert!(set_cookie_for(&set, "mw_csrf").is_none());
 }

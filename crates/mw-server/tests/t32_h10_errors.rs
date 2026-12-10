@@ -718,8 +718,8 @@ async fn admin_cookie(base: &str) -> String {
         .unwrap();
     assert_eq!(resp.status(), 200, "admin login");
     let session = cookie_value(&resp, "mw_admin_session").expect("admin cookie");
-    let csrf = cookie_value(&resp, "mw_csrf").expect("csrf cookie");
-    format!("mw_admin_session={session}; mw_csrf={csrf}")
+    let csrf = cookie_value(&resp, "mw_admin_csrf").expect("csrf cookie");
+    format!("mw_admin_session={session}; mw_admin_csrf={csrf}")
 }
 
 /// Words that would mean a store or library error reached the client.

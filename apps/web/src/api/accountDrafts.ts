@@ -96,7 +96,7 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
    if (signal?.aborted || !preferenceAccountIsCurrent(owner)) throw error;
    const uncertain = error instanceof TypeError
     || (error instanceof ApiError && error.code === 'outcomeUnknown')
-    || (error instanceof DraftSaveError && ['draftDiscardPending','draftStateUnavailable','draftSaveFailed','outcomeUnknown'].includes(error.code));
+    || (error instanceof DraftSaveError && ['draftConflict','draftDiscardPending','draftStateUnavailable','draftSaveFailed','outcomeUnknown'].includes(error.code));
    if (!uncertain) throw error;
    draftListCache = undefined;
    try {

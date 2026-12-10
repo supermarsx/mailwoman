@@ -17,6 +17,7 @@ type FetchArgs = [input: string, init?: RequestInit];
 
 function clearCookie(): void {
   document.cookie = 'mw_csrf=; Max-Age=0; Path=/';
+  document.cookie = 'mw_admin_csrf=; Max-Age=0; Path=/';
 }
 
 function json(status: number, body: unknown): Response {
@@ -179,9 +180,10 @@ describe('apiFetch', () => {
   });
 
   it('asks /admin/session for an admin route', async () => {
+    document.cookie = 'mw_csrf=mailbox; Path=/';
     fetchMock.mockImplementation(async (input, init) => {
       if (input === '/admin/session') {
-        document.cookie = 'mw_csrf=adm; Path=/';
+        document.cookie = 'mw_admin_csrf=adm; Path=/';
         return json(200, { username: 'root', csrfToken: 'adm' });
       }
       return sentToken(init) === 'adm' ? new Response(null, { status: 204 }) : refusal();
@@ -193,6 +195,30 @@ describe('apiFetch', () => {
       '/admin/session',
       '/admin/bans/203.0.113.9',
     ]);
+    expect(csrfToken()).toBe('mailbox');
+  });
+
+  it('sends each session proof only to routes for that session', async () => {
+    document.cookie = 'mw_csrf=mailbox; Path=/';
+    document.cookie = 'mw_admin_csrf=admin; Path=/';
+    fetchMock.mockImplementation(async () => json(200, {}));
+
+    await apiFetch('/api/mail/status', { method: 'POST' });
+    await apiFetch('/admin/bans', { method: 'POST' });
+
+    expect(fetchMock.mock.calls.map(([, options]) => sentToken(options))).toEqual([
+      'mailbox', 'admin',
+    ]);
+  });
+
+  it('keeps the admin proof on the app origin', async () => {
+    document.cookie = 'mw_admin_csrf=admin; Path=/';
+    fetchMock.mockResolvedValueOnce(refusal());
+
+    await apiFetch('https://other.example/admin/bans', { method: 'POST' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentToken(fetchMock.mock.calls[0]?.[1])).toBeNull();
   });
 
   it('keeps the deploy prefix on the token request', async () => {

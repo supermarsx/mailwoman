@@ -26,8 +26,8 @@ export function startIdentityChanges():()=>void {
 }
 
 /** Refresh sending identities after a confirmed Settings mutation. */
-export function notifyIdentityChange(owner:PreferenceAccount|null):void {
+export function notifyIdentityChange(owner:PreferenceAccount|null,share=true):void {
   if (!owner || !preferenceAccountIsCurrent(owner)) return;
   setIdentityChange(owner);
-  try { channel?.postMessage('changed'); } catch { /* The confirmed save still succeeded. */ }
+  if(share)try { channel?.postMessage('changed'); } catch { /* The confirmed save still succeeded. */ }
 }

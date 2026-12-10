@@ -179,19 +179,19 @@ signin() {
 }
 
 # Sign in to the admin panel at $BASE with the generated password; sets CSRF from
-# mw_csrf. Then confirm the password again at {admin}/step-up: ban writes need a
+# mw_admin_csrf. Then confirm the password again at {admin}/step-up: ban writes need a
 # live step-up proof for this session (banManage, 7e9af0d0).
 admin_login() {
     signin --data "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASSWORD\"}" "$BASE$ADMIN_PATH/login"
     [[ $CODE == 200 ]] || fail "admin login answered $CODE: $BODY"
-    CSRF=$("${JAR_CAT[@]}" | awk '$6 == "mw_csrf" {print $7}')
-    [[ -n $CSRF ]] || fail 'admin login set no mw_csrf cookie'
+    CSRF=$("${JAR_CAT[@]}" | awk '$6 == "mw_admin_csrf" {print $7}')
+    [[ -n $CSRF ]] || fail 'admin login set no mw_admin_csrf cookie'
     req_json --header "x-csrf-token: $CSRF" --data "{\"password\":\"$ADMIN_PASSWORD\"}" "$BASE$ADMIN_PATH/step-up"
     [[ $CODE == 200 && $BODY == *'"ok":true'* ]] || fail "admin step-up answered $CODE: $BODY"
-    # A successful step-up rotates the admin session id and reissues mw_csrf,
+    # A successful step-up rotates the admin session id and reissues mw_admin_csrf,
     # which is derived from it (admin_rotation.rs); the old token is refused.
-    CSRF=$("${JAR_CAT[@]}" | awk '$6 == "mw_csrf" {print $7}')
-    [[ -n $CSRF ]] || fail 'admin step-up left no mw_csrf cookie'
+    CSRF=$("${JAR_CAT[@]}" | awk '$6 == "mw_admin_csrf" {print $7}')
+    [[ -n $CSRF ]] || fail 'admin step-up left no mw_admin_csrf cookie'
 }
 
 # Ban BAN_IP through the admin API under strict CSRF: refused without X-CSRF-Token,

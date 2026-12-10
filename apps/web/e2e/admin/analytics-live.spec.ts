@@ -4,7 +4,7 @@ import {signInManually} from '../helpers.ts';
 
 async function request(page:Page,path:string,method='GET',data?:unknown,etag?:string){
   return page.evaluate(async({path,method,data,etag})=>{
-    const token=document.cookie.split('; ').find(value=>value.startsWith('mw_csrf='))?.slice(8);
+    const token=document.cookie.split('; ').find(value=>value.startsWith('mw_admin_csrf='))?.slice('mw_admin_csrf='.length);
     // Personal-settings writes repeat the session's storage authority (0a11b581), as the web client does.
     const authority=method!=='GET'&&path.startsWith('/api/account/')?(await (await fetch('/api/me')).json()).storageAuthority as string:undefined;
     const response=await fetch(path,{method,headers:{...(data===undefined?{}:{'content-type':'application/json'}),...(token?{'x-csrf-token':decodeURIComponent(token)}:{}),...(etag?{'if-match':etag}:{}),...(authority?{'x-mailwoman-storage-authority':authority}:{})},body:data===undefined?null:JSON.stringify(data)});

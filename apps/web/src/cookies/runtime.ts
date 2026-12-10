@@ -96,7 +96,7 @@ function cachedConfig(): ConsentConfig | null {
   try { const raw = localStorage.getItem(CONFIG_KEY); return raw ? (JSON.parse(raw) as ConsentConfig) : null; } catch { return null; }
 }
 
-/** A readable `mw_csrf` cookie means a signed-in browser session. */
+/** The mailbox proof indicates a signed-in mailbox session. */
 function signedIn(): boolean {
   try { return /(?:^|;\s*)mw_csrf=/.test(document.cookie); } catch { return false; }
 }

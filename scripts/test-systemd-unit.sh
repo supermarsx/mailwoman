@@ -230,9 +230,9 @@ t_probe() {
   out="$(curl -sS -A "$ua" -D - -o /dev/null -H 'content-type: application/json' \
     -d "{\"username\":\"root\",\"password\":\"$password\"}" "$b/admin/login")"
   adm="$(sed -n 's/^[Ss]et-[Cc]ookie: mw_admin_session=\([^;]*\);.*/\1/p' <<<"$out" | tr -d '\r')"
-  csrf="$(sed -n 's/^[Ss]et-[Cc]ookie: mw_csrf=\([^;]*\);.*/\1/p' <<<"$out" | tr -d '\r')"
+  csrf="$(sed -n 's/^[Ss]et-[Cc]ookie: mw_admin_csrf=\([^;]*\);.*/\1/p' <<<"$out" | tr -d '\r')"
   [[ -n "$adm" && -n "$csrf" ]] || t_fail "admin sign-in set no session: $(sed -n 1p <<<"$out")"
-  local -a admin=(-A "$ua" -H "Cookie: mw_admin_session=$adm; mw_csrf=$csrf" -H "X-CSRF-Token: $csrf"
+  local -a admin=(-A "$ua" -H "Cookie: mw_admin_session=$adm; mw_admin_csrf=$csrf" -H "X-CSRF-Token: $csrf"
     -H 'content-type: application/json')
   curl -sS -f "${admin[@]}" -d '{"id":"spam-rspamd"}' "$b/admin/plugins" >/dev/null ||
     t_fail "register spam-rspamd refused"

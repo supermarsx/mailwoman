@@ -3222,6 +3222,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "show the From field by default when composing; sending authority is unchanged"
     ),
     def!(
+        "mail.replyAll.excludeOwnAddresses",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "exclude the mailbox address, its saved sending identities, and their plus aliases from Reply All recipients"
+    ),
+    def!(
         "mail.replyFromMode",
         Kind::Enum(&["match", "default", "ask", "keep"]),
         "\"match\"",

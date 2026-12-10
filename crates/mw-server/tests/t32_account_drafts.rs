@@ -3,6 +3,27 @@ mod common;
 use mw_server::{AppConfig, SecurityConfig, ServerMode, build_app};
 use serde_json::{Value, json};
 const KEY_HEX: &str = "5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b";
+
+async fn next_draft_hint(stream: &mut reqwest::Response, buffer: &mut String) -> Value {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            while let Some(end) = buffer.find("\n\n") {
+                let event: String = buffer.drain(..end + 2).collect();
+                for data in event.lines().filter_map(|line| line.strip_prefix("data: ")) {
+                    let frame: Value = serde_json::from_str(data).unwrap();
+                    if frame["changed"]["AccountDraft"].is_string() {
+                        return frame;
+                    }
+                }
+            }
+            let chunk = stream.chunk().await.unwrap().expect("draft stream closed");
+            buffer.push_str(&String::from_utf8_lossy(&chunk));
+        }
+    })
+    .await
+    .expect("draft invalidation timed out")
+}
+
 #[tokio::test]
 async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content() {
     let mail =
@@ -430,6 +451,14 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     // The HTML editing surface survives remote resume without changing the MIME
     // body or granting any sender authority. Legacy drafts above omit the field.
     let html = "<table><tbody><tr><td>Preserved HTML layout</td></tr></tbody></table>";
+    let mut hints = client
+        .get(format!("{base}/jmap/eventsource"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let mut hint_buffer = String::new();
     for (mode, keyword) in [("rich", "$answered"), ("html", "$forwarded")] {
         let endpoint = format!("{base}/api/account/drafts/editor-{mode}");
         let original = if mode == "html" {
@@ -449,6 +478,12 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         let status = response.status();
         let saved: Value = response.json().await.unwrap();
         assert_eq!(status, 200, "{saved}");
+        let save_hint = next_draft_hint(&mut hints, &mut hint_buffer).await;
+        assert_eq!(save_hint["@type"], "MailboxChange");
+        assert_eq!(save_hint["storageAuthority"], authority);
+        assert!(save_hint["link"].is_null());
+        assert_eq!(save_hint["changed"].as_object().unwrap().len(), 1);
+        assert!(!save_hint.to_string().contains(&original));
         assert_eq!(saved["state"]["editorMode"], mode);
         assert_eq!(saved["state"]["source"], source);
         assert_eq!(saved["summary"]["source"], source);
@@ -560,6 +595,12 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
             .await
             .unwrap();
         assert_eq!(response.status(), 200);
+        let discard_hint = next_draft_hint(&mut hints, &mut hint_buffer).await;
+        assert_eq!(discard_hint["storageAuthority"], authority);
+        assert_ne!(
+            discard_hint["changed"]["AccountDraft"],
+            save_hint["changed"]["AccountDraft"]
+        );
         assert!(mail.messages.lock().await.is_empty());
     }
     for invalid in ["plain", "source", "HTML", ""] {

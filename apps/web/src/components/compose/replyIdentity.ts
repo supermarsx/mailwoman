@@ -133,8 +133,7 @@ function domainChain(address: string): string[] {
 }
 
 const ADDRESS_TIERS = ['exact', 'plus', 'pattern'] as const;
-const TIERS = [...ADDRESS_TIERS, 'domain'] as const;
-type Tier = typeof TIERS[number];
+type Tier = typeof ADDRESS_TIERS[number] | 'domain';
 
 function tierMatches(tier: Tier, own: string, address: string): boolean {
   switch (tier) {
@@ -165,8 +164,9 @@ export function virtualReplyAddress(
   priority: readonly HeaderSource[],
   choice: ReplyIdentityChoice,
 ): string | undefined {
+  if (choice.reason === 'match') return;
   for (const source of priority) {
-    if (source === choice.source && (choice.reason === 'match' || source === 'to' || source === 'cc')) return;
+    if (source === choice.source && (source === 'to' || source === 'cc')) return;
     if (source === 'to' || source === 'cc') continue;
     const addresses = [...new Set(addressesFor(source, received).map(bareAddress).filter(Boolean))];
     if (addresses.length > 0) return addresses.length === 1 ? addresses[0] : undefined;
@@ -184,11 +184,18 @@ export function chooseReplyIdentity(
   const asDefault = (reason: ReplyIdentityReason): ReplyIdentityChoice => ({ identityId: fallback?.id ?? null, reason, alternatives: [] });
   if (mode === 'default') return asDefault('forced-default');
 
-  for (const source of priority) {
-    const addresses = addressesFor(source, received).map(bareAddress).filter((value) => value !== '');
-    // X-Original-To can identify an unrelated recipient at the same domain.
-    // Require a configured address, its plus variant, or an explicit wildcard.
-    const tiers = source === 'to' || source === 'cc' || source === 'x-original-to' ? ADDRESS_TIERS : TIERS;
+  // Try the configured headers for address matches before guessing from a
+  // shared domain. Preserve the header order for real addresses and aliases.
+  const sources = priority.map(source => ({
+    source,
+    addresses: addressesFor(source, received).map(bareAddress).filter(Boolean),
+  }));
+  const checks = [
+    ...sources.map(entry => ({...entry, tiers: ADDRESS_TIERS})),
+    ...sources.filter(({source}) => source !== 'to' && source !== 'cc' && source !== 'x-original-to')
+      .map(entry => ({...entry, tiers: ['domain'] as const})),
+  ];
+  for (const {source, addresses, tiers} of checks) {
     for (const tier of tiers) {
       const hits: { identity: FromCandidate; address: string }[] = [];
       for (const address of addresses) {

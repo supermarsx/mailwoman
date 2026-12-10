@@ -288,7 +288,7 @@ describe('Compose', () => {
     await app.loadIdentities();
     fireEvent.click(screen.getByRole('button', { name: 'From' }));
     const from = await screen.findByLabelText('From');
-    expect(from).toHaveValue('');
+    expect(from).toHaveValue('id1');
     await allowSendChecks({ 'mail.replyFromMode': { value: 'default', source: 'user', locked: false } });
     expect(from).toHaveValue('id1');
   });
@@ -366,7 +366,10 @@ describe('Compose', () => {
     const view = render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined}/></AppContext.Provider>);
     fireEvent.click(screen.getByRole('button', { name:'From' }));
     const select = await screen.findByLabelText('From') as HTMLSelectElement;
-    expect(select).toHaveValue('');
+    expect(select).toHaveValue('id1');
+    expect(select.querySelector('option[value=""]')).toBeNull();
+    await service.makeIdentityDefault('id2');
+    await waitFor(() => expect(select).toHaveValue('id2'));
     fireEvent.change(select, { target:{ value:'id1' } });
 
     await service.upsertIdentity({ id:'id1', name:'Updated personal', email:'updated@example.org' });
@@ -375,8 +378,6 @@ describe('Compose', () => {
     expect(select).toHaveValue('id1');
     expect(await service.listIdentities()).toContainEqual(expect.objectContaining({ id:'id1', email:'updated@example.org' }));
 
-    await service.makeIdentityDefault('id2');
-    await waitFor(() => expect(select.options[0]).toHaveTextContent('work@corp.example'));
     expect(select).toHaveValue('id1');
     saveDraft({ id:'restored-sender', accountId:'acct1', storageAuthority:'test-storage-authority-acct1',
       identityId:'id1', bodyFormat:'plain', bodyText:'Saved text', bodyHtml:'', to:'friend@corp.example',
@@ -387,7 +388,7 @@ describe('Compose', () => {
     const restored = await screen.findByLabelText('From');
     await waitFor(() => expect(restored).toHaveValue('id1'));
     expect(within(restored).getByRole('option', { name:/Updated personal.*updated@example.org/ })).toBeVisible();
-    fireEvent.change(restored, { target:{ value:'' } });
+    fireEvent.change(restored, { target:{ value:'id2' } });
     fireEvent.input(screen.getByLabelText('To'), { target:{value:'friend@corp.example'} });
     fireEvent.input(screen.getByRole('textbox', { name:'Subject' }), { target:{value:'Use the new default'} });
     fireEvent.click(screen.getByRole('button', { name:'Send' }));
@@ -1127,7 +1128,7 @@ describe('Compose', () => {
             draft: {
               mailboxIds: { inbox: true },
               keywords: { $draft: true, $seen: true },
-              from: [{ name: null, email: 'me@example.org' }],
+              from: [{ name: 'Personal', email: 'me@example.org' }],
               to: [{ name: null, email: 'you@example.org' }],
               subject: 'Hi',
               textBody: [{ partId: 'body', type: 'text/plain' }],
@@ -1145,6 +1146,7 @@ describe('Compose', () => {
             send: {
               emailId: '#draft',
               envelope: { mailFrom: { email: 'me@example.org' }, rcptTo: [{ email: 'you@example.org' }] },
+              identityId: 'id1',
               mailwomanHoldSeconds: 10,
             },
           },
@@ -1157,10 +1159,11 @@ describe('Compose', () => {
   // ── Send later ───────────────────────────────────────────────────────────────
 
   it('offers no send-later time earlier than the next minute', () => {
+    const now = Date.now();
     renderWithApp(() => <Compose onClose={() => undefined} />);
     const min = screen.getByLabelText('Send later').getAttribute('min');
     expect(min).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-    expect(new Date(min!).getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(min!).getTime()).toBeGreaterThan(now);
     expect(new Date(min!).getTime()).toBeLessThanOrEqual(Date.now() + 60_000);
   });
 

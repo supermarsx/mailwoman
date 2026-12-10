@@ -7,6 +7,10 @@ const sales: FromCandidate = { id: 'sales', email: 'sales@work.example' };
 const all = [work, home, sales];
 
 describe('chooseReplyIdentity: delivery headers and their precedence', () => {
+  it('prefers an exact saved address over a shared-domain delivery guess', () => {
+    const received = {to:[home.email], headers:{'delivered-to':['unknown@work.example']}};
+    expect(chooseReplyIdentity(all, received, 'match')).toMatchObject({identityId:'home', reason:'match', source:'to'});
+  });
   it('Delivered-To beats To by default, even when To names another identity', () => {
     const got = chooseReplyIdentity(all, { to: ['me@work.example'], headers: { 'delivered-to': ['sales@work.example'] } }, 'match');
     expect(got).toMatchObject({ identityId: 'sales', reason: 'match', source: 'delivered-to', address: 'sales@work.example' });
@@ -103,4 +107,5 @@ it('resolves only one delivery address and preserves higher-priority saved match
   expect(proposed(received)).toBe(candidate);
   expect(proposed({ ...received, headers: { 'x-original-to': [candidate, 'other@elsewhere.test'] } })).toBeUndefined();
   expect(proposed({ ...received, to: [work.email] }, ['to', 'x-original-to'])).toBeUndefined();
+  expect(proposed({ ...received, to: [work.email] })).toBeUndefined();
 });

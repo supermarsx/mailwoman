@@ -312,7 +312,7 @@ fn admin_cookie(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The answer of `POST /admin/login`, `/admin/login/totp` and `GET /admin/session`.
-/// `csrfToken` is the value of the `mw_csrf` cookie, for a client that cannot read
+/// `csrfToken` is the value of the `mw_admin_csrf` cookie, for a client that cannot read
 /// cookies.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -451,10 +451,7 @@ pub(crate) async fn start_session_for_factor(
     if let Ok(Some(acc)) = state.store.get_admin_account_by_username(username).await {
         let _ = state.store.touch_admin_login(&acc.id, now()).await;
     }
-    // A new token with every sign-in, as `/api/login` issues
-    // (`authenticated_response`). The panel and the mailbox app share the one
-    // `mw_csrf` cookie and each reads it when it sends a request, so replacing it
-    // here does not strand an open mailbox tab.
+    // Keep the new session's proof separate from the mailbox session's proof.
     let csrf_token = state.store.session_csrf_token(&token);
     let mut resp = Json(AdminSessionDto {
         username: username.to_string(),
@@ -469,7 +466,7 @@ pub(crate) async fn start_session_for_factor(
     }
     resp.headers_mut().append(
         header::SET_COOKIE,
-        crate::csrf_cookie(&csrf_token, state.cookie_secure),
+        crate::admin_csrf_cookie(&csrf_token, state.cookie_secure),
     );
     // t63 R2: this browser is now an admin browser; it gets no analytics tag while it carries the marker.
     if let Ok(v) = crate::analytics_tag::admin_browser_cookie(state.cookie_secure).parse() {
@@ -936,13 +933,17 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
             resp.headers_mut().append(header::SET_COOKIE, v);
         }
     }
+    resp.headers_mut().append(
+        header::SET_COOKIE,
+        crate::clear_admin_csrf_cookie(state.cookie_secure),
+    );
     resp
 }
 
 /// `GET /admin/session` — who is signed in. Also makes sure the panel holds a
 /// CSRF token without replacing one it has (as `GET /api/me` does).
 async fn session(State(state): State<AppState>, ctx: AdminCtx, headers: HeaderMap) -> Response {
-    let existing = crate::hardening::cookie(&headers, crate::hardening::CSRF_COOKIE);
+    let existing = crate::hardening::cookie(&headers, crate::hardening::ADMIN_CSRF_COOKIE);
     let csrf_token = state
         .store
         .session_csrf_token(&admin_cookie(&headers).unwrap_or_default());
@@ -959,7 +960,7 @@ async fn session(State(state): State<AppState>, ctx: AdminCtx, headers: HeaderMa
     if existing.as_deref() != Some(csrf_token.as_str()) {
         resp.headers_mut().append(
             header::SET_COOKIE,
-            crate::csrf_cookie(&csrf_token, state.cookie_secure),
+            crate::admin_csrf_cookie(&csrf_token, state.cookie_secure),
         );
     }
     resp

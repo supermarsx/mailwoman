@@ -25,10 +25,10 @@ export async function launch() {
   return playwright().chromium.launch({ args: launchArgs() });
 }
 
-/** The `mw_csrf` cookie of `context`, sent back as X-CSRF-Token on writes. */
-async function csrf(context) {
+/** The route's CSRF cookie, sent back as X-CSRF-Token on writes. */
+async function csrf(context, name) {
   const { cookies } = await context.storageState();
-  return cookies.find((c) => c.name === 'mw_csrf' && c.value)?.value;
+  return cookies.find((c) => c.name === name && c.value)?.value;
 }
 
 /**
@@ -36,13 +36,15 @@ async function csrf(context) {
  * out, CSRF token on writes, the storage-authority header when known, one retry
  * on the sign-in cooldown.
  */
-export function api(context, base) {
+export function api(context, base, adminPath = '/admin') {
   let authority;
   let account;
   const call = async (method, path, body, extraHeaders = {}) => {
     const headers = { origin: base, ...extraHeaders };
     if (method !== 'GET') {
-      const token = await csrf(context);
+      const { pathname } = new URL(path, base);
+      const admin = pathname === adminPath || pathname.startsWith(`${adminPath}/`);
+      const token = await csrf(context, admin ? 'mw_admin_csrf' : 'mw_csrf');
       if (token) headers['x-csrf-token'] = token;
       // The server fences a write that names a storage authority to the session's account.
       if (authority && account) {

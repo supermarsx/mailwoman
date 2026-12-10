@@ -6,7 +6,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
  *
  * `deploy.sh` writes `MW_CSRF_STRICT=true` into every new installation. In that
  * mode the server refuses a write that a cookie authorises unless the request
- * repeats the `mw_csrf` cookie in `X-CSRF-Token`. Until 26.20 the web client
+ * repeats the `mw_admin_csrf` cookie in `X-CSRF-Token`. Until 26.20 the web client
  * never sent it, so the generated admin password was answered 403 and a default
  * installation could not be administered.
  *
@@ -65,7 +65,7 @@ test.describe('admin panel on a deployed installation', () => {
     if (ip === undefined) return;
 
     // ── 1. precondition: this installation is strict ────────────────────────
-    // `page.request` shares the browser's cookies (admin session and mw_csrf) and
+    // `page.request` shares the browser's cookies (admin session and mw_admin_csrf) and
     // adds no header of its own: this is the request the web client used to send.
     const bare = await page.request.post(`${BASE}${ADMIN}/bans`, {
       data: { ip, reason: 'deploy guard: must be refused', expiresAt: null },

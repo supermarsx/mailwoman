@@ -15,7 +15,7 @@ const latest=()=>Socket.all.at(-1)!;
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 const ready=(socket=latest())=>socket.receive({type:'ready',protocol:actionContract.protocol});
 const ack=(socket:Socket,index=0,extra:Record<string,unknown>={})=>socket.receive({id:JSON.parse(socket.sent[index]!).id,status:200,headers:{'content-type':'application/json'},body:'{"saved":true}',actionOutcome:'completed',...extra});
-afterEach(()=>{clearWebSocketActions();resetActionBackoff();Socket.all=[];document.cookie='mw_csrf=; Max-Age=0; Path=/';document.querySelector('meta[name="mw-console"]')?.remove();vi.useRealTimers();vi.unstubAllGlobals();});
+afterEach(()=>{clearWebSocketActions();resetActionBackoff();Socket.all=[];document.cookie='mw_csrf=; Max-Age=0; Path=/';document.cookie='mw_admin_csrf=; Max-Age=0; Path=/';document.querySelector('meta[name="mw-console"]')?.remove();vi.useRealTimers();vi.unstubAllGlobals();});
 it('uses exact shared actor routes and permits encoded query data without route escapes or forged headers',()=>{
  expect(actionRoute('/api/account/items?q=a%2Fb%20c',{method:'GET'},location.origin,'/ops')?.actor).toBe('webmail');
  expect(actionRoute('/ops/users?q=a%2Fb',{},location.origin,'/ops')).toMatchObject({actor:'admin',cookieEndpoint:'/ops/actions/cookies'});
@@ -62,17 +62,20 @@ it('requires explicit notDispatched AND HTTP-required before any sent request ca
  const next=client.send('/jmap/api',{});ready();await flush();const failure=expect(next).rejects.toMatchObject({code:'outcomeUnknown'});ack(latest(),0,{status:403,actionOutcome:'unknown',httpRequired:true});await failure;
 });
 it('keeps webmail separate while admin serializes through cookie delivery and a fresh handshake',async()=>{
- vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=old; Path=/';
- let deliver!:()=>void;const delivered=new Promise<void>(resolve=>{deliver=resolve;});const fetch=vi.fn(async(_input:unknown,_options?:RequestInit)=>{await delivered;document.cookie='mw_csrf=new; Path=/';return new Response('{"delivered":true}',{headers:{'content-type':'application/json'}});});vi.stubGlobal('fetch',fetch);
+ vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=mailbox; Path=/';document.cookie='mw_admin_csrf=old; Path=/';
+ let deliver!:()=>void;const delivered=new Promise<void>(resolve=>{deliver=resolve;});const fetch=vi.fn(async(_input:unknown,_options?:RequestInit)=>{await delivered;document.cookie='mw_admin_csrf=new; Path=/';return new Response('{"delivered":true}',{headers:{'content-type':'application/json'}});});vi.stubGlobal('fetch',fetch);
  const init={method:'PATCH',headers:{'content-type':'application/json','x-csrf-token':'old'},body:'{"publicFixture":true}'};
  const first=websocketAction('/admin/settings',init,location.origin);await flush();const admin=latest();expect(admin.endpoint).toContain('/admin/actions');ready(admin);await flush();
  const second=websocketAction('/admin/settings',init,location.origin);const mail=websocketAction('/jmap/session',{},location.origin);await flush();const webmail=latest();expect(webmail.endpoint).toContain('/jmap/actions');ready(webmail);await flush();ack(webmail);await mail;
  ack(admin,0,{cookieDelivery:{token:'a'.repeat(64),expiresInMs:30000}});await flush();expect(fetch).toHaveBeenCalledTimes(1);expect(admin.sent).toHaveLength(1);expect(Socket.all).toHaveLength(2);
  expect(fetch.mock.calls[0]?.[0]).toBe(`${location.origin}/admin/actions/cookies`);deliver();expect((await first)?.status).toBe(200);await flush();const renewed=latest();expect(renewed).not.toBe(admin);expect(admin.closed).toBe(true);ready(renewed);await flush();
  expect(JSON.parse(renewed.sent[0]!).headers['x-csrf-token']).toBe('new');ack(renewed);expect((await second)?.status).toBe(200);
+ const again=websocketAction('/jmap/session',{},location.origin);await flush();
+ expect(Socket.all).toHaveLength(3);expect(webmail.sent).toHaveLength(2);ack(webmail,1);
+ expect((await again)?.status).toBe(200);
 });
 it('retains completed result on failed handoff and prevents automatic keyed recovery or queued action replay',async()=>{
- vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=old; Path=/';const fetch=vi.fn(async()=>new Response('{}',{status:403}));vi.stubGlobal('fetch',fetch);
+ vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=mailbox; Path=/';document.cookie='mw_admin_csrf=old; Path=/';const fetch=vi.fn(async()=>new Response('{}',{status:403}));vi.stubGlobal('fetch',fetch);
  const init={method:'POST',headers:{'content-type':'application/json'},body:'{"publicFixture":true}'};
  const send=vi.fn(()=>websocketAction('/admin/settings',init,location.origin).then(value=>value!));
  const result=recoverRequest('/admin/settings',init,send,{idempotent:true,idempotencyKey:'fixture-once',timeoutMs:0});await flush();ready();await flush();
@@ -81,8 +84,8 @@ it('retains completed result on failed handoff and prevents automatic keyed reco
  await expect(websocketAction('/admin/settings',init,location.origin)).rejects.toMatchObject({code:'actionNotDispatched'});expect(Socket.all).toHaveLength(1);
 });
 it('retries only the same delivery receipt after a lost ACK using newly delivered CSRF',async()=>{
- vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=old; Path=/';
- const fetch=vi.fn(async(_input:unknown,options?:RequestInit):Promise<Response>=>{if(fetch.mock.calls.length===1){document.cookie='mw_csrf=new; Path=/';throw new TypeError('lost control ACK');}expect(new Headers(options?.headers).get('x-csrf-token')).toBe('new');return new Response('{"delivered":true}',{headers:{'content-type':'application/json'}});});vi.stubGlobal('fetch',fetch);
+ vi.stubGlobal('WebSocket',socketType);document.cookie='mw_csrf=mailbox; Path=/';document.cookie='mw_admin_csrf=old; Path=/';
+ const fetch=vi.fn(async(_input:unknown,options?:RequestInit):Promise<Response>=>{if(fetch.mock.calls.length===1){document.cookie='mw_admin_csrf=new; Path=/';throw new TypeError('lost control ACK');}expect(new Headers(options?.headers).get('x-csrf-token')).toBe('new');return new Response('{"delivered":true}',{headers:{'content-type':'application/json'}});});vi.stubGlobal('fetch',fetch);
  const request=websocketAction('/admin/settings',{method:'POST',headers:{'content-type':'application/json'},body:'{}'},location.origin);await flush();ready();await flush();const old=latest();ack(old,0,{cookieDelivery:{token:'c'.repeat(64),expiresInMs:30000}});expect((await request)?.status).toBe(200);
  expect(fetch).toHaveBeenCalledTimes(2);expect(fetch.mock.calls[0]?.[1]?.body).toBe(fetch.mock.calls[1]?.[1]?.body);expect(old.sent).toHaveLength(1);
 });

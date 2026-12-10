@@ -358,7 +358,7 @@ run deploy --dry-run
 [[ $(state_listing) == "$LISTING" ]] || fail 'dry-run changed the state directory of an applied installation'
 
 # The admin panel of a default installation, which runs with MW_CSRF_STRICT=true.
-# With curl first: the generated password signs in and the answer sets mw_csrf; a
+# With curl first: the generated password signs in and the answer sets mw_admin_csrf; a
 # write without X-CSRF-Token is refused, which shows strict mode is on in the
 # deployed app whatever the web client does; the same write with the header is
 # accepted; a wrong password is 401, not the guard's 403.
@@ -379,12 +379,14 @@ CODE=$(admin_json --data "{\"username\":\"$ADMIN_USER\",\"password\":\"not-$ADMI
 sleep 3 # Distinct intentional sign-ins respect the default per-client cooldown.
 CODE=$(admin_json --data "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASSWORD\"}" "$ADMIN_URL/login")
 [[ $CODE == 200 ]] || fail "admin login with the generated password answered $CODE: $(cat "$STATE/admin.body")"
-CSRF=$(awk '$6 == "mw_csrf" {print $7}' "$JAR")
-[[ -n $CSRF ]] || fail 'admin login set no mw_csrf cookie'
+CSRF=$(awk '$6 == "mw_admin_csrf" {print $7}' "$JAR")
+[[ -n $CSRF ]] || fail 'admin login set no mw_admin_csrf cookie'
 # Ban writes need a live step-up proof for this session (banManage, 7e9af0d0):
 # confirm the password again at {admin}/step-up.
 CODE=$(admin_json --header "x-csrf-token: $CSRF" --data "{\"password\":\"$ADMIN_PASSWORD\"}" "$ADMIN_URL/step-up")
 [[ $CODE == 200 ]] || fail "admin step-up answered $CODE: $(cat "$STATE/admin.body")"
+CSRF=$(awk '$6 == "mw_admin_csrf" {print $7}' "$JAR")
+[[ -n $CSRF ]] || fail 'admin step-up left no mw_admin_csrf cookie'
 CODE=$(admin_json --data "$BAN" "$ADMIN_URL/bans")
 [[ $CODE == 403 ]] || fail "an admin write without X-CSRF-Token answered $CODE, expected 403: strict CSRF is not on in the deployed app"
 grep -F 'missing or invalid CSRF token' "$STATE/admin.body" >/dev/null || fail "unexpected refusal: $(cat "$STATE/admin.body")"

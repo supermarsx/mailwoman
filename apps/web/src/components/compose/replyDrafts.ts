@@ -7,12 +7,12 @@ import type {RealtimeController} from '../../realtime/controller.ts';
 import {DRAFTS_CHANGED,listDrafts,deleteDraft,isDraftSource,type DraftChange} from './drafts-store.ts';
 import {liveReplyDrafts} from './liveReplyDrafts.ts';
 
-export interface ReplyDraft {id:string;emailId:string;savedAt:number;subject?:string;serverRevision?:string|null;serverStatus?:string}
+export interface ReplyDraft {id:string;emailId:string;savedAt:number;subject?:string;serverRevision?:string|null;serverStatus?:string;fromAccount?:true}
 
-const REFRESH_INTERVAL_MS=15_000;
-const EDITOR_POLL_MS=30_000;
+const REFRESH_INTERVAL_MS=2_000;
+const WATCH_POLL_MS=30_000;
 const REMOTE_TIMEOUT_MS=10_000;
-type RemoteDrafts={items:readonly AccountDraftDocument[];missing:ReadonlyMap<string,string>};
+type RemoteDrafts={items:readonly AccountDraftDocument[];missing:ReadonlyMap<string,string>;revisions:ReadonlyMap<string,string>};
 const remoteWatches=new WeakMap<PreferenceAccount,ReturnType<typeof watchRemoteDrafts>>();
 
 export function connectAccountDraftWatch(owner:PreferenceAccount,realtime:RealtimeController,editor=false){
@@ -27,7 +27,6 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
   const [snapshot,setSnapshot]=createSignal<RemoteDrafts|null>(null);
   let users=0,editors=0,lastAttempt=-Infinity,queued=false,disposed=false;
   let timer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|undefined;
-  let editorPoll:ReturnType<typeof setInterval>|undefined;
   const current=()=>!disposed&&preferenceAccountIsCurrent(owner);
   function schedule():void{
     if(!queued||timer!==undefined||controller||document.hidden||!current())return;
@@ -50,13 +49,13 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
       if(!current()||controller!==request||request.signal.aborted)return;
       const items=result.items.filter(draft=>draft.accountId===owner.id&&draft.storageAuthority===owner.storageAuthority);
       const byId=new Map(items.map(item=>[item.id,item]));
-      const complete=result.supported&&items.length===result.items.length;
+      const complete=items.length===result.items.length;
       const missing=new Map<string,string>();
       for(const [id,revision] of revisions){
         const item=byId.get(id);
         if(item?item.backingDraftPresent===false&&item.revision===revision:complete)missing.set(id,revision);
       }
-      setSnapshot({items,missing});
+      setSnapshot({items,missing,revisions});
     }catch{/* Keep the last confirmed account summary and local recovery copies. */}
     finally{
       clearTimeout(timeout);
@@ -74,21 +73,28 @@ function watchRemoteDrafts(owner:PreferenceAccount,realtime:RealtimeController){
   });
   const offMailbox=realtime.onMailboxChange?.(frame=>{
     if(frame.link===(activeLinkedMailbox()?.linkId??null)&&frame.storageAuthority===owner.storageAuthority
-      &&(frame.changed.Email!==undefined||frame.changed.Mailbox!==undefined))refresh();
+      &&(frame.changed.AccountDraft!==undefined||frame.changed.Email!==undefined||frame.changed.Mailbox!==undefined))refresh();
   });
   const visible=()=>{if(!document.hidden)refresh();};
+  // Recover a missed invalidation even if the connection remained open.
+  const poll=setInterval(()=>{
+    if(document.hidden||!current())return;
+    const observed=snapshot();
+    if(editors||observed?.items.some(item=>item.backingDraftPresent!==false&&item.emailId)
+      ||listDrafts(owner.id,owner.storageAuthority).some(draft=>draft.serverRevision&&observed?.revisions.get(draft.id)!==draft.serverRevision))refresh();
+  },WATCH_POLL_MS);
   window.addEventListener('focus',visible);
   window.addEventListener('online',visible);
   document.addEventListener('visibilitychange',visible);
   void read(false);
-  return {owner,snapshot,clear,retain:(editor:boolean)=>{
+  return {owner,snapshot,clear,refresh,retain:(editor:boolean)=>{
     users++;
-    if(editor&&++editors===1)editorPoll=setInterval(visible,EDITOR_POLL_MS);
+    if(editor)editors++;
     return ()=>{
-      if(editor&&--editors===0){clearInterval(editorPoll);editorPoll=undefined;}
+      if(editor)editors--;
       if(--users)return;
       disposed=true;
-      clear();offState?.();offMailbox?.();
+      clear();clearInterval(poll);offState?.();offMailbox?.();
       window.removeEventListener('focus',visible);
       window.removeEventListener('online',visible);
       document.removeEventListener('visibilitychange',visible);
@@ -117,25 +123,41 @@ export function createReplyDraftGroups(account:Accessor<string|null>):Accessor<R
     if(!id||!owner?.storageAuthority||owner.id!==id)return;
     setWatch(connectAccountDraftWatch(owner,realtime));
   });
+  let sawConnection=false;
+  createEffect(()=>{
+    const connection=realtime.connection?.state(),tracker=watch();
+    if(connection==='online'&&sawConnection)tracker?.refresh();
+    if(connection!==undefined&&connection!=='idle')sawConnection=true;
+  });
   return createMemo(()=>{
     revision();const id=account(),owner=preferenceAccount(),index=new Map<string,ReplyDraft[]>();
     if(!id||!owner||owner.id!==id||!preferenceAccountIsCurrent(owner))return index;
     const byId=new Map<string,ReplyDraft>(),tracker=watch();
     const remote=tracker?.owner===owner?tracker.snapshot():undefined;
-    const local=listDrafts(id,owner.storageAuthority),localIds=new Set(local.map(draft=>draft.id));
-    for(const draft of remote?.items??[])if(!removed.has(draft.id)&&draft.backingDraftPresent!==false&&!localIds.has(draft.id)&&isDraftSource(draft.summary.source)&&draft.summary.source.keyword==='$answered'){
-      byId.set(draft.id,{id:draft.id,emailId:draft.summary.source.emailId,savedAt:draft.savedAt*1000,serverRevision:draft.revision,serverStatus:draft.status,...(draft.summary.subject?{subject:draft.summary.subject}:{})});
+    const local=listDrafts(id,owner.storageAuthority);
+    const localById=new Map(local.map(draft=>[draft.id,draft]));
+    const serverItems=new Map(remote?.items.map(draft=>[draft.id,draft]));
+    for(const draft of remote?.items??[])if(!removed.has(draft.id)&&draft.emailId&&draft.revision&&draft.backingDraftPresent!==false&&isDraftSource(draft.summary.source)&&draft.summary.source.keyword==='$answered'){
+      byId.set(draft.id,{id:draft.id,emailId:draft.summary.source.emailId,savedAt:draft.savedAt*1000,serverRevision:draft.revision,serverStatus:draft.status,fromAccount:true,...(draft.summary.subject?{subject:draft.summary.subject}:{})});
     }
     for(const draft of local){
       if(draft.source?.keyword!=='$answered')continue;
-      // Suppress a confirmed stale mirror without deleting its recovery data.
-      if(draft.serverRevision&&remote?.missing.get(draft.id)===draft.serverRevision&&draft.serverStatus!=='uncertain'&&draft.serverStatus!=='refused')continue;
+      // The server's revision, source and backing membership supersede a
+      // cached mirror. Its local recovery copy stays available in Drafts.
+      const observed=serverItems.get(draft.id);
+      const readAfterLocalSave=draft.serverRevision&&remote?.revisions.get(draft.id)===draft.serverRevision;
+      if(draft.serverRevision&&observed?.revision===draft.serverRevision)continue;
+      if(readAfterLocalSave&&(observed||remote?.missing.has(draft.id)))continue;
+      if(observed&&!draft.serverRevision&&draft.serverStatus==='uncertain')continue;
       byId.set(draft.id,{id:draft.id,emailId:draft.source.emailId,savedAt:draft.savedAt,...(draft.subject?{subject:draft.subject}:{}),...(draft.serverRevision?{serverRevision:draft.serverRevision}:{}),...(draft.serverStatus?{serverStatus:draft.serverStatus}:{})});
     }
     const active=new Set<string>();
     // Live-only replies may be private. Keep an existing saved label but
     // never read new message contents from an active composer.
     for(const draft of liveReplyDrafts(owner)){
+      const observed=serverItems.get(draft.id),knownRevision=remote?.revisions.get(draft.id);
+      const localRevision=localById.get(draft.id)?.serverRevision;
+      if(knownRevision&&knownRevision===localRevision&&(observed?.backingDraftPresent===false||remote?.missing.has(draft.id)))continue;
       const saved=byId.get(draft.id);
       active.add(draft.id);
       byId.set(draft.id,{...saved,id:draft.id,emailId:draft.emailId,savedAt:Math.max(draft.savedAt,saved?.savedAt??0)});
@@ -160,9 +182,10 @@ export async function discardReplyDraft(owner:PreferenceAccount,draft:ReplyDraft
  if(!preferenceAccountIsCurrent(owner)||!owner.storageAuthority)throw new Error('accountChanged');
  const live=liveReplyDrafts(owner).find(value=>value.id===draft.id&&value.emailId===draft.emailId);
  if(live){if(!await live.discard?.())throw new DraftSaveError('draftDiscardPending');return;}
- if(draft.serverStatus==='uncertain'||draft.serverStatus==='refused')throw new Error('draftConflict');
- const local=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
- if(local&&(local.serverRevision!==draft.serverRevision||local.savedAt!==draft.savedAt||local.source?.emailId!==draft.emailId||local.source.keyword!=='$answered'))throw new Error('draftConflict');
+ if(draft.serverStatus==='uncertain')throw new DraftSaveError('draftSaveUncertain');
+ const getLocal=()=>listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
+ const local=getLocal();
+ if(local&&!draft.fromAccount&&(local.serverRevision!==draft.serverRevision||(!draft.serverRevision&&local.savedAt!==draft.savedAt)||local.source?.emailId!==draft.emailId||local.source.keyword!=='$answered'))throw new Error('draftConflict');
  if(draft.serverRevision!==undefined){
   const api=accountDraftApi(owner);
   const remote=await api.load(draft.id).catch((error:unknown)=>{
@@ -170,12 +193,22 @@ export async function discardReplyDraft(owner:PreferenceAccount,draft:ReplyDraft
    throw error;
   });
   if(remote){
-   if(remote.id!==draft.id||remote.revision!==draft.serverRevision||remote.summary.source?.emailId!==draft.emailId||remote.summary.source.keyword!=='$answered')throw new Error('draftConflict');
-   if(!(await api.discard(draft.id,draft.serverRevision)).deleted)throw new Error('draftDiscardPending');
+   if(remote.id!==draft.id||remote.revision!==draft.serverRevision||remote.summary.source?.emailId!==draft.emailId||remote.summary.source.keyword!=='$answered'){
+    remoteWatches.get(owner)?.refresh();
+    throw new Error('draftConflict');
+   }
+   try{
+    if(!(await api.discard(draft.id,draft.serverRevision)).deleted)throw new Error('draftDiscardPending');
+   }catch(error){remoteWatches.get(owner)?.refresh();throw error;}
   }
  }else if(!local)throw new Error('draftMissing');
  if(!preferenceAccountIsCurrent(owner))throw new Error('accountChanged');
- const latest=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
- if(latest&&(latest.savedAt!==draft.savedAt||latest.serverRevision!==draft.serverRevision))throw new Error('draftConflict');
+ const latest=getLocal();
+ if(latest&&latest!==local){
+  // The account discard is already confirmed. Keep the edits that appeared
+  // in this browser while it was in flight and refresh the reply links.
+  remoteWatches.get(owner)?.refresh();
+  return;
+ }
  deleteDraft(draft.id,owner.id,owner.storageAuthority);
 }

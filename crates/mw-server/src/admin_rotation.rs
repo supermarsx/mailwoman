@@ -109,7 +109,7 @@ pub(crate) fn cookies(state: &AppState, token: &str, absolute: i64) -> Vec<Heade
     {
         out.push(v);
     }
-    out.push(crate::csrf_cookie(
+    out.push(crate::admin_csrf_cookie(
         &state.store.session_csrf_token(token),
         state.cookie_secure,
     ));

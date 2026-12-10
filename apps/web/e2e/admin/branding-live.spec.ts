@@ -4,8 +4,8 @@ import {test,expect} from '../csrf.ts';
 test('global branding publishes local images across admin and mailbox sign-in @phone',async({page,context})=>{
  await page.goto(ADMIN);await page.getByLabel('Admin username').fill('root');await page.getByLabel('Password',{exact:true}).fill('hunter2');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#admin-main')).toBeVisible();
  // This isolated fixture tests branding, not the independently tested login cooldown.
- await expect.poll(async()=>(await context.cookies()).some(cookie=>cookie.name==='mw_csrf')).toBe(true);
- const csrf=(await context.cookies()).find(cookie=>cookie.name==='mw_csrf')?.value;expect(csrf).toBeTruthy();
+ await expect.poll(async()=>(await context.cookies()).some(cookie=>cookie.name==='mw_admin_csrf')).toBe(true);
+ const csrf=(await context.cookies()).find(cookie=>cookie.name==='mw_admin_csrf')?.value;expect(csrf).toBeTruthy();
  const cooldown=await page.request.put(`${ADMIN}/settings/signin.retryCooldownSecs`,{headers:{'X-CSRF-Token':csrf!},data:{globalValue:0}});expect(cooldown.ok(),await cooldown.text()).toBe(true);
  const initial=await page.request.get(`${ADMIN}/branding`);const initialBody=await initial.json();expect((await page.request.put(`${ADMIN}/branding`,{headers:{'X-CSRF-Token':csrf!,'If-Match':initial.headers()['etag']!},data:{brandName:initialBody.brandName,loginNotice:initialBody.loginNotice,images:{logoId:null,iconMasterId:null,loginBackgroundId:null}}})).ok()).toBe(true);
  await page.goto(`${ADMIN}#/branding`);await page.getByLabel('Product name').fill('Example Team Mail');await page.getByLabel('Sign-in notice',{exact:true}).fill('Welcome to the team mailbox.');

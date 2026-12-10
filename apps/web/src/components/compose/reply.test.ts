@@ -68,6 +68,21 @@ describe('own addresses', () => {
 });
 
 describe('reply recipients', () => {
+  it('excludes plus aliases and own Reply-To addresses unless Reply All filtering is turned off', () => {
+    const email = mail({
+      replyTo: [addr('alias@corp.example')],
+      to: [addr('me+project@example.org'), addr('bob@example.org')],
+    });
+    expect(replyRecipients(email, 'reply-all', OWN)).toEqual({ to: [addr('bob@example.org')], cc: [] });
+    expect(replyRecipients(email, 'reply-all', OWN, false)).toEqual({
+      to: [addr('alias@corp.example'), addr('me+project@example.org'), addr('bob@example.org')], cc: [],
+    });
+  });
+
+  it('omits own copies from Reply All on a message sent by the active mailbox', () => {
+    const email = mail({from: [addr('me@example.org')], to: [addr('bob@example.org')], cc: [addr('alias@corp.example')]});
+    expect(replyRecipients(email, 'reply-all', OWN)).toEqual({to: [addr('bob@example.org')], cc: []});
+  });
   it('reply goes to the author only', () => {
     const email = mail({ to: [addr('me@example.org'), addr('bob@example.org')], cc: [addr('carol@example.org')] });
     expect(replyRecipients(email, 'reply', OWN)).toEqual({ to: [addr('alice@example.org', 'Alice')], cc: [] });

@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '../csrf.ts';
 import { ADMIN } from './admin-path.ts';
-async function csrf(page:Page,path:string):Promise<Record<string,string>>{const cookies=await page.context().cookies(new URL(path,page.url()).href);const token=cookies.filter(cookie=>cookie.name==='mw_csrf').sort((a,b)=>b.path.length-a.path.length)[0]?.value;return token?{'x-csrf-token':token}:{};}
+async function csrf(page:Page,path:string):Promise<Record<string,string>>{const cookies=await page.context().cookies(new URL(path,page.url()).href);const token=cookies.filter(cookie=>cookie.name===(path.startsWith(ADMIN+'/')?'mw_admin_csrf':'mw_csrf')).sort((a,b)=>b.path.length-a.path.length)[0]?.value;return token?{'x-csrf-token':token}:{};}
 async function setting(page:Page,key:string,value:unknown):Promise<unknown>{
  const path=`${ADMIN}/settings/${key}`;const current=await page.request.get(path);expect(current.status()).toBe(200);const before=await current.json();const saved=await page.request.put(path,{headers:{...await csrf(page,path),'if-match':current.headers()['etag']!},data:{globalValue:value}});expect(saved.status(), await saved.text()).toBe(200);return before.globalValue;
 }

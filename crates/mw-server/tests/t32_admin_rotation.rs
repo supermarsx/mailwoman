@@ -156,7 +156,7 @@ async fn step_up_rotates_the_admin_session_id_and_keeps_its_clocks() {
         "cookie_secure is off in this fixture"
     );
     assert_eq!(
-        cookie_values(&stepped, "mw_csrf").len(),
+        cookie_values(&stepped, "mw_admin_csrf").len(),
         1,
         "the CSRF cookie follows the id"
     );

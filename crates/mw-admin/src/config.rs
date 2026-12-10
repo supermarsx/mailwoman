@@ -183,10 +183,8 @@ fn reject_unsupported_env_with(is_set: impl Fn(&str) -> bool) -> Result<(), Admi
 /// The admin session cookie name when `MW_ADMIN_SESSION_COOKIE` is not set.
 pub const DEFAULT_SESSION_COOKIE: &str = "mw_admin_session";
 
-/// Cookie names the admin session must not take: the mailbox session and the CSRF
-/// token cookie. Sharing a name with either would let one cookie overwrite the
-/// other.
-const RESERVED_COOKIES: &[&str] = &["mw_session", "mw_csrf"];
+/// Cookie names reserved for the mailbox session and both CSRF proofs.
+const RESERVED_COOKIES: &[&str] = &["mw_session", "mw_csrf", "mw_admin_csrf"];
 
 /// `None`: the default is in force. Held as a shared string so a request reads
 /// it without copying it ([`session_cookie_name_shared`]).
@@ -595,6 +593,7 @@ mod tests {
             ("MW_ADMIN_SESSION_COOKIE", "x;y"),
             ("MW_ADMIN_SESSION_COOKIE", "mw_session"),
             ("MW_ADMIN_SESSION_COOKIE", "mw_csrf"),
+            ("MW_ADMIN_SESSION_COOKIE", "mw_admin_csrf"),
         ] {
             let AdminError::Config(msg) = overlay(&[(var, value)]).unwrap_err() else {
                 panic!("a config error for {var}={value}");

@@ -54,8 +54,9 @@ serves a web app to their browsers. That shapes everything else:
   the server refuses a request whose `Sec-Fetch-Site` is `cross-site`, or whose
   `Origin` or `Referer` names a different host. A request with neither header (a
   non-browser client) passes this check. Setting `MW_CSRF_STRICT=true` adds a
-  double-submit token check (the readable `mw_csrf` cookie repeated in the
-  `X-CSRF-Token` header); it is off by default.
+  double-submit token check. The `X-CSRF-Token` header repeats the readable
+  `mw_csrf` cookie for webmail or `mw_admin_csrf` for the console. Strict mode is
+  off by default.
 - Sessions end after a period of inactivity (`session.idleSecs`, default 604800
   seconds, 7 days). A fixed maximum lifetime (`session.absoluteSecs`) is off by
   default (`0`). Disabling an account deletes its sessions on their next use.

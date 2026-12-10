@@ -4,7 +4,7 @@
 // The quoted body is built separately, in `quote.ts`.
 
 import type { Email, EmailAddress } from '../../api/jmap-types.ts';
-import type { HeaderSource } from './replyIdentity.ts';
+import { bareAddress, stripPlusTag, type HeaderSource } from './replyIdentity.ts';
 import type { ThreadingHeaders } from '../../api/jmap.ts';
 import type {StoredInlineImage} from './drafts-store.ts';
 
@@ -121,18 +121,18 @@ export function forwardSubject(subject: string | null): string {
 
 /**
  * Whether `email` is one of the user's own addresses. An own entry with an `@`
- * matches that address, case-insensitively. An own entry WITHOUT one is a bare
+ * matches that address and its plus-tagged forms. An own entry WITHOUT one is a bare
  * login name (an engine account's identity can be just that); it matches an
  * address whose local part is that name, since the server does not say which
  * domain the account receives at.
  */
 export function isOwnAddress(email: string, own: OwnAddresses): boolean {
-  const addr = email.trim().toLowerCase();
+  const addr = bareAddress(email);
   const local = addr.split('@')[0] ?? '';
   return own.addresses.some((o) => {
-    const mine = o.trim().toLowerCase();
+    const mine = bareAddress(o);
     if (mine === '') return false;
-    return mine.includes('@') ? mine === addr : mine === local;
+    return mine.includes('@') ? mine === addr || mine === stripPlusTag(addr) : mine === local;
   });
 }
 
@@ -162,17 +162,19 @@ export function replyRecipients(
   email: Email,
   mode: 'reply' | 'reply-all',
   own: OwnAddresses,
+  excludeOwn = true,
 ): { to: EmailAddress[]; cc: EmailAddress[] } {
   const from = email.from ?? [];
   const origTo = email.to ?? [];
   const origCc = email.cc ?? [];
   const notOwn = (a: EmailAddress): boolean => !isOwnAddress(a.email, own);
   const sentByUser = from.length > 0 && from.every((a) => !notOwn(a));
+  const replyAllRecipients = (list: EmailAddress[]): EmailAddress[] => excludeOwn ? list.filter(notOwn) : list;
 
   if (sentByUser) {
     const seen = new Set<string>();
-    const to = unique(origTo, seen);
-    return { to, cc: mode === 'reply-all' ? unique(origCc, seen) : [] };
+    const to = unique(mode === 'reply-all' ? replyAllRecipients(origTo) : origTo, seen);
+    return { to, cc: mode === 'reply-all' ? unique(replyAllRecipients(origCc), seen) : [] };
   }
 
   const replyTo = email.replyTo ?? [];
@@ -180,8 +182,8 @@ export function replyRecipients(
   if (mode === 'reply') return { to: unique(author), cc: [] };
 
   const seen = new Set<string>();
-  const to = unique([...author, ...origTo.filter(notOwn)], seen);
-  const cc = unique(origCc.filter(notOwn), seen);
+  const to = unique(replyAllRecipients([...author, ...origTo]), seen);
+  const cc = unique(replyAllRecipients(origCc), seen);
   return { to, cc };
 }
 

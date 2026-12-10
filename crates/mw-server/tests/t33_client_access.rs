@@ -117,15 +117,15 @@ async fn fixture_with_entry(entry: Option<Value>) -> (String, Store, reqwest::Cl
     assert_eq!(stepped.status(), 200);
     // A granted step-up replaces the admin session id and, with it, the CSRF
     // token derived from the id. The cookie jar already holds the new cookies;
-    // read the new token as the browser app does (from the `mw_csrf` cookie).
+    // read the new token as the browser app does (from the `mw_admin_csrf` cookie).
     let token = stepped
         .headers()
         .get_all(reqwest::header::SET_COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
-        .find_map(|v| v.strip_prefix("mw_csrf="))
+        .find_map(|v| v.strip_prefix("mw_admin_csrf="))
         .map(|v| v.split(';').next().unwrap().to_string())
-        .expect("step-up reissues mw_csrf");
+        .expect("step-up reissues mw_admin_csrf");
     (base, store, admin, token)
 }
 async fn configure(

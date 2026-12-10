@@ -6,7 +6,7 @@
 //! * an **Origin/Referer check** on state-changing requests (effective CSRF
 //!   defense that needs no client change — browsers always send `Origin` on
 //!   cross-site writes; native clients that send neither are allowed);
-//! * a **double-submit CSRF token** (`mw_csrf` cookie ↔ `X-CSRF-Token` header),
+//! * a **double-submit CSRF token** (the route's proof cookie ↔ `X-CSRF-Token` header),
 //!   enforced when `csrf_strict` is on. The web client sends it on every write
 //!   (`apps/web/src/api/http.ts`); a client that authenticates with a cookie and
 //!   does not send it is refused in that mode. [`csrf_token_exempt`] lists the
@@ -32,6 +32,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, header};
 
 /// Cookie carrying the readable CSRF token (double-submit half).
 pub const CSRF_COOKIE: &str = "mw_csrf";
+pub const ADMIN_CSRF_COOKIE: &str = "mw_admin_csrf";
 /// Header the SPA echoes the token in.
 pub const CSRF_HEADER: &str = "x-csrf-token";
 
@@ -181,23 +182,24 @@ fn authority_of(url: &str) -> Option<&str> {
     .then_some(authority)
 }
 
-/// Double-submit CSRF check: the `X-CSRF-Token` header must equal the `mw_csrf`
-/// cookie (both present and non-empty).
-pub fn csrf_double_submit_ok(headers: &HeaderMap) -> bool {
-    let header_tok = headers.get(CSRF_HEADER).and_then(|v| v.to_str().ok());
-    let cookie_tok = cookie(headers, CSRF_COOKIE);
-    match (header_tok, cookie_tok) {
-        (Some(h), Some(c)) => !h.is_empty() && h == c,
-        _ => false,
-    }
+/// Return the submitted proof if the header equals the route's nonempty cookie.
+fn csrf_double_submit_token(headers: &HeaderMap, admin_route: bool) -> Option<String> {
+    let header_tok = headers.get(CSRF_HEADER)?.to_str().ok()?;
+    // Existing admin sessions can use their old cookie until the next session
+    // read or rotation. The session MAC check still applies to that proof.
+    let admin_token = admin_route
+        .then(|| cookie(headers, ADMIN_CSRF_COOKIE))
+        .flatten();
+    let cookie_token = admin_token.or_else(|| cookie(headers, CSRF_COOKIE))?;
+    (header_tok == cookie_token).then_some(cookie_token)
 }
 
 /// Cookie-authenticated writes require the MAC for the session authorizing
 /// this route. A mailbox session cannot authorize an admin request or vice versa.
 pub fn csrf_request_ok(headers: &HeaderMap, store: &mw_store::Store, admin_route: bool) -> bool {
-    if !csrf_double_submit_ok(headers) {
+    let Some(actual) = csrf_double_submit_token(headers, admin_route) else {
         return false;
-    }
+    };
     let name = if admin_route {
         mw_admin::config::session_cookie_name()
     } else {
@@ -207,7 +209,6 @@ pub fn csrf_request_ok(headers: &HeaderMap, store: &mw_store::Store, admin_route
         return !has_auth_cookie(headers);
     };
     let expected = store.session_csrf_token(&id);
-    let actual = cookie(headers, CSRF_COOKIE).unwrap_or_default();
     if actual.len() != expected.len() {
         return false;
     }
@@ -229,7 +230,7 @@ pub fn csrf_request_ok(headers: &HeaderMap, store: &mw_store::Store, admin_route
 /// * **Routes no cookie authorises.** Their handlers take their authority from a
 ///   secret in the body or in a header and never read a session cookie, so the
 ///   cookies a browser attaches to a forged request gain the forger nothing. Their
-///   callers are other programs, which hold no `mw_csrf` cookie to repeat.
+///   callers are other programs, which hold no browser proof cookie to repeat.
 ///
 /// The list is explicit on purpose. "Exempt when the request carries no cookie"
 /// would let a route that later starts reading a cookie skip the check without
@@ -311,8 +312,8 @@ pub fn native_signin_route(path: &str) -> bool {
 /// The cookies that authorise a request on their own: the mailbox session and the
 /// admin session, whose name is `mw_admin_session` unless
 /// `MW_ADMIN_SESSION_COOKIE` sets another ([`mw_admin::config::session_cookie_name`],
-/// the same call every admin gate makes). `mw_csrf` is not one of them — it
-/// authorises nothing.
+/// the same call every admin gate makes). The CSRF proof cookies only accompany
+/// those sessions.
 ///
 /// This is the one place that names them for the guard. A new cookie that a
 /// handler accepts as proof of who is calling must be added here, or a request
@@ -745,15 +746,27 @@ mod tests {
 
     #[test]
     fn csrf_double_submit_requires_matching_pair() {
-        assert!(csrf_double_submit_ok(&h(&[
-            ("x-csrf-token", "abc"),
-            ("cookie", "mw_session=s; mw_csrf=abc"),
-        ])));
-        assert!(!csrf_double_submit_ok(&h(&[
-            ("x-csrf-token", "abc"),
-            ("cookie", "mw_csrf=zzz"),
-        ])));
-        assert!(!csrf_double_submit_ok(&h(&[("cookie", "mw_csrf=abc")])));
+        let both = "mw_session=s; mw_csrf=abc; mw_admin_csrf=def";
+        for (admin, token, accepted) in [
+            (false, "abc", true),
+            (true, "def", true),
+            (true, "abc", false),
+            (false, "def", false),
+        ] {
+            assert_eq!(
+                csrf_double_submit_token(&h(&[("x-csrf-token", token), ("cookie", both)]), admin)
+                    .is_some(),
+                accepted,
+            );
+        }
+        assert!(
+            csrf_double_submit_token(
+                &h(&[("x-csrf-token", "abc"), ("cookie", "mw_csrf=abc")]),
+                true,
+            )
+            .is_some()
+        );
+        assert!(csrf_double_submit_token(&h(&[("cookie", both)]), false).is_none());
     }
 
     #[test]

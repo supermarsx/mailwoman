@@ -112,7 +112,7 @@ impl Fixture {
         headers.insert(
             "cookie",
             format!(
-                "{}={token}; mw_csrf={csrf}",
+                "{}={token}; mw_admin_csrf={csrf}",
                 mw_admin::config::session_cookie_name()
             )
             .parse()
@@ -336,7 +336,7 @@ fn rotation_crosses_actual_handler_await_delivers_after_disabling_ws_and_never_r
             .join("; ");
         let csrf = cookies
             .split(';')
-            .find_map(|s| s.trim().strip_prefix("mw_csrf="))
+            .find_map(|s| s.trim().strip_prefix("mw_admin_csrf="))
             .unwrap();
         let mut issued = fixture.headers.clone();
         issued.insert(header::COOKIE, cookies.parse().unwrap());
@@ -1005,7 +1005,7 @@ fn cookie_receipt_expiry_changed_grants_and_cross_session_frames_are_not_authori
         context.headers.insert(
             header::COOKIE,
             format!(
-                "{}={other}; mw_csrf={csrf}",
+                "{}={other}; mw_admin_csrf={csrf}",
                 mw_admin::config::session_cookie_name()
             )
             .parse()

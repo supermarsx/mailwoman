@@ -9,7 +9,8 @@ import {offlineHttpRead} from '../offline/httpCache.ts';
 // lint rule in `eslint.config.js`; the service worker and tests are outside it).
 //
 // What it adds to `fetch`: the double-submit CSRF token. The server sets a
-// readable `mw_csrf` cookie at sign-in (`/api/login`, `/admin/login`) and when a
+// readable proof cookie at sign-in (`mw_csrf` for mailbox sessions and
+// `mw_admin_csrf` for admin sessions) and when a
 // signed-in client asks who it is (`GET /api/me`, `GET /admin/session`). With
 // `MW_CSRF_STRICT=true` — what `deploy.sh` writes for a new installation — every
 // POST/PUT/PATCH/DELETE authorised by a cookie must repeat that value in
@@ -44,6 +45,7 @@ import {offlineHttpRead} from '../offline/httpCache.ts';
 
 import { basePath, stripBase } from './basePath.ts';
 import { consolePath } from './adminPath.ts';
+import { csrfToken } from './csrfToken.ts';
 import { adminSessionGeneration,observeAdminResponse } from './adminSession.ts';
 import { preferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './accountPreferenceLifecycle.ts';
 import {activeLinkedMailbox,linkedMailboxEpoch,LinkedContextUnsupportedError} from './linkedMailboxSession.ts';
@@ -72,8 +74,8 @@ export interface ApiRequestInit extends RequestInit {
   promptStepUp?:boolean;
 }
 
-/** The readable cookie holding the token (`hardening::CSRF_COOKIE`). */
-const CSRF_COOKIE = 'mw_csrf';
+export { csrfToken } from './csrfToken.ts';
+
 /** The header the token is repeated in (`hardening::CSRF_HEADER`). */
 const CSRF_HEADER = 'X-CSRF-Token';
 /** The `error` field of the guard's 403 (`state_change_guard`). */
@@ -174,18 +176,9 @@ async function sendNative(transport: NativeTransport, input: string, init: Reque
   return res;
 }
 
-/** The current CSRF token from `document.cookie`, or `null` when there is none. */
-export function csrfToken(): string | null {
-  if (typeof document === 'undefined') return null;
-  const prefix = `${CSRF_COOKIE}=`;
-  for (const part of document.cookie.split(';')) {
-    const pair = part.trim();
-    if (pair.startsWith(prefix)) {
-      const value = pair.slice(prefix.length);
-      return value === '' ? null : value;
-    }
-  }
-  return null;
+function isAdminPath(path: string): boolean {
+  const root = consolePath();
+  return path === root || path.startsWith(`${root}/`);
 }
 
 /** `fetch` with the arguments the caller gave: no `init` stays no `init`. */
@@ -220,8 +213,7 @@ function tokenSource(input: string): string {
   const base = basePath();
   const url = new URL(input, globalThis.location?.href ?? 'http://localhost');
   const path = stripBase(url.pathname, base);
-  const root = consolePath();
-  const source = path.startsWith(`${root}/`) ? `${root}/session` : '/api/me';
+  const source = isAdminPath(path) ? `${consolePath()}/session` : '/api/me';
   const absolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(input);
   return `${absolute ? url.origin : ''}${base}${source}`;
 }
@@ -242,7 +234,7 @@ function refreshToken(source: string): Promise<string | null> {
       const body = (await res.json().catch(() => null)) as { csrfToken?: unknown } | null;
       // The cookie is what the server compares against, so it wins; the body
       // field covers a response whose `Set-Cookie` has not been applied yet.
-      return csrfToken() ?? (typeof body?.csrfToken === 'string' ? body.csrfToken : null);
+      return csrfToken(isAdminPath(requestPath(source))) ?? (typeof body?.csrfToken === 'string' ? body.csrfToken : null);
     } catch {
       return null;
     } finally {
@@ -256,7 +248,7 @@ function refreshToken(source: string): Promise<string | null> {
 /**
  * `fetch`, plus the CSRF token on a write.
  *
- * For a method other than GET/HEAD/OPTIONS the value of the `mw_csrf` cookie is
+ * For a method other than GET/HEAD/OPTIONS the value of the route's proof cookie is
  * sent as `X-CSRF-Token`. With no such cookie the request is sent as given.
  *
  * If the server refuses the write for its token, a token is requested once
@@ -289,11 +281,14 @@ function shareKey(input: string, method: string, init: RequestInit|undefined): s
 async function sendApiFetch(input: string, given: RequestInit|undefined, assertAuthority:()=>void): Promise<Response> {
   const init = withClientHeader(input, given);
   if (native !== null && isRootRelative(input)) return sendNative(native, input, init,assertAuthority);
+  const url = new URL(input, globalThis.location?.href ?? 'http://localhost');
+  if (globalThis.location && url.origin !== globalThis.location.origin) return send(input, init);
   const method = (init?.method ?? 'GET').toUpperCase();
-  const path = requestPath(input);
-  // Mailbox selection, discovery and status must be available while the
-  // action channel reconnects after idle or an account change.
-  const mailboxHttp = method === 'POST' && (path === '/api/mail/status' || /^\/api\/accounts\/[^/]+\/switch$/.test(path))
+  const path = stripBase(url.pathname, basePath());
+  const admin = isAdminPath(path);
+  const readyOnly = method === 'POST' && path === '/api/mail/status';
+  // Mailbox selection and discovery bootstrap the authority for the action channel.
+  const mailboxHttp = method === 'POST' && /^\/api\/accounts\/[^/]+\/switch$/.test(path)
     || method === 'GET' && (path === '/api/accounts'
       || path === '/jmap/session' && new Headers(init?.headers).has('x-mailwoman-link'));
   const ordinarySend=async(options:RequestInit|undefined):Promise<Response>=>{
@@ -303,12 +298,12 @@ async function sendApiFetch(input: string, given: RequestInit|undefined, assertA
     // lets that read try the default action transport; the server still checks
     // the actual session and current administrator policy before dispatch.
     if(mailboxHttp||preference===false||values['realtime.actions.enabled']?.value===false
-      ||preference!==true&&!csrfToken())return send(input,options);
-    const response=await websocketAction(input,options,`${location.origin}${basePath()}`,true,assertAuthority);
+      ||preference!==true&&!csrfToken(admin))return send(input,options);
+    const response=await websocketAction(input,options,`${location.origin}${basePath()}`,true,assertAuthority,readyOnly);
     assertAuthority();return response??send(input,options);
   };
   if (SAFE_METHODS.has(method)) return ordinarySend(init);
-  const token = csrfToken();
+  const token = csrfToken(admin);
   const res = await ordinarySend(token === null ? init : withToken(init, token));
   if (!(await isCsrfRefusal(res))) return res;
   if (typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream) return res;
@@ -351,7 +346,7 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   let given:RequestInit|undefined=mailboxContext===undefined&&mailboxTarget===undefined&&pace===undefined&&promptStepUp===undefined?options:ordinary;
   const adminEpoch=adminSessionGeneration();
   const routePath=requestPath(input);
-  const admin=routePath.startsWith(`${consolePath()}/`);
+  const admin=isAdminPath(routePath);
   const target=new URL(input,globalThis.location?.href??'http://localhost');
   const expectedOrigin=native?.base()?new URL(native.base()!).origin:globalThis.location?.origin;
   const ownServer=isRootRelative(input)||target.origin===expectedOrigin;

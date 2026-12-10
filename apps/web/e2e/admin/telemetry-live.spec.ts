@@ -2,7 +2,7 @@ import {test,expect,type Page} from '../csrf.ts';
 import { ADMIN } from './admin-path.ts';
 async function api(page:Page,method:string,data?:unknown,etag?:string){
   return page.evaluate(async({method,data,etag,ADMIN})=>{
-    const token=document.cookie.split('; ').find(value=>value.startsWith('mw_csrf='))?.slice(8);
+    const token=document.cookie.split('; ').find(value=>value.startsWith('mw_admin_csrf='))?.slice('mw_admin_csrf='.length);
     const response=await fetch(`${ADMIN}/telemetry`,{method,headers:{...(data?{'content-type':'application/json'}:{}),...(token?{'x-csrf-token':decodeURIComponent(token)}:{}),...(etag?{'if-match':etag}:{})},body:data?JSON.stringify(data):null});
     return {status:response.status,etag:response.headers.get('etag'),data:await response.json()};
   },{method,data,etag,ADMIN});

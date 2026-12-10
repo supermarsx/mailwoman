@@ -75,10 +75,15 @@ Delivery does not consult the WebSocket enabled/prefer flag: an authorized actio
 that disables actions must still complete its cookies. Revocation, changed role
 or domain-scope fingerprint, expiry, or bad proof refuses delivery and requires
 re-login. This conservative self-role-change behavior reports a completed action,
-not a failed action to replay. Shared `mw_csrf` across admin/webmail tabs is not
-silently forged or bypassed; a stale actor proof must refresh/reconnect.
+not a failed action to replay. The console uses `mw_admin_csrf` for its proof,
+so rotating an administrator session preserves the webmail channel's proof.
 
 ## Lifecycle and staged limits
+
+Mailbox status uses the webmail action channel when it is open for the current
+session and has capacity. HTTP remains available immediately during startup,
+reconnect, or pre-dispatch congestion. Mailbox selection and discovery establish
+the session context over HTTP. Streaming and binary transfers also use HTTP.
 
 `shutdown_websocket_actions()` closes admission and waits at most two seconds for
 both actor classes' request futures/owned admin work. False reports outstanding

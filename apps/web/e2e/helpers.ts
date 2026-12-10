@@ -243,7 +243,7 @@ export async function disableSigninCooldown(factory: APIRequest, baseURL: string
     const policy = (await current.json()) as { stored?: { globalValue?: unknown } | null };
     if (policy.stored?.globalValue === 0) return;
     const { cookies } = await ctx.storageState();
-    const csrf = cookies.find((c) => c.name === 'mw_csrf')?.value ?? '';
+    const csrf = cookies.find((c) => c.name === 'mw_admin_csrf')?.value ?? '';
     const put = await ctx.put(url, {
       headers: { 'if-match': current.headers()['etag'] ?? '', 'x-csrf-token': csrf },
       data: { globalValue: 0 },

@@ -2575,7 +2575,7 @@ async fn state_change_guard(State(state): State<AppState>, req: Request, next: N
                 )
                     .into_response();
             }
-            // Strict mode: a write must repeat the `mw_csrf` cookie in
+            // Strict mode: a write must repeat its session's proof cookie in
             // `X-CSRF-Token`. Sign-in routes (no token exists yet) and routes no
             // cookie authorises are not asked for it; the list, with the reason
             // for each entry, is `hardening::csrf_token_exempt`. They have passed
@@ -2666,7 +2666,7 @@ fn add_cors_headers(h: &mut HeaderMap, origin: HeaderValue) {
     // on every request (t32-cfg §4.18); a preflight listing it must be allowed.
     h.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("authorization, content-type, x-csrf-token, x-mailwoman-client, x-mailwoman-account, x-mailwoman-storage-authority, x-mailwoman-link, if-match, idempotency-key"),
+        HeaderValue::from_static("authorization, content-type, x-csrf-token, x-mailwoman-client, x-mailwoman-account, x-mailwoman-storage-authority, x-mailwoman-link, x-mailwoman-identity-profile, if-match, idempotency-key"),
     );
     h.insert(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
@@ -4163,6 +4163,15 @@ async fn jmap_api(
     };
     match client.request_raw(&session.api_url, body).await {
         Ok((status, bytes)) => {
+            let bytes = if status.is_success() && !headless_key {
+                prefs_routes::proxy_identity_profiles::compose_response(
+                    &state, &session, &headers, &request, &bytes,
+                )
+                .await
+                .unwrap_or(bytes)
+            } else {
+                bytes
+            };
             let delegation = alerts::delegation_change_requested(&request);
             if status.is_success()
                 && (delegation || !proxy_script_changes.is_empty())
@@ -7066,7 +7075,22 @@ fn session_expired() -> Response {
 /// The readable double-submit CSRF cookie (NOT HttpOnly — the SPA must read it
 /// to echo it back; SameSite=Strict keeps it same-origin).
 pub(crate) fn csrf_cookie(token: &str, secure: bool) -> HeaderValue {
-    let mut c = format!("{CSRF_COOKIE}={token}; SameSite=Strict; Path=/");
+    readable_proof_cookie(CSRF_COOKIE, token, secure, false)
+}
+
+pub(crate) fn admin_csrf_cookie(token: &str, secure: bool) -> HeaderValue {
+    readable_proof_cookie(hardening::ADMIN_CSRF_COOKIE, token, secure, false)
+}
+
+pub(crate) fn clear_admin_csrf_cookie(secure: bool) -> HeaderValue {
+    readable_proof_cookie(hardening::ADMIN_CSRF_COOKIE, "", secure, true)
+}
+
+fn readable_proof_cookie(name: &str, token: &str, secure: bool, clear: bool) -> HeaderValue {
+    let mut c = format!("{name}={token}; SameSite=Strict; Path=/");
+    if clear {
+        c.push_str("; Max-Age=0");
+    }
     if secure {
         c.push_str("; Secure");
     }

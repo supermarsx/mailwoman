@@ -40,6 +40,7 @@ export const COMPOSE_CARDS: readonly CardSpec[] = [
   {id:'compose-card-notices',section:'compose',title:'notices-title',help:'notices-help',rows:[{id:'notices-enabled',label:'notices-enabled'}]},
   { id: 'compose-card-addressing', section: 'compose', title: 'settings-compose-card-addressing', help: 'settings-compose-card-addressing-help', rows: [
     { id: 'show-from', label: 'settings-show-from', help: 'settings-show-from-help' },
+    { id: 'reply-all-exclude-own', label: 'settings-reply-all-exclude-own', help: 'settings-reply-all-exclude-own-help' },
     { id: 'reply-from-mode', label: 'settings-reply-from', help: 'settings-reply-from-help' },
     { id: 'quick-reply', label: 'mail-quick-reply', help: 'mail-quick-reply-help' },
     { id: 'auto-chip', label: 'settings-auto-chip', help: 'settings-auto-chip-help' },
@@ -63,6 +64,7 @@ export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:
   onMount(()=>{void loadCatalog('settings');void loadCatalog('settings-policy');void loadCatalog('mentions');});
   const quote = useSetting<QuoteStyle>('mail.quoteStyle', 'classic', isQuoteStyle);
   const showFrom = useSetting<boolean>('mail.showFrom', false);
+  const excludeOwnFromReplyAll = useSetting<boolean>('mail.replyAll.excludeOwnAddresses', true);
   const replyFrom = useSetting<ReplyFromMode>('mail.replyFromMode', 'match', isReplyFromMode);
   const headerOrder = useSetting<string[]>('mail.replyFrom.headerPriority', DEFAULT_HEADER_PRIORITY.map(source => HEADER_LABELS[source]), (v): v is string[] => Array.isArray(v) && v.every(item => typeof item === 'string'));
   const [headerText, setHeaderText] = createSignal('');
@@ -116,6 +118,7 @@ export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:
     <SettingsSubtabs section="compose" label="settings-compose-title" tabs={[
       {id:'addressing',label:'settings-compose-card-addressing',cards:['compose-card-addressing'],content:<SettingsCard id="compose-card-addressing" title={t('settings-compose-card-addressing')} description={t('settings-compose-card-addressing-help')}>
       <ToggleRow id="show-from" label={t('settings-show-from')} help={t('settings-show-from-help')} handle={showFrom} />
+      <ToggleRow id="reply-all-exclude-own" label={t('settings-reply-all-exclude-own')} help={t('settings-reply-all-exclude-own-help')} handle={excludeOwnFromReplyAll} />
       <SelectRow id="reply-from-mode" label={t('settings-reply-from')} help={t('settings-reply-from-help')} handle={replyFrom} accept={isReplyFromMode} options={(['match', 'default', 'ask', 'keep'] as const).map(v => ({ value: v, label: t(`settings-reply-from-${v}`) }))} />
       <SettingRow stacked controlId="reply-from-headers" label={t('settings-reply-from-headers')} help={t('settings-reply-from-headers-help')} handle={headerOrder} onReset={() => void headerOrder.reset()} resetDisabled={headerDisabled()}>{describedBy => <>
         <textarea id="reply-from-headers" class={css.textarea} value={headerText()} disabled={headerDisabled()} onInput={event => setHeaderText(event.currentTarget.value)} aria-describedby={describedBy()} />

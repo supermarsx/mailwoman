@@ -248,7 +248,7 @@ async fn sign_in(console: &str) -> Admin {
     .await;
     assert_eq!(a.status, 200, "admin login at {console}: {}", a.body);
     let session = cookie_pair(&a, "mw_admin_session").expect("admin cookie");
-    let csrf = cookie_pair(&a, "mw_csrf").expect("csrf cookie");
+    let csrf = cookie_pair(&a, "mw_admin_csrf").expect("csrf cookie");
     let set_cookie = set_cookies(&a)
         .into_iter()
         .find(|c| c.starts_with("mw_admin_session="))
@@ -273,7 +273,7 @@ async fn step_up(console: &str, admin: &mut Admin) {
     assert_eq!(a.status, 200, "step-up: {}", a.body);
     if let (Some(session), Some(csrf)) = (
         cookie_pair(&a, "mw_admin_session"),
-        cookie_pair(&a, "mw_csrf"),
+        cookie_pair(&a, "mw_admin_csrf"),
     ) {
         admin.csrf = csrf.split_once('=').unwrap().1.to_string();
         admin.cookie = format!("{session}; {csrf}");

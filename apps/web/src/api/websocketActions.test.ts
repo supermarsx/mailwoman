@@ -3,7 +3,7 @@ import {createWebSocketActions,websocketAction,clearWebSocketActions,resetAction
 import {actionRoute} from './websocketActionRoute.ts';
 class Socket{
  static latest:Socket;onmessage:((event:{data:string})=>void)|null=null;onclose:((event?:{code?:number})=>void)|null=null;onerror:(()=>void)|null=null;
- closed=false;sent:string[]=[];constructor(){Socket.latest=this;}send(value:string){this.sent.push(value);}close(){this.closed=true;}receive(value:unknown){this.onmessage?.({data:JSON.stringify(value)});}
+ readyState=1;closed=false;sent:string[]=[];constructor(){Socket.latest=this;}send(value:string){this.sent.push(value);}close(){this.readyState=3;this.closed=true;}receive(value:unknown){this.onmessage?.({data:JSON.stringify(value)});}
 }
 afterEach(()=>{clearWebSocketActions();resetActionBackoff();vi.useRealTimers();vi.unstubAllGlobals();});
 const socketType=Socket as unknown as typeof WebSocket;
@@ -75,6 +75,57 @@ it('keeps an unrelated mutation in flight when one request requires HTTP',async(
  socket.receive({id:JSON.parse(socket.sent[0]!).id,status:415,actionOutcome:'notDispatched',httpRequired:true,body:''});
  await expect(unsupported).resolves.toBeUndefined();expect(socket.closed).toBe(false);
  socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,actionOutcome:'completed',body:'{}'});
+ await expect(write).resolves.toHaveProperty('status',200);client.close();
+});
+
+it('uses an established matching action socket for mailbox status without starting or waiting for a handshake',async()=>{
+ vi.stubGlobal('WebSocket',socketType);
+ const sendStatus=(proof:string)=>websocketAction('/api/mail/status',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':proof,'x-mailwoman-link':'link','x-mailwoman-account':'mailbox','x-mailwoman-storage-authority':'authority'},body:'{"accountId":"mailbox"}'},location.origin,true,()=>{},true);
+ const prior=Socket.latest;
+ await expect(sendStatus('current')).resolves.toBeUndefined();expect(Socket.latest).toBe(prior);
+ const opening=websocketAction('/api/account/drafts',{headers:{'x-csrf-token':'current'}},location.origin);
+ const socket=Socket.latest;
+ await expect(sendStatus('current')).resolves.toBeUndefined();expect(socket.sent).toHaveLength(0);
+ await ready();
+ await expect(sendStatus('renewed')).resolves.toBeUndefined();expect(Socket.latest).toBe(socket);
+ const status=sendStatus('current');
+ const [draftsFrame,statusFrame]=socket.sent.map(frame=>JSON.parse(frame));
+ expect(statusFrame).toMatchObject({method:'POST',path:'/api/mail/status',headers:{'x-csrf-token':'current','x-mailwoman-link':'link','x-mailwoman-account':'mailbox','x-mailwoman-storage-authority':'authority'},body:'{"accountId":"mailbox"}'});
+ socket.receive({id:statusFrame.id,status:200,body:'{"accountId":"mailbox"}'});
+ socket.receive({id:draftsFrame.id,status:200,body:'{}'});
+ expect(await (await status)!.json()).toEqual({accountId:'mailbox'});
+ await expect(opening).resolves.toHaveProperty('status',200);
+});
+
+it('falls back immediately when the action socket has no free slot and cancels status without losing a mutation acknowledgement',async()=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType,maxInFlight:2});
+ const controller=new AbortController(),statusInit={method:'POST',body:'{"accountId":"mailbox"}',signal:controller.signal};
+ const write=client.send('/jmap/api',{method:'POST',body:writeBody});
+ const socket=await ready();
+ const status=client.send('/api/mail/status',statusInit,()=>{},true);
+ await expect(client.send('/api/mail/status',statusInit,()=>{},true)).resolves.toBeUndefined();
+ expect(socket.sent).toHaveLength(2);
+ const cancelled=expect(status).rejects.toMatchObject({name:'AbortError'});controller.abort();await cancelled;
+ expect(socket.closed).toBe(false);
+ const [writeFrame,statusFrame]=socket.sent.map(frame=>JSON.parse(frame));
+ socket.receive({id:writeFrame.id,status:200,body:'{}'});
+ socket.receive({id:statusFrame.id,status:200,body:'{}'});
+ await expect(write).resolves.toHaveProperty('status',200);
+ client.close();
+});
+
+it('allows a busy, explicitly undispatched status probe to use HTTP without closing the action socket',async()=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType});
+ const write=client.send('/jmap/api',{method:'POST',body:writeBody});
+ const socket=await ready();
+ const status=()=>client.send('/api/mail/status',{method:'POST',body:'{"accountId":"mailbox"}'},()=>{},true);
+ const refused=status();
+ socket.receive({id:JSON.parse(socket.sent[1]!).id,status:503,actionOutcome:'notDispatched',body:''});
+ await expect(refused).resolves.toBeUndefined();expect(socket.closed).toBe(false);
+ const completed=status();
+ socket.receive({id:JSON.parse(socket.sent[2]!).id,status:503,actionOutcome:'completed',body:'{}'});
+ await expect(completed).resolves.toHaveProperty('status',503);
+ socket.receive({id:JSON.parse(socket.sent[0]!).id,status:200,body:'{}'});
  await expect(write).resolves.toHaveProperty('status',200);client.close();
 });
 

@@ -1,4 +1,5 @@
 import { test as base, type APIRequestContext } from '@playwright/test';
+import { ADMIN } from './admin/admin-path.ts';
 
 /**
  * Playwright `test` for specs that write to mw-server WITHOUT going through the
@@ -7,13 +8,13 @@ import { test as base, type APIRequestContext } from '@playwright/test';
  *
  * Every e2e stack runs with `MW_CSRF_STRICT=true` (the `deploy.sh` default). In
  * that mode a POST, PUT, PATCH or DELETE that a cookie authorises is answered
- * `403 {"error":"missing or invalid CSRF token"}` unless it repeats the `mw_csrf`
- * cookie in `X-CSRF-Token`. The web client does that in `apiFetch`
+ * `403 {"error":"missing or invalid CSRF token"}` unless it repeats the session's
+ * proof cookie in `X-CSRF-Token`. The web client does that in `apiFetch`
  * (`src/api/http.ts`). A spec that talks to the server directly is its own
  * client, so it has to do the same; importing `test` from this file instead of
  * `@playwright/test` makes those three request contexts do it:
  *
- *   on a write, when the context's cookie jar holds `mw_csrf` and the call set no
+ *   on a write, when the context's cookie jar holds the route's proof and the call set no
  *   `x-csrf-token` of its own, the cookie's value is sent as `X-CSRF-Token`.
  *
  * Nothing else changes: no header is added to a GET, or when there is no such
@@ -42,7 +43,6 @@ export * from '@playwright/test';
  */
 export const ANONYMOUS_PAIR = { cookie: 'mw_csrf=anonymous', 'x-csrf-token': 'anonymous' } as const;
 
-const CSRF_COOKIE = 'mw_csrf';
 const CSRF_HEADER = 'x-csrf-token';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const WRITE_VERBS = ['post', 'put', 'patch', 'delete'] as const;
@@ -51,16 +51,13 @@ type Options = { headers?: { [key: string]: string }; method?: string };
 
 const patched = new WeakSet<object>();
 
-/** The `mw_csrf` value in `ctx`'s cookie jar, preferring the cookie for `url`'s host. */
+/** The route's proof in the cookie jar, preferring the cookie for the request host. */
 async function csrfCookie(ctx: APIRequestContext, url: string): Promise<string | undefined> {
   const { cookies } = await ctx.storageState();
-  const candidates = cookies.filter((c) => c.name === CSRF_COOKIE && c.value !== '');
-  let host: string | undefined;
-  try {
-    host = new URL(url).hostname;
-  } catch {
-    host = undefined; // a path: resolved against the context's baseURL
-  }
+  const parsed = new URL(url, 'http://relative.invalid');
+  const host = parsed.hostname === 'relative.invalid' ? undefined : parsed.hostname;
+  const name = parsed.pathname === ADMIN || parsed.pathname.startsWith(`${ADMIN}/`) ? 'mw_admin_csrf' : 'mw_csrf';
+  const candidates = cookies.filter((c) => c.name === name && c.value !== '');
   const forHost = candidates.find((c) => host !== undefined && c.domain.replace(/^\./, '') === host);
   return (forHost ?? candidates[0])?.value;
 }

@@ -349,7 +349,13 @@ export function Compose(props: DraftAttachmentHandlers & {
 
   const [identityId, setIdentityId] = createSignal<string>('');
   const [fromControl, setFromControl] = createSignal<HTMLSelectElement>();
-  const configuredDefaultIdentity = createMemo(() => defaultIdentity(app.identities().filter(item => item.isDefault)));
+  const configuredDefaultIdentity = createMemo(() => {
+    const list = app.identities();
+    const login = bareAddress(app.me()?.username ?? '');
+    return defaultIdentity(list.filter(item => item.isDefault))
+      ?? list.find(item => !item.variantOf && login !== '' && bareAddress(item.email) === login)
+      ?? defaultIdentity(list);
+  });
   const [identitiesLoaded, setIdentitiesLoaded] = createSignal(false);
   const [resolvingReplySender, setResolvingReplySender] = createSignal(false);
   let replySenderRequest: AbortController | undefined;
@@ -385,11 +391,10 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [importance,setImportance]=createSignal<'high'|'normal'|'low'>(((v:unknown)=>v==='high'||v==='low'?v:'normal')(settings()['mail.compose.priority.default']?.value));
   const [tagIds, setTagIds] = createSignal<string[]>([]);
   const [customFrom, setCustomFrom] = createSignal(false);
-  const identity = createMemo(() => identityId()
-    ? app.identities().find((i) => i.id === identityId()) ?? null
-    : configuredDefaultIdentity() ?? null);
+  const selectedIdentity = createMemo(() => app.identities().find(item => item.id === identityId()));
+  const identity = createMemo(() => selectedIdentity() ?? configuredDefaultIdentity() ?? null);
   const effectiveSenderAddress = () => customFrom() ? fromOverride() : identity()?.email ?? app.me()?.username ?? '';
-  const fromSelection = () => customFrom() ? '__custom_from__' : identityId();
+  const fromSelection = () => customFrom() ? '__custom_from__' : identity()?.id ?? '';
   createEffect(() => {
     // The browser may reset a select when a refreshed list replaces its
     // option elements, even when the draft still selects the same identity.
@@ -830,8 +835,8 @@ export function Compose(props: DraftAttachmentHandlers & {
     });
   }));
   createEffect(()=>{
-    if(!identitiesLoaded()||!identityId()||identity()||customFrom()||busy()||!ownsDraft())return;
-    pickIdentity(defaultIdentity(app.identities())?.id??'');
+    if(!identitiesLoaded()||!identityId()||selectedIdentity()||customFrom()||busy()||!ownsDraft())return;
+    setIdentityId('');
   });
   createEffect(on(()=>[identity()?.id,identity()?.autoBcc,identity()?.pgpKeyId,customFrom(),fromOverride()] as const,()=>{
     signingGeneration+=1;dropSigningSession();
@@ -1451,6 +1456,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(current()&&error instanceof DraftSaveError){
         if(error.code==='draftDiscardPending')setRemoteDiscardPending(true);
         else if(error.code==='draftCleanupPending')setRemoteCleanupPending(true);
+        else if(error.code==='draftConflict')void writer?.refresh();
       }
       throw error;
     }
@@ -1690,6 +1696,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       const writer=remoteWriter;
       if(!revision||!writer||!observed||draftCommandBusy()||protectedDraft()||sendOutcomeUnknown()||recipientComposing())return;
       const item=observed.items.find(item=>item.id===draftId);
+      if(observed.missing.get(draftId)===revision){writer.markRemoved(revision);return;}
       if(item?.status!=='saved'||!item.revision||item.cleanupPending||item.backingDraftPresent===false)return;
       if(item.revision!==revision||!writer.hasConfirmedState())void writer.refresh();
     });
@@ -2089,11 +2096,12 @@ export function Compose(props: DraftAttachmentHandlers & {
     const fellBack=sentResolution()?.result;
     if(fellBack&&!fellBack.skip&&fellBack.fellBackFrom!==undefined)toast.info(t('mail-compose-sent-copy-fallback',{folder:isolate(fellBack.fellBackFrom)}));
     try {
-    const expectedSelection=sendingSelection();let identityTimer:ReturnType<typeof setTimeout>|undefined;
+    let identityTimer:ReturnType<typeof setTimeout>|undefined;
     try{await Promise.race([loadInitialIdentities(),new Promise<never>((_,reject)=>{identityTimer=setTimeout(()=>reject(new Error('Identity loading timed out')),15_000);})]);}
     catch{if(ownsDraft())setError(t('mail-compose-identities-failed'));return;}
     finally{clearTimeout(identityTimer);}
     if(!ownsDraft())return;
+    const expectedSelection=sendingSelection();
     if(!await runSendChecks()||!ownsDraft())return;
     if(sendingSelection()!==expectedSelection){setError(t('mail-compose-send-failed'));return;}
     await signatureController.whenReady();
@@ -2392,7 +2400,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     else if(isOffline()&&localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),detail:t('common-offline')});
     else if(remoteCleanupPending())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-draft-status-saved'),detail:t('mail-draft-cleanup-pending'),...retry()});
     else if(status==='error')items.push({...draftBase,severity:'danger',icon:'alert',label:t('mail-status-not-saved'),detail:[remoteSaveProblem()?draftFailureMessage(remoteSaveProblem()!):t('mail-draft-save-failed'),localDetail].filter(Boolean).join(' '),...retry()});
-    else if(status==='conflict')items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-status-conflict'),detail:[t('mail-draft-conflict'),localDetail].filter(Boolean).join(' '),...(draftCommandBusy()?{}:{actionLabel:t('mail-draft-save-copy'),onAction:()=>void saveAsCopy()})});
+    else if(status==='conflict'||status==='removed')items.push({...draftBase,severity:'warning',icon:'alert',label:t(status==='removed'?'mail-status-not-saved':'mail-status-conflict'),detail:[t(status==='removed'?'mail-draft-removed':'mail-draft-conflict'),localDetail].filter(Boolean).join(' '),...(draftCommandBusy()?{}:{actionLabel:t('mail-draft-save-copy'),onAction:()=>void saveAsCopy()})});
     else if(status==='uncertain')items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-status-uncertain'),detail:[t('mail-draft-status-uncertain'),localDetail].filter(Boolean).join(' '),...retry()});
     else if(!remoteReady()&&remoteListFailed())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-drafts-popup-load-failed'),...(localDetail?{detail:localDetail}:{}),...(draftCommandBusy()?{}:{actionLabel:t('mail-status-retry'),onAction:()=>void refreshRemoteDrafts()})});
     else if(localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),...(status==='unsupported'?{detail:t('mail-draft-status-unsupported')}: {})});
@@ -2515,7 +2523,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
             <select ref={setFromControl} onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
-              <option value="">{isolate(configuredDefaultIdentity()?.email ?? app.me()?.username ?? t('mail-compose-from-default'))}</option>
+              <Show when={app.identities().length===0}><option value="">{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option></Show>
               <option value="__custom_from__">{t('mail-compose-from-custom')}</option>
               <For each={app.identities()}>
                 {(id) => (

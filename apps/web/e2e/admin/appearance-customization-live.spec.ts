@@ -4,7 +4,7 @@ import {signInManually, drawerButton} from '../helpers.ts';
 import {colorTrigger,pickColor} from '../colorPicker.ts';
 async function request(page: Page, path: string, data?: unknown, etag?: string) {
   return page.evaluate(async ({path,data,etag}) => {
-    const token = document.cookie.split('; ').find(item => item.startsWith('mw_csrf='))?.slice(8);
+    const token = document.cookie.split('; ').find(item => item.startsWith('mw_admin_csrf='))?.slice('mw_admin_csrf='.length);
     const authority = data !== undefined && path.startsWith('/api/account/') ? (await (await fetch('/api/me')).json()).storageAuthority as string : undefined;
     const response = await fetch(path, {method: data === undefined ? 'GET' : 'PUT', headers: {...(authority ? {'x-mailwoman-storage-authority':authority} : {}), ...(data === undefined ? {} : {'content-type':'application/json'}), ...(token ? {'x-csrf-token':decodeURIComponent(token)} : {}), ...(etag ? {'if-match':etag} : {})}, body:data === undefined ? null : JSON.stringify(data)});
     const text = await response.text();

@@ -34,7 +34,7 @@ async function jpeg(page:Page,w:number,h:number):Promise<Buffer> {
  const b64=await page.evaluate(([w,h])=>{const c=document.createElement('canvas');c.width=w!;c.height=h!;const x=c.getContext('2d')!;x.fillStyle='#d83';x.fillRect(0,0,w!,h!);return c.toDataURL('image/jpeg',0.8).split(',')[1]!;},[w,h]);
  return Buffer.from(b64!,'base64');
 }
-async function request(page:Page,path:string,method='GET',data?:unknown,etag?:string){return page.evaluate(async({path,method,data,etag})=>{const token=document.cookie.split('; ').find(v=>v.startsWith('mw_csrf='))?.slice(8);const response=await fetch(path,{method,headers:{...(data===undefined?{}:{'content-type':'application/json'}),...(token?{'x-csrf-token':decodeURIComponent(token)}:{}),...(etag?{'if-match':etag}:{})},body:data===undefined?null:JSON.stringify(data)});const text=await response.text();return{status:response.status,etag:response.headers.get('etag'),body:text?JSON.parse(text):null};},{path,method,data,etag});}
+async function request(page:Page,path:string,method='GET',data?:unknown,etag?:string){return page.evaluate(async({path,method,data,etag,proof})=>{const token=document.cookie.split('; ').find(v=>v.startsWith(proof))?.slice(proof.length);const response=await fetch(path,{method,headers:{...(data===undefined?{}:{'content-type':'application/json'}),...(token?{'x-csrf-token':decodeURIComponent(token)}:{}),...(etag?{'if-match':etag}:{})},body:data===undefined?null:JSON.stringify(data)});const text=await response.text();return{status:response.status,etag:response.headers.get('etag'),body:text?JSON.parse(text):null};},{path,method,data,etag,proof:path.startsWith(ADMIN+'/')?'mw_admin_csrf=':'mw_csrf='});}
 
 /** Every message in `address`'s INBOX whose Subject contains `subject`, as raw source (Greenmail: the address is login and password). */
 function inboxSource(address:string,subject:string):Promise<string[]> {
@@ -73,7 +73,7 @@ test('reply with Include images keeps every image, in the editor, the draft and 
  const id=`reply-images-${info.project.name}-${Date.now()}`;let active:string|undefined;let configured=false;let savedMode:Awaited<ReturnType<typeof request>>|undefined;
  const restore:Array<()=>Promise<void>>=[];
  try{
-  await admin.goto(ADMIN);await admin.getByLabel('Admin username').fill('root');await admin.getByLabel('Password',{exact:true}).fill('hunter2');const signedIn=admin.waitForResponse(r=>r.url().endsWith(`${ADMIN}/login`)&&r.request().method()==='POST');await admin.getByRole('button',{name:'Sign in',exact:true}).click();expect((await signedIn).status()).toBe(200);await admin.waitForFunction(()=>document.cookie.includes('mw_csrf='));
+  await admin.goto(ADMIN);await admin.getByLabel('Admin username').fill('root');await admin.getByLabel('Password',{exact:true}).fill('hunter2');const signedIn=admin.waitForResponse(r=>r.url().endsWith(`${ADMIN}/login`)&&r.request().method()==='POST');await admin.getByRole('button',{name:'Sign in',exact:true}).click();expect((await signedIn).status()).toBe(200);await admin.waitForFunction(()=>document.cookie.includes('mw_admin_csrf='));
   expect((await request(admin,`${ADMIN}/step-up`,'POST',{password:'hunter2'})).status).toBe(200);
   const proxies=await request(admin,`${ADMIN}/egress/proxies`);active=(proxies.body.proxies as {id:string;active:boolean}[]).find(row=>row.active)?.id;
   expect((await request(admin,`${ADMIN}/egress/proxies`,'POST',{id,scheme:'http',host:fixtureHost,port:address.port,allowPlaintext:true,trafficClasses:['remote_content'],scope:'global'})).status).toBe(200);configured=true;

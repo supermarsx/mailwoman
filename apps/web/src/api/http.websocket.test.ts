@@ -62,19 +62,21 @@ it('does not fall back to HTTP after a sent action loses its acknowledgement', a
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('uses HTTP to check a linked mailbox while the action socket is unavailable', async () => {
-  transport.action.mockRejectedValue(new ApiError(409, 'Action outcome unknown', {code: 'outcomeUnknown'}));
+it.each([true, false])('checks linked mailbox status using a ready socket when available (%s)', async (ready) => {
   activateAccountPreferences('primary', 'primary-authority');
   const target = {linkId:'linked-mailbox',accountId:'linked-account',storageAuthority:'linked-authority',owner:preferenceAccount()!};
-  const fetch = vi.fn(async (_input: string, _init?: RequestInit) => json(200, {accountId:target.accountId,upstream:true,folders:[]}));
+  const body = {accountId:target.accountId,upstream:true,folders:[]};
+  transport.action.mockResolvedValue(ready ? json(200, body) : null);
+  const fetch = vi.fn(async (_input: string, _init?: RequestInit) => json(200, body));
   vi.stubGlobal('fetch', fetch);
   const response = await apiFetch('/api/mail/status', {
     method:'POST',mailboxTarget:target,headers:{'content-type':'application/json'},body:JSON.stringify({accountId:target.accountId}),
   });
   expect(response.status).toBe(200);
-  expect(transport.action).not.toHaveBeenCalled();
-  expect(fetch).toHaveBeenCalledOnce();
-  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
+  expect(transport.action).toHaveBeenCalledOnce();
+  expect(transport.action.mock.calls[0]![5]).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(ready ? 0 : 1);
+  const headers = new Headers((ready ? transport.action.mock.calls[0] : fetch.mock.calls[0])?.[1]?.headers);
   expect(headers.get('x-csrf-token')).toBe('old');
   expect(headers.get('x-mailwoman-link')).toBe(target.linkId);
   expect(headers.get('x-mailwoman-account')).toBe(target.accountId);

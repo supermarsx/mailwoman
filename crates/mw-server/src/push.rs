@@ -270,7 +270,38 @@ pub struct PushHandle {
     ws: broadcast::Sender<StateChange>,
     relay: broadcast::Sender<StateChange>,
     preferences: broadcast::Sender<Option<String>>,
+    mailbox_invalidations: broadcast::Sender<MailboxInvalidation>,
     control: Arc<Control>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MailboxInvalidation {
+    account: String,
+    authority: String,
+    kind: MailboxInvalidationKind,
+}
+
+impl MailboxInvalidation {
+    fn matches(&self, account: &str, authority: &str) -> bool {
+        self.account == account && self.authority == authority
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MailboxInvalidationKind {
+    AccountDraft,
+    Identity,
+}
+
+impl MailboxInvalidationKind {
+    const ALL: &[Self] = &[Self::AccountDraft, Self::Identity];
+
+    fn wire_key(self) -> &'static str {
+        match self {
+            Self::AccountDraft => "AccountDraft",
+            Self::Identity => "Identity",
+        }
+    }
 }
 
 /// A request that every stream read its accounts' current state again
@@ -326,6 +357,7 @@ impl PushHandle {
         let (ws, _rx) = broadcast::channel(capacity);
         let (relay, _rx) = broadcast::channel(capacity);
         let (preferences, _) = broadcast::channel(256);
+        let (mailbox_invalidations, _) = broadcast::channel(256);
         let control = Arc::new(Control {
             resync: watch::Sender::new(ResyncSignal {
                 epoch: 0,
@@ -346,6 +378,7 @@ impl PushHandle {
             ws,
             relay,
             preferences,
+            mailbox_invalidations,
             control,
         }
     }
@@ -421,6 +454,19 @@ impl PushHandle {
         let _ = self.preferences.send(account.map(str::to_owned));
     }
 
+    pub(crate) fn mailbox_changed(
+        &self,
+        account: &str,
+        authority: &str,
+        kind: MailboxInvalidationKind,
+    ) {
+        let _ = self.mailbox_invalidations.send(MailboxInvalidation {
+            account: account.to_owned(),
+            authority: authority.to_owned(),
+            kind,
+        });
+    }
+
     /// Publish a [`StateChange`] to every connected session. Returns the number
     /// of live WS/SSE receivers (0 when nobody is listening — not an error). The
     /// change is also fanned out to the push-relay dispatcher (a separate channel,
@@ -470,6 +516,7 @@ pub(crate) fn stream_accounts(session: &Session) -> Vec<String> {
 pub(crate) struct ScopedChanges {
     rx: broadcast::Receiver<StateChange>,
     preferences: Option<broadcast::Receiver<Option<String>>>,
+    mailbox_invalidations: Option<broadcast::Receiver<MailboxInvalidation>>,
     accounts: Vec<String>,
     /// The parent's linked mailboxes, when the stream carries any (t46).
     linked: Option<LinkedScope>,
@@ -574,12 +621,25 @@ struct LinkedScope {
     personal_owner: Option<String>,
 }
 
+impl LinkedScope {
+    fn carries_mailbox(&self, target: &MailboxInvalidation) -> bool {
+        self.parent_authority
+            .as_ref()
+            .is_some_and(|authority| target.matches(&self.parent.account_id, authority))
+            || self
+                .links
+                .iter()
+                .any(|link| target.matches(&link.account_id, &link.storage_authority))
+    }
+}
+
 /// A change taken off the broadcast for this stream, not yet written.
 #[derive(Debug, PartialEq)]
 enum Incoming {
     /// A change of one of the session's own accounts.
     Own(StateChange),
     Preferences(Option<String>),
+    Mailbox(Option<MailboxInvalidation>),
     /// A change of a linked mailbox, still to be re-verified.
     Linked(LiveLink, StateChange),
 }
@@ -601,6 +661,7 @@ impl ScopedChanges {
         Self {
             rx,
             preferences: None,
+            mailbox_invalidations: None,
             accounts,
             linked: None,
             links_epoch: None,
@@ -658,6 +719,7 @@ impl ScopedChanges {
         // not missed.
         changes.links_epoch = Some(linked_accounts::subscribe_links());
         changes.preferences = Some(state.push.preferences.subscribe());
+        changes.mailbox_invalidations = Some(state.push.mailbox_invalidations.subscribe());
         let parent_authority = state
             .store
             .session_storage_authority(&parent.id)
@@ -706,6 +768,14 @@ impl ScopedChanges {
                     }
                     continue;
                 }
+                event = async {match self.mailbox_invalidations.as_mut(){Some(rx)=>rx.recv().await,None=>std::future::pending().await}} => {
+                    match event {
+                        Ok(target) if self.linked.as_ref().is_some_and(|scope|scope.carries_mailbox(&target))=>return Ok(Incoming::Mailbox(Some(target))),
+                        Ok(_)=>continue,
+                        Err(broadcast::error::RecvError::Lagged(_))=>return Ok(Incoming::Mailbox(None)),
+                        Err(broadcast::error::RecvError::Closed)=>{self.mailbox_invalidations=None;continue;}
+                    }
+                }
             };
             if self.accounts.contains(&change.account_id) {
                 return Ok(Incoming::Own(change));
@@ -753,6 +823,36 @@ impl ScopedChanges {
                         }
                         self.pending.push_back(serde_json::json!({"@type":"MailboxChange","link":link.link,"storageAuthority":link.storage_authority,"changed":{"Settings":token}}).to_string());
                     }
+                }
+            }
+            Incoming::Mailbox(target) => {
+                let Some(scope) = &self.linked else { return };
+                let token = uuid::Uuid::new_v4().simple().to_string();
+                let kind = target.as_ref().map(|target| target.kind);
+                if let Some(authority) = &scope.parent_authority
+                    && target
+                        .as_ref()
+                        .is_none_or(|target| target.matches(&scope.parent.account_id, authority))
+                {
+                    self.pending
+                        .push_back(mailbox_invalidation(None, authority, kind, &token));
+                }
+                for link in &scope.links {
+                    if target.as_ref().is_some_and(|target| {
+                        !target.matches(&link.account_id, &link.storage_authority)
+                    }) || linked_accounts::verify_link(&scope.state, &scope.parent, &link.link)
+                        .await
+                        .as_ref()
+                        != Some(link)
+                    {
+                        continue;
+                    }
+                    self.pending.push_back(mailbox_invalidation(
+                        Some(&link.link),
+                        &link.storage_authority,
+                        kind,
+                        &token,
+                    ));
                 }
             }
             Incoming::Own(mut change) => {
@@ -1031,6 +1131,32 @@ fn mailbox_change(
         frame["inboxUnread"] = n.into();
     }
     frame.to_string()
+}
+
+/// Opaque mailbox invalidations carry no record identifiers or values.
+fn mailbox_invalidation(
+    link: Option<&str>,
+    storage_authority: &str,
+    kind: Option<MailboxInvalidationKind>,
+    token: &str,
+) -> String {
+    let kinds = kind.as_slice();
+    let kinds = if kinds.is_empty() {
+        MailboxInvalidationKind::ALL
+    } else {
+        kinds
+    };
+    let changed = kinds
+        .iter()
+        .map(|kind| (kind.wire_key().to_owned(), token.into()))
+        .collect::<serde_json::Map<String, serde_json::Value>>();
+    serde_json::json!({
+        "@type": "MailboxChange",
+        "link": link,
+        "storageAuthority": storage_authority,
+        "changed": changed,
+    })
+    .to_string()
 }
 
 /// Resolves when `epoch` reports that some user's links changed; never when the

@@ -1,7 +1,7 @@
 import { uuidv7 } from '../../platform/uuid.ts';
 import {DraftSaveError,type AccountDraftDocument,type DraftEditorState} from '../../api/accountDrafts.ts';
 export type DraftSaveMode='realtime'|'periodic'|'manual';
-export type DraftSaveStatus='idle'|'pending'|'saving'|'saved'|'error'|'uncertain'|'conflict'|'unsupported';
+export type DraftSaveStatus='idle'|'pending'|'saving'|'saved'|'error'|'uncertain'|'conflict'|'removed'|'unsupported';
 export interface DraftSavePolicy {mode:DraftSaveMode;debounceMs:number;intervalSecs:number}
 export interface DraftSaveTransport {load?(id:string):Promise<AccountDraftDocument>;cleanup?(id:string):Promise<AccountDraftDocument>;save(id:string,operation:string,revision:string|null,state:DraftEditorState):Promise<AccountDraftDocument>}
 interface DraftSnapshot {
@@ -107,6 +107,12 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
   emit('conflict');
   if(lastFailure!=='draftConflict'){lastFailure='draftConflict';options.failure('draftConflict');}
  }
+ function markRemoved(expectedRevision:string|null){
+  if(!active()||!expectedRevision||revision!==expectedRevision||busy&&!reading||halted)return;
+  conflict=true;
+  clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;
+  emit('removed');
+ }
  function acceptRemote(document:AccountDraftDocument):boolean {
   if(document.id!==id||document.status!=='saved'||!document.revision||!document.state||document.cleanupPending)return false;
   const key=stateKey(document.state);
@@ -137,7 +143,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
     if(latest?.key===lastSaved)emit('saved');
    }
   }catch(error){
-   if(active()&&!suspended&&error instanceof DraftSaveError&&error.code==='draftNotFound')markConflict();
+   if(active()&&!suspended&&error instanceof DraftSaveError&&error.code==='draftNotFound')markRemoved(revision);
   }finally{
    reading=false;
    finishActivity();
@@ -184,7 +190,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  function dispose(){disposed=true;clearTimeout(timer);clearTimeout(retryTimer);latest=undefined;}
  return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy&&!reading?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else{if(refreshQueued)void refresh();schedule();}},seedRevision:(value:string|null,confirmed?:DraftEditorState)=>{revision=value;if(confirmed){const key=stateKey(confirmed);lastSaved=key;latest={state:structuredClone(confirmed),key};emit('saved');}},
   /** The revision this writer would present to the server now: the last confirmed save, or one read back while reconciling. */
-  revision:()=>revision,update,configure,flush,resume,dispose,refresh,hasConfirmedState:()=>lastSaved!=='',hasPending:()=>!!latest&&latest.key!==lastSaved,isBusy:()=>busy&&!reading};
+  revision:()=>revision,update,configure,flush,resume,dispose,refresh,markRemoved,hasConfirmedState:()=>lastSaved!=='',hasPending:()=>!!latest&&latest.key!==lastSaved,isBusy:()=>busy&&!reading};
 }
 function pick(value:{blobId:string;size:number}|undefined):{blobId?:string;size?:number}{return value?{blobId:value.blobId,size:value.size}:{};}
 

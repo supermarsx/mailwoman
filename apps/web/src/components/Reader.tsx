@@ -1373,7 +1373,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     const own = {
       addresses: [...app.identities().map((i) => i.email), ...(app.me() !== null ? [app.me()!.username] : [])],
     };
-    const recipients = replyRecipients(email, mode, own);
+    const recipients = replyRecipients(email, mode, own, effectiveSettings()['mail.replyAll.excludeOwnAddresses']?.value !== false);
     const quote = await quoteForMessage(shown.source, header);
     return {
       mode,
@@ -1408,12 +1408,14 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     const unwatch=observePreferenceAccount(()=>{if(!current())controller.abort();});
     setPreparing(true);
     try {
+      // Start refreshing aliases while the reader prepares the message quote.
+      const identities = mode === 'reply-all' ? app.loadIdentities().catch(() => undefined) : undefined;
       // The quote is built from the sanitised body: a reply started while it is
       // still being prepared waits for it instead of quoting the preview text.
       for (let waited = 0; (readerBody.loading || currentBody() === undefined) && !controller.signal.aborted && waited < 100; waited += 1) await new Promise<void>((resolve) => setTimeout(resolve, 50));
       if (controller.signal.aborted) return;
-      // The identities decide which addresses a reply-all leaves out.
-      if (mode === 'reply-all' && app.identities().length === 0) await app.loadIdentities();
+      await identities;
+      if (!current()) return;
       const initial = await composeFrom(email, mode,{account,signal:controller.signal,current});
       // The reader moved on while this was prepared: do not open a composer
       // about a message that is no longer the one on screen.

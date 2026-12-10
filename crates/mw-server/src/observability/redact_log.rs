@@ -98,6 +98,7 @@ const SECRET_KEYS: &[&str] = &[
     "mw_session",
     "mw_admin_session",
     "mw_csrf",
+    "mw_admin_csrf",
     "cookie",
     "session",
 ];

@@ -69,6 +69,7 @@ These are the cookies the server sets itself, from the same list the consent con
 | Cookie | Category | Purpose | Lifetime | HttpOnly |
 | --- | --- | --- | --- | --- |
 | `mw_admin_browser` | necessary | Marks a browser used for the admin console so the analytics tag is not loaded in it. | 400 days | Yes |
+| `mw_admin_csrf` | necessary | Protects requests made in the admin console against forgery. Page script reads it to echo it back. | Browser session | No |
 | `mw_admin_session` | necessary | Keeps an administrator signed in to the admin console. The name can be changed with MW_ADMIN_SESSION_COOKIE. | Until the admin session ends (30 minutes without activity, 12 hours at most, by default) | Yes |
 | `mw_browser_device` | necessary | Recognises this browser at sign-in so a sign-in from a new device can be reported to you. | 365 days | Yes |
 | `mw_client_access*` | necessary | Holds the proof of a client-access check when the administrator requires one. | Until the check expires | Yes |
@@ -84,7 +85,7 @@ How the figures arise:
 - `mw_remembered_device` is set only when a person remembers a device, and only while [`twofa.rememberDays`](/admin/settings#twofa.rememberDays) is above 0 (the default is 0). Its `Max-Age` is that many days.
 - `mw_client_access*` covers `mw_client_access` (the proof) and `mw_client_access_pending` (a check in progress).
 
-All but `mw_csrf` are `HttpOnly`, so a browser scan cannot see them and the consent control cannot remove them. The client has no translated text for `mw_browser_device`, `mw_remembered_device` and `mw_oidc_flow` yet; it shows the English purpose above.
+The two CSRF cookies are readable by page scripts. The other cookies use `HttpOnly`, which keeps them out of browser script scans and consent control. The client shows the English purpose above when translated text is unavailable.
 
 ## Consent log and statistics
 

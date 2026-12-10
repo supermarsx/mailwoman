@@ -238,13 +238,13 @@ fn with_cookie(headers: &HeaderMap, token: &str, csrf: &str) -> Option<HeaderMap
         let raw = raw.to_str().ok()?;
         for item in raw.split(';') {
             let (key, _) = item.trim().split_once('=')?;
-            if key != name && key != crate::hardening::CSRF_COOKIE {
+            if key != name && key != crate::hardening::ADMIN_CSRF_COOKIE {
                 parts.push(item.trim().to_owned());
             }
         }
     }
     parts.push(format!("{name}={token}"));
-    parts.push(format!("{}={csrf}", crate::hardening::CSRF_COOKIE));
+    parts.push(format!("{}={csrf}", crate::hardening::ADMIN_CSRF_COOKIE));
     let mut out = headers.clone();
     out.remove(header::COOKIE);
     out.insert(header::COOKIE, parts.join("; ").parse().ok()?);

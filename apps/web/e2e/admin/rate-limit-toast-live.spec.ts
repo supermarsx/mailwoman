@@ -17,7 +17,7 @@ const shot = async (page: Page, name: string): Promise<void> => {
 /** A console API call from the page, with its session and CSRF token. */
 async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
   return page.evaluate(async ({ method, url, body }) => {
-    const token = document.cookie.split('; ').find((c) => c.startsWith('mw_admin_csrf=') || c.startsWith('mw_csrf='))?.split('=')[1];
+    const token = document.cookie.split('; ').find((c) => c.startsWith('mw_admin_csrf='))?.split('=')[1];
     const response = await fetch(url, {
       method,
       credentials: 'same-origin',

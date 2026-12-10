@@ -758,6 +758,7 @@ mail-draft-attachment-open = Preview { $name } in a new tab
 mail-draft-save-failed = Could not save this draft to your account. Check the composer before closing it.
 mail-draft-uncertain = The account save has not been confirmed. Mailwoman is checking Drafts for the saved copy.
 mail-draft-conflict = Another device changed this draft. Your edits have not overwritten its copy.
+mail-draft-removed = This draft was removed from account Drafts. To keep editing, save it as a new draft.
 mail-draft-cleanup-pending = The new draft was saved, but its previous copy could not be removed. Review Drafts before saving again.
 mail-draft-account-list = Account drafts
 mail-draft-loading = Loading account drafts…

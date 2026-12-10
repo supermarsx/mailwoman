@@ -28,10 +28,10 @@ Every `POST`, `PUT`, `PATCH` and `DELETE` passes an origin check, which cannot b
 
 A refused request gets `403` `{"error":"cross-origin request rejected"}`. Session cookies are `HttpOnly` and `SameSite=Strict`.
 
-On top of that, **strict CSRF** (`MW_CSRF_STRICT=true` or `--csrf-strict`) makes every write that a session cookie authorises repeat a token: the value of the `mw_csrf` cookie in an `X-CSRF-Token` header. The server's default is **off**; `deploy.sh` writes `MW_CSRF_STRICT=true` for a new installation, and the example `docker-compose.proxy.yml` sets it. With it on, a write without the right token gets `403` `{"error":"missing or invalid CSRF token"}`.
+On top of that, **strict CSRF** (`MW_CSRF_STRICT=true` or `--csrf-strict`) requires an `X-CSRF-Token` header on writes authorised by a session cookie. The header echoes `mw_csrf` for webmail or `mw_admin_csrf` for the console. The server defaults to **off**. New installations from `deploy.sh` and the example `docker-compose.proxy.yml` enable it. With it on, a write without the right token gets `403` `{"error":"missing or invalid CSRF token"}`.
 
 - The token is derived from the session with the server key, so a token from one session is not valid for another, and a mailbox token is not valid for the console. A new token is issued when a session starts or is rotated.
-- The web app sends it on every write. A script that signs in with a cookie must read `mw_csrf` and send the header itself.
+- The web app sends the proof on each write. Scripts that sign in with a cookie must read the proof cookie for the session and send the header themselves.
 - Not asked for a token (they are still origin-checked): the sign-in routes of webmail and the console, which run before a session exists, and routes no cookie authorises, such as `/oauth/token`, `/oauth/revoke`, `/oauth/register`, `/api/webhooks/inbound` and `/mcp`.
 - A request authorised only by an `Authorization: Bearer` header (the desktop and mobile apps, API keys, OAuth clients) skips both checks. If it also carries a session cookie, both checks apply.
 - The single sign-on callback routes (`/api/sso/<id>/callback`, `/api/sso/<id>/acs`) skip both checks; they carry state the server bound to the sign-in when it started. The identity provider's `/oidc/token` and `/oidc/revoke` also skip both checks; no cookie authorises them.

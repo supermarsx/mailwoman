@@ -21,7 +21,7 @@
   "requestHeaders": [
     "accept", "accept-language", "content-type", "x-csrf-token",
     "x-mailwoman-link", "x-mailwoman-account", "x-mailwoman-storage-authority",
-    "x-mailwoman-client", "x-mw-session-peek", "idempotency-key",
+    "x-mailwoman-client", "x-mailwoman-identity-profile", "x-mw-session-peek", "idempotency-key",
     "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "x-mailwoman-read-shape"
   ],
   "webmail": {

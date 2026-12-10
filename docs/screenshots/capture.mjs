@@ -481,7 +481,7 @@ async function captureEntry(browser, converter, stack, area, entry, opts) {
     storageState,
     ...(entry.fixture === 'assistant' ? { serviceWorkers: 'block' } : {}),
   });
-  const client = api(context, stack.base);
+  const client = api(context, stack.base, stack.adminPath);
   const restore = [];
   const setSetting = async (key, value) => {
     const all = await client.must('GET', '/api/settings');

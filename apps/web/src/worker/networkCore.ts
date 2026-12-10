@@ -10,7 +10,7 @@ import {createPushClient,type PushClientImpl,type PushStatus,type PushStatusDeta
 import type {PushTransport} from '../contracts/push.ts';
 
 export interface NetworkContext {preferWebSocket?:boolean;base:string;linkId:string|null;owner?:{accountId:string;storageAuthority:string}}
-export interface NetworkRequest {id:string;method:'me'|'session'|'jmap'|'push.start'|'push.stop'|'push.reconnect'|'reset'|'lease'|'view.put'|'view.get';context:NetworkContext;body?:JmapRequest;idempotencyKey?:string|false;primaryAuthority?:string;view?:{topic:string;value?:unknown;sender:string}}
+export interface NetworkRequest {id:string;method:'me'|'session'|'jmap'|'push.start'|'push.stop'|'push.reconnect'|'reset'|'lease'|'view.put'|'view.get';context:NetworkContext;body?:JmapRequest;idempotencyKey?:string|false;composeIdentities?:boolean;primaryAuthority?:string;view?:{topic:string;value?:unknown;sender:string}}
 export type NetworkReply={id:string;result?:unknown;error?:{name:string;message:string;status?:number;code?:string;retryAfterSecs?:number}}|{event:string;value:unknown};
 interface Peer {send(reply:NetworkReply):void;lastSeen:number;authority?:string;push:boolean}
 /** One actor owns upstream network state, request coalescing, bounded snapshots
@@ -97,13 +97,20 @@ export function createNetworkCore(){
     const ws=new URL(`${prefix}/jmap/ws`,base.origin);ws.protocol=base.protocol==='https:'?'wss:':'ws:';
     push=createPushClient({wsUrl:ws.href,sseUrl:`${prefix}/jmap/eventsource`,checkSession:async()=>{try{await identity({base:context.base,linkId:null},true);return 'ok';}catch(error){return error instanceof ApiError&&[401,403,409].includes(error.status)?'unauthorized':'unknown';}},onStatus:(next,transport,detail)=>{status={status:next,transport,...(detail?{detail}:{})};broadcast('status',status);}});
     push.onStateChange(change=>{clear();broadcast('change',change);});
-    push.onMailboxChange?.(change=>{clear();broadcast('mailbox',change);});
+    push.onMailboxChange?.(change=>{
+     const types=Object.keys(change.changed);
+     if(!types.length||types.some(type=>type!=='AccountDraft'&&type!=='Identity'))clear();
+     broadcast('mailbox',change);
+    });
     push.connect();
    }else if(message.method==='push.reconnect')push.reconnect();
    peer.send({event:'status',value:status});return true;
   }
   const key=JSON.stringify([context,message.method,message.body,message.idempotencyKey]);
   const read=message.method!=='jmap'||message.body!==undefined&&jmapReadsOnly(message.body);
+  // Identity profiles are edited on the settings REST route, outside this
+  // mailbox cache. Refresh even if the previous tab read them moments ago.
+  const share=read&&message.composeIdentities!==true;
   // Sharing only responses from a principal validated moments ago (see
   // `identity`) keeps the cache from extending a revoked cookie's lifetime.
   // A write and the window's own `me` always ask the server.
@@ -120,7 +127,7 @@ export function createNetworkCore(){
    broadcast('view',{...view,accountId:live.accountId,authority:live.storageAuthority});return true;
   }
 
-  if(read){const hit=snapshots.get(key);if(hit&&Date.now()-hit.at<500)return hit.value;const held=pending.get(key);if(held)return held;}
+  if(share){const hit=snapshots.get(key);if(hit&&Date.now()-hit.at<500)return hit.value;const held=pending.get(key);if(held)return held;}
   const epoch=dataEpoch;
   const run=(async()=>{
    const headers=new Headers({'content-type':'application/json'});
@@ -153,15 +160,16 @@ export function createNetworkCore(){
     const session=await readSession();
     const path=jmapApiPath(session.apiUrl,context.base);
     if(message.idempotencyKey)headers.set('Idempotency-Key',message.idempotencyKey);
+    if(message.composeIdentities===true)headers.set('X-Mailwoman-Identity-Profile','compose');
     if(!context.linkId)for(const [key,value]of Object.entries(nativeReadIntentHeaders(message.body)))headers.set(key,value);
     value=await (await workerHttp(context.base,`${prefix}${path}`,{method:'POST',headers,body:JSON.stringify(message.body),allowWebSocket:context.preferWebSocket===true,assertAuthority:()=>{if(admitted!==generation)throw new ApiError(409,'Shared session changed',{code:'actionNotDispatched'});}})).json() as JmapResponse;
    }
    if(admitted!==generation)throw new ApiError(401,'Shared session changed');
-   if(read&&epoch===dataEpoch){const size=new TextEncoder().encode(JSON.stringify(value)).length;if(size<=2*1024*1024){const old=snapshots.get(key);if(old)bytes-=old.bytes;snapshots.delete(key);snapshots.set(key,{value,at:Date.now(),bytes:size});bytes+=size;while(bytes>20*1024*1024||snapshots.size>256){const first=snapshots.keys().next().value!;bytes-=snapshots.get(first)!.bytes;snapshots.delete(first);}}}
+   if(share&&epoch===dataEpoch){const size=new TextEncoder().encode(JSON.stringify(value)).length;if(size<=2*1024*1024){const old=snapshots.get(key);if(old)bytes-=old.bytes;snapshots.delete(key);snapshots.set(key,{value,at:Date.now(),bytes:size});bytes+=size;while(bytes>20*1024*1024||snapshots.size>256){const first=snapshots.keys().next().value!;bytes-=snapshots.get(first)!.bytes;snapshots.delete(first);}}}
    else if(!read){clear();broadcast('invalidate',null);}
    return value;
   })();
-  if(read)pending.set(key,run);
+  if(share)pending.set(key,run);
   try{return await run;}catch(error){if(!read&&terminalActionError(error)){clear();broadcast('invalidate',null);}throw error;}finally{if(pending.get(key)===run)pending.delete(key);}
  }
  return {

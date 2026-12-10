@@ -136,7 +136,7 @@ export interface OutboxSlice {
   /** (Re)load the Outbox from the server. */
   refreshOutbox(afterChange?: boolean): Promise<void>;
   /** Load the sending identities (once per session; used by compose). */
-  loadIdentities(options?:{strict?:boolean}): Promise<void>;
+  loadIdentities(options?:{strict?:boolean; ifStarted?:boolean}): Promise<void>;
   /** Cancel a waiting submission before it is sent ("Cancel" / "Discard"). */
   cancelOutbox(id: Id): Promise<void>;
   /** Send a waiting submission now ("Send now" / "Release"). */
@@ -263,12 +263,13 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
   }
 
   let identitiesRead=0;
-  async function loadIdentities(options?:{strict?:boolean}): Promise<void> {
+  async function loadIdentities(options?:{strict?:boolean; ifStarted?:boolean}): Promise<void> {
+    if(options?.ifStarted&&identitiesRead===0)return;
     const read=++identitiesRead;
     const acct = await resolveAccount();
     if (acct === null) return;
     try {
-      const res = await client.jmap(identityGet(acct));
+      const res = await client.jmap(identityGet(acct), { composeIdentities: true });
       if(read!==identitiesRead)return;
       const unsupported=res.methodResponses.some(([name,args,id])=>id==='i'&&name==='error'&&args['type']==='unknownMethod');
       if(unsupported){setIdentities([]);return;}

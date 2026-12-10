@@ -267,9 +267,14 @@ async fn mailbox_flows(f: &Fixture, jar: &mut Jar) -> reqwest::Client {
     // refresh below sets it with one.
     let me = client
         .get(format!("{}/api/me", f.base))
+        .header(
+            reqwest::header::COOKIE,
+            format!("mw_session={}", jar.first("mw_session").value),
+        )
         .send()
         .await
         .unwrap();
+    assert_eq!(me.status(), 200);
     jar.take(&me);
     common::auth::user_step_up_with(
         &client,
@@ -341,9 +346,9 @@ async fn client_access_flows(f: &Fixture, admin: &reqwest::Client, csrf: &str, j
         .get_all(reqwest::header::SET_COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
-        .find_map(|v| v.strip_prefix("mw_csrf="))
+        .find_map(|v| v.strip_prefix("mw_admin_csrf="))
         .map(|v| v.split(';').next().unwrap().to_owned())
-        .expect("step-up reissues mw_csrf");
+        .expect("step-up reissues mw_admin_csrf");
     jar.take(&stepped);
     let current = admin
         .get(format!("{base}/admin/client-access"))
@@ -457,8 +462,9 @@ fn check_against_inventory(jar: &Jar, inventory: &[Value]) {
     );
 }
 
-const EXPECTED: [&str; 9] = [
+const EXPECTED: [&str; 10] = [
     "mw_admin_browser",
+    "mw_admin_csrf",
     "mw_admin_session",
     "mw_browser_device",
     "mw_client_access",
@@ -497,8 +503,10 @@ fn assert_flows_ran(jar: &Jar, admin_name: &str) {
             .iter()
             .filter(|c| c.name == "mw_csrf")
             .any(|c| c.max_age.is_none()),
-        "mw_csrf is also set without an expiry (GET /api/me, admin step-up)"
+        "mw_csrf is also set without an expiry (GET /api/me)"
     );
+    assert!(!jar.first("mw_admin_csrf").http_only);
+    assert!(jar.first("mw_admin_csrf").max_age.is_none());
     assert!(
         !jar.0
             .iter()

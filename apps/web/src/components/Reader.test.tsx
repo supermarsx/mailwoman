@@ -400,6 +400,16 @@ describe('Reader: Reply, Reply all, Forward', () => {
     expect(initial.to).toBe('The List <list@example.org>, Bob <bob@example.org>');
   });
 
+  it('keeps the active mailbox and its aliases when the administrator turns off Reply All filtering', async () => {
+    const { onCompose } = await openReader(ORIGINAL);
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({
+      settings:{'mail.replyAll.excludeOwnAddresses':{value:false,source:'global',locked:true}},
+    })});
+    const initial=await click('Reply all',onCompose);
+    expect(initial.to).toContain('me@example.org');
+    expect(initial.cc).toContain('alias@corp.example');
+  });
+
   it('uses the ids Email/get returned, when it returns them, without downloading the message', async () => {
     const { onCompose } = await openReader({
       ...ORIGINAL,

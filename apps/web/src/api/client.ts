@@ -215,6 +215,8 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** Options of one {@link Client.jmap} call. */
 export interface JmapCallOptions {
+  /** Request the verified sending addresses with the owner's local profile. */
+  composeIdentities?: boolean;
   /** Queue replay requires a server acknowledgement, never a cached or queued answer. */
   offlineReplay?:boolean;
   signal?: AbortSignal;
@@ -486,7 +488,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
           const key = opts?.idempotencyKey === false ? undefined : opts?.idempotencyKey ?? (isKeyedCreate(body) ? newIdempotencyKey() : undefined);
           const send = (): Promise<Response> => req(auth&&discoveredApi?.base===currentBase()&&discoveredApi.epoch===linkedMailboxEpoch()?discoveredApi.path:'/jmap/api', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...(!auth&&!activeLinkedMailbox()?nativeReadIntentHeaders(body):{}) },
+            headers: { 'content-type': 'application/json', ...(!auth&&!activeLinkedMailbox()?nativeReadIntentHeaders(body):{}), ...(opts?.composeIdentities ? {'x-mailwoman-identity-profile':'compose'} : {}) },
             body: text,
             ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
             ...(keepalive ? { keepalive: true } : {}),

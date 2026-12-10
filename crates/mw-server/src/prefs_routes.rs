@@ -64,6 +64,7 @@ mod contact_photo;
 mod focused_senders;
 mod mail_check;
 pub(crate) mod personal_storage;
+pub(crate) mod proxy_identity_profiles;
 mod receipt_preferences;
 mod sender_resolution;
 pub(crate) mod settings_cache;
@@ -163,6 +164,15 @@ async fn personal_record_owner(
     mutation: bool,
 ) -> Result<String, Response> {
     let session = session_of(state, headers).await?;
+    personal_record_owner_for(state, &session, headers, mutation).await
+}
+
+async fn personal_record_owner_for(
+    state: &AppState,
+    session: &mw_store::Session,
+    headers: &HeaderMap,
+    mutation: bool,
+) -> Result<String, Response> {
     if headers
         .get("x-mailwoman-account")
         .is_some_and(|expected| expected.to_str().ok() != Some(session.account_id.as_str()))
@@ -173,7 +183,21 @@ async fn personal_record_owner(
         )
             .into_response());
     }
-    personal_storage::record_owner(state, &session, headers, mutation).await
+    personal_storage::record_owner(state, session, headers, mutation).await
+}
+
+fn publish_identity_change(state: &AppState, session: &mw_store::Session, headers: &HeaderMap) {
+    // The mutation already matched this header against the session authority.
+    if let Some(authority) = headers
+        .get(personal_storage::AUTHORITY_HEADER)
+        .and_then(|value| value.to_str().ok())
+    {
+        state.push.mailbox_changed(
+            &session.account_id,
+            authority,
+            crate::push::MailboxInvalidationKind::Identity,
+        );
+    }
 }
 
 async fn signatures_list(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -192,7 +216,11 @@ async fn signatures_upsert(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let account = match personal_record_owner(&state, &headers, true).await {
+    let session = match session_of(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let account = match personal_record_owner_for(&state, &session, &headers, true).await {
         Ok(a) => a,
         Err(r) => return r,
     };
@@ -236,7 +264,10 @@ async fn signatures_upsert(
         return bad_request("the sanitized signature HTML must not exceed 2 MiB");
     }
     match state.store.upsert_personal_signature(&row).await {
-        Ok(()) => ok(),
+        Ok(()) => {
+            publish_identity_change(&state, &session, &headers);
+            ok()
+        }
         Err(e) => server_error("upsert signature", e),
     }
 }
@@ -246,12 +277,19 @@ async fn signatures_delete(
     headers: HeaderMap,
     UrlPath(name): UrlPath<String>,
 ) -> Response {
-    let account = match personal_record_owner(&state, &headers, true).await {
+    let session = match session_of(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let account = match personal_record_owner_for(&state, &session, &headers, true).await {
         Ok(a) => a,
         Err(r) => return r,
     };
     match state.store.delete_personal_signature(&account, &name).await {
-        Ok(()) => ok(),
+        Ok(()) => {
+            publish_identity_change(&state, &session, &headers);
+            ok()
+        }
         Err(e) => server_error("delete signature", e),
     }
 }
@@ -643,7 +681,7 @@ async fn identities_upsert(
     if !identity_profile_valid(&body) {
         return bad_request("invalid identity profile or recipient list");
     }
-    let account = match personal_record_owner(&state, &headers, true).await {
+    let account = match personal_record_owner_for(&state, &session, &headers, true).await {
         Ok(owner) => owner,
         Err(response) => return response,
     };
@@ -656,7 +694,10 @@ async fn identities_upsert(
     // The feature gate still enforces cap.identities; sender/resolve and the
     // native submission path independently verify current sending authority.
     match do_upsert_identity(&state.store, &account, &body).await {
-        Ok(Some(id)) => Json(json!({ "ok": true, "id": id })).into_response(),
+        Ok(Some(id)) => {
+            publish_identity_change(&state, &session, &headers);
+            Json(json!({ "ok": true, "id": id })).into_response()
+        }
         Ok(None) => not_found("no such identity"),
         Err(StoreError::NotFound) => not_found("no such identity"),
         Err(StoreError::Invalid(reason)) => bad_request(reason),
@@ -763,7 +804,11 @@ async fn identities_delete(
         Some("promote") => VariantPolicy::Promote,
         Some(_) => return bad_request("variants must be delete or promote"),
     };
-    let account = match personal_record_owner(&state, &headers, true).await {
+    let session = match session_of(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let account = match personal_record_owner_for(&state, &session, &headers, true).await {
         Ok(a) => a,
         Err(r) => return r,
     };
@@ -772,7 +817,10 @@ async fn identities_delete(
         .delete_personal_identity(&account, &id, policy)
         .await
     {
-        Ok(IdentityDelete::Deleted) => ok(),
+        Ok(IdentityDelete::Deleted) => {
+            publish_identity_change(&state, &session, &headers);
+            ok()
+        }
         Ok(IdentityDelete::NotFound) => not_found("no such identity"),
         Ok(IdentityDelete::HasVariants(count)) => (
             StatusCode::CONFLICT,
@@ -789,7 +837,11 @@ async fn identities_make_default(
     headers: HeaderMap,
     UrlPath(id): UrlPath<String>,
 ) -> Response {
-    let account = match personal_record_owner(&state, &headers, true).await {
+    let session = match session_of(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let account = match personal_record_owner_for(&state, &session, &headers, true).await {
         Ok(a) => a,
         Err(r) => return r,
     };
@@ -798,7 +850,10 @@ async fn identities_make_default(
         .set_personal_identity_default(&account, &id)
         .await
     {
-        Ok(true) => ok(),
+        Ok(true) => {
+            publish_identity_change(&state, &session, &headers);
+            ok()
+        }
         Ok(false) => not_found("no such identity"),
         Err(e) => server_error("set default identity", e),
     }

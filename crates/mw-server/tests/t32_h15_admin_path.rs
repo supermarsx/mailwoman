@@ -285,8 +285,8 @@ async fn admin_sign_in(console: &str) -> String {
     .await;
     assert_eq!(a.status, 200, "admin login at {console}: {}", a.text());
     let session = cookie_value(&a, "mw_admin_session").expect("admin cookie");
-    let csrf = cookie_value(&a, "mw_csrf").expect("csrf cookie");
-    format!("mw_admin_session={session}; mw_csrf={csrf}")
+    let csrf = cookie_value(&a, "mw_admin_csrf").expect("csrf cookie");
+    format!("mw_admin_session={session}; mw_admin_csrf={csrf}")
 }
 
 /// The console works end to end at `console` (a full URL): the page, sign-in, the
@@ -332,7 +332,7 @@ async fn assert_console_at(console: &str) {
     assert_eq!(users.status, 200, "users at {console}: {}", users.text());
 
     let csrf = cookie
-        .split("mw_csrf=")
+        .split("mw_admin_csrf=")
         .nth(1)
         .unwrap()
         .split(';')

@@ -14,7 +14,7 @@ import type {StateChange} from '../contracts/push.ts';
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();toast.clear();});
-it.each(['deleted','conflict','retry','lost-confirmation','in-progress','uncertain-save'])('deletes the current account draft with its saved revision (%s)',async(scenario)=>{
+it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-progress','uncertain-save'])('deletes the current account draft with its saved revision (%s)',async(scenario)=>{
  const closed=vi.fn();const removals:unknown[]=[];let releaseDelete:(()=>void)|undefined;
  let beforeClose:(()=>Promise<boolean>)|undefined;
  const writes:Record<string,unknown>[]=[];let state:Record<string,unknown>|undefined;
@@ -24,14 +24,14 @@ it.each(['deleted','conflict','retry','lost-confirmation','in-progress','uncerta
   if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:scenario==='in-progress'?[{id:'other-draft',revision:'other-revision',status:'saved',summary:{subject:'Other draft'}}]:[]});
   if(path.includes('/api/account/drafts/')&&init?.method==='DELETE'){
    removals.push(JSON.parse(String(init.body)));
-   if(scenario==='conflict')return Response.json({code:'draftConflict'},{status:409});
+   if(scenario==='conflict'||scenario==='already-removed')return Response.json({code:'draftConflict'},{status:409});
    if(scenario==='retry'&&removals.length===1)return Response.json({code:'draftDiscardPending'},{status:409});
    if(scenario==='lost-confirmation')throw new TypeError('Connection dropped');
    if(scenario==='in-progress')await new Promise<void>(resolve=>{releaseDelete=resolve;});
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',deleted:true});
   }
   if(path.includes('/api/account/drafts/')&&init?.method==='GET'){
-   if(scenario==='lost-confirmation')return Response.json({code:'draftNotFound'},{status:404});
+   if(scenario==='lost-confirmation'||scenario==='already-removed')return Response.json({code:'draftNotFound'},{status:404});
    const other=path.endsWith('/other-draft');
    if(!other)return Response.json({code:'draftStateUnavailable'},{status:503});
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:'other-draft',revision:'other-revision',emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{subject:'Other draft'},state:{...state,subject:'Other draft'}});
@@ -109,7 +109,7 @@ it.each(['deleted','conflict','retry','lost-confirmation','in-progress','uncerta
  expect(new Headers(removal?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');
  const deletedId=String(removal?.[0]).split('/').at(-1);
  expect(listDrafts('acct1','test-storage-authority-acct1').some(draft=>draft.id===deletedId)).toBe(false);
- expect(fetcher.mock.calls.filter(call=>String(call[0])===String(removal?.[0])&&call[1]?.method==='GET')).toHaveLength(scenario==='retry'||scenario==='lost-confirmation'?1:0);
+ expect(fetcher.mock.calls.filter(call=>String(call[0])===String(removal?.[0])&&call[1]?.method==='GET')).toHaveLength(['retry','lost-confirmation','already-removed'].includes(scenario)?1:0);
 
 });
 import {clearDrafts,flushDrafts,listDrafts,saveDraft} from './compose/drafts-store.ts';
@@ -258,7 +258,7 @@ async function t129Composer(respond:(method:string,count:number)=>string|Respons
 }
 const refusedSave=()=>Response.json({code:'draftPreparationRefused'},{status:422});
 
-it.each([false,true])('syncs another device’s revision without losing local edits (%s)',async dirty=>{
+it.each(['clean','dirty','removed'])('syncs another device’s draft changes without losing local edits (%s)',async scenario=>{
  clearDrafts();await flushDrafts();
  const listeners=new Set<(change:StateChange)=>void>();
  const realtime={...createRealtimeController(),onStateChange:(callback:(change:StateChange)=>void)=>{
@@ -296,19 +296,24 @@ it.each([false,true])('syncs another device’s revision without losing local ed
   fireEvent.click(saveButton);
   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
   await waitFor(()=>expect(listeners.size).toBe(1));
-  if(dirty)fireEvent.input(screen.getByLabelText('Body'),{target:{value:'Local edits'}});
-  remote={...remote!,revision:'r2',emailId:'new',state:{...remote!.state as object,subject:'Other device',bodyText:'Updated body',bodyHtml:'<p>Updated body</p>'}};
+  if(scenario!=='clean')fireEvent.input(screen.getByLabelText('Body'),{target:{value:'Local edits'}});
+  remote=scenario==='removed'?{...remote!,backingDraftPresent:false}:{...remote!,revision:'r2',emailId:'new',state:{...remote!.state as object,subject:'Other device',bodyText:'Updated body',bodyHtml:'<p>Updated body</p>'}};
   const clock=vi.spyOn(Date,'now').mockImplementation(()=>now()+31_000);
   restoreClock=()=>clock.mockRestore();
   for(const listener of listeners)listener({'@type':'StateChange',changed:{[accountId]:{Email:'second'}}});
-  await waitFor(()=>expect(loads).toBe(1),{timeout:4000});
-  if(dirty){
+  if(scenario==='removed'){
+   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('This draft was removed from account Drafts'),{timeout:4000});
+   expect(screen.getByLabelText('Body')).toHaveValue('Local edits');
+   expect(loads).toBe(0);
+  }else if(scenario==='dirty'){
    await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Another device changed this draft'));
    expect(screen.getByLabelText('Subject')).toHaveValue('Original');
    expect(screen.getByLabelText('Body')).toHaveValue('Local edits');
+   expect(loads).toBe(1);
   }else{
    await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Other device'));
    expect(screen.getByLabelText('Body')).toHaveValue('Updated body');
+   expect(loads).toBe(1);
   }
   expect(writes).toBe(1);
  }finally{restoreClock?.();view.unmount();}

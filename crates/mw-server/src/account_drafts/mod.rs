@@ -2,6 +2,7 @@
 mod import;
 mod model;
 use crate::AppState;
+use crate::push::MailboxInvalidationKind;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -103,7 +104,7 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 fn confirmed_backing_email(row: &AccountDraft) -> Option<&str> {
-    if row.status == "saved" && row.revision.is_some() {
+    if row.status != "uncertain" && row.revision.is_some() {
         row.email_id.as_deref()
     } else {
         None
@@ -333,6 +334,13 @@ async fn load(
     match state.store.account_draft(&owner, &id).await {
         Ok(Some(row)) if row.account_id == session.account_id => {
             let recovered = recover_draft_save(&state, &owner, &row).await;
+            if recovered.is_some() {
+                state.push.mailbox_changed(
+                    &session.account_id,
+                    &authority,
+                    MailboxInvalidationKind::AccountDraft,
+                );
+            }
             match document(recovered.as_ref().unwrap_or(&row), &authority, true) {
                 Ok(v) => Json(v).into_response(),
                 Err(e) => e,
@@ -614,6 +622,12 @@ async fn save(
     {
         row.cleanup_email_id = None;
     }
+    // Publish only after the logical revision and the backing copy agree.
+    state.push.mailbox_changed(
+        &session.account_id,
+        &authority,
+        MailboxInvalidationKind::AccountDraft,
+    );
     match document(&row, &authority, true) {
         Ok(v) => Json(v).into_response(),
         Err(e) => e,
@@ -858,6 +872,11 @@ async fn discard(
     }
     let row = match result {
         Ok(DraftDiscard::Gone) => {
+            state.push.mailbox_changed(
+                &session.account_id,
+                &authority,
+                MailboxInvalidationKind::AccountDraft,
+            );
             return Json(json!({"accountId":session.account_id,"storageAuthority":authority,"id":id,"deleted":true})).into_response();
         }
         Ok(DraftDiscard::Ready(row)) if row.account_id == session.account_id => row,
@@ -897,6 +916,13 @@ async fn discard(
     if !gone {
         return failure(StatusCode::CONFLICT, "draftDiscardPending");
     }
+    // Notify readers after the logical draft is gone, including when another
+    // device already removed its backing message from the Drafts folder.
+    state.push.mailbox_changed(
+        &session.account_id,
+        &authority,
+        MailboxInvalidationKind::AccountDraft,
+    );
     Json(
         json!({"accountId":session.account_id,"storageAuthority":authority,"id":id,"deleted":true}),
     )

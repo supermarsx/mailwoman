@@ -471,6 +471,35 @@ async fn websocket_actions_reuse_csrf_and_verified_account_fences() {
         serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
     assert_eq!(refusal["status"], 403, "WS must not bypass CSRF: {refusal}");
     let headers = json!({"content-type":"application/json","x-csrf-token":csrf,"x-mailwoman-account":me["accountId"],"x-mailwoman-storage-authority":me["storageAuthority"]});
+    let status_body = json!({"accountId":me["accountId"]});
+    let mut without_csrf = headers.clone();
+    without_csrf.as_object_mut().unwrap().remove("x-csrf-token");
+    let cases = [
+        ("status", &headers, &status_body, 200),
+        ("status-csrf", &without_csrf, &status_body, 403),
+        (
+            "status-account",
+            &headers,
+            &json!({"accountId":"another-account"}),
+            409,
+        ),
+    ];
+    for (id, request_headers, body, expected) in cases {
+        ws.send(Message::Text(
+            json!({"id":id,"method":"POST","path":"/api/mail/status","headers":request_headers,"body":body.to_string()})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        let reply: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(reply["status"], expected, "mail status through WS: {reply}");
+        if expected == 200 {
+            let status: Value = serde_json::from_str(reply["body"].as_str().unwrap()).unwrap();
+            assert_eq!(status["accountId"], me["accountId"]);
+        }
+    }
     ws.send(Message::Text(json!({"id":"save","method":"PUT","path":"/api/settings/notifications.incoming.toast","headers":headers,"body":json!({"value":false}).to_string()}).to_string().into())).await.unwrap();
     let saved: Value =
         serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
@@ -533,4 +562,53 @@ async fn websocket_actions_reuse_csrf_and_verified_account_fences() {
         "wrong authority must be refused: {fenced}"
     );
     ws.close(None).await.unwrap();
+}
+
+#[tokio::test]
+async fn proxy_compose_overlays_local_name_and_default_on_verified_provider_addresses() {
+    let mock = spawn_mock().await;
+    let (server, _, _) = spawn_server().await;
+    let c = client();
+    let authority = login_cookie(&c, &server, &mock).await;
+    for (email, name, is_default) in [
+        ("elsewhere@example.test".to_string(), "Local only", false),
+        (mw_mock_jmap::USER.to_uppercase(), "Updated sender", true),
+    ] {
+        let saved = c
+            .post(format!("{server}/api/account/identities"))
+            .header("x-mailwoman-storage-authority", &authority)
+            .json(&json!({"email":email,"name":name,"isDefault":is_default}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            saved.status(),
+            200,
+            "identity save: {:?}",
+            saved.text().await
+        );
+    }
+    let identities = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:submission"],"methodCalls":[["Identity/get",{"accountId":mw_mock_jmap::ACCOUNT_ID,"ids":null},"i"]]});
+    for compose in [false, true] {
+        let mut read = c.post(format!("{server}/jmap/api")).json(&identities);
+        if compose {
+            read = read.header("x-mailwoman-identity-profile", "compose");
+        }
+        let response = read.send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let response: Value = response.json().await.unwrap();
+        let list = response["methodResponses"][0][1]["list"]
+            .as_array()
+            .unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["id"], "ident-1");
+        assert_eq!(list[0]["email"], mw_mock_jmap::USER);
+        if compose {
+            assert_eq!(list[0]["name"], "Updated sender");
+            assert_eq!(list[0]["isDefault"], true);
+        } else {
+            assert_ne!(list[0]["name"], "Updated sender");
+            assert!(list[0].get("isDefault").is_none());
+        }
+    }
 }

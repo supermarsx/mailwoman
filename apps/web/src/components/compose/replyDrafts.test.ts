@@ -42,7 +42,7 @@ it('prefers a live reply without persistence and falls back to its saved copy wh
  activateAccountPreferences('a','replacement-storage-authority');expect(state.value().size).toBe(0);old();
 });
 it('includes remote-only own-account replies and prefers the current local source for the same draft',async()=>{
- vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({accountId:'a',storageAuthority:authority,supported:true,items:[remote('remote'),remote('foreign',{storageAuthority:'other-storage-authority'}),remote('legacy',{summary:{}})]}))));
+ vi.stubGlobal('fetch',vi.fn(async()=>list([remote('remote'),remote('foreign',{storageAuthority:'other-storage-authority'}),remote('legacy',{summary:{}}),remote('no-copy',{emailId:null})])));
  const state=index();await waitFor(()=>expect(state.value().get('message')?.id).toBe('remote'));
  saveDraft(draft('remote',{source:{emailId:'new-message',keyword:'$answered'}}));expect(state.value().has('message')).toBe(false);expect(state.value().get('new-message')?.id).toBe('remote');
 });
@@ -76,7 +76,7 @@ it('groups distinct reply copies, deduplicates saved/live IDs and keeps live-onl
  }finally{release();releasePrivate();}
 });
 
-it('keeps recovery copies and active composers when the account lists a missing backing message or tombstone',async()=>{
+it('keeps recovery data but removes reply links for a missing backing message or tombstone',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>list([
   remote('moved',{backingDraftPresent:false}),remote('remote-only-moved',{backingDraftPresent:false}),
   remote('newer',{backingDraftPresent:false}),remote('ready'),
@@ -87,11 +87,26 @@ it('keeps recovery copies and active composers when the account lists a missing 
  saveDraft(draft('recoverable',{serverRevision:'r1',serverStatus:'uncertain'}));
  saveDraft(draft('local'));
  const state=groups();
- await waitFor(()=>expect(state.value().get('message')?.map(item=>item.id)).toEqual(['ready','local','newer','recoverable']));
+ await waitFor(()=>expect(state.value().get('message')?.map(item=>item.id)).toEqual(['ready','local']));
  expect(listDrafts('a',authority).map(item=>item.id)).toContain('moved');
  expect(listDrafts('a',authority).map(item=>item.id)).toContain('tombstoned');
  const release=registerLiveReplyDraft(preferenceAccount()!,'moved',{emailId:'message',keyword:'$answered'});
- try{expect(state.first().get('message')?.id).toBe('moved');}finally{release();}
+ try{expect(state.first().get('message')?.id).toBe('ready');}finally{release();}
+});
+
+it('uses the confirmed account revision for a saved reply even with an older recovery mirror',async()=>{
+ saveDraft(draft('stale',{serverRevision:'r1',serverStatus:'saved'}));
+ const latest=remote('stale',{revision:'r2',summary:{subject:'Updated remotely',source:{emailId:'message',keyword:'$answered'}}});
+ const request=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  if(init?.method==='DELETE')return Response.json({accountId:'a',storageAuthority:authority,deleted:true});
+  return String(input).endsWith('/stale')?Response.json(latest):list([latest]);
+ });
+ vi.stubGlobal('fetch',request);
+ const state=groups();
+ await waitFor(()=>expect(state.first().get('message')).toMatchObject({serverRevision:'r2',subject:'Updated remotely'}));
+ await discardReplyDraft(preferenceAccount()!,state.first().get('message')!);
+ expect(JSON.parse(String(request.mock.calls.find(call=>call[1]?.method==='DELETE')?.[1]?.body))).toEqual({expectedRevision:'r2'});
+ expect(state.first().size).toBe(0);
 });
 
 it('shares a fresh, account-scoped realtime refresh across reply controls while keeping state on transient errors',async()=>{
@@ -104,11 +119,11 @@ it('shares a fresh, account-scoped realtime refresh across reply controls while 
  const state=groups();await vi.advanceTimersByTimeAsync(1);
  expect(state.first().get('message')?.id).toBe('remote');expect(fetcher).toHaveBeenCalledOnce();
  function changed(accountId:string):void {for(const handler of events.state)handler({'@type':'StateChange',changed:{[accountId]:{Email:'e1'}}});}
- function mailboxChanged(storageAuthority:string):void {for(const handler of events.mailbox)handler({'@type':'MailboxChange',link:null,storageAuthority,changed:{Mailbox:'m1'}});}
+ function mailboxChanged(storageAuthority:string):void {for(const handler of events.mailbox)handler({'@type':'MailboxChange',link:null,storageAuthority,changed:{AccountDraft:'d1'}});}
  changed('another');mailboxChanged('another-authority');
- await vi.advanceTimersByTimeAsync(15_000);expect(fetcher).toHaveBeenCalledOnce();
+ await vi.advanceTimersByTimeAsync(500);expect(fetcher).toHaveBeenCalledOnce();
  changed('a');changed('a');window.dispatchEvent(new Event('focus'));
- await vi.advanceTimersByTimeAsync(250);
+ await vi.advanceTimersByTimeAsync(1500);
  expect(fetcher).toHaveBeenCalledTimes(2);
  expect(state.first().get('message')?.id).toBe('remote');
  await vi.advanceTimersByTimeAsync(30_001);
@@ -140,11 +155,33 @@ it('uses the captured remote revision and refuses a newer copy',async()=>{
  request.mockClear();await expect(discardReplyDraft(preferenceAccount()!,{id:'remote',emailId:'message',savedAt:1,serverRevision:'old'})).rejects.toThrow('draftConflict');
  expect(request.mock.calls.some(call=>call[1]?.method==='DELETE')).toBe(false);
 });
+it('can discard a confirmed reply after a failed attempt to replace it',async()=>{
+ const request=vi.fn(async(_input:unknown,init?:RequestInit)=>init?.method==='DELETE'
+  ?Response.json({accountId:'a',storageAuthority:authority,deleted:true})
+  :Response.json(remote('remote',{status:'refused'})));
+ vi.stubGlobal('fetch',request);
+ await discardReplyDraft(preferenceAccount()!,{id:'remote',emailId:'message',savedAt:1,serverRevision:'r1',serverStatus:'refused'});
+ expect(request.mock.calls.some(call=>call[1]?.method==='DELETE')).toBe(true);
+});
 it('clears a stale reply marker if the account already removed its exact draft',async()=>{
  saveDraft(draft('gone',{serverRevision:'r1'}));
  const request=vi.fn(async()=>new Response(JSON.stringify({code:'draftNotFound'}),{status:404}));vi.stubGlobal('fetch',request);
  await discardReplyDraft(preferenceAccount()!,{id:'gone',emailId:'message',savedAt:1,serverRevision:'r1'});
  expect(listDrafts('a',authority)).toEqual([]);expect(request).toHaveBeenCalledOnce();
+});
+it('keeps new recovery edits when the server confirms the older draft was discarded',async()=>{
+ saveDraft(draft('remote',{serverRevision:'r1'}));
+ let finish!:(response:Response)=>void;
+ const request=vi.fn(async(_input:unknown,init?:RequestInit)=>init?.method==='DELETE'
+  ?new Promise<Response>(resolve=>{finish=resolve;})
+  :Response.json(remote('remote')));
+ vi.stubGlobal('fetch',request);
+ const pending=discardReplyDraft(preferenceAccount()!,{id:'remote',emailId:'message',savedAt:1,serverRevision:'r1'});
+ await waitFor(()=>expect(finish).toBeDefined());
+ saveDraft(draft('remote',{serverRevision:'r1',savedAt:2,subject:'Edited during discard'}));
+ finish(Response.json({accountId:'a',storageAuthority:authority,deleted:true}));
+ await expect(pending).resolves.toBeUndefined();
+ expect(listDrafts('a',authority)[0]?.subject).toBe('Edited during discard');
 });
 it('does not discard under a replaced account authority or after a local revision changes',async()=>{
  const owner=preferenceAccount()!;saveDraft(draft('local',{serverRevision:'r2'}));
