@@ -122,6 +122,102 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
                 .await
                 .unwrap()
         );
+        let canceled = DraftSave {
+            id: "discard-before-append",
+            operation_id: "cancel-exact-operation",
+            now: chrono::Utc::now().timestamp(),
+            ..claim
+        };
+        assert!(matches!(
+            store.claim_account_draft(&canceled).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let endpoint = format!("{base}/api/account/drafts/{}", canceled.id);
+        let pending: Value = client
+            .get(&endpoint)
+            .query(&[("reconcile", false)])
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(pending["status"], "uncertain");
+        assert_eq!(pending["operationId"], canceled.operation_id);
+        let discarded: Value = client
+            .delete(&endpoint)
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"expectedRevision":null,"expectedOperationId":canceled.operation_id}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(discarded["deleted"], true);
+        assert!(
+            !store
+                .record_account_draft_append_id(
+                    &owner,
+                    canceled.id,
+                    canceled.operation_id,
+                    "late@test"
+                )
+                .await
+                .unwrap()
+        );
+        let unknown = DraftSave {
+            id: "uncertain-unknown-copy",
+            operation_id: "sent-marker-without-proof",
+            now: chrono::Utc::now().timestamp(),
+            ..claim
+        };
+        assert!(matches!(
+            store.claim_account_draft(&unknown).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        assert!(
+            store
+                .record_account_draft_append_id(
+                    &owner,
+                    unknown.id,
+                    unknown.operation_id,
+                    "missing-copy@test"
+                )
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .uncertain_account_draft(&owner, unknown.id, unknown.operation_id)
+                .await
+                .unwrap()
+        );
+        let response = client
+            .delete(format!("{base}/api/account/drafts/{}", unknown.id))
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"expectedRevision":null,"expectedOperationId":unknown.operation_id}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 409);
+        assert_eq!(
+            response.json::<Value>().await.unwrap()["code"],
+            "draftSaveUncertain"
+        );
+        assert_eq!(
+            store
+                .account_draft(&owner, unknown.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "uncertain"
+        );
         let other_mailbox = DraftSave {
             account_id: "different-mailbox",
             id: "different-mailbox-draft",
@@ -257,12 +353,77 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let response = client
         .delete(&roundtrip)
         .header("x-mailwoman-storage-authority", authority)
-        .json(&json!({"expectedRevision":saved_import["revision"]}))
+        // A separate read reconciled this exact operation after the user saw
+        // its original pending revision.
+        .json(&json!({"expectedRevision":null,"expectedOperationId":"save-imported-copy"}))
         .send()
         .await
         .unwrap();
     assert_eq!(response.status(), 200);
     assert!(mail.messages.lock().await.is_empty());
+
+    let ghost = format!("{base}/api/account/drafts/uncertain-discard");
+    mail.omit_next_append_uid();
+    let response = client
+        .put(&ghost)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"operationId":"accepted-but-unconfirmed","expectedRevision":null,"state":{
+            "version":1,"bodyFormat":"plain","subject":"Discard pending draft","bodyText":"Unsent reply"
+        }}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 409);
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "draftSaveUncertain"
+    );
+    let listed: Value = client
+        .get(format!("{base}/api/account/drafts"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pending = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "uncertain-discard")
+        .unwrap();
+    assert_eq!(pending["status"], "uncertain");
+    assert_eq!(pending["operationId"], "accepted-but-unconfirmed");
+    for (operation, expected) in [
+        (None, "draftSaveUncertain"),
+        (Some("other-operation"), "draftConflict"),
+    ] {
+        let response = client
+            .delete(&ghost)
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"expectedRevision":null,"expectedOperationId":operation}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 409);
+        assert_eq!(response.json::<Value>().await.unwrap()["code"], expected);
+        assert_eq!(mail.messages.lock().await.len(), 1);
+    }
+    let response = client
+        .delete(&ghost)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":pending["revision"],"expectedOperationId":pending["operationId"]}))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["deleted"], true);
+    assert!(mail.messages.lock().await.is_empty());
+    assert_eq!(client.get(&ghost).send().await.unwrap().status(), 404);
 
     // An APPEND acknowledged for the wrong mailbox epoch must not create
     // a local phantom. Recover the one real copy from synchronized Drafts.
@@ -749,6 +910,26 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
             assert_eq!(recovered["revision"], saved["revision"]);
             assert_eq!(recovered["state"], saved["state"]);
             assert_eq!(recovered["backingDraftPresent"], false);
+            let resolved: Value = client
+                .get(format!("{base}/api/account/drafts/resolve"))
+                .query(&[("emailId", saved["emailId"].as_str().unwrap())])
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert!(resolved["draft"].is_null());
+            let adopted = client
+                .post(format!("{base}/api/account/drafts/adopt"))
+                .header("x-mailwoman-storage-authority", authority)
+                .json(&json!({"emailId":saved["emailId"]}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(adopted.status(), 404);
             let replay = client
                 .put(&endpoint)
                 .header("x-mailwoman-storage-authority", authority)

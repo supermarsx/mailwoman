@@ -35,9 +35,9 @@ fn document(row: &AccountDraft, authority: &str, with_state: bool) -> Result<Val
     if with_state && !row.state.is_empty() {
         value["state"] = serde_json::from_slice(&row.state)
             .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"))?;
-        if row.status == "saved" {
-            value["operationId"] = json!(row.operation_id);
-        }
+    }
+    if row.status == "uncertain" || with_state && row.status == "saved" {
+        value["operationId"] = json!(row.operation_id);
     }
     Ok(value)
 }
@@ -104,7 +104,7 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 fn confirmed_backing_email(row: &AccountDraft) -> Option<&str> {
-    if row.status != "uncertain" && row.revision.is_some() {
+    if row.revision.is_some() {
         row.email_id.as_deref()
     } else {
         None
@@ -146,10 +146,9 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
             .collect::<Vec<_>>();
         state
             .store
-            .account_message_memberships(&session.account_id, &ids)
+            .account_draft_backing_flags(&session.account_id, &mailbox, &ids)
             .await
             .ok()
-            .map(|memberships| (mailbox, memberships))
     } else {
         None
     };
@@ -160,13 +159,13 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
             let mut item = document(row, &authority, false)?;
             // A missing or moved copy can clear an activity indicator without
             // discarding the logical editor state. An unresolved check leaves
-            // the indicator alone, as does a save whose outcome is uncertain.
+            // the indicator alone. During an uncertain save this only checks
+            // the prior confirmed copy, which the editor record still names.
             if let Some(id) = confirmed_backing_email(row)
-                && let Some((mailbox, memberships)) = &backing
-                && memberships.get(id).is_none_or(|(actual, flags)| {
-                    actual != mailbox
-                        || serde_json::from_str::<Vec<Flag>>(flags)
-                            .is_ok_and(|flags| !flags.contains(&Flag::Draft))
+                && let Some(memberships) = &backing
+                && memberships.get(id).is_none_or(|flags| {
+                    serde_json::from_str::<Vec<Flag>>(flags)
+                        .is_ok_and(|flags| !flags.contains(&Flag::Draft))
                 })
             {
                 item["backingDraftPresent"] = json!(false);
@@ -181,6 +180,38 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
 struct Resolve {
     email_id: String,
 }
+
+async fn live_backing(
+    state: &AppState,
+    draft: &AccountDraft,
+    lookup_email: &str,
+) -> Result<bool, Response> {
+    let Some(engine) = &state.engine else {
+        return Err(failure(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "upstreamDraftsUnavailable",
+        ));
+    };
+    let Some(email) = confirmed_backing_email(draft) else {
+        return Ok(false);
+    };
+    let unavailable = |_| failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable");
+    if !engine
+        .account_draft_backing_present(&draft.account_id, email)
+        .await
+        .map_err(unavailable)?
+    {
+        return Ok(false);
+    }
+    if email == lookup_email {
+        return Ok(true);
+    }
+    engine
+        .account_draft_backing_present(&draft.account_id, lookup_email)
+        .await
+        .map_err(unavailable)
+}
+
 async fn resolve(
     State(state): State<AppState>,
     Query(query): Query<Resolve>,
@@ -199,14 +230,17 @@ async fn resolve(
         .await
     {
         Ok(row) => {
-            let draft = match row
-                .as_ref()
-                .filter(|r| r.account_id == session.account_id)
-                .map(|r| document(r, &authority, true))
-                .transpose()
-            {
-                Ok(v) => v,
-                Err(e) => return e,
+            let draft = if let Some(row) = row.filter(|r| r.account_id == session.account_id) {
+                match live_backing(&state, &row, &query.email_id).await {
+                    Ok(true) => match document(&row, &authority, true) {
+                        Ok(v) => Some(v),
+                        Err(error) => return error,
+                    },
+                    Ok(false) => None,
+                    Err(error) => return error,
+                }
+            } else {
+                None
             };
             Json(json!({"accountId":session.account_id,"storageAuthority":authority,"draft":draft}))
                 .into_response()
@@ -232,6 +266,11 @@ async fn adopt(
         .await
     {
         Ok(Some(saved)) if saved.account_id == session.account_id => {
+            match live_backing(&state, &saved, &input.email_id).await {
+                Ok(true) => {}
+                Ok(false) => return failure(StatusCode::NOT_FOUND, "draftNotFound"),
+                Err(error) => return error,
+            }
             return match document(&saved, &authority, true) {
                 Ok(value) => Json(value).into_response(),
                 Err(e) => e,
@@ -322,9 +361,15 @@ async fn adopt(
         Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     }
 }
+#[derive(Deserialize)]
+struct DraftLoad {
+    reconcile: Option<bool>,
+}
+
 async fn load(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<DraftLoad>,
     headers: HeaderMap,
 ) -> Response {
     let (session, authority, owner) = match context(&state, &headers, false).await {
@@ -333,7 +378,11 @@ async fn load(
     };
     match state.store.account_draft(&owner, &id).await {
         Ok(Some(row)) if row.account_id == session.account_id => {
-            let recovered = recover_draft_save(&state, &owner, &row).await;
+            let recovered = if query.reconcile.unwrap_or(true) {
+                recover_draft_save(&state, &owner, &row).await
+            } else {
+                None
+            };
             if recovered.is_some() {
                 state.push.mailbox_changed(
                     &session.account_id,
@@ -847,7 +896,82 @@ async fn cleanup(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Discard {
     expected_revision: Option<String>,
+    expected_operation_id: Option<String>,
 }
+
+async fn reconcile_discard(
+    state: &AppState,
+    account: &str,
+    owner: &str,
+    id: &str,
+    revision: Option<&str>,
+    operation: &str,
+) -> Result<Option<String>, Response> {
+    let read = || async {
+        let row = state
+            .store
+            .account_draft(owner, id)
+            .await
+            .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"))?
+            .ok_or_else(|| failure(StatusCode::NOT_FOUND, "draftNotFound"))?;
+        if row.account_id != account || row.operation_id != operation {
+            return Err(failure(StatusCode::CONFLICT, "draftConflict"));
+        }
+        Ok(row)
+    };
+    let mut row = read().await?;
+    if row.status != "saved" && row.revision.as_deref() != revision {
+        return Err(failure(StatusCode::CONFLICT, "draftConflict"));
+    }
+    if row.status == "uncertain" && row.operation_message_id.is_none() {
+        // The atomic marker check races against reservation of APPEND. When
+        // cancellation wins, even an already-running PUT cannot append.
+        state
+            .store
+            .refuse_stale_account_draft_claim(owner, id, operation, chrono::Utc::now().timestamp())
+            .await
+            .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"))?;
+        row = read().await?;
+    }
+    if row.status == "uncertain" {
+        let Some(engine) = &state.engine else {
+            return Err(failure(StatusCode::CONFLICT, "draftSaveUncertain"));
+        };
+        let Some(marker) = row.operation_message_id.as_deref() else {
+            return Err(failure(StatusCode::CONFLICT, "draftSaveUncertain"));
+        };
+        if crate::engine_mode::ensure_account(engine, account)
+            .await
+            .is_err()
+        {
+            return Err(failure(StatusCode::CONFLICT, "draftSaveUncertain"));
+        }
+        let mailbox = engine
+            .account_draft_mailbox_id(account)
+            .await
+            .map_err(|_| failure(StatusCode::CONFLICT, "draftSaveUncertain"))?;
+        // A discard is allowed to wait for the real folder. In particular, a
+        // marker left in the message cache can outlive an upstream move.
+        engine
+            .refresh_mailbox(account, Some(&mailbox))
+            .await
+            .map_err(|_| failure(StatusCode::CONFLICT, "draftSaveUncertain"))?;
+        if !matches!(
+            state.store.draft_append_candidates(account, &mailbox, marker).await,
+            Ok(ids) if ids.len() == 1
+        ) {
+            return Err(failure(StatusCode::CONFLICT, "draftSaveUncertain"));
+        }
+        row = recover_draft_save(state, owner, &row)
+            .await
+            .ok_or_else(|| failure(StatusCode::CONFLICT, "draftSaveUncertain"))?;
+    }
+    if row.status == "uncertain" || row.account_id != account || row.operation_id != operation {
+        return Err(failure(StatusCode::CONFLICT, "draftSaveUncertain"));
+    }
+    Ok(row.revision)
+}
+
 async fn discard(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -858,13 +982,51 @@ async fn discard(
         Ok(v) => v,
         Err(e) => return e,
     };
-    let revision = request.expected_revision.as_deref();
-    let claim = || {
-        state
-            .store
-            .claim_account_draft_discard(&owner, &id, revision)
+    let operation = request.expected_operation_id.as_deref();
+    let claim = |revision| {
+        state.store.claim_account_draft_discard_checked(
+            &owner,
+            &id,
+            revision,
+            Some(&session.account_id),
+            operation,
+            chrono::Utc::now().timestamp(),
+        )
     };
-    let mut result = claim().await;
+    let initial_revision = request.expected_revision.as_deref();
+    let mut result = claim(initial_revision).await;
+    let mut recovered_revision = None;
+    if matches!(result, Ok(DraftDiscard::Uncertain | DraftDiscard::Conflict))
+        && let Some(operation) = operation
+    {
+        match reconcile_discard(
+            &state,
+            &session.account_id,
+            &owner,
+            &id,
+            initial_revision,
+            operation,
+        )
+        .await
+        {
+            Ok(revision) => {
+                recovered_revision = Some(revision);
+                result = claim(
+                    recovered_revision
+                        .as_ref()
+                        .and_then(|revision| revision.as_deref()),
+                )
+                .await;
+            }
+            Err(error) if error.status() == StatusCode::NOT_FOUND => {
+                result = Ok(DraftDiscard::Gone);
+            }
+            Err(error) => return error,
+        }
+    }
+    let revision = recovered_revision
+        .as_ref()
+        .map_or(initial_revision, |revision| revision.as_deref());
     if matches!(result, Ok(DraftDiscard::CleanupPending)) {
         // A replacement may have saved successfully while expunging its old
         // copy failed. Retry that cleanup before reserving the current copy.
@@ -903,7 +1065,7 @@ async fn discard(
                 return failure(StatusCode::CONFLICT, "draftCleanupPending");
             }
         }
-        result = claim().await;
+        result = claim(revision).await;
     }
     let row = match result {
         Ok(DraftDiscard::Gone) => {

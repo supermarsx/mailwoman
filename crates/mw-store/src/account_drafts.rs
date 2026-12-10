@@ -1,13 +1,15 @@
 //! Durable draft save claims. No operation may be replayed after uncertain APPEND.
 use crate::{
     Store, StoreError,
-    backend::{Row, q},
+    backend::{Dialect, Row, Tx, q},
     seal,
 };
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub const MAX_DRAFT_STATE: usize = 1024 * 1024;
 pub const MAX_ACCOUNT_DRAFTS: i64 = 100;
+const ABSENT_DISCARD_TTL_SECS: i64 = 120;
 
 pub struct DraftSave<'a> {
     pub owner: &'a str,
@@ -57,6 +59,84 @@ fn identifier(value: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
+
+#[derive(Deserialize, Serialize)]
+struct AbsentDiscard {
+    account: String,
+    draft: String,
+    operation: String,
+    expires: i64,
+}
+
+async fn lock_draft_owner(tx: &mut Tx, owner: &str) -> Result<(), StoreError> {
+    let lock = format!("draft-owner:{owner}");
+    q("INSERT INTO settings(key,value) VALUES(?1,'0') ON CONFLICT(key) DO NOTHING")
+        .bind(&lock)
+        .execute_tx(tx)
+        .await?;
+    q("UPDATE settings SET value=value WHERE key=?1")
+        .bind(&lock)
+        .execute_tx(tx)
+        .await?;
+    Ok(())
+}
+
+fn absent_discard_key(owner: &str) -> String {
+    format!("draft-absent-discard:{owner}")
+}
+
+async fn active_absent_discards(
+    tx: &mut Tx,
+    key: &str,
+    now: i64,
+) -> Result<Vec<AbsentDiscard>, StoreError> {
+    let rows = q("SELECT value FROM settings WHERE key=?1")
+        .bind(key)
+        .fetch_all_tx(tx)
+        .await?;
+    let Some(row) = rows.first() else {
+        return Ok(Vec::new());
+    };
+    let mut discards: Vec<AbsentDiscard> = serde_json::from_str(&row.get_string("value"))
+        .map_err(|_| StoreError::Corrupt("invalid draft discard fence state".into()))?;
+    discards.retain(|entry| entry.expires > now);
+    Ok(discards)
+}
+
+async fn reserve_absent_discard(
+    tx: &mut Tx,
+    owner: &str,
+    account: &str,
+    draft: &str,
+    operation: &str,
+    now: i64,
+) -> Result<bool, StoreError> {
+    let key = absent_discard_key(owner);
+    let mut pending = active_absent_discards(tx, &key, now).await?;
+    if pending.iter().any(|entry| {
+        entry.account == account && entry.draft == draft && entry.operation == operation
+    }) {
+        return Ok(true);
+    }
+    if pending.len() >= MAX_ACCOUNT_DRAFTS as usize {
+        return Ok(false);
+    }
+    pending.push(AbsentDiscard {
+        account: account.into(),
+        draft: draft.into(),
+        operation: operation.into(),
+        expires: now.saturating_add(ABSENT_DISCARD_TTL_SECS),
+    });
+    let value = serde_json::to_string(&pending)
+        .map_err(|_| StoreError::Corrupt("invalid draft discard fence state".into()))?;
+    q("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .bind(key)
+        .bind(value)
+        .execute_tx(tx)
+        .await?;
+    Ok(true)
+}
+
 fn fingerprint(input: &DraftSave<'_>) -> String {
     let mut hash = Sha256::new();
     for bytes in [
@@ -186,15 +266,7 @@ impl Store {
         let mut tx = self.backend.begin().await?;
         // Share the owner lock used by normal saves. A second adoption reuses
         // the first saved record, including edits made before this request.
-        let lock = format!("draft-owner:{owner}");
-        q("INSERT INTO settings(key,value) VALUES(?1,'0') ON CONFLICT(key) DO NOTHING")
-            .bind(&lock)
-            .execute_tx(&mut tx)
-            .await?;
-        q("UPDATE settings SET value=value WHERE key=?1")
-            .bind(&lock)
-            .execute_tx(&mut tx)
-            .await?;
+        lock_draft_owner(&mut tx, owner).await?;
         if let Some(row) = q("SELECT * FROM account_draft WHERE owner=?1 AND account_id=?2 AND (email_id=?3 OR cleanup_email_id=?3) AND request_hash<>'' ORDER BY CASE WHEN email_id=?3 THEN 0 ELSE 1 END,id LIMIT 1")
             .bind(owner).bind(&source.account_id).bind(&source.stable_id)
             .fetch_all_tx(&mut tx).await?.into_iter().next()
@@ -258,15 +330,19 @@ impl Store {
         }
         let hash = fingerprint(input);
         let mut tx = self.backend.begin().await?;
-        let lock = format!("draft-owner:{}", input.owner);
-        q("INSERT INTO settings(key,value) VALUES(?1,'0') ON CONFLICT(key) DO NOTHING")
-            .bind(&lock)
-            .execute_tx(&mut tx)
-            .await?;
-        q("UPDATE settings SET value=value WHERE key=?1")
-            .bind(&lock)
-            .execute_tx(&mut tx)
-            .await?;
+        lock_draft_owner(&mut tx, input.owner).await?;
+        if input.expected_revision.is_none()
+            && active_absent_discards(&mut tx, &absent_discard_key(input.owner), input.now)
+                .await?
+                .iter()
+                .any(|entry| {
+                    entry.account == input.account_id
+                        && entry.draft == input.id
+                        && entry.operation == input.operation_id
+                })
+        {
+            return Ok(DraftClaim::Conflict);
+        }
         let old = q("SELECT * FROM account_draft WHERE owner=?1 AND id=?2")
             .bind(input.owner)
             .bind(input.id)
@@ -354,6 +430,51 @@ impl Store {
         let rows = q("SELECT stable_id FROM messages WHERE account_id=?1 AND mailbox_id=?2 AND message_id=?3 LIMIT 2")
             .bind(account_id).bind(mailbox_id).bind(message_id).fetch_all(&self.backend).await?;
         Ok(rows.iter().map(|row| row.get_string("stable_id")).collect())
+    }
+
+    /// Fetch flags for the requested messages in the current upstream Drafts
+    /// mailbox epoch. A row from an old UIDVALIDITY is not a backing copy.
+    pub async fn account_draft_backing_flags(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        email_ids: &[String],
+    ) -> Result<std::collections::HashMap<String, String>, StoreError> {
+        if email_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        if email_ids.len() > MAX_ACCOUNT_DRAFTS as usize {
+            return Err(StoreError::Invalid("draft backing lookup exceeds limit"));
+        }
+        macro_rules! select_flags {
+            ($ids:literal) => {
+                concat!(
+                    "SELECT m.stable_id,m.flags_json FROM messages m
+                     JOIN mailboxes b ON b.id=m.mailbox_id AND b.account_id=m.account_id
+                     WHERE m.account_id=?1 AND m.mailbox_id=?2 AND m.uid>0 AND b.uidvalidity>0
+                       AND m.uidvalidity=b.uidvalidity AND m.stable_id IN (",
+                    $ids,
+                    ")"
+                )
+            };
+        }
+        let query = match self.backend.dialect() {
+            Dialect::Sqlite => select_flags!("SELECT value FROM json_each(?3)"),
+            Dialect::Postgres => {
+                select_flags!("SELECT jsonb_array_elements_text(CAST(?3 AS JSONB))")
+            }
+        };
+        let ids = serde_json::to_string(email_ids)
+            .map_err(|_| StoreError::Invalid("invalid draft backing lookup"))?;
+        Ok(q(query)
+            .bind(account_id)
+            .bind(mailbox_id)
+            .bind(ids)
+            .fetch_all(&self.backend)
+            .await?
+            .into_iter()
+            .map(|row| (row.get_string("stable_id"), row.get_string("flags_json")))
+            .collect())
     }
     /// Rebind temporary upload references to the confirmed message's owned parts.
     pub async fn rebind_account_draft_state(
@@ -454,7 +575,44 @@ impl Store {
         id: &str,
         revision: Option<&str>,
     ) -> Result<DraftDiscard, StoreError> {
+        self.claim_account_draft_discard_checked(owner, id, revision, None, None, 0)
+            .await
+    }
+
+    /// Also fence mutations by the originating mailbox and, when supplied, the
+    /// exact operation the editor confirmed for discard.
+    pub async fn claim_account_draft_discard_checked(
+        &self,
+        owner: &str,
+        id: &str,
+        revision: Option<&str>,
+        account_id: Option<&str>,
+        operation: Option<&str>,
+        now: i64,
+    ) -> Result<DraftDiscard, StoreError> {
+        if operation.is_some_and(|operation| !identifier(operation)) {
+            return Ok(DraftDiscard::Conflict);
+        }
+        let absent_fence = match (revision, account_id, operation) {
+            (None, Some(account), Some(operation)) => {
+                if owner.is_empty()
+                    || owner.len() > 256
+                    || account.is_empty()
+                    || account.len() > 512
+                    || !identifier(id)
+                {
+                    return Ok(DraftDiscard::Conflict);
+                }
+                Some((account, operation))
+            }
+            _ => None,
+        };
         let mut tx = self.backend.begin().await?;
+        if absent_fence.is_some() {
+            // Same lock order as PUT: the fence and first claim cannot pass
+            // one another between reading a missing row and writing it.
+            lock_draft_owner(&mut tx, owner).await?;
+        }
         q("UPDATE account_draft SET updated_at=updated_at WHERE owner=?1 AND id=?2")
             .bind(owner)
             .bind(id)
@@ -468,12 +626,21 @@ impl Store {
             .into_iter()
             .next();
         let Some(row) = row else {
+            if let Some((account, operation)) = absent_fence {
+                if !reserve_absent_discard(&mut tx, owner, account, id, operation, now).await? {
+                    return Ok(DraftDiscard::Uncertain);
+                }
+                tx.commit().await?;
+            }
             return Ok(DraftDiscard::Gone);
         };
         if row.get_string("request_hash").is_empty() {
             return Ok(DraftDiscard::Gone);
         }
-        if row.get_opt_string("revision").as_deref() != revision {
+        if row.get_opt_string("revision").as_deref() != revision
+            || account_id.is_some_and(|id| row.get_string("account_id") != id)
+            || operation.is_some_and(|id| row.get_string("operation_id") != id)
+        {
             return Ok(DraftDiscard::Conflict);
         }
         if matches!(
@@ -608,6 +775,27 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        assert_eq!(
+            store
+                .account_draft_backing_flags(&account_id, &mailbox_id, std::slice::from_ref(&id))
+                .await
+                .unwrap()
+                .get(&id)
+                .map(String::as_str),
+            Some(r#"["Draft"]"#)
+        );
+        q("UPDATE mailboxes SET uidvalidity=12 WHERE id=?1")
+            .bind(&mailbox_id)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        assert!(
+            store
+                .account_draft_backing_flags(&account_id, &mailbox_id, &[id])
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     fn input<'a>(owner: &'a str, op: &'a str, revision: Option<&'a str>) -> DraftSave<'a> {
@@ -622,6 +810,116 @@ mod tests {
             now: 1,
         }
     }
+    #[tokio::test]
+    async fn absent_discard_fences_only_the_exact_first_save_and_expires() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let draft = input("realm-one", "operation-delayed", None);
+        assert!(matches!(
+            store
+                .claim_account_draft_discard_checked(
+                    draft.owner,
+                    draft.id,
+                    None,
+                    Some(draft.account_id),
+                    Some(draft.operation_id),
+                    1,
+                )
+                .await
+                .unwrap(),
+            DraftDiscard::Gone
+        ));
+        assert!(
+            store
+                .account_draft(draft.owner, draft.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(
+            store.claim_account_draft(&draft).await.unwrap(),
+            DraftClaim::Conflict
+        ));
+        let expired = DraftSave {
+            now: 1 + ABSENT_DISCARD_TTL_SECS,
+            ..draft
+        };
+        assert!(matches!(
+            store.claim_account_draft(&expired).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+
+        let contested = input("another-realm", "operation-in-race", None);
+        let (save, discard) = tokio::join!(
+            store.claim_account_draft(&contested),
+            store.claim_account_draft_discard_checked(
+                contested.owner,
+                contested.id,
+                None,
+                Some(contested.account_id),
+                Some(contested.operation_id),
+                contested.now,
+            )
+        );
+        assert!(matches!(
+            (save.unwrap(), discard.unwrap()),
+            (DraftClaim::Claimed, DraftDiscard::Uncertain)
+                | (DraftClaim::Conflict, DraftDiscard::Gone)
+        ));
+    }
+
+    #[tokio::test]
+    async fn absent_discard_limits_unexpired_fences_per_owner() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        for index in 0..MAX_ACCOUNT_DRAFTS {
+            assert!(matches!(
+                store
+                    .claim_account_draft_discard_checked(
+                        "realm",
+                        &format!("draft-{index}"),
+                        None,
+                        Some("mailbox"),
+                        Some("operation"),
+                        1,
+                    )
+                    .await
+                    .unwrap(),
+                DraftDiscard::Gone
+            ));
+        }
+        assert!(matches!(
+            store
+                .claim_account_draft_discard_checked(
+                    "realm",
+                    "overflow",
+                    None,
+                    Some("mailbox"),
+                    Some("operation"),
+                    1,
+                )
+                .await
+                .unwrap(),
+            DraftDiscard::Uncertain
+        ));
+        assert!(matches!(
+            store
+                .claim_account_draft_discard_checked(
+                    "realm",
+                    "overflow",
+                    None,
+                    Some("mailbox"),
+                    Some("operation"),
+                    1 + ABSENT_DISCARD_TTL_SECS,
+                )
+                .await
+                .unwrap(),
+            DraftDiscard::Gone
+        ));
+    }
+
     #[tokio::test]
     async fn claims_are_atomic_realm_scoped_and_never_replay_uncertainty() {
         let store = Store::open_in_memory(crate::ServerKey::generate())
