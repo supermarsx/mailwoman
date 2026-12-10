@@ -211,3 +211,9 @@ admin-diagx-table-actions = 操作
 admin-diagx-check-pdfjs-viewer-assets = PDF ビューアーのファイル
 admin-diagx-check-pdfjs-viewer-assets-purpose = PDF ビューアーのファイルがすべてそろっていて、種類が正しく、このサーバーのビルドと一致しています。
 admin-diagx-check-pdfjs-viewer-assets-fix = Web ビルドを再デプロイするか、MW_WEB_DIR から pdfjs フォルダーを削除して、サーバーに組み込まれたコピーを使ってください。警告ではなく失敗になっている場合は、サーバーイメージを再ビルドしてください。
+
+admin-diagx-run-targeted = 選択したバックエンドをテスト
+admin-diagx-targeted-result = 個別バックエンドの結果
+admin-diagx-targeted-run-title = { $domain } のバックエンド { $backend } · { $date }
+admin-diagx-suite-backend = 個別バックエンド
+admin-diagx-no-enabled-targets = このドメインに有効な保存済みバックエンドはありません。

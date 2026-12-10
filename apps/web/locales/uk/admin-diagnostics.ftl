@@ -216,3 +216,9 @@ admin-diagx-probe-line = { $host } · доступний: { $reachable ->
     [none] {""}
    *[other] {" "}· { $error }
 }
+
+admin-diagx-run-targeted = Перевірити вибраний бекенд
+admin-diagx-targeted-result = Результат перевірки одного бекенду
+admin-diagx-targeted-run-title = Бекенд { $backend } у домені { $domain } · { $date }
+admin-diagx-suite-backend = Окремий бекенд
+admin-diagx-no-enabled-targets = Цей домен не має збережених і ввімкнених бекендів.

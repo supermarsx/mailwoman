@@ -23,9 +23,10 @@ import { hrefFor, sectionPath } from '../shell/router.ts';
 import { Icon } from '../../../components/Icon.tsx';
 import { toast } from '../../../components/toast/index.ts';
 import { clearAdminError, toastAdminError } from '../shell/requestErrorToast.ts';
+import { adminPageSnapshot } from '../shell/readSnapshots.ts';
 import { DeploymentSecurity } from '../DeploymentSecurity.tsx';
 import * as adminCss from '../admin.css.ts';
-import { httpDiagnosticsApi, type DiagnosticsApi, type Run } from './api.ts';
+import { httpDiagnosticsApi, type DiagnosticsApi, type History, type Run } from './api.ts';
 import { StatusChip, copyText } from './Card.tsx';
 import { BackendsTab, ConnectivityTools, ServerGroup, ToolsTab, checkTitle, duration, liveStatus, serverChecks } from './checks.tsx';
 import { CHECK_GROUPS, DIAG_TABS, cardStatus, countStatuses, diffRuns, latestRun, previousOf, tabOf, worst, type CardStatus, type CheckGroup, type DiagTab } from './model.ts';
@@ -35,38 +36,44 @@ import * as css from './diagnostics.css.ts';
 export type { DiagnosticsApi } from './api.ts';
 
 const when = (seconds: number): string => formatDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' });
+const DIAGNOSTICS_HISTORY = Symbol('diagnostics history');
+const runTitle = (run: Run): string => run.target
+  ? t('admin-diagx-targeted-run-title', { domain: run.target.domain, backend: run.target.backendId, date: when(run.startedAt) })
+  : t('admin-diagx-run-title', { date: when(run.startedAt), suite: run.suite === 'backends' ? 'backends' : 'server' });
 
 export function Diagnostics(props: { api?: DiagnosticsApi }): JSX.Element {
   const shell = useShell();
   const [ready, setReady] = createSignal(false);
   onMount(() => { void loadCatalog('admin-diagnostics').finally(() => setReady(true)); });
-  return <Show when={shell.router.route().rest[0] === 'security'} fallback={<Show when={ready()}><DiagnosticsTabs api={props.api ?? httpDiagnosticsApi} /></Show>}><DeploymentSecurity /></Show>;
+  return <Show when={shell.router.route().rest[0] === 'security'} fallback={<DiagnosticsTabs api={props.api ?? httpDiagnosticsApi} ready={ready()} />}><DeploymentSecurity /></Show>;
 }
 
-function DiagnosticsTabs(props: { api: DiagnosticsApi }): JSX.Element {
+function DiagnosticsTabs(props: { api: DiagnosticsApi; ready: boolean }): JSX.Element {
   const shell = useShell();
-  const store = createDiagnosticsStore(() => props.api);
+  const store = createDiagnosticsStore(() => props.api, adminPageSnapshot<History>(shell, DIAGNOSTICS_HISTORY));
   onCleanup(() => store.dispose());
   const tab = (): DiagTab => tabOf(shell.router.route().rest[0]);
-  const items = DIAG_TABS.map((id) => ({ id, label: t(`admin-diagx-tab-${id}`), path: id === 'overview' ? sectionPath('diagnostics') : sectionPath('diagnostics', [id]) }));
+  const items = createMemo(() => DIAG_TABS.map((id) => ({ id, label: t(`admin-diagx-tab-${id}`), path: id === 'overview' ? sectionPath('diagnostics') : sectionPath('diagnostics', [id]) })));
   return <section class={css.section} aria-label={t('admin-diag-title')}>
     <h2 class={adminCss.heading}>{t('admin-diag-title')}</h2>
-    <SectionTabs label={t('admin-diagx-tabs')} items={items} selected={tab()} navigate={(path) => void shell.router.navigate(path)} />
-    <Feedback kind="info" message={store.notice()} />
-    <Show when={store.unavailable()}><p class={css.intro}>{t('admin-diag-unavailable')}</p></Show>
-    <AdminSubtabPanel><div data-diag-tab={tab()}>
-      <Show when={tab() === 'overview'}><Overview store={store} /></Show>
-      <Show when={tab() === 'server'}><Tab intro={t('admin-diagx-tab-server-intro')}><ServerGroup store={store} group="server" /></Tab></Show>
-      <Show when={tab() === 'connectivity'}><Tab intro={t('admin-diagx-tab-connectivity-intro')}><ServerGroup store={store} group="connectivity" /><ConnectivityTools api={props.api} canDiscover={store.canRunBackends} /></Tab></Show>
-      <Show when={tab() === 'backends'}><Tab intro={t('admin-diagx-tab-backends-intro')}><BackendsTab store={store} api={props.api} /></Tab></Show>
-      <Show when={tab() === 'posture'}><Tab intro={t('admin-diagx-tab-posture-intro')}>
-        <div class={css.links}><a class="btn" href={hrefFor(sectionPath('diagnostics', ['security']))}>{t('admin-deployment-title')}</a></div>
-        <ServerGroup store={store} group="posture" />
-      </Tab></Show>
-      <Show when={tab() === 'tools'}><Tab intro={t('admin-diagx-tab-tools-intro')}><ToolsTab store={store} /></Tab></Show>
-      <Show when={tab() === 'history'}><Tab intro={t('admin-diagx-tab-history-intro')}><HistoryTab store={store} /></Tab></Show>
-      <Show when={tab() === 'report'}><Tab intro={t('admin-diag-redaction')}><ReportTab store={store} api={props.api} /></Tab></Show>
-    </div></AdminSubtabPanel>
+    <Show when={props.ready} fallback={<p role="status">{t('admin-shell-loading')}</p>}>
+      <SectionTabs label={t('admin-diagx-tabs')} items={items()} selected={tab()} navigate={(path) => void shell.router.navigate(path)} />
+      <Feedback kind="info" message={store.notice()} />
+      <Show when={store.unavailable()}><p class={css.intro}>{t('admin-diag-unavailable')}</p></Show>
+      <AdminSubtabPanel><div data-diag-tab={tab()}>
+        <Show when={tab() === 'overview'}><Overview store={store} /></Show>
+        <Show when={tab() === 'server'}><Tab intro={t('admin-diagx-tab-server-intro')}><ServerGroup store={store} group="server" /></Tab></Show>
+        <Show when={tab() === 'connectivity'}><Tab intro={t('admin-diagx-tab-connectivity-intro')}><ServerGroup store={store} group="connectivity" /><ConnectivityTools api={props.api} canDiscover={store.canRunBackends} /></Tab></Show>
+        <Show when={tab() === 'backends'}><Tab intro={t('admin-diagx-tab-backends-intro')}><BackendsTab store={store} api={props.api} /></Tab></Show>
+        <Show when={tab() === 'posture'}><Tab intro={t('admin-diagx-tab-posture-intro')}>
+          <div class={css.links}><a class="btn" href={hrefFor(sectionPath('diagnostics', ['security']))}>{t('admin-deployment-title')}</a></div>
+          <ServerGroup store={store} group="posture" />
+        </Tab></Show>
+        <Show when={tab() === 'tools'}><Tab intro={t('admin-diagx-tab-tools-intro')}><ToolsTab store={store} /></Tab></Show>
+        <Show when={tab() === 'history'}><Tab intro={t('admin-diagx-tab-history-intro')}><HistoryTab store={store} /></Tab></Show>
+        <Show when={tab() === 'report'}><Tab intro={t('admin-diag-redaction')}><ReportTab store={store} api={props.api} /></Tab></Show>
+      </div></AdminSubtabPanel>
+    </Show>
   </section>;
 }
 
@@ -83,7 +90,8 @@ function summarise(store: DiagnosticsStore): GroupSummary[] {
     if (group === 'backends') {
       const run = latestRun(runs, 'backends');
       const results = run?.results ?? [];
-      const statuses = store.running().has('backends') ? ['running' as const] : results.length ? results.map((c) => cardStatus(c.status)) : ['notRun' as const];
+      const runningAllBackends = store.running().has('backends') && !store.trigger()?.startsWith('backends:');
+      const statuses = runningAllBackends ? ['running' as const] : results.length ? results.map((c) => cardStatus(c.status)) : ['notRun' as const];
       return { group, statuses, attention: results.filter((c) => ['warn', 'fail', 'error'].includes(c.status)).map((c) => ({ title: c.domain ? t('admin-diagx-backend-title', { domain: c.domain, backend: c.backendId ?? '' }) : c.summary, status: cardStatus(c.status) })) };
     }
     const items = serverChecks(runs, group);
@@ -146,7 +154,9 @@ function HistoryTab(props: { store: DiagnosticsStore }): JSX.Element {
     <DataTable<Run> caption={t('admin-diag-history')} rows={props.store.runs()} rowKey={(entry) => entry.id} state={props.store.loading() && !props.store.loaded() ? 'loading' : 'ready'} emptyText={t('admin-diag-empty')}
       columns={[
         { id: 'started', header: t('admin-diag-started'), cell: (entry) => <time dateTime={new Date(entry.startedAt * 1000).toISOString()}>{when(entry.startedAt)}</time> },
-        { id: 'suite', header: t('admin-diag-suite'), cell: (entry) => t(`admin-diagx-suite-${entry.suite === 'backends' ? 'backends' : 'server'}`) },
+        { id: 'suite', header: t('admin-diag-suite'), cell: (entry) => entry.suite === 'backend'
+          ? t('admin-diagx-suite-backend')
+          : t(`admin-diagx-suite-${entry.suite === 'backends' ? 'backends' : 'server'}`) },
         { id: 'status', header: t('admin-diag-status'), cell: (entry) => <StatusChip status={cardStatus(entry.status)} /> },
         { id: 'checks', header: t('admin-diag-checks'), cell: (entry) => entry.results.length },
         { id: 'failed', header: t('admin-diag-failed'), cell: (entry) => entry.results.filter((check) => check.status === 'fail').length },
@@ -155,7 +165,7 @@ function HistoryTab(props: { store: DiagnosticsStore }): JSX.Element {
     />
     <Show when={props.store.cursor()}><div class={css.toolbar}><button class="btn" type="button" disabled={props.store.loading()} onClick={() => void props.store.more()}>{t('admin-diag-more')}</button></div></Show>
     <Show when={selected()}>{(run) => <section class={adminCss.card} aria-labelledby="diag-run-detail" data-run={run().id}>
-      <div class={css.cardHead}><div class={css.cardTitles}><h3 id="diag-run-detail" class={css.cardTitle}>{t('admin-diagx-run-title', { date: when(run().startedAt), suite: run().suite === 'backends' ? 'backends' : 'server' })}</h3></div><StatusChip status={cardStatus(run().status)} /></div>
+      <div class={css.cardHead}><div class={css.cardTitles}><h3 id="diag-run-detail" class={css.cardTitle}>{runTitle(run())}</h3></div><StatusChip status={cardStatus(run().status)} /></div>
       <section class={css.group} aria-labelledby="diag-run-changes">
         <h4 id="diag-run-changes" class={css.sectionTitle}>{t('admin-diagx-changes')}</h4>
         <Show when={changes()} fallback={<p class={css.intro}>{t('admin-diagx-changes-first')}</p>}>{(c) =>
@@ -212,7 +222,7 @@ function ReportTab(props: { store: DiagnosticsStore; api: DiagnosticsApi }): JSX
       <div class={css.filters}>
         <label>{t('admin-diagx-report-run')}<select value={selected()?.id ?? ''} onChange={(e) => { setRunId(e.currentTarget.value); setPreview(undefined); }}>
           <Show when={!props.store.runs().length}><option value="">{t('admin-diagx-none')}</option></Show>
-          <For each={props.store.runs()}>{(r) => <option value={r.id}>{t('admin-diagx-run-title', { date: when(r.startedAt), suite: r.suite === 'backends' ? 'backends' : 'server' })}</option>}</For>
+          <For each={props.store.runs()}>{(r) => <option value={r.id}>{runTitle(r)}</option>}</For>
         </select></label>
       </div>
       <label class={adminCss.note}><input type="checkbox" checked={omitDomains()} onChange={(e) => { setOmitDomains(e.currentTarget.checked); setPreview(undefined); }} /> {t('admin-diag-omit-domains')}</label>

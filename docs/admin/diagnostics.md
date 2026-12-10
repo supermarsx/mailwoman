@@ -11,7 +11,7 @@ screen: true
 ## Before you start
 
 - Reading results needs the `diagnostics.read` permission, and running checks needs `diagnostics.run`. Both must not be limited to some domains.
-- **Mail backends** checks also need the permission to change domain connections (`domains.upstream_write`). Without it they are skipped, and **Run all checks** runs the server checks only.
+- **Mail backends** checks also need the permission to change domain connections (`domains.upstream_write`). Without it **Run all checks** runs the server checks only. The domain picker uses the domain list, which needs `domains.read`.
 - An administrator session can start a limited number of runs: the burst is 10 runs and the session regains 10 runs per minute. Starting a check that is already running returns that run instead of counting again. The limits are the settings in the table under [Options](#options).
 
 ## Run all checks
@@ -28,7 +28,7 @@ Open a group tile, or one of the tabs, to run only that part.
 1. **Overview**: the latest result of every check.
 2. **Server**: the database and the server key.
 3. **Connectivity**: the public name and port, backend ports, and the private-address rule, plus the domain tools.
-4. **Mail backends**: a handshake with every saved mail, submission, rules and DAV endpoint.
+4. **Mail backends**: a handshake with one selected endpoint or with every saved mail, submission, rules and DAV endpoint.
 5. **Security posture**: sign-in and session protections.
 6. **Tools**: links to other places that check the service.
 7. **History**: saved runs.
@@ -64,7 +64,11 @@ The **Connectivity** tab also has **Domain tools** for one saved domain: **DNS r
 
 ### Mail backends
 
-A connection and security handshake with every saved mail, submission, rules and DAV endpoint, including backends that are not the preferred one. No credentials are sent. Disabled entries are reported as skipped. The tab also shows, for each domain, whether it may switch to another backend when the first cannot be reached (**Failover**). If the list of saved backends cannot be read, the card says so and asks you to save the domain's connections again.
+Choose a **Domain** and **Backend**, then choose **Test selected backend** to test one saved connection. **Run again** in a backend result tests that same endpoint. The **Specific backend result** appears on the tab, and **History** records the domain and backend of that run.
+
+**Check all saved backends** connects to every saved mail, submission, rules and DAV endpoint, including secondary backends. Disabled entries are reported as skipped. Both kinds of run test connectivity and the protocol handshake without sending credentials. The tab also shows the **Failover** setting for each domain.
+
+For EWS, the check makes an HTTPS request to the saved endpoint using its configured trust roots and outbound route. The result can show an HTTP authentication challenge or an endpoint error. To verify credentials and mailbox access, sign in with an account on that domain.
 
 These checks run as one job with at most 128 checks, four connections at a time, 15 seconds for each check including its time in the queue, and 60 seconds for the whole run. A run that exceeds the inventory limit says **The inventory exceeded the bounded check budget. This run is partial.** **Cancel checks** stops queued and running work; a cancelled run is saved as a warning. Only the administrator session that started a job can poll or cancel it, and a running job is forgotten after 30 minutes or when the server restarts (the saved report stays in **History**).
 

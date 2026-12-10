@@ -230,6 +230,7 @@ async fn server_suite(
     let run = DiagnosticRun {
         id,
         suite: "server".into(),
+        target: None,
         started_at: started,
         finished_at: chrono::Utc::now().timestamp(),
         status: status.into(),
@@ -248,6 +249,12 @@ struct HistoryInput {
     cursor: Option<String>,
 }
 async fn prune_history(store: &mw_store::Store) -> Result<(), mw_store::StoreError> {
+    store
+        .prune_diagnostic_runs(history_cutoff(store).await?)
+        .await
+}
+
+async fn history_cutoff(store: &mw_store::Store) -> Result<i64, mw_store::StoreError> {
     let subject = mw_store::settings_policy::SettingSubject {
         personal_owner: None,
         account_id: "",
@@ -260,9 +267,7 @@ async fn prune_history(store: &mw_store::Store) -> Result<(), mw_store::StoreErr
             .and_then(|v| v.value.as_i64())
             .unwrap_or(180)
             .clamp(1, 365);
-    store
-        .prune_diagnostic_runs(chrono::Utc::now().timestamp() - days * 86400)
-        .await
+    Ok(chrono::Utc::now().timestamp() - days * 86400)
 }
 async fn history(
     State(state): State<AppState>,
@@ -270,7 +275,6 @@ async fn history(
     Query(input): Query<HistoryInput>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::DiagnosticsRead)?;
-    prune_history(&state.store).await?;
     let cursor = input
         .cursor
         .as_deref()
@@ -291,7 +295,11 @@ async fn history(
             Ok((time, id))
         })
         .transpose()?;
-    let mut runs = state.store.diagnostic_runs(cursor, 51).await?;
+    let cutoff = history_cutoff(&state.store).await?;
+    let mut runs = state
+        .store
+        .diagnostic_runs_since(cursor, 51, cutoff)
+        .await?;
     let more = runs.len() > 50;
     runs.truncate(50);
     let next = if more {

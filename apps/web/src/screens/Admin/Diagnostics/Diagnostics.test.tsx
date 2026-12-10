@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { fireEvent, screen, waitFor, within } from '@solidjs/testing-library';
+import { createSignal, Show } from 'solid-js';
+import { forgetAdminSession, markAdminSessionActive } from '../../../api/adminSession.ts';
 import { Diagnostics } from './index.tsx';
 import type { Check, DiagnosticsApi, Job, Run } from './api.ts';
 import { cardStatus, diffRuns, groupOf, latestChecks, previousOf, tabOf, worst } from './model.ts';
 import { renderInShell } from '../shell/testkit.tsx';
 import { expectNoAxeViolations } from '../shell/uxTestkit.ts';
 import type { AdminRoute } from '../shell/router.ts';
+import { AdminProblemError } from '../shell/adminApi.ts';
 
 const check = (id: string, status: string, extra: Partial<Check> = {}): Check => ({ id, status, durationMs: 0, durationUs: 420, summary: `${id} summary`, ...extra });
 const serverRun = (id: string, startedAt: number, results: Check[]): Run => ({ id, suite: 'server', startedAt, status: results.some((c) => c.status === 'fail') ? 'fail' : 'pass', results });
@@ -172,6 +174,56 @@ describe('diagnostics screen', () => {
     expect(card('b.test · smtp')).toBeInTheDocument();
   });
 
+  it('tests a saved backend on its own and keeps the full run and targeted history distinct', async () => {
+    const [route, setRoute] = createSignal<AdminRoute>({ section: 'diagnostics', rest: ['backends'] });
+    const full: Run = { id: 'full', suite: 'backends', startedAt: 90, status: 'pass', results: [BACKEND] };
+    const target = { domain: 'a.test', backendId: 'secondary' };
+    const single: Run = {
+      id: 'targeted', suite: 'backend', target, startedAt: 200, status: 'pass',
+      results: [check('a.test:secondary', 'pass', { ...target, protocol: 'pop3' })],
+    };
+    const start = vi.fn<NonNullable<DiagnosticsApi['start']>>()
+      .mockResolvedValueOnce({ run: single, total: 1, completed: 1, limited: false, historySaved: true })
+      .mockResolvedValueOnce({ run: full, total: 1, completed: 1, limited: false, historySaved: true });
+    const targets = vi.fn(async () => [
+      { ...target, protocol: 'pop3', enabled: true },
+      { ...target, backendId: 'disabled', protocol: 'smtp', enabled: false },
+    ]);
+    renderInShell(() => <Diagnostics api={api({
+      start, targets,
+      domains: async () => [{ name: 'a.test', enabled: true, failover: false, backends: 2 }],
+      catalogue: async () => ({ canRunBackends: true, canTargetBackend: true, suites: [] }),
+    }, [full, SERVER])} />, { route });
+
+    const controls = await screen.findByRole('region', { name: 'Test selected backend' });
+    const testBackend = within(controls).getByRole('button', { name: 'Test selected backend' });
+    expect(testBackend).toBeDisabled();
+    expect(start).not.toHaveBeenCalled();
+    const domainChoice = within(controls).getByLabelText('Domain');
+    await within(domainChoice).findByRole('option', { name: 'a.test' });
+    fireEvent.change(domainChoice, { target: { value: 'a.test' } });
+    const backendChoice = within(controls).getByLabelText('Backend');
+    await within(backendChoice).findByRole('option', { name: 'secondary · POP3' });
+    expect(within(backendChoice).getByRole('option', { name: 'disabled · SMTP' })).toBeDisabled();
+    expect(targets).toHaveBeenCalledWith('a.test');
+    fireEvent.change(backendChoice, { target: { value: 'secondary' } });
+    fireEvent.click(testBackend);
+    expect(start).toHaveBeenNthCalledWith(1, target);
+    const targeted = await screen.findByRole('table', { name: 'Specific backend result' });
+    expect(within(targeted).getByRole('row', { name: 'a.test · secondary' })).toBeInTheDocument();
+    expect(card('a.test · imap')).toBeInTheDocument();
+
+    const all = screen.getByRole('button', { name: 'Check all saved backends' });
+    await waitFor(() => expect(all).toBeEnabled());
+    fireEvent.click(all);
+    await waitFor(() => expect(start.mock.calls[1]).toEqual([]));
+    setRoute({ section: 'diagnostics', rest: ['history'] });
+    const saved = await screen.findByRole('table', { name: 'Previous runs' });
+    const targetedHistory = within(saved).getByRole('row', { name: /Specific backend/ });
+    fireEvent.click(within(targetedHistory).getByRole('button', { name: /^View run from / }));
+    expect(screen.getByRole('heading', { name: /Backend secondary on a.test/ })).toBeInTheDocument();
+  });
+
   it('runs the DNS tool for a saved domain in its card', async () => {
     const dns = vi.fn(async () => ({ domain: 'a.test', mx: { records: [{ preference: 10, host: 'mx.a.test' }], error: null }, spf: { present: true, records: ['v=spf1 -all'], error: null }, dmarc: { present: false, records: [], error: null }, srv: [] }));
     renderInShell(() => <Diagnostics api={api({ dns, domains: async () => [{ name: 'a.test', enabled: true, failover: false, backends: 1 }] })} />, { route: at(['connectivity']) });
@@ -223,5 +275,47 @@ describe('diagnostics screen', () => {
     setRoute({ section: 'diagnostics', rest: ['posture'] });
     expect(await screen.findByRole('row', { name: 'HSTS' })).toBeInTheDocument();
     expect(a.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('hydrates a revisited page while history refreshes and evicts it on access refusal', async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const pending = new Promise<never>((_, reject) => { refuse = reject; });
+    const history = vi.fn<DiagnosticsApi['history']>()
+      .mockResolvedValueOnce({ kind: 'ok', etag: null, data: { runs: [SERVER], nextCursor: null } })
+      .mockReturnValueOnce(pending);
+    const [opened, setOpened] = createSignal(true);
+    const source = api({ history });
+    renderInShell(() => <Show when={opened()}><Diagnostics api={source} /></Show>, { route: at(['server']) });
+    const status = () => within(card('Database connection')).getByTestId('diag-status');
+    await vi.waitFor(() => expect(status()).toHaveTextContent('OK'));
+
+    setOpened(false);
+    setOpened(true);
+    await screen.findByRole('row', { name: 'Database connection' });
+    expect(history).toHaveBeenCalledTimes(2);
+    expect(status()).toHaveTextContent('OK');
+
+    refuse(new AdminProblemError(403, {}, null));
+    await vi.waitFor(() => expect(status()).toHaveTextContent('Not run'));
+  });
+
+  it('keeps diagnostic history within the sign-in that read it', async () => {
+    const history = vi.fn<DiagnosticsApi['history']>()
+      .mockResolvedValueOnce({ kind: 'ok', etag: null, data: { runs: [SERVER], nextCursor: null } })
+      .mockReturnValueOnce(new Promise<never>(() => undefined));
+    const [opened, setOpened] = createSignal(true);
+    const source = api({ history });
+    const status = () => within(card('Database connection')).getByTestId('diag-status');
+    markAdminSessionActive();
+    try {
+      renderInShell(() => <Show when={opened()}><Diagnostics api={source} /></Show>, { route: at(['server']) });
+      await vi.waitFor(() => expect(status()).toHaveTextContent('OK'));
+      setOpened(false);
+      markAdminSessionActive();
+      setOpened(true);
+      await screen.findByRole('row', { name: 'Database connection' });
+      expect(status()).toHaveTextContent('Not run');
+      expect(history).toHaveBeenCalledTimes(2);
+    } finally { forgetAdminSession(); }
   });
 });

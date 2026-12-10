@@ -4,6 +4,7 @@
 //   POST {console}/diag/run         the server suite (database, network, posture)
 //   GET  {console}/diag/runs        saved history, newest first, cursor paged
 //   GET  {console}/diag/catalogue   suites, limits, canRunBackends
+//   GET  {console}/diag/targets     saved backend IDs for a domain
 //   POST {console}/diag/jobs        the saved-backends job (202, then polled)
 //   GET  {console}/diag/jobs/{id}   the job snapshot
 //   POST {console}/diag/jobs/{id}/cancel
@@ -33,11 +34,14 @@ export interface Check {
   termination?: string;
   omitted?: number;
 }
-export interface Run { id: string; suite: string; startedAt: number; finishedAt?: number; status: string; results: Check[]; triggeredBy?: string }
+export interface BackendTarget { domain: string; backendId: string }
+export interface SavedBackendTarget extends BackendTarget { protocol: string; enabled: boolean }
+export interface Run { id: string; suite: string; startedAt: number; finishedAt?: number; status: string; results: Check[]; triggeredBy?: string; target?: BackendTarget }
 export interface History { runs: Run[]; nextCursor: string | null }
 export interface Job { run: Run; total: number; completed: number; limited: boolean; historySaved: boolean; auditSaved?: boolean; termination?: string }
 export interface Catalogue {
   canRunBackends?: boolean;
+  canTargetBackend?: boolean;
   limits?: { concurrency: number; checks: number; runSeconds: number; checkSeconds: number };
   suites: { id: string; supported: boolean; description?: string; reason?: string }[];
 }
@@ -48,11 +52,12 @@ export interface DetectResult { name: string; source: string; requiresOAuth: boo
 export interface DiagnosticsApi {
   history: (cursor?: string) => Promise<AdminReadResult<History>>;
   run: () => Promise<ServerRunResult>;
-  start?: () => Promise<Job>;
+  start?: (target?: BackendTarget) => Promise<Job>;
   job?: (id: string) => Promise<Job>;
   cancel?: (id: string) => Promise<unknown>;
   report?: (options?: ReportOptions) => Promise<unknown>;
   catalogue?: () => Promise<Catalogue>;
+  targets?: (domain: string) => Promise<SavedBackendTarget[]>;
   /** Saved domain names, for the per-domain tools. */
   domains?: () => Promise<{ name: string; enabled: boolean; failover: boolean; backends: number }[]>;
   probe?: (domain: string) => Promise<ProbeReport>;
@@ -64,7 +69,9 @@ export const httpDiagnosticsApi: DiagnosticsApi = {
   history: (cursor) => adminRead<History>(`/diag/runs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   run: async () => (await adminRequest<ServerRunResult>('/diag/run', { method: 'POST', body: { suite: 'server' } })).data,
   // The server answers the session's running job for a repeat (t104), so a resend is safe.
-  start: async () => (await adminRequest<Job>('/diag/jobs', { method: 'POST', body: { suite: 'backends' }, idempotent: true })).data,
+  start: async (target) => (await adminRequest<Job>('/diag/jobs', {
+    method: 'POST', body: { suite: 'backends', ...target }, idempotent: true,
+  })).data,
   job: async (id) => (await adminRequest<Job>(`/diag/jobs/${encodeURIComponent(id)}`)).data,
   cancel: async (id) => adminRequest(`/diag/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: {} }),
   report: async (options) => {
@@ -75,6 +82,7 @@ export const httpDiagnosticsApi: DiagnosticsApi = {
     return (await adminRequest<unknown>(`/diag/report${suffix ? `?${suffix}` : ''}`)).data;
   },
   catalogue: async () => (await adminRequest<Catalogue>('/diag/catalogue')).data,
+  targets: async (domain) => (await adminRequest<{ targets: SavedBackendTarget[] }>(`/diag/targets?domain=${encodeURIComponent(domain)}`)).data.targets,
   domains: async () => (await domainsApi.list()).map((d) => ({
     name: d.name,
     enabled: d.enabled,

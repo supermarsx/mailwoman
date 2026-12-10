@@ -2,7 +2,9 @@
 use super::*;
 use crate::domain_selection::{Backend, BackendConfig, Protocol, ServiceRole};
 use axum::extract::Path;
+use mw_store::diagnostics::DiagnosticRunTarget;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -16,6 +18,7 @@ const MAX_JOBS: usize = 64;
 static PROBES: OnceLock<Arc<Semaphore>> = OnceLock::new();
 struct Job {
     owner: String,
+    target: Option<DiagnosticRunTarget>,
     created: Instant,
     cancelled: AtomicBool,
     wake: Notify,
@@ -42,6 +45,12 @@ pub(super) fn register(r: &mut impl AdminRegistrar) {
     );
     r.admin_endpoint(
         Method::GET,
+        "/diag/targets",
+        Capability::DiagnosticsRead,
+        targets,
+    );
+    r.admin_endpoint(
+        Method::GET,
         "/diag/jobs/{id}",
         Capability::DiagnosticsRead,
         poll,
@@ -59,21 +68,40 @@ pub(super) fn register(r: &mut impl AdminRegistrar) {
         report,
     );
 }
-/// The snapshot of a backends job `owner` has running, if any.
-fn running_for(owner: &str) -> Option<Value> {
-    let all = jobs().lock().unwrap_or_else(|e| e.into_inner());
-    all.values()
-        .filter(|j| j.owner == owner && j.created.elapsed() < Duration::from_secs(1800))
-        .map(|j| j.snapshot.lock().unwrap_or_else(|e| e.into_inner()).clone())
-        .find(|v| v["run"]["status"] == "running" && v["run"]["suite"] == "backends")
+/// Only an identical selection in this session can join an existing job.
+fn running_for(
+    all: &HashMap<String, Arc<Job>>,
+    owner: &str,
+    target: Option<&DiagnosticRunTarget>,
+) -> Result<Option<Value>, AdminApiError> {
+    for job in all
+        .values()
+        .filter(|job| job.owner == owner && job.created.elapsed() < Duration::from_secs(1800))
+    {
+        let snapshot = job.snapshot.lock().unwrap_or_else(|e| e.into_inner());
+        if snapshot["run"]["status"] != "running" {
+            continue;
+        }
+        if job.target.as_ref() != target {
+            return Err(AdminApiError::conflict(
+                "diagnostics_busy",
+                "A different saved-backend diagnostic is running in this session.",
+            ));
+        }
+        let mut snapshot = snapshot.clone();
+        snapshot["deduplicated"] = json!(true);
+        return Ok(Some(snapshot));
+    }
+    Ok(None)
 }
 fn response(value: Value) -> Response {
     ([(header::CACHE_CONTROL, "private, no-store")], Json(value)).into_response()
 }
 async fn catalogue(ctx: AdminCtx) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::DiagnosticsRead)?;
+    let can_write = ctx.has_unscoped(Capability::DomainsUpstreamWrite);
     Ok(response(
-        json!({"canRunBackends":ctx.require_unscoped(Capability::DomainsUpstreamWrite).is_ok(),"suites":[{"id":"server","supported":true,"description":"Database, migrations, encryption and default egress policy"},{"id":"backends","supported":true,"description":"Every saved mail/submission/rules backend and DAV URL, including non-selected priorities; no credentials sent"},{"id":"services","supported":false,"reason":"Arbitrary local services, pipes and provider-authenticated operations have no safe diagnostic adapter yet"}],"limits":{"concurrency":4,"checks":MAX_CHECKS,"runSeconds":60,"checkSeconds":15}}),
+        json!({"canRunBackends":can_write,"canTargetBackend":can_write && ctx.has_unscoped(Capability::DiagnosticsRun),"suites":[{"id":"server","supported":true,"description":"Database, migrations, encryption and default egress policy"},{"id":"backends","supported":true,"description":"Every saved mail/submission/rules backend and DAV URL, including non-selected priorities; no credentials sent"},{"id":"services","supported":false,"reason":"Arbitrary local services, pipes and provider-authenticated operations have no safe diagnostic adapter yet"}],"limits":{"concurrency":4,"checks":MAX_CHECKS,"runSeconds":60,"checkSeconds":15}}),
     ))
 }
 fn owned(id: &str, ctx: &AdminCtx) -> Result<Arc<Job>, AdminApiError> {
@@ -108,6 +136,7 @@ async fn cancel(ctx: AdminCtx, Path(id): Path<String>) -> Result<Response, Admin
 struct Target {
     domain: String,
     revision: i64,
+    fingerprint: [u8; 32],
     id: String,
     protocol: String,
     enabled: bool,
@@ -177,6 +206,7 @@ fn configured(row: &mw_store::DomainConfigRow) -> Result<Vec<Target>, String> {
         }
         result
     };
+    let fingerprint: [u8; 32] = Sha256::digest(row.upstream_json.as_bytes()).into();
     let mut targets: Vec<Target> = backends
         .into_iter()
         .map(|mut backend| {
@@ -184,6 +214,7 @@ fn configured(row: &mw_store::DomainConfigRow) -> Result<Vec<Target>, String> {
             Target {
                 domain: row.name.clone(),
                 revision: row.updated_at,
+                fingerprint,
                 id: backend.id.clone(),
                 protocol: serde_json::to_value(backend.protocol)
                     .unwrap()
@@ -202,6 +233,7 @@ fn configured(row: &mw_store::DomainConfigRow) -> Result<Vec<Target>, String> {
                 targets.push(Target {
                     domain: row.name.clone(),
                     revision: row.updated_at,
+                    fingerprint,
                     id: protocol.into(),
                     protocol: protocol.into(),
                     enabled: row.enabled,
@@ -213,6 +245,53 @@ fn configured(row: &mw_store::DomainConfigRow) -> Result<Vec<Target>, String> {
     }
     Ok(targets)
 }
+
+fn domain_name(raw: &str) -> Result<String, AdminApiError> {
+    crate::domain_config::normalize_domain(raw)
+        .map_err(|_| AdminApiError::invalid("invalid_domain", "Choose a saved domain.", "/domain"))
+}
+
+async fn saved_targets(state: &AppState, domain: &str) -> Result<Vec<Target>, AdminApiError> {
+    let row = state
+        .store
+        .get_domain_config(domain)
+        .await?
+        .ok_or_else(|| AdminApiError::not_found("Saved domain not found."))?;
+    configured(&row).map_err(|_| {
+        AdminApiError::conflict(
+            "invalid_saved_backends",
+            "Saved backend configuration is invalid.",
+        )
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TargetQuery {
+    domain: String,
+}
+
+async fn targets(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(input): Query<TargetQuery>,
+) -> Result<Response, AdminApiError> {
+    ctx.require_unscoped(Capability::DiagnosticsRead)?;
+    ctx.require_unscoped(Capability::DiagnosticsRun)?;
+    ctx.require_unscoped(Capability::DomainsUpstreamWrite)?;
+    let domain = domain_name(&input.domain)?;
+    let inventory = saved_targets(&state, &domain).await?;
+    let mut count = HashMap::new();
+    for target in &inventory {
+        *count.entry(target.id.as_str()).or_insert(0) += 1;
+    }
+    let targets = inventory
+        .iter()
+        .filter(|target| count[target.id.as_str()] == 1)
+        .map(|target| json!({"domain":domain,"backendId":target.id,"protocol":target.protocol,"enabled":target.enabled}))
+        .collect::<Vec<_>>();
+    Ok(response(json!({"targets":targets})))
+}
 /// A backend row. `elapsed` is `None` for a check that never ran: `durationUs`
 /// is then null, so the console shows no time rather than a measured zero.
 fn item(target: &Target, status: &str, elapsed: Option<Duration>, summary: &str) -> Value {
@@ -220,10 +299,65 @@ fn item(target: &Target, status: &str, elapsed: Option<Duration>, summary: &str)
     let us = elapsed.map(|d| d.as_micros().min(u64::MAX as u128) as u64);
     json!({"id":format!("{}:{}",target.domain,target.id),"domain":target.domain,"backendId":target.id,"revision":target.revision,"category":"backend","protocol":target.protocol,"status":status,"durationMs":ms,"durationUs":us,"summary":summary,"fixId":"saved-backend-connection"})
 }
+fn append_target(target: Target, targets: &mut Vec<Target>, results: &mut Vec<Value>) {
+    if target.enabled {
+        targets.push(target);
+    } else {
+        results.push(item(
+            &target,
+            "skipped",
+            None,
+            "Disabled domain or backend; no connection attempted",
+        ));
+    }
+}
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StartInput {
     suite: String,
+    domain: Option<String>,
+    backend_id: Option<String>,
+}
+
+fn selection(input: StartInput) -> Result<Option<DiagnosticRunTarget>, AdminApiError> {
+    match (input.domain, input.backend_id) {
+        (None, None) => Ok(None),
+        (Some(domain), Some(id))
+            if (1..=64).contains(&id.len())
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) =>
+        {
+            Ok(Some(DiagnosticRunTarget {
+                domain: domain_name(&domain)?,
+                backend_id: id,
+            }))
+        }
+        (None, Some(_)) => Err(AdminApiError::invalid(
+            "invalid_backend_target",
+            "Choose the domain of the saved backend.",
+            "/domain",
+        )),
+        _ => Err(AdminApiError::invalid(
+            "invalid_backend_target",
+            "Choose a saved backend for the selected domain.",
+            "/backendId",
+        )),
+    }
+}
+
+fn select_backend(inventory: Vec<Target>, id: &str) -> Result<Target, AdminApiError> {
+    let mut matching = inventory.into_iter().filter(|target| target.id == id);
+    let target = matching.next().ok_or_else(|| {
+        AdminApiError::not_found("Saved backend not found in the selected domain.")
+    })?;
+    if matching.next().is_some() {
+        return Err(AdminApiError::conflict(
+            "ambiguous_backend",
+            "More than one saved backend uses this ID. Give the saved backends distinct IDs.",
+        ));
+    }
+    Ok(target)
 }
 async fn start(
     State(state): State<AppState>,
@@ -239,28 +373,46 @@ async fn start(
             "/suite",
         ));
     }
-    // t104: the same session's backends job is still running, so this is the
-    // same request again (a double click, a second tab, a retry after a slow
-    // answer): answer that job instead of refusing or starting a second one.
-    if let Some(snapshot) = running_for(&ctx.session_hash) {
-        let mut value = snapshot;
-        value["deduplicated"] = json!(true);
+    let selected = selection(input)?;
+    let active = running_for(
+        &jobs().lock().unwrap_or_else(|e| e.into_inner()),
+        &ctx.session_hash,
+        selected.as_ref(),
+    )?;
+    if let Some(value) = active {
         return Ok((StatusCode::OK, response(value)).into_response());
     }
     crate::request_budget::diagnostics(&state, &ctx).await?;
-    let rows = state.store.list_domain_configs_limited(129).await?;
     let mut targets = Vec::new();
     let mut results = Vec::new();
-    let mut limited = rows.len() > 128;
-    for row in rows.into_iter().take(128) {
-        if targets.len() + results.len() >= MAX_CHECKS {
-            limited = true;
-            break;
-        }
-        match configured(&row){
-            Ok(items)=>for target in items{if targets.len()+results.len()>=MAX_CHECKS{limited=true;break;}
-if target.enabled{targets.push(target);}else{results.push(item(&target,"skipped",None,"Disabled domain or backend; no connection attempted"));}},
-            Err(_)=>results.push(json!({"id":format!("{}:configuration",row.name),"domain":row.name,"category":"configuration","status":"fail","durationMs":0,"durationUs":null,"summary":"Saved backend configuration is invalid","fixId":"domain-configuration"})),
+    let mut limited = false;
+    if let Some(selection) = &selected {
+        let inventory = saved_targets(&state, &selection.domain).await?;
+        append_target(
+            select_backend(inventory, &selection.backend_id)?,
+            &mut targets,
+            &mut results,
+        );
+    } else {
+        let rows = state.store.list_domain_configs_limited(129).await?;
+        limited = rows.len() > 128;
+        for row in rows.into_iter().take(128) {
+            if targets.len() + results.len() >= MAX_CHECKS {
+                limited = true;
+                break;
+            }
+            match configured(&row) {
+                Ok(items) => {
+                    for target in items {
+                        if targets.len() + results.len() >= MAX_CHECKS {
+                            limited = true;
+                            break;
+                        }
+                        append_target(target, &mut targets, &mut results);
+                    }
+                }
+                Err(_) => results.push(json!({"id":format!("{}:configuration",row.name),"domain":row.name,"category":"configuration","status":"fail","durationMs":0,"durationUs":null,"summary":"Saved backend configuration is invalid","fixId":"domain-configuration"})),
+            }
         }
     }
     let plan = crate::image_proxy::load_plan(&state.store)
@@ -270,18 +422,34 @@ if target.enabled{targets.push(target);}else{results.push(item(&target,"skipped"
         })?;
     let id = uuid::Uuid::new_v4().to_string();
     let started = chrono::Utc::now().timestamp();
+    let suite = if selected.is_some() {
+        "backend"
+    } else {
+        "backends"
+    };
+    let mut run =
+        json!({"id":id,"suite":suite,"startedAt":started,"status":"running","results":results});
+    if let Some(target) = &selected {
+        run["target"] = json!(target);
+    }
     let job = Arc::new(Job {
         owner: ctx.session_hash.clone(),
+        target: selected.clone(),
         created: Instant::now(),
         cancelled: AtomicBool::new(false),
         wake: Notify::new(),
         snapshot: Mutex::new(
-            json!({"run":{"id":id,"suite":"backends","startedAt":started,"status":"running","results":results},"total":targets.len()+results.len(),"completed":results.len(),"limited":limited,"credentialsSent":false,"historySaved":false}),
+            json!({"run":run,"total":targets.len()+results.len(),"completed":results.len(),"limited":limited,"credentialsSent":false,"historySaved":false}),
         ),
     });
     {
         let mut all = jobs().lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|_, j| j.created.elapsed() < Duration::from_secs(1800));
+        // Repeat the exact-target check under the registration lock after
+        // preparing the target and egress plan.
+        if let Some(value) = running_for(&all, &ctx.session_hash, selected.as_ref())? {
+            return Ok((StatusCode::OK, response(value)).into_response());
+        }
         // t63: at most MAX_JOBS kept; the oldest finished job gives way first.
         crate::hardening::make_room_by(&mut all, MAX_JOBS, |j| {
             (j.snapshot.lock().unwrap_or_else(|e| e.into_inner())["run"]["status"] != "running")
@@ -290,30 +458,7 @@ if target.enabled{targets.push(target);}else{results.push(item(&target,"skipped"
         let running = |j: &&Arc<Job>| {
             j.snapshot.lock().unwrap_or_else(|e| e.into_inner())["run"]["status"] == "running"
         };
-        // Checked again under the lock: two identical requests racing past the
-        // check above still start one job.
-        if let Some(existing) = all
-            .values()
-            .filter(|j| j.owner == ctx.session_hash)
-            .find(running)
-        {
-            let mut value = existing
-                .snapshot
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone();
-            value["deduplicated"] = json!(true);
-            return Ok((StatusCode::OK, response(value)).into_response());
-        }
-        if all.values().filter(running).count() >= 8
-            || all
-                .values()
-                .filter(|j| j.owner == ctx.session_hash)
-                .filter(running)
-                .count()
-                >= 2
-            || all.len() >= 64
-        {
+        if all.values().filter(running).count() >= 8 || all.len() >= MAX_JOBS {
             return Err(AdminApiError::conflict(
                 "diagnostics_busy",
                 "Diagnostic capacity is occupied; retry after existing runs finish.",
@@ -331,7 +476,8 @@ if target.enabled{targets.push(target);}else{results.push(item(&target,"skipped"
             actor_kind: mw_admin::ActorKind::Admin,
             action: "diagnostics.run".into(),
             target: Some(id.clone()),
-            detail_json: json!({"suite":"backends","checks":targets.len()}).to_string(),
+            detail_json: json!({"suite":suite,"checks":targets.len(),"selection":selected})
+                .to_string(),
             ip: None,
         })
         .await
@@ -370,16 +516,50 @@ async fn execute(
         let slots = slots();
         let store = state.store.clone();
         work.spawn(async move {
-            let start=Instant::now();
-            let result=tokio::time::timeout(Duration::from_secs(15),async{
-                let _permit=slots.acquire_owned().await.map_err(|_|())?;
-                let current=store.get_domain_config(&target.domain).await.map_err(|_|())?;
-                if current.is_none_or(|row| !row.enabled || row.updated_at!=target.revision){return Err(());}
-                let detail=if let Some(backend)=&target.backend {crate::domain_probe::diagnostic_backend(&target.domain,backend,&plan).await} else {crate::domain_probe::diagnostic_http_service(&target.domain,&target.protocol,target.http_url.as_deref().unwrap_or_default(),&plan).await};
-                Ok::<_,()>(detail)
-            }).await;
-            let duration=Some(start.elapsed());
-            match result {Ok(Ok(detail))=>{let pass=detail["reachable"]==true;let mut row=item(&target,if pass{"pass"}else{"fail"},duration,if pass{"Saved endpoint handshake completed; authentication not tested"}else{"Connection or security handshake failed; review DNS, route, certificate and saved endpoint"});row["detail"]=detail;row},_=>item(&target,"fail",duration,"Check timed out or capacity was unavailable")}
+            let start = Instant::now();
+            let result = tokio::time::timeout(Duration::from_secs(15), async {
+                let _permit = slots.acquire_owned().await.map_err(|_| ())?;
+                let current = store
+                    .get_domain_config(&target.domain)
+                    .await
+                    .map_err(|_| ())?;
+                if current.is_none_or(|row| {
+                    !row.enabled
+                        || row.updated_at != target.revision
+                        || <[u8; 32]>::from(Sha256::digest(row.upstream_json.as_bytes()))
+                            != target.fingerprint
+                }) {
+                    return Err(());
+                }
+                let detail = if let Some(backend) = &target.backend {
+                    crate::domain_probe::diagnostic_backend(&target.domain, backend, &plan).await
+                } else {
+                    crate::domain_probe::diagnostic_http_service(
+                        &target.domain,
+                        &target.protocol,
+                        target.http_url.as_deref().unwrap_or_default(),
+                        &plan,
+                    )
+                    .await
+                };
+                Ok::<_, ()>(detail)
+            })
+            .await;
+            let duration = Some(start.elapsed());
+            match result {
+                Ok(Ok(detail)) => {
+                    let (status, summary) = backend_summary(&detail);
+                    let mut row = item(&target, status, duration, &summary);
+                    row["detail"] = detail;
+                    row
+                }
+                _ => item(
+                    &target,
+                    "fail",
+                    duration,
+                    "Check timed out or capacity was unavailable",
+                ),
+            }
         });
     }
     let deadline = tokio::time::sleep(Duration::from_secs(60));
@@ -442,7 +622,13 @@ async fn execute(
     };
     let run = DiagnosticRun {
         id,
-        suite: "backends".into(),
+        suite: if job.target.is_some() {
+            "backend"
+        } else {
+            "backends"
+        }
+        .into(),
+        target: job.target.clone(),
         started_at: started,
         finished_at: chrono::Utc::now().timestamp(),
         status: status.into(),
@@ -456,6 +642,27 @@ async fn execute(
     value["auditSaved"] = json!(audit);
     value["termination"] = json!(terminal);
     *job.snapshot.lock().unwrap_or_else(|e| e.into_inner()) = value;
+}
+
+fn backend_summary(detail: &Value) -> (&'static str, String) {
+    if detail["protocol"] == "ews" {
+        match detail["httpStatus"].as_u64() {
+            Some(status @ (401 | 403)) => return ("pass", format!("EWS endpoint replied with HTTP {status} to the unauthenticated HTTPS request. Sign-in was not tested.")),
+            Some(405) => return ("warn", "EWS endpoint is reachable over HTTPS and does not accept HEAD. Sign-in was not tested.".into()),
+            Some(status) if detail["reachable"] != true => return ("fail", format!("HTTPS connected, but the saved EWS endpoint returned HTTP {status}. Check the saved EWS path and Exchange service.")),
+            _ if detail["selectedReason"] == "ews-invalid-saved-endpoint" => return ("fail", "The saved EWS endpoint or CA bundle is invalid.".into()),
+            _ if detail["selectedReason"] == "timeout" => return ("fail", "The EWS HTTPS check timed out.".into()),
+            _ => {}
+        }
+    }
+    if detail["reachable"] == true {
+        (
+            "pass",
+            "Saved endpoint handshake completed; authentication not tested".into(),
+        )
+    } else {
+        ("fail", "Connection or security handshake failed; review DNS, route, certificate and saved endpoint".into())
+    }
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -471,7 +678,8 @@ async fn report(
     Query(input): Query<ReportInput>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::DiagnosticsRead)?;
-    let runs = state.store.diagnostic_runs(None, 10).await?;
+    let cutoff = super::history_cutoff(&state.store).await?;
+    let runs = state.store.diagnostic_runs_since(None, 10, cutoff).await?;
     let selected = input
         .selected
         .as_deref()
@@ -616,7 +824,7 @@ mod tests {
     }
     #[test]
     fn omitting_domains_replaces_names_and_backend_ids_everywhere() {
-        let mut value = json!({"runs":[{"results":[
+        let mut value = json!({"runs":[{"target":{"domain":"mail.example.org","backendId":"primary"},"results":[
             {"id":"mail.example.org:primary","domain":"mail.example.org","backendId":"primary","summary":"ok"},
             {"id":"example.org:imap","domain":"example.org","backendId":"imap","summary":"Example.ORG and mail.example.org failed"},
             {"id":"database-write","summary":"Scratch write succeeds"}
@@ -638,6 +846,10 @@ mod tests {
         assert_eq!(rows[1]["domain"], "domain-2");
         assert_eq!(rows[1]["summary"], "domain-2 and domain-1 failed");
         assert_eq!(rows[2]["id"], "database-write", "other IDs are kept");
+        assert_eq!(
+            value["runs"][0]["target"],
+            json!({"domain":"domain-1","backendId":"backend-1"}),
+        );
         assert_eq!(value["selectedRun"]["results"][0]["backendId"], "backend-2");
         assert_eq!(value["note"], "domain-3 appears");
     }
@@ -650,6 +862,7 @@ mod tests {
         let id = uuid::Uuid::new_v4().to_string();
         let job = Arc::new(Job {
             owner: owner.session_hash.clone(),
+            target: None,
             created: Instant::now(),
             cancelled: AtomicBool::new(false),
             wake: Notify::new(),
@@ -659,5 +872,39 @@ mod tests {
         assert!(owned(&id, &owner).is_ok());
         assert!(owned(&id, &other).is_err());
         jobs().lock().unwrap().remove(&id);
+    }
+
+    #[test]
+    fn only_the_same_saved_backend_selection_joins_a_running_job() {
+        let selection = DiagnosticRunTarget {
+            domain: "example.test".into(),
+            backend_id: "primary".into(),
+        };
+        let job = Arc::new(Job {
+            owner: "owner".into(),
+            target: Some(selection.clone()),
+            created: Instant::now(),
+            cancelled: AtomicBool::new(false),
+            wake: Notify::new(),
+            snapshot: Mutex::new(json!({"run":{"id":"job","status":"running"}})),
+        });
+        let all = HashMap::from([("job".into(), job)]);
+        assert_eq!(
+            running_for(&all, "owner", Some(&selection))
+                .unwrap()
+                .unwrap()["deduplicated"],
+            true,
+        );
+        assert!(running_for(&all, "owner", None).is_err());
+        let other = DiagnosticRunTarget {
+            backend_id: "backup".into(),
+            ..selection
+        };
+        assert!(running_for(&all, "owner", Some(&other)).is_err());
+        assert!(
+            running_for(&all, "other-session", Some(&other))
+                .unwrap()
+                .is_none()
+        );
     }
 }

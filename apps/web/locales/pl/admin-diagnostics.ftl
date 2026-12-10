@@ -216,3 +216,9 @@ admin-diagx-probe-line = { $host } · osiągalny: { $reachable ->
     [none] {""}
    *[other] {" "}· { $error }
 }
+
+admin-diagx-run-targeted = Sprawdź wybrany backend
+admin-diagx-targeted-result = Wynik testu jednego backendu
+admin-diagx-targeted-run-title = Backend { $backend } w domenie { $domain } · { $date }
+admin-diagx-suite-backend = Wybrany backend
+admin-diagx-no-enabled-targets = Ta domena nie ma włączonych zapisanych backendów.

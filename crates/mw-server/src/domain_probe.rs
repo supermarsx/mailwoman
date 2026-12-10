@@ -581,8 +581,7 @@ pub(crate) async fn diagnostic_backend(
 ) -> Value {
     use crate::domain_selection::Protocol;
     if backend.protocol == Protocol::Ews {
-        return json!({"protocol":"ews","reachable":false,"tls":false,
-            "credentialsSent":false,"selectedReason":"authenticated-provider-probe-required"});
+        return diagnostic_ews(domain, backend.ews.as_ref(), plan).await;
     }
     let protocol = match backend.protocol {
         Protocol::Imap => "imap",
@@ -605,6 +604,49 @@ pub(crate) async fn diagnostic_backend(
     json!({"protocol":protocol,"reachable":probe.reachable,"tls":probe.tls,
         "tlsVersion":probe.tls_version,"credentialsSent":false,
         "capabilityCount":probe.capabilities.len(),"selectedReason":probe.selected_reason})
+}
+
+async fn diagnostic_ews(
+    domain: &str,
+    config: Option<&mw_domain_config::ews::EwsConfig>,
+    plan: &mw_egress::plan::EgressPlan,
+) -> Value {
+    let Some((url, roots)) =
+        config.and_then(|config| Some((config.endpoint().ok()?, config.roots().ok()?)))
+    else {
+        return ews_result(None, "ews-invalid-saved-endpoint");
+    };
+    let operation = mw_egress::PluginHttp {
+        connection: None,
+        method: "HEAD",
+        headers: &[],
+        additional_roots: &roots,
+    };
+    let metadata = mw_egress::ResponseMetadata::default();
+    let Ok(request) =
+        mw_egress::plan::Request::plugin(mw_egress::TrafficClass::Plugins, operation, None)
+    else {
+        return ews_result(None, "ews-invalid-saved-endpoint");
+    };
+    let request = request.for_domain(domain).capture_response(&metadata);
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        mw_egress::plan::send_with(plan, url, &request),
+    )
+    .await;
+    if let Some(head) = metadata.snapshot() {
+        ews_result(Some(head.status), "ews-http-response")
+    } else if response.is_err() {
+        ews_result(None, "timeout")
+    } else {
+        ews_result(None, "ews-transport-failed")
+    }
+}
+
+fn ews_result(status: Option<u16>, reason: &str) -> Value {
+    let reachable = matches!(status, Some(200..=299 | 401 | 403 | 405));
+    json!({"protocol":"ews","reachable":reachable,"tls":status.is_some(),
+        "credentialsSent":false,"httpStatus":status,"selectedReason":reason})
 }
 
 pub(crate) async fn diagnostic_http_service(

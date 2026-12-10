@@ -211,3 +211,9 @@ admin-diagx-probe-line = { $host } · يمكن الوصول إليه: { $reachab
     [none] {""}
    *[other] {" "}· { $error }
 }
+
+admin-diagx-run-targeted = اختبار الواجهة الخلفية المحددة
+admin-diagx-targeted-result = نتيجة اختبار واجهة خلفية محددة
+admin-diagx-targeted-run-title = الواجهة الخلفية { $backend } في { $domain } · { $date }
+admin-diagx-suite-backend = واجهة خلفية محددة
+admin-diagx-no-enabled-targets = لا توجد واجهات خلفية محفوظة ومفعّلة لهذا النطاق.

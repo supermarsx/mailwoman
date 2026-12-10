@@ -211,3 +211,9 @@ admin-diagx-table-actions = Acties
 admin-diagx-check-pdfjs-viewer-assets = Bestanden van de pdf-viewer
 admin-diagx-check-pdfjs-viewer-assets-purpose = De bestanden van de pdf-viewer zijn allemaal aanwezig, correct getypeerd en komen overeen met deze serverbuild.
 admin-diagx-check-pdfjs-viewer-assets-fix = Implementeer de webbuild opnieuw, of verwijder de map pdfjs uit MW_WEB_DIR zodat de in de server ingebouwde kopie wordt gebruikt. Als dit mislukt in plaats van waarschuwt, bouw dan de serverimage opnieuw.
+
+admin-diagx-run-targeted = Geselecteerde backend testen
+admin-diagx-targeted-result = Resultaat voor één backend
+admin-diagx-targeted-run-title = Backend { $backend } op { $domain } · { $date }
+admin-diagx-suite-backend = Specifieke backend
+admin-diagx-no-enabled-targets = Dit domein heeft geen ingeschakelde opgeslagen backends.

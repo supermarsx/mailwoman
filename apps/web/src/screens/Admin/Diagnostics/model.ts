@@ -51,7 +51,7 @@ export const isKnownCheck = (id: string): boolean => GROUP_OF.has(id);
 
 /** The tab a result belongs on. A backends-job row is always a mail backend. */
 export function groupOf(check: Check, suite: string): CheckGroup {
-  if (suite === 'backends') return 'backends';
+  if (suite === 'backends' || suite === 'backend') return 'backends';
   const known = GROUP_OF.get(check.id);
   if (known) return known;
   if (check.id.startsWith('security-') || check.id.startsWith('fail2ban-')) return 'posture';
@@ -73,7 +73,7 @@ export function latestChecks(runs: readonly Run[]): Map<string, LatestCheck> {
   return out;
 }
 /** A card key: the server-suite id, or `backends:<domain:backend>` for an endpoint. */
-export const keyOf = (check: Check, suite: string): string => suite === 'backends' ? `backends:${check.id}` : check.id;
+export const keyOf = (check: Check, suite: string): string => suite === 'backends' || suite === 'backend' ? `backends:${check.id}` : check.id;
 
 /** The newest finished run of `suite`, if any. */
 export const latestRun = (runs: readonly Run[], suite: string): Run | undefined => runs.find((r) => r.suite === suite && r.status !== 'running');
@@ -106,7 +106,8 @@ export function diffRuns(newer: Run, older: Run): RunChange[] {
 /** The run of the same suite saved just before `run` (runs are newest first). */
 export function previousOf(runs: readonly Run[], run: Run): Run | undefined {
   const at = runs.findIndex((r) => r.id === run.id);
-  return at < 0 ? undefined : runs.slice(at + 1).find((r) => r.suite === run.suite && r.status !== 'running');
+  return at < 0 ? undefined : runs.slice(at + 1).find((r) => r.suite === run.suite && r.status !== 'running'
+    && r.target?.domain === run.target?.domain && r.target?.backendId === run.target?.backendId);
 }
 
 /** The labelled values a backend handshake reported (diagnostic_backend in

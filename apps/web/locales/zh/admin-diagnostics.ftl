@@ -211,3 +211,9 @@ admin-diagx-table-actions = 操作
 admin-diagx-check-pdfjs-viewer-assets = PDF 查看器文件
 admin-diagx-check-pdfjs-viewer-assets-purpose = PDF 查看器的文件齐全、类型正确，并与此服务器构建一致。
 admin-diagx-check-pdfjs-viewer-assets-fix = 重新部署 Web 构建，或从 MW_WEB_DIR 中删除 pdfjs 文件夹，以使用服务器内置的副本。如果此项为失败而非警告，请重新构建服务器镜像。
+
+admin-diagx-run-targeted = 测试所选后端
+admin-diagx-targeted-result = 单个后端的结果
+admin-diagx-targeted-run-title = { $domain } 的后端 { $backend } · { $date }
+admin-diagx-suite-backend = 单个后端
+admin-diagx-no-enabled-targets = 此域没有已保存并启用的后端。

@@ -5,11 +5,20 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticRunTarget {
+    pub domain: String,
+    pub backend_id: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticRun {
     pub id: String,
     pub suite: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<DiagnosticRunTarget>,
     pub started_at: i64,
     pub finished_at: i64,
     pub status: String,
@@ -62,15 +71,21 @@ impl Store {
     pub async fn save_diagnostic_run(&self, run: &DiagnosticRun) -> Result<(), StoreError> {
         let results =
             serde_json::to_string(&run.results).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        let target = run
+            .target
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| StoreError::Corrupt(e.to_string()))?;
         if results.len() > 64 * 1024
             || !run.results.is_array()
             || !matches!(run.status.as_str(), "pass" | "warn" | "fail" | "error")
         {
             return Err(StoreError::Corrupt("invalid diagnostic result".into()));
         }
-        q("INSERT INTO diag_run (id,suite,started_at,finished_at,status,results_json,triggered_by) VALUES (?1,?2,?3,?4,?5,?6,?7)")
+        q("INSERT INTO diag_run (id,suite,started_at,finished_at,status,results_json,triggered_by,target) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)")
             .bind(run.id.as_str()).bind(run.suite.as_str()).bind(run.started_at).bind(run.finished_at)
-            .bind(run.status.as_str()).bind(results).bind(run.triggered_by.as_str()).execute(&self.backend).await?;
+            .bind(run.status.as_str()).bind(results).bind(run.triggered_by.as_str()).bind(target).execute(&self.backend).await?;
         Ok(())
     }
 
@@ -79,14 +94,27 @@ impl Store {
         before: Option<(i64, &str)>,
         limit: usize,
     ) -> Result<Vec<DiagnosticRun>, StoreError> {
+        self.diagnostic_runs_since(before, limit, i64::MIN).await
+    }
+
+    /// Completed history still visible at the current retention cutoff.
+    pub async fn diagnostic_runs_since(
+        &self,
+        before: Option<(i64, &str)>,
+        limit: usize,
+        cutoff: i64,
+    ) -> Result<Vec<DiagnosticRun>, StoreError> {
         let (at, id) = before.unwrap_or((i64::MAX, ""));
-        let rows = q("SELECT id,suite,started_at,finished_at,status,results_json,triggered_by FROM diag_run WHERE finished_at IS NOT NULL AND (started_at<?1 OR (started_at=?1 AND id<?2)) ORDER BY started_at DESC,id DESC LIMIT ?3")
-            .bind(at).bind(id).bind(limit.clamp(1, 101) as i64).fetch_all(&self.backend).await?;
+        let rows = q("SELECT id,suite,target,started_at,finished_at,status,results_json,triggered_by FROM diag_run WHERE finished_at>=?4 AND (started_at<?1 OR (started_at=?1 AND id<?2)) ORDER BY started_at DESC,id DESC LIMIT ?3")
+            .bind(at).bind(id).bind(limit.clamp(1, 101) as i64).bind(cutoff).fetch_all(&self.backend).await?;
         rows.into_iter()
             .map(|r| {
                 Ok(DiagnosticRun {
                     id: r.get_string("id"),
                     suite: r.get_string("suite"),
+                    target: r
+                        .get_opt_string("target")
+                        .and_then(|value| serde_json::from_str(&value).ok()),
                     started_at: r.get_i64("started_at"),
                     finished_at: r.get_i64("finished_at"),
                     status: r.get_string("status"),
@@ -133,6 +161,7 @@ mod tests {
                 .save_diagnostic_run(&DiagnosticRun {
                     id: id.into(),
                     suite: "server".into(),
+                    target: None,
                     started_at: 1,
                     finished_at: 2,
                     status: "pass".into(),
@@ -155,6 +184,52 @@ mod tests {
         assert_eq!(store.diagnostic_runs(None, 10).await.unwrap().len(), 3);
         store.prune_diagnostic_runs(3).await.unwrap();
         assert!(store.diagnostic_runs(None, 10).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn visible_history_filters_retention_and_pages_without_writing() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        for (id, started_at, finished_at) in [
+            ("newer-b", 101, 102),
+            ("newer-a", 101, 102),
+            ("boundary", 98, 100),
+            ("expired", 97, 99),
+        ] {
+            store
+                .save_diagnostic_run(&DiagnosticRun {
+                    id: id.into(),
+                    suite: "server".into(),
+                    target: None,
+                    started_at,
+                    finished_at,
+                    status: "pass".into(),
+                    results: serde_json::json!([]),
+                    triggered_by: "admin".into(),
+                })
+                .await
+                .unwrap();
+        }
+        q("PRAGMA query_only=ON")
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let first = store.diagnostic_runs_since(None, 2, 100).await.unwrap();
+        assert_eq!(
+            first.iter().map(|run| run.id.as_str()).collect::<Vec<_>>(),
+            ["newer-b", "newer-a"]
+        );
+        let last = first.last().unwrap();
+        let second = store
+            .diagnostic_runs_since(Some((last.started_at, &last.id)), 2, 100)
+            .await
+            .unwrap();
+        assert_eq!(
+            second.iter().map(|run| run.id.as_str()).collect::<Vec<_>>(),
+            ["boundary"]
+        );
+        assert_eq!(store.diagnostic_runs(None, 10).await.unwrap().len(), 4);
     }
 
     #[tokio::test]

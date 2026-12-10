@@ -211,3 +211,9 @@ admin-diagx-table-actions = Actions
 admin-diagx-check-pdfjs-viewer-assets = Fichiers de la visionneuse PDF
 admin-diagx-check-pdfjs-viewer-assets-purpose = Les fichiers de la visionneuse PDF sont tous présents, correctement typés et correspondent à ce build du serveur.
 admin-diagx-check-pdfjs-viewer-assets-fix = Redéployez le build web, ou supprimez le dossier pdfjs de MW_WEB_DIR afin d'utiliser la copie intégrée au serveur. Si la vérification échoue au lieu de simplement avertir, reconstruisez l'image du serveur.
+
+admin-diagx-run-targeted = Tester le backend sélectionné
+admin-diagx-targeted-result = Résultat pour un backend précis
+admin-diagx-targeted-run-title = Backend { $backend } sur { $domain } · { $date }
+admin-diagx-suite-backend = Backend précis
+admin-diagx-no-enabled-targets = Ce domaine ne possède aucun backend enregistré et activé.

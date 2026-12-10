@@ -229,6 +229,29 @@ async fn saved_backend_jobs_cancel_and_keep_other_sessions_out() {
     let job: Value = response.json().await.unwrap();
     assert_eq!(job["total"], 8, "nonpreferred backend must be included");
     let id = job["run"]["id"].as_str().unwrap();
+    let catalogue: Value = client
+        .get(format!("{base}/admin/diag/catalogue"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(catalogue["canTargetBackend"], true);
+    let targeted_request = |domain: &str, id: &str| {
+        client
+            .post(format!("{base}/admin/diag/jobs"))
+            .json(&json!({"suite":"backends","domain":domain,"backendId":id}))
+    };
+    assert_eq!(
+        targeted_request("checks.example", "backend-0")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409,
+        "a broad job is not the selected backend job",
+    );
     assert_eq!(
         other
             .get(format!("{base}/admin/diag/jobs/{id}"))
@@ -309,5 +332,125 @@ async fn saved_backend_jobs_cancel_and_keep_other_sessions_out() {
     assert!(!text.contains("diagnostic-secret"));
     assert!(!text.contains(&key));
     assert!(!text.contains("upstream_json"));
+
+    let chosen = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = |listener: &tokio::net::TcpListener| json!({"host":"127.0.0.1","port":listener.local_addr().unwrap().port(),"tls":"none","allowPrivate":true});
+    store.put_domain_config(&mw_store::DomainConfigRow {
+        name: "selected.example".into(),
+        upstream_json: json!({"version":2,"backends":[
+            {"id":"exact","role":"mail","protocol":"imap","preferred":true,"priority":100,"endpoint":endpoint(&chosen)},
+            {"id":"other","role":"mail","protocol":"imap","priority":200,"endpoint":endpoint(&other_target)}
+        ]}).to_string(),
+        allowlist_json: "[]".into(),
+        blocklist_json: "[]".into(),
+        settings_json: "{}".into(),
+        enabled: true,
+        preferred: false,
+        updated_at: 1,
+    }).await.unwrap();
+    let inventory: Value = client
+        .get(format!("{base}/admin/diag/targets?domain=SELECTED.Example"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        inventory["targets"],
+        json!([
+            {"domain":"selected.example","backendId":"exact","protocol":"imap","enabled":true},
+            {"domain":"selected.example","backendId":"other","protocol":"imap","enabled":true}
+        ])
+    );
+    assert_eq!(
+        targeted_request("selected.example", "unknown")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404,
+    );
+    let response = targeted_request("SELECTED.Example", "exact")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 202);
+    let selected: Value = response.json().await.unwrap();
+    let selected_id = selected["run"]["id"].as_str().unwrap();
+    assert_eq!(selected["run"]["suite"], "backend");
+    assert_eq!(
+        selected["run"]["target"],
+        json!({"domain":"selected.example","backendId":"exact"})
+    );
+    assert_eq!(selected["total"], 1);
+    let chosen_socket = tokio::time::timeout(std::time::Duration::from_secs(3), chosen.accept())
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), other_target.accept())
+            .await
+            .is_err()
+    );
+    let retry = targeted_request("selected.example", "exact")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(retry.status(), 200);
+    let retry: Value = retry.json().await.unwrap();
+    assert_eq!(retry["deduplicated"], true);
+    assert_eq!(retry["run"]["id"], selected_id);
+    assert_eq!(
+        targeted_request("selected.example", "other")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409,
+    );
+    drop(chosen_socket);
+    let selected = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let snapshot: Value = client
+                .get(format!("{base}/admin/diag/jobs/{selected_id}"))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            if snapshot["run"]["status"] != "running" {
+                break snapshot;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(selected["historySaved"], true);
+    assert_eq!(selected["run"]["results"].as_array().unwrap().len(), 1);
+    assert_eq!(selected["run"]["results"][0]["backendId"], "exact");
+    let history: Value = client
+        .get(format!("{base}/admin/diag/runs"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let selected_history = history["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|run| run["id"] == selected_id)
+        .unwrap();
+    assert_eq!(selected_history["suite"], "backend");
+    assert_eq!(
+        selected_history["target"],
+        json!({"domain":"selected.example","backendId":"exact"})
+    );
     task.abort();
 }

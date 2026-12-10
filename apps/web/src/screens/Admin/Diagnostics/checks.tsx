@@ -2,7 +2,7 @@ import {SearchInput} from '../../../components/SearchInput.tsx';
 // t105: the tabs made of check cards: Server, Connectivity, Mail backends,
 // Security posture and Tools.
 
-import { For, Show, createMemo, createSignal, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { t, formatDateTime } from '../../../i18n';
 import { formatMeasured } from '../Dashboard/format.ts';
 import { describeAdminError } from '../shell/Feedback.tsx';
@@ -10,7 +10,7 @@ import { hrefFor, sectionPath } from '../shell/router.ts';
 import { useShell } from '../shell/context.ts';
 import { clearAdminError, toastAdminError } from '../shell/requestErrorToast.ts';
 import type { DnsReport, ProbeReport } from '../../../api/admin/domains.ts';
-import type { Check, DetectResult, DiagnosticsApi, Run } from './api.ts';
+import type { BackendTarget, Check, DetectResult, DiagnosticsApi, Run, SavedBackendTarget } from './api.ts';
 import { CheckCard, CheckTable, type CardRow } from './Card.tsx';
 import { KNOWN_CHECKS, backendFacts, cardStatus, groupOf, isKnownCheck, keyOf, latestChecks, latestRun, type CardStatus, type CheckGroup, type LatestCheck } from './model.ts';
 import type { DiagnosticsStore, Suite } from './store.ts';
@@ -108,6 +108,14 @@ function BackendCard(props: { store: DiagnosticsStore; check: Check }): JSX.Elem
     return out;
   };
   const key = (): string => keyOf(props.check, 'backends');
+  const target = (): BackendTarget | undefined => {
+    const { domain, backendId } = props.check;
+    return domain && backendId ? { domain, backendId } : undefined;
+  };
+  const rerun = () => {
+    const saved = target();
+    if (saved) void props.store.runSuite('backends', key(), saved);
+  };
   return <CheckCard
     check={key()}
     title={endpoint() ? t('admin-diagx-backend-title', { domain: props.check.domain ?? '', backend: props.check.backendId ?? '' }) : props.check.summary}
@@ -116,10 +124,10 @@ function BackendCard(props: { store: DiagnosticsStore; check: Check }): JSX.Elem
     rows={rows()}
     fix={endpoint() ? t('admin-diagx-backend-fix') : props.check.fixId === 'domain-configuration' ? t('admin-diagx-backend-config-fix') : undefined}
     raw={props.check}
-    onRun={props.store.canRunBackends() ? () => void props.store.runSuite('backends', key()) : undefined}
+    onRun={props.store.canTargetBackend() && target() ? rerun : undefined}
     runLabel={t('admin-diagx-run-again')}
     runDisabled={!shell.can.can('diagnostics.run') || props.store.running().has('backends')}
-    runTitle={t('admin-diagx-run-backends-note')}
+    runTitle={t('admin-diagx-run-targeted')}
   />;
 }
 
@@ -129,11 +137,13 @@ export function BackendsTab(props: { store: DiagnosticsStore; api: DiagnosticsAp
   const [status, setStatus] = createSignal('');
   const [domains, setDomains] = createSignal<{ name: string; enabled: boolean; failover: boolean; backends: number }[]>();
   onMount(() => { void props.api.domains?.().then(setDomains).catch(() => setDomains([])); });
-  const run = createMemo(() => props.store.job()?.run ?? latestRun(props.store.runs(), 'backends'));
+  const job = () => props.store.job();
+  const active = () => job()?.run;
+  const run = createMemo(() => active()?.suite === 'backends' ? active() : latestRun(props.store.runs(), 'backends'));
+  const targeted = createMemo(() => active()?.suite === 'backend' ? active() : latestRun(props.store.runs(), 'backend'));
   const results = createMemo(() => (run()?.results ?? []).filter((c) =>
     (!status() || cardStatus(c.status) === status())
     && `${c.summary} ${c.domain ?? ''} ${c.backendId ?? ''} ${c.protocol ?? ''}`.toLowerCase().includes(query().toLowerCase())));
-  const job = () => props.store.job();
   return <div class={css.page}>
     <div class={css.toolbar}>
       <Show when={props.api.start}>
@@ -145,6 +155,20 @@ export function BackendsTab(props: { store: DiagnosticsStore; api: DiagnosticsAp
       </Show>
     </div>
     <Show when={!props.store.canRunBackends()}><p class={css.intro}>{t('admin-diag-backends-permission')}</p></Show>
+    <Show when={props.store.canTargetBackend() && shell.can.can('domains.read')}>
+      <BackendTargetControls store={props.store} api={props.api} domainNames={domains()?.filter((domain) => domain.enabled).map((domain) => domain.name) ?? []} />
+    </Show>
+    <Show when={targeted()}>{(entry) => <section class={css.group} aria-labelledby="diag-targeted-backend-result">
+      <h3 id="diag-targeted-backend-result" class={css.sectionTitle}>{t('admin-diagx-targeted-result')}</h3>
+      <Show when={entry().target}>{(target) => <p class={css.intro}>{t('admin-diagx-targeted-run-title', {
+        domain: target().domain, backend: target().backendId, date: when(entry().startedAt),
+      })}</p>}</Show>
+      <Show when={entry().results.length}>
+        <CheckTable caption={t('admin-diagx-targeted-result')}><For each={entry().results}>
+          {(check) => <BackendCard store={props.store} check={check} />}
+        </For></CheckTable>
+      </Show>
+    </section>}</Show>
     <section class={css.group} aria-labelledby="diag-failover">
       <h3 id="diag-failover" class={css.sectionTitle}>{t('admin-diagx-failover-title')}</h3>
       <p class={css.intro}>{t('admin-diagx-failover-purpose')}</p>
@@ -171,6 +195,52 @@ export function BackendsTab(props: { store: DiagnosticsStore; api: DiagnosticsAp
       </>}</Show>
     </section>
   </div>;
+}
+
+function BackendTargetControls(props: { store: DiagnosticsStore; api: DiagnosticsApi; domainNames: readonly string[] }): JSX.Element {
+  const shell = useShell();
+  const [domain, setDomain] = createSignal('');
+  const [backend, setBackend] = createSignal('');
+  const [targets, setTargets] = createSignal<SavedBackendTarget[]>();
+  const [error, setError] = createSignal('');
+  const busy = () => props.store.running().has('backends');
+  const selected = () => targets()?.find((target) => target.backendId === backend() && target.domain === domain() && target.enabled);
+  createEffect(() => {
+    const name = domain();
+    const load = props.api.targets;
+    setBackend('');
+    setTargets(undefined);
+    setError('');
+    if (!name || !load) return;
+    let active = true;
+    onCleanup(() => { active = false; });
+    void load(name).then((saved) => {
+      if (active) setTargets(saved);
+    }).catch((failure) => {
+      if (active) { setTargets([]); setError(describeAdminError(failure)); }
+    });
+  });
+  return <section class={css.group} aria-label={t('admin-diagx-run-targeted')}>
+    <div class={css.filters}>
+      <label>{t('admin-diagx-row-domain')}<select value={domain()} disabled={busy()} onChange={(event) => setDomain(event.currentTarget.value)}>
+        <option value="">{t('admin-diagx-none')}</option>
+        <For each={props.domainNames}>{(name) => <option value={name}>{name}</option>}</For>
+      </select></label>
+      <label>{t('admin-diagx-row-backend')}<select value={backend()} disabled={busy() || !targets()?.some((target) => target.enabled)} onChange={(event) => setBackend(event.currentTarget.value)}>
+        <option value="">{t('admin-diagx-none')}</option>
+        <For each={targets()}>{(target) => <option value={target.backendId} disabled={!target.enabled}>{target.backendId} · {target.protocol.toUpperCase()}</option>}</For>
+      </select></label>
+      <button class="btn" type="button" disabled={!selected() || !shell.can.can('diagnostics.run') || busy()} onClick={() => {
+        const target = selected();
+        if (target) void props.store.runSuite('backends', `backends:${target.domain}:${target.backendId}`, {
+          domain: target.domain, backendId: target.backendId,
+        });
+      }}>{t('admin-diagx-run-targeted')}</button>
+    </div>
+    <Show when={domain() && !targets()}><p class={css.intro} role="status">{t('admin-diagx-loading')}</p></Show>
+    <Show when={error()}><p class={css.intro} role="alert">{error()}</p></Show>
+    <Show when={!error() && targets() && !targets()?.some((target) => target.enabled)}><p class={css.intro}>{t('admin-diagx-no-enabled-targets')}</p></Show>
+  </section>;
 }
 
 // ── Connectivity: per-domain tools ────────────────────────────────────────────
