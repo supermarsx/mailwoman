@@ -1,5 +1,5 @@
 import {AdminSubtabPanel} from '../shell/AdminSubtabPanel.tsx';
-import { For, Show, createSignal, createEffect, on, onMount, type JSX } from 'solid-js';
+import { For, Show, createSignal, createEffect, lazy, on, onMount, type JSX } from 'solid-js';
 import { domainBackends, domainsApi, type DomainsApi, type DomainDetail, type ManagedDomain, type DomainUpstream, type DomainEndpoint, type DomainChange, type DomainPreview, type ProbeReport, type DnsReport, type DomainStatus } from '../../../api/admin/domains.ts';
 import { loadCatalog, t } from '../../../i18n';
 import { Feedback, describeAdminError } from '../shell/Feedback.tsx';
@@ -18,13 +18,15 @@ import { BackendList } from './BackendList.tsx';
 import {AliasEditor} from './AliasEditor.tsx';
 import {AliasTable} from './AliasTable.tsx';
 import { HostTable } from './HostTable.tsx';
-import { AttachmentSimulator } from '../Attachments/AttachmentSimulator.tsx';
 import * as page from './pages.css.ts';
 import { TransportFields } from './TransportFields.tsx';
 import { AuthFields } from './AuthFields.tsx';
 import { Icon } from '../../../components/Icon.tsx';
 import { ProbeTable } from './ProbeTable.tsx';
 import { DomainLoginTest } from './DomainLoginTest.tsx';
+
+const AttachmentSimulator = lazy(() => import('../Attachments/AttachmentSimulator.tsx')
+  .then(module => ({ default: module.AttachmentSimulator })));
 
 const lines = (text: string): string[] => [...new Set(text.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
