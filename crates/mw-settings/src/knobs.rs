@@ -780,6 +780,14 @@ pub static CATALOGUE: &[Knob] = &[
         "File containing the JMAP compliance submission password",
     ),
     boot(
+        "MW_POSTGRES_ACCOUNT_COORDINATION",
+        Gr::Storage,
+        Plain,
+        R::Boot,
+        "off",
+        "enable PostgreSQL account backfill and watcher leases plus subscribed browser state replay in engine mode; use on across all engine replicas sharing the database",
+    ),
+    boot(
         "MW_INDEX_PUBLICATION_ACK",
         Gr::Storage,
         Plain,

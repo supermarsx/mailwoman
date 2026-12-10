@@ -113,6 +113,7 @@ use crate::linked_accounts::{self, LiveLink};
 use crate::{AppState, account_gate, authed, push_relay};
 
 mod metrics;
+mod replica;
 pub(crate) mod resync;
 #[cfg(test)]
 mod resync_tests;
@@ -287,6 +288,7 @@ struct Control {
     hub: Hub,
     /// Account id → number of open streams carrying it.
     interest: Mutex<HashMap<String, usize>>,
+    replica_states: OnceLock<replica::Latest>,
     lag_resync: bool,
     dedupe: bool,
 }
@@ -332,6 +334,7 @@ impl PushHandle {
             shutdown: watch::Sender::new(false),
             hub: Hub::new(config.resync_concurrency),
             interest: Mutex::new(HashMap::new()),
+            replica_states: OnceLock::new(),
             lag_resync: config.lag_resync,
             dedupe: config.dedupe,
         });
@@ -426,7 +429,7 @@ impl PushHandle {
         // Fan out to the opaque-wake dispatcher (plan §2.3). Ignore its receiver
         // count / absence — it is an independent consumer.
         let _ = self.relay.send(change.clone());
-        self.ws.send(change).unwrap_or(0)
+        replica::send_ws(&self.control, &self.ws, change)
     }
 
     /// A new receiver for one WS/SSE session.
@@ -487,6 +490,9 @@ pub(crate) struct ScopedChanges {
     /// links), for duplicate suppression.
     last_own: HashMap<String, String>,
     last_link: HashMap<String, String>,
+    /// State observed via per-stream snapshots can be newer than a replay
+    /// already queued on the process-wide channel.
+    replica_clocks: Option<(replica::Clocks, replica::Clocks)>,
     /// Registers the stream's accounts with [`PushHandle::interest_accounts`].
     interest: Option<InterestGuard>,
 }
@@ -606,6 +612,7 @@ impl ScopedChanges {
             dedupe: defaults.dedupe,
             last_own: HashMap::new(),
             last_link: HashMap::new(),
+            replica_clocks: None,
             interest: None,
         }
     }
@@ -618,6 +625,7 @@ impl ScopedChanges {
         self.shutdown = Some(control.shutdown.subscribe());
         self.lag_resync = control.lag_resync;
         self.dedupe = control.dedupe;
+        self.replica_clocks = control.replica_states.get().map(|_| Default::default());
         self.resync = source.map(|source| StreamResync {
             control: control.clone(),
             source,
@@ -747,7 +755,13 @@ impl ScopedChanges {
                     }
                 }
             }
-            Incoming::Own(change) => {
+            Incoming::Own(mut change) => {
+                if let Some((own, _)) = &mut self.replica_clocks
+                    && !own.observe(None, &mut change)
+                {
+                    self::metrics::duplicate_suppressed();
+                    return;
+                }
                 let wire = change.to_wire().to_string();
                 if self.dedupe {
                     if self.last_own.get(&change.account_id) == Some(&wire) {
@@ -768,12 +782,16 @@ impl ScopedChanges {
                         .push_back(mailbox_change(None, authority, Some(&change), unread));
                 }
             }
-            Incoming::Linked(link, change) => {
+            Incoming::Linked(link, mut change) => {
                 let Some(scope) = self.linked.as_mut() else {
                     return;
                 };
-                let changed = change.to_wire()["changed"][&change.account_id].to_string();
-                if self.dedupe && self.last_link.get(&link.link) == Some(&changed) {
+                let changed = (self.replica_clocks.is_none() && self.dedupe)
+                    .then(|| change.to_wire()["changed"][&change.account_id].to_string());
+                if changed
+                    .as_ref()
+                    .is_some_and(|changed| self.last_link.get(&link.link) == Some(changed))
+                {
                     self::metrics::duplicate_suppressed();
                     return;
                 }
@@ -782,9 +800,18 @@ impl ScopedChanges {
                 if current.as_ref() != Some(&link) {
                     scope.links.retain(|l| l.link != link.link);
                     self.last_link.remove(&link.link);
+                    if let Some((_, linked)) = &mut self.replica_clocks {
+                        linked.retain(|id| id != link.link);
+                    }
                     return;
                 }
-                if self.dedupe {
+                if let Some((_, linked)) = &mut self.replica_clocks
+                    && !linked.observe(Some(&link.link), &mut change)
+                {
+                    self::metrics::duplicate_suppressed();
+                    return;
+                }
+                if let Some(changed) = changed {
                     self.last_link.insert(link.link.clone(), changed);
                 }
                 let unread = linked_accounts::inbox_unread(&scope.state, &link.account_id).await;
@@ -887,6 +914,9 @@ impl ScopedChanges {
         let live: Vec<&str> = scope.links.iter().map(|l| l.link.as_str()).collect();
         self.last_link
             .retain(|link, _| live.contains(&link.as_str()));
+        if let Some((_, linked)) = &mut self.replica_clocks {
+            linked.retain(|id| live.contains(&id));
+        }
         let accounts = self.interest_set();
         if let Some(interest) = self.interest.as_mut() {
             interest.set(accounts);
@@ -1147,20 +1177,27 @@ async fn open_stream(
     state: &AppState,
     headers: &HeaderMap,
     session: Session,
-) -> (ScopedChanges, StreamGuard) {
+) -> Result<(ScopedChanges, StreamGuard), Response> {
     // The same test `authed_with_gate` uses to pick the bearer path.
     let bearer = push_relay::bearer_token(headers).is_some();
-    let changes = ScopedChanges::with_links(
+    let mut changes = ScopedChanges::with_links(
         state.push.subscribe(),
         stream_accounts(&session),
         state.clone(),
         session.clone(),
     )
     .await;
-    (
+    // The distributed replay may already have emitted the latest heads for
+    // another socket. An independently opened socket needs its own baseline.
+    if state.push.control.replica_states.get().is_some()
+        && !changes.catch_up(ResyncReason::Transport).await
+    {
+        return Err(axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response());
+    }
+    Ok((
         changes,
         StreamGuard::for_session(state.clone(), session, bearer),
-    )
+    ))
 }
 
 /// Forward every `Engine` broadcast into the server push channel for the life of
@@ -1202,7 +1239,10 @@ pub(crate) async fn jmap_ws(
         Ok(session) => session,
         Err(resp) => return resp,
     };
-    let (changes, guard) = open_stream(&state, &headers, session).await;
+    let (changes, guard) = match open_stream(&state, &headers, session).await {
+        Ok(opened) => opened,
+        Err(response) => return response,
+    };
     negotiated_upgrade(ws, changes, HEARTBEAT, guard)
 }
 
@@ -1343,7 +1383,10 @@ pub(crate) async fn jmap_eventsource(
         Ok(session) => session,
         Err(resp) => return resp,
     };
-    let (changes, guard) = open_stream(&state, &headers, session).await;
+    let (changes, guard) = match open_stream(&state, &headers, session).await {
+        Ok(opened) => opened,
+        Err(response) => return response,
+    };
     sse_response(changes, HEARTBEAT, guard)
 }
 

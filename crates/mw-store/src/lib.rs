@@ -5,6 +5,7 @@
 //! DSN in [`Store::open`]. Queries are authored once in the SQLite `?n` style and
 //! translated per-backend by the [`backend`]/[`dialect`] helpers (no `sqlx::Any`).
 
+mod account_watch_lease;
 pub mod analytics_secret;
 pub mod authority_publication;
 pub mod encryption;
@@ -18,6 +19,7 @@ pub mod native_admission_snapshot;
 pub mod primary_policy_snapshot;
 mod publication_mutations;
 mod settings_limited;
+pub use account_watch_lease::{ACCOUNT_WATCH_LEASE_SECONDS, AccountWatchLease, AccountWatchState};
 pub use header_envelope::{HEADER_ENVELOPE_VERSION, HeaderEnvelope};
 pub mod encryption_report;
 // 0073 (t39-e11 N8): AI provider profiles (sealed key) and local-endpoint egress grants.

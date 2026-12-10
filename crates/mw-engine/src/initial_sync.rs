@@ -1,11 +1,16 @@
 //! Runtime-owned initial indexing, separate from credential authentication.
-use crate::{Engine, backend::EngineError};
+use crate::{
+    Engine,
+    backend::{AccountBackend, EngineError},
+};
 use std::sync::{
     Arc, OnceLock,
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 use std::time::Duration;
 use tokio::sync::{Notify, Semaphore, watch};
+
+static JOBS: OnceLock<Semaphore> = OnceLock::new();
 
 pub(crate) struct InitialSyncControl {
     state: AtomicU8,
@@ -91,6 +96,12 @@ impl Engine {
         {
             return;
         }
+        if self.postgres_account_coordination_enabled() {
+            if self.start_postgres_watch(account, &runtime).is_err() {
+                control.state.store(3, Ordering::Release);
+            }
+            return;
+        }
         let engine = self.clone();
         let account = account.to_string();
         tokio::spawn(async move {
@@ -98,7 +109,6 @@ impl Engine {
             if *cancelled.borrow() {
                 return;
             }
-            static JOBS: OnceLock<Semaphore> = OnceLock::new();
             loop {
                 let permit = tokio::select! { biased;
                     _=cancelled.changed()=>return,
@@ -199,6 +209,88 @@ impl Engine {
                 }
             }
         });
+    }
+
+    pub(crate) fn mark_postgres_backfill_ready(
+        &self,
+        account: &str,
+        backend: &Arc<dyn AccountBackend>,
+    ) {
+        if let Some(runtime) = self
+            .runtime(account)
+            .filter(|runtime| Arc::ptr_eq(&runtime.backend, backend))
+        {
+            runtime.initial_sync.parked.store(false, Ordering::Release);
+            runtime.initial_sync.state.store(0, Ordering::Release);
+        }
+    }
+
+    /// Run under the coordinator's renewable lease. The caller cancels this
+    /// future if the lease is lost, and only the active fence can mark the
+    /// durable backfill complete. Followers can report that same completion.
+    pub(crate) async fn postgres_initial_backfill(
+        &self,
+        account: &str,
+        backend: &Arc<dyn AccountBackend>,
+        lease: &mw_store::AccountWatchLease,
+    ) -> bool {
+        let Some(runtime) = self
+            .runtime(account)
+            .filter(|runtime| Arc::ptr_eq(&runtime.backend, backend))
+        else {
+            return false;
+        };
+        let control = &runtime.initial_sync;
+        loop {
+            for attempt in 0..3 {
+                while !self.store().database_background_has_capacity().await {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+                let Ok(permit) = JOBS.get_or_init(|| Semaphore::new(4)).acquire().await else {
+                    return false;
+                };
+                control.state.store(1, Ordering::Release);
+                let result = tokio::time::timeout(
+                    Duration::from_secs(1800),
+                    self.resync_runtime(account, &runtime),
+                )
+                .await;
+                drop(permit);
+                match result {
+                    Ok(Ok(())) => match self.store().finish_account_watch_backfill(lease).await {
+                        Ok(true) => {
+                            self.mark_postgres_backfill_ready(account, backend);
+                            self.broadcast_state(account).await;
+                            return true;
+                        }
+                        Ok(false) => return false,
+                        Err(error) => {
+                            tracing::warn!(%account, %error, "could not record initial sync completion")
+                        }
+                    },
+                    Ok(Err(EngineError::Auth(_))) => {
+                        control.state.store(3, Ordering::Release);
+                        self.reject_runtime_credentials(account, backend).await;
+                        return false;
+                    }
+                    Ok(Err(error)) => {
+                        tracing::warn!(%account, %error, "leased initial synchronization failed")
+                    }
+                    Err(_) => tracing::warn!(%account, "leased initial synchronization timed out"),
+                }
+                if attempt < 2 {
+                    control.state.store(2, Ordering::Release);
+                    tokio::time::sleep(backoff(attempt)).await;
+                }
+            }
+            control.state.store(3, Ordering::Release);
+            control.parked.store(true, Ordering::Release);
+            tokio::select! {
+                _ = control.retry.notified() => {}
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            }
+            control.parked.store(false, Ordering::Release);
+        }
     }
 }
 

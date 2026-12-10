@@ -1365,6 +1365,9 @@ async fn build_app_inner(
     let push = PushHandle::new();
     if let Some(engine) = &engine {
         tokio::spawn(push::bridge_engine(engine.subscribe(), push.clone()));
+        if engine.postgres_account_coordination_enabled() {
+            push.start_postgres_replay(store.clone());
+        }
         nextcloud_pim_scheduler::spawn(engine, store.clone());
     }
 

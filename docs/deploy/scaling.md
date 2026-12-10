@@ -19,29 +19,42 @@ claimed for the current implementation or for the default 4 GiB/four-core instan
 | Shared cache | Optional Redis/Valkey tier behind process-local memory, with store/loader fallback. | This is a cache, not an account coordinator or WebSocket event bus. Invalidating one process's memory cache does not actively evict another process's memory entries. See [`mw-cache`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-cache/src/lib.rs). |
 | Scheduled jobs | Database task leases, owner renewal and stale-run recovery. | These coordinate registered scheduler tasks; they are not a blanket lease around every background loop. See [`jobs`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/jobs.rs). |
 | Outgoing submissions | Durable compare-and-set attempt claims and explicit uncertain-delivery state. | Preserve those claims and outcome semantics through any worker separation; do not independently replay a send after a lost acknowledgement. See [`dispatcher`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-engine/src/dispatcher.rs), [`jmap`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-engine/src/jmap.rs) and [`store v2`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-store/src/v2.rs). |
-| Upstream synchronization | Each process has its own account-runtime map, watchers and startup account registration. | No distributed account-owner lease or account-shard routing was found in that production path. Replicas can each register the same account and establish upstream connections. See [`engine`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-engine/src/engine.rs) and [`engine mode`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/engine_mode.rs). |
-| Realtime browser notifications | Bounded Tokio broadcast channels feed local WebSocket/SSE clients and the local push dispatcher. | No cross-replica event transport was found in the push path. A change handled by one process is not automatically delivered to clients connected to another. See [`push`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/push.rs). |
+| Upstream synchronization | In engine mode, PostgreSQL can coordinate autonomous startup backfill, backend watch and periodic catch-up through a renewable account lease. | Each process still registers account runtimes. Interactive upstream operations continue to run on the serving process. See [`postgres_watch`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-engine/src/postgres_watch.rs). |
+| Realtime browser notifications | Local broadcast plus optional replay of durable mail and crypto state for currently subscribed WebSocket/SSE accounts. | Replay coalesces advances to absolute state tokens. Native push and webhooks continue through their existing dispatch paths. See [`push`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/push.rs). |
 | Admission and abuse controls | Durable request-protection budgets and sign-in failures serialize relevant transitions in the store. | Other token buckets, resource gates and diagnostic history remain process-local. Replicas can multiply those local budgets. With `MW_REQUEST_PROTECTION_ACCOUNTING=write-behind` (SQLite only), N processes on one file can together admit up to about (N − 1) times a subject's limit within one flush interval; see [optional modes](../admin/performance-modes.md#write-behind-request-protection-accounting). See [`store protection`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-store/src/request_protection.rs), [`rate limits`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/rate_limit.rs), and [`request budgets`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/request_budget.rs). |
 | Search | Per-process index, in memory or a configured local directory, with startup reconciliation. | Give each writer its own index directory. `MW_INDEX_PUBLICATION_ACK=journal` supports SQLite and PostgreSQL with one engine per database. PostgreSQL journal mode holds an extra database session. See [optional modes](../admin/performance-modes.md#journal-acknowledgement-for-search-index-publication) and [`engine mode`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-server/src/engine_mode.rs). |
 | Uploaded attachments | Metadata in the database; sealed objects on the configured upload backend. | Replicas need access to the same objects, through a suitable shared backend. Migrating only database rows does not copy attachment objects. See [`upload storage`](https://github.com/supermarsx/mailwoman/blob/master/crates/mw-store/src/upload.rs). |
 | Kubernetes deployment | Configurable replica count, default SQLite storage on one ReadWriteOnce PVC, Recreate rollout strategy. | The chart is not a ready-made HA or sharding topology. Review the database, objects, index and ownership boundaries before adding replicas. See [chart deployment](https://github.com/supermarsx/mailwoman/blob/master/packaging/helm/mailwoman/templates/deployment.yaml). |
 | Connection pools | Each store opens its own bounded SQLx pool. | Replica counts multiply total connections. Budget foreground and worker pools against database capacity; shared PostgreSQL does not remove this limit. |
 
-A sticky load balancer can reduce local-state surprises while a browser stays on
-one process. It does not provide account ownership, cross-process event delivery,
-consistent cache invalidation, or failover recovery by itself.
+## Account coordination on PostgreSQL
+
+Set `MW_POSTGRES_ACCOUNT_COORDINATION=on` on all engine replicas sharing the same
+PostgreSQL database to enable account coordination. The default is off.
+
+- The database grants a 90-second lease with a generation counter and rejects
+  completion or renewal from a stale owner. The holder renews every 30 seconds.
+  A standby rechecks periodically and can take over after expiration. Lease
+  loss stops the local watcher and interrupts its autonomous sync futures.
+- A completed startup backfill is recorded in PostgreSQL so a standby can reuse
+  it. A successor checks for Inbox updates that arrived while no watcher was
+  running. Automatic catch-up defers when the database is under pressure.
+- Each API replica polls subscribed account state on a five-second interval,
+  within a bounded background budget. A new WebSocket or SSE connection reads
+  current state after authenticating. Replay advances existing state tokens, so
+  clients use their normal JMAP changes requests to fetch details. Queue
+  pressure and large subscription sets can extend delivery past one interval.
+
+Use the same coordination setting across the deployment. Validate failover and
+replica safety in staging before increasing the replica count.
 
 ## Required coordination before broad horizontal scaling
 
-1. **Account ownership.** Assign each account to an upstream-sync owner using a
-   durable renewable lease with fencing. Stop the old owner's work when it loses
-   ownership, and route account operations to the current owner. Preserve the
-   existing durable submission claims; a sync lease is not permission to resend
-   uncertain mail.
-2. **Cross-replica events.** Add an authenticated, account-scoped event transport,
-   replay/cursor handling, reconnect reconciliation and duplicate suppression.
-   Connect WebSocket/SSE and native push consumers to it. Redis/Valkey cache
-   configuration alone does not enable this transport.
+1. **Account operation routing.** Route foreground provider operations to the
+   owner and enforce the ownership generation where account state is mutated.
+   Preserve durable submission claims and uncertain-delivery outcomes.
+2. **Cross-replica delivery.** Define durable native push and webhook delivery,
+   including per-destination acknowledgement and retry handling.
 3. **Shared-state boundaries.** Define cache invalidation, security-policy refresh,
    cluster-wide budgets, object storage and search ownership. Coordinate every
    background loop rather than assuming scheduler leases cover it.

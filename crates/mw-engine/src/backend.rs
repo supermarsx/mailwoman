@@ -815,12 +815,29 @@ impl ChangeSink {
 #[derive(Debug)]
 pub struct WatchHandle {
     stop: watch::Sender<bool>,
+    active: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl WatchHandle {
     /// Wrap a stop-signal sender (the backend watches its receiver).
     pub fn new(stop: watch::Sender<bool>) -> Self {
-        Self { stop }
+        Self { stop, active: None }
+    }
+
+    pub(crate) fn coordinator(
+        stop: watch::Sender<bool>,
+        active: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Self {
+        Self {
+            stop,
+            active: Some(active),
+        }
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_none_or(|active| active.load(std::sync::atomic::Ordering::Acquire))
     }
 
     /// Signal the backend's watch loop to terminate.

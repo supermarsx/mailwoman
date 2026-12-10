@@ -19,6 +19,8 @@ use tokio::sync::{broadcast, watch};
 
 #[path = "date_upgrade.rs"]
 mod date_upgrade;
+#[path = "postgres_watch.rs"]
+mod postgres_watch;
 
 use crate::account::AccountRuntime;
 use crate::backend::{
@@ -989,7 +991,12 @@ impl Engine {
             let accounts = self.accounts.lock().expect("accounts lock");
             let mut rows: Vec<_> = accounts
                 .iter()
-                .map(|(id, rt)| (id.clone(), rt.watch.is_some()))
+                .map(|(id, rt)| {
+                    (
+                        id.clone(),
+                        rt.watch.as_ref().is_some_and(|watch| watch.active()),
+                    )
+                })
                 .collect();
             rows.sort();
             rows
@@ -2680,6 +2687,9 @@ impl Engine {
     pub async fn start_watch(self: &Arc<Self>, account_id: &str) -> Result<()> {
         self.start_dispatcher();
         let rt = self.require_runtime(account_id)?;
+        if self.postgres_account_coordination_enabled() {
+            return self.start_postgres_watch(account_id, &rt);
+        }
 
         // Establish the first watch before returning so the caller sees any
         // immediate auth/transport failure (preserving the original contract).
@@ -2702,50 +2712,58 @@ impl Engine {
             };
             current.watch = Some(Arc::new(WatchHandle::new(stop_tx)));
         }
-        let sweep_engine = engine.clone();
-        let sweep_account = acct.clone();
-        let sweep_backend = backend.clone();
-        let mut sweep_stop = stop_rx.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::select! { _=sweep_stop.changed()=>return, _=tokio::time::sleep(sweep_engine.catchup_interval())=>{} }
-                let Some(runtime) = sweep_engine
-                    .runtime(&sweep_account)
-                    .filter(|current| Arc::ptr_eq(&current.backend, &sweep_backend))
-                else {
-                    return;
-                };
-                // Publish only when this pass changed stored mail state (t55).
-                // Every StateChange reaches state-change webhooks and push wakes,
-                // so an unconditional send here woke every subscribed device and
-                // POSTed every webhook once a minute with no mail activity.
-                let before = sweep_engine.mail_state_token(&sweep_account).await;
-                let result = tokio::select! { _=sweep_stop.changed()=>return, result=sweep_engine.resync_runtime_untimed(&sweep_account,&runtime,Some("INBOX"),false,false)=>result };
-                match result {
-                    Ok(()) => {
-                        if state_changed(
-                            &before,
-                            &sweep_engine.mail_state_token(&sweep_account).await,
-                        ) {
-                            sweep_engine.broadcast_state(&sweep_account).await
-                        }
-                    }
-                    Err(EngineError::Auth(_)) => {
-                        sweep_engine
-                            .reject_runtime_credentials(&sweep_account, &sweep_backend)
-                            .await;
-                        return;
-                    }
-                    Err(error) => {
-                        tracing::warn!(account=%sweep_account,error=%error,"periodic mailbox catch-up failed")
-                    }
-                }
-            }
-        });
+        tokio::spawn(watch_periodic_catchup(
+            engine.clone(),
+            acct.clone(),
+            backend.clone(),
+            stop_rx.clone(),
+        ));
         tokio::spawn(async move {
             watch_loop(engine, acct, backend, handle, rx, stop_rx).await;
         });
         Ok(())
+    }
+}
+
+async fn watch_periodic_catchup(
+    engine: Arc<Engine>,
+    account: String,
+    backend: Arc<dyn AccountBackend>,
+    mut stop: watch::Receiver<bool>,
+) {
+    loop {
+        if wait_or_stop(engine.catchup_interval(), &mut stop).await {
+            return;
+        }
+        let Some(runtime) = engine
+            .runtime(&account)
+            .filter(|current| Arc::ptr_eq(&current.backend, &backend))
+        else {
+            return;
+        };
+        // A scheduled sweep can wait for its next tick. Do not retain a
+        // database slot while the upstream mailbox request is outstanding.
+        if !engine.store().database_background_has_capacity().await {
+            continue;
+        }
+        // Publish only when this pass changed stored mail state (t55).
+        let before = engine.mail_state_token(&account).await;
+        let result = tokio::select! {
+            _ = stop.changed() => return,
+            result = engine.resync_runtime_untimed(&account, &runtime, Some("INBOX"), false, false) => result,
+        };
+        match result {
+            Ok(()) => {
+                if state_changed(&before, &engine.mail_state_token(&account).await) {
+                    engine.broadcast_state(&account).await;
+                }
+            }
+            Err(EngineError::Auth(_)) => {
+                engine.reject_runtime_credentials(&account, &backend).await;
+                return;
+            }
+            Err(error) => tracing::warn!(%account, %error, "periodic mailbox catch-up failed"),
+        }
     }
 }
 
