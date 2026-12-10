@@ -10,7 +10,8 @@
 //! found later (or, for the guard snapshot, silently treated as `off`).
 //!
 //! Combinations:
-//! * PostgreSQL + `MW_INDEX_PUBLICATION_ACK=journal` (engine mode): refused.
+//! * PostgreSQL journal acknowledgement checks for an exclusive publication
+//!   session once the engine store is open.
 //! * PostgreSQL + `MW_GUARD_SNAPSHOT=bounded`: accepted here; the database
 //!   preconditions are checked once the store exists
 //!   ([`validate_guard_snapshot_store`], `guard_snapshot_startup.rs`) and a
@@ -19,7 +20,7 @@
 //!   used (advisory-lock witness, compare-and-set flush; t50hp-e8).
 //! * Proxy mode: the index publication variables are not used (no engine).
 //! * A second process on the same SQLite file in journal mode is refused by
-//!   `engine_mode::build_engine` (the `.index-journal.lock` sidecar), which
+//!   `engine_mode::build_guarded_engine` (the `.index-journal.lock` sidecar), which
 //!   needs the file system and runs after this check.
 //!
 //! With every variable unset the result is all-off and nothing else changes.

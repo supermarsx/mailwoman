@@ -94,12 +94,9 @@ fn every_mode_on_sqlite_is_accepted_and_reported() {
 }
 
 #[test]
-fn postgres_refuses_journal_keeps_the_guard_inert_and_uses_write_behind() {
-    let journal = validate(PG, true, &[("MW_INDEX_PUBLICATION_ACK", "journal")]).unwrap_err();
-    assert!(
-        journal.contains("MW_INDEX_PUBLICATION_ACK=journal is SQLite-only"),
-        "{journal}"
-    );
+fn postgres_accepts_journal_bounded_guard_and_write_behind() {
+    let journal = validate(PG, true, &[("MW_INDEX_PUBLICATION_ACK", "journal")]).unwrap();
+    assert_eq!(journal.index.unwrap().ack, PublicationAck::Journal);
     // Proxy mode builds no engine: the index variables are inert, not refused.
     let proxy = validate(PG, false, &[("MW_INDEX_PUBLICATION_ACK", "journal")]).unwrap();
     assert!(proxy.index.is_none());

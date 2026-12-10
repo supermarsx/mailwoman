@@ -1356,7 +1356,7 @@ async fn build_app_inner(
             tracing::info!("engine mode: driving IMAP/POP3 accounts behind the JMAP surface");
             Some(match engine_factory {
                 Some(factory) => factory(&store),
-                None => engine_mode::build_engine(&store, &config.db_path),
+                None => engine_mode::build_guarded_engine(&store, &config.db_path).await?,
             })
         }
         ServerMode::Proxy => None,

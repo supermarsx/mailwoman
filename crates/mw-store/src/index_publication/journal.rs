@@ -1,25 +1,29 @@
 //! Crash-replay journal for search-index publication (migration 0116).
 //!
-//! In SQLite journal mode, triggers on the source tables append rows inside the
+//! In journal mode, triggers on the source tables append rows inside the
 //! source transaction. When a move or delete cannot reserve publication, its
 //! authoritative transaction also records repair work on either backend.
 //!
 //! A row is a "reconcile this key to current source" hint, not a delta. `mode` is
 //! advisory; a replayer must reconcile every row against current SQL source.
 //!
-//! Acknowledgement protocol (SQLite only):
+//! SQLite acknowledgement protocol:
 //! 1. call [`Store::index_journal_max_seq`] and keep the value as `upto`;
 //! 2. only then read the source and publish;
 //! 3. after the index commit, call [`Store::index_journal_complete`] with `upto`.
 //!
 //! SQLite has one writer, so seq order is commit order: any change committed after
 //! step 1 gets a seq above `upto` and survives step 3. PostgreSQL identity values
-//! are assigned at INSERT time. PostgreSQL deferred-mutation rows use a visible
-//! per-key bound under the existing account writer lock. Full trigger capture
-//! and global acknowledgement remain SQLite-only.
+//! are assigned at INSERT time. PostgreSQL acknowledges only exact rows visible
+//! before the source read, so later commits with lower IDs survive.
 use crate::{
     Store, StoreError,
     backend::{Dialect, q},
+};
+use sqlx::{ConnectOptions, Row};
+use std::{
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    time::{Duration, Instant},
 };
 
 /// Upper bound on rows per page and keys per acknowledgement call. Callers with
@@ -69,14 +73,217 @@ fn invalid(message: &'static str) -> StoreError {
     StoreError::Invalid(message)
 }
 
+const LEASE_TIMEOUT: Duration = Duration::from_secs(2);
+const LEASE_FRESHNESS_MS: u64 = 1_000;
+const PG_JOURNAL_LOCK_KEY: &str =
+    "hashtextextended(to_regclass('index_publication_journal_control')::oid::text,719313)";
+
+/// One direct database session holds this engine's publication lock. An
+/// exclusive owner controls capture, because publishing into one engine's local
+/// index cannot acknowledge rows for another engine's index.
+pub struct PgIndexJournalLease {
+    connection: tokio::sync::Mutex<sqlx::PgConnection>,
+    pid: i32,
+    token: String,
+    exclusive: bool,
+    started: Instant,
+    last_verified: AtomicU64,
+    lost: AtomicBool,
+}
+
+async fn journal_io<T>(
+    work: impl std::future::Future<Output = Result<T, sqlx::Error>>,
+) -> Result<T, StoreError> {
+    tokio::time::timeout(LEASE_TIMEOUT, work)
+        .await
+        .map_err(|_| invalid("index publication owner session timed out"))?
+        .map_err(StoreError::from)
+}
+
+impl PgIndexJournalLease {
+    pub fn exclusive(&self) -> bool {
+        self.exclusive
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64 + 1
+    }
+
+    pub fn recently_verified(&self) -> bool {
+        !self.lost.load(Ordering::Acquire)
+            && self
+                .now_ms()
+                .saturating_sub(self.last_verified.load(Ordering::Acquire))
+                < LEASE_FRESHNESS_MS
+            && self.last_verified.load(Ordering::Acquire) != 0
+    }
+
+    /// Validate the lifetime of the dedicated session. Pooler reassignment or
+    /// loss of the PostgreSQL session makes this holder permanently unusable.
+    pub async fn verify(&self) -> Result<(), StoreError> {
+        if self.recently_verified() {
+            return Ok(());
+        }
+        let mut connection = self.connection.lock().await;
+        if self.recently_verified() {
+            return Ok(());
+        }
+        self.verify_session(&mut connection).await
+    }
+
+    async fn verify_session(&self, connection: &mut sqlx::PgConnection) -> Result<(), StoreError> {
+        if self.lost.load(Ordering::Acquire) {
+            return Err(invalid(
+                "index publication owner lost its PostgreSQL session",
+            ));
+        }
+        let started = self.now_ms();
+        let matches: Result<bool, _> = journal_io(
+            sqlx::query_scalar(
+                "SELECT NOT pg_is_in_recovery() AND pg_backend_pid()=$1
+             AND current_setting('mw.index_journal_owner',true) IS NOT DISTINCT FROM $2",
+            )
+            .bind(self.pid)
+            .bind(&self.token)
+            .fetch_one(connection),
+        )
+        .await;
+        match matches {
+            Ok(true) => {
+                self.last_verified.store(started, Ordering::Release);
+                Ok(())
+            }
+            other => {
+                self.lost.store(true, Ordering::Release);
+                Err(other.err().unwrap_or_else(|| {
+                    invalid("index publication owner lost its PostgreSQL session")
+                }))
+            }
+        }
+    }
+
+    /// Acknowledge on the lock-holding session, so losing ownership cannot
+    /// delete a successor's rows using an unrelated pooled connection.
+    pub async fn complete_rows(&self, ids: &[i64]) -> Result<u64, StoreError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let payload = encode_acknowledgement_rows(ids)?;
+        let mut connection = self.connection.lock().await;
+        self.verify_session(&mut connection).await?;
+        let result = journal_io(
+            sqlx::query(
+                "DELETE FROM index_publication_journal WHERE pg_backend_pid()=$2
+             AND current_setting('mw.index_journal_owner',true) IS NOT DISTINCT FROM $3
+             AND seq IN (SELECT value::bigint FROM json_array_elements_text($1::json))",
+            )
+            .bind(payload)
+            .bind(self.pid)
+            .bind(&self.token)
+            .execute(&mut *connection),
+        )
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    pub async fn set_capture(&self, enabled: bool) -> Result<(), StoreError> {
+        if !self.exclusive {
+            return Err(invalid(
+                "index publication capture requires an exclusive PostgreSQL owner",
+            ));
+        }
+        let mut connection = self.connection.lock().await;
+        self.verify_session(&mut connection).await?;
+        let result = journal_io(
+            sqlx::query(
+                "INSERT INTO index_publication_journal_control(id,enabled)
+             SELECT 1,$1 WHERE pg_backend_pid()=$2
+             AND current_setting('mw.index_journal_owner',true) IS NOT DISTINCT FROM $3
+             ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled",
+            )
+            .bind(i64::from(enabled))
+            .bind(self.pid)
+            .bind(&self.token)
+            .execute(&mut *connection),
+        )
+        .await?;
+        if result.rows_affected() != 1 {
+            return Err(invalid(
+                "index publication owner lost its PostgreSQL session",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn encode_acknowledgement_rows(ids: &[i64]) -> Result<String, StoreError> {
+    if ids.len() > MAX_INDEX_JOURNAL_BATCH || ids.iter().any(|id| *id <= 0) {
+        return Err(invalid("invalid index journal acknowledgement IDs"));
+    }
+    serde_json::to_string(ids).map_err(|_| invalid("invalid index journal acknowledgement IDs"))
+}
+
 impl Store {
+    pub async fn claim_pg_index_journal(
+        &self,
+        exclusive: bool,
+    ) -> Result<PgIndexJournalLease, StoreError> {
+        let crate::backend::Backend::Postgres(pool) = &self.backend else {
+            return Err(invalid("index publication owner requires PostgreSQL"));
+        };
+        let options = (*pool.connect_options())
+            .clone()
+            .application_name("mailwoman-index-publication");
+        let mut connection = journal_io(options.connect()).await?;
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let fn_name = if exclusive {
+            "pg_try_advisory_lock"
+        } else {
+            "pg_try_advisory_lock_shared"
+        };
+        let claimed = journal_io(
+            sqlx::query(&format!(
+                "SELECT pg_backend_pid() AS pid, NOT pg_is_in_recovery() AS on_primary,
+             {fn_name}({PG_JOURNAL_LOCK_KEY}) AS held,
+             set_config('mw.index_journal_owner',$1,false)"
+            ))
+            .bind(&token)
+            .fetch_one(&mut connection),
+        )
+        .await?;
+        if !claimed.try_get::<bool, _>("on_primary")? {
+            return Err(invalid(
+                "index publication owner requires the PostgreSQL primary",
+            ));
+        }
+        if !claimed.try_get::<bool, _>("held")? {
+            return Err(invalid(
+                "PostgreSQL index publication owner conflicts with another engine",
+            ));
+        }
+        let lease = PgIndexJournalLease {
+            connection: tokio::sync::Mutex::new(connection),
+            pid: claimed.try_get("pid")?,
+            token,
+            exclusive,
+            started: Instant::now(),
+            last_verified: AtomicU64::new(0),
+            lost: AtomicBool::new(false),
+        };
+        // A previous engine whose connection died may still be using its last
+        // checked proof. Wait for that proof to expire before changing capture.
+        if exclusive {
+            tokio::time::sleep(Duration::from_millis(LEASE_FRESHNESS_MS)).await;
+        }
+        lease.verify().await?;
+        Ok(lease)
+    }
     /// Turn trigger capture on or off. Durable and shared by every process on this
     /// database. Turning it off does not delete rows; replay them first.
-    /// Enabling is refused on PostgreSQL (see the module documentation).
     pub async fn set_index_journal_enabled(&self, enabled: bool) -> Result<(), StoreError> {
-        if enabled && self.backend.dialect() == Dialect::Postgres {
+        if self.backend.dialect() == Dialect::Postgres {
             return Err(invalid(
-                "index publication journal is SQLite-only: PostgreSQL sequence order is not commit order",
+                "PostgreSQL index publication capture requires an exclusive owner",
             ));
         }
         q("INSERT INTO index_publication_journal_control(id,enabled) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled")
@@ -173,13 +380,13 @@ impl Store {
         Ok(q(sql).bind(payload).execute(&self.backend).await?)
     }
 
-    /// On PostgreSQL a global sequence cutoff can include uncommitted rows.
-    /// Capture the visible head of each key before reading its source. Deferred
-    /// move/delete writers serialize each account until the transaction commits.
-    pub async fn index_journal_key_heads(
+    /// Oldest visible rows for these keys, bounded independently of backlog.
+    /// Capture before observing their source. A later commit may have a lower
+    /// sequence, so only these exact rows may be acknowledged on PostgreSQL.
+    pub async fn index_journal_key_rows(
         &self,
         keys: &[(&str, &str)],
-    ) -> Result<Vec<(String, String, i64)>, StoreError> {
+    ) -> Result<Vec<i64>, StoreError> {
         if keys.is_empty() {
             return Ok(Vec::new());
         }
@@ -187,23 +394,49 @@ impl Store {
             return Err(invalid("too many journal keys"));
         }
         let payload = serde_json::to_string(keys).map_err(|_| invalid("invalid journal keys"))?;
-        let rows = q("SELECT j.account_id,j.stable_id,MAX(j.seq) AS seq
-            FROM json_array_elements(?1::json) e
+        let rows = q("SELECT j.seq FROM json_array_elements(?1::json) e
             JOIN index_publication_journal j ON j.account_id=(e->>0) AND j.stable_id=(e->>1)
-            GROUP BY j.account_id,j.stable_id")
+            ORDER BY j.seq LIMIT ?2")
         .bind(payload)
+        .bind(MAX_INDEX_JOURNAL_BATCH as i64)
         .fetch_all(&self.backend)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| {
-                (
-                    row.get_string("account_id"),
-                    row.get_string("stable_id"),
-                    row.get_i64("seq"),
-                )
-            })
-            .collect())
+        Ok(rows.into_iter().map(|row| row.get_i64("seq")).collect())
+    }
+
+    /// Acknowledge deferred repair rows from regular PostgreSQL commit mode.
+    /// A transaction-scoped shared lock excludes an exclusive journal publisher.
+    pub async fn index_journal_complete_rows(&self, ids: &[i64]) -> Result<u64, StoreError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let payload = encode_acknowledgement_rows(ids)?;
+        let crate::backend::Backend::Postgres(pool) = &self.backend else {
+            return Err(invalid(
+                "exact index journal acknowledgement requires PostgreSQL",
+            ));
+        };
+        let mut tx = pool.begin().await?;
+        // Read capture state in a separate statement, after acquiring the lock,
+        // so the read can see an owner that changed capture and then exited.
+        let permit: bool = sqlx::query_scalar(&format!(
+            "SELECT pg_try_advisory_xact_lock_shared({PG_JOURNAL_LOCK_KEY})"
+        ))
+        .fetch_one(&mut *tx)
+        .await?;
+        let deleted = if permit {
+            sqlx::query("DELETE FROM index_publication_journal
+                WHERE NOT EXISTS (SELECT 1 FROM index_publication_journal_control WHERE id=1 AND enabled=1)
+                AND seq IN (SELECT value::bigint FROM json_array_elements_text($1::json))")
+                .bind(payload)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected()
+        } else {
+            0
+        };
+        tx.commit().await?;
+        Ok(deleted)
     }
 
     /// Delete every row with `seq <= upto_seq`, for a full rebuild that captured

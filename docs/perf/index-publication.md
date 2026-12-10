@@ -41,7 +41,7 @@ Existing limitations remain explicit:
 - In the default `commit` acknowledgement mode, an unknown SQL commit or process
   crash before ownership handoff is not covered by a durable dirty journal.
   Existing startup reconciliation remains necessary. `MW_INDEX_PUBLICATION_ACK=journal`
-  (SQLite, single process) closes this gap for that mode only: see
+  (one engine per SQLite or PostgreSQL database) covers this gap. See
   [Journal acknowledgement](#journal-acknowledgement-mode).
 - Arbitrary raw SQL and external direct Search writers bypass the Engine's
   supported mutation/barrier protocol. A fresh snapshot is not cross-process
@@ -79,12 +79,14 @@ Existing limitations remain explicit:
 - Admission: 128 pending jobs in total and 32 per account; an account over its cap
   waits up to the 30 s admission timeout for its own jobs and then fails before any
   SQL change. Several accounts at their caps can still fill the global queue.
-- Single process: an exclusive lock on `<database>.index-journal.lock`. Not
-  detected: another path to the same file, and a commit-mode process started
-  before any journal-mode run.
+- SQLite takes an exclusive lock on `<database>.index-journal.lock` and uses
+  its commit-ordered journal sequence. PostgreSQL uses a dedicated session
+  advisory lock and acknowledges the exact visible row IDs captured before
+  the source read. Sequence allocation can run ahead of PostgreSQL commits.
+- Stop all engines on the database before switching modes. An already-running
+  commit engine can bypass journal owner detection.
 - Graceful shutdown drains accepted jobs for at most
   `MW_INDEX_PUBLICATION_DRAIN_SECS`; the rest replay at the next start.
-- PostgreSQL: refused at start-up.
 
 No throughput comparison for journal mode is published yet.
 

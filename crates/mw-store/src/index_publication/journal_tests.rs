@@ -164,7 +164,16 @@ async fn off_by_default(store: &Store) {
         .unwrap();
     store.delete_message(&id).await.unwrap();
     // An explicit disabled row behaves like an absent one.
-    store.set_index_journal_enabled(false).await.unwrap();
+    match store.backend.dialect() {
+        Dialect::Sqlite => store.set_index_journal_enabled(false).await.unwrap(),
+        Dialect::Postgres => store
+            .claim_pg_index_journal(true)
+            .await
+            .unwrap()
+            .set_capture(false)
+            .await
+            .unwrap(),
+    }
     let id = message(store, &a, &inbox, 2).await;
     store.set_thread(&id, "t-off-2").await.unwrap();
     assert!(!store.index_journal_enabled().await.unwrap());
@@ -704,11 +713,77 @@ async fn index_journal_postgres_contract() {
         "{refused:?}"
     );
     assert!(!store.index_journal_enabled().await.unwrap());
-    contract(store).await;
+    contract(store.clone()).await;
+    postgres_acknowledges_visible_rows_only(&store).await;
     sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
         .execute(&mut admin)
         .await
         .unwrap();
+}
+
+async fn postgres_acknowledges_visible_rows_only(store: &Store) {
+    let shared_a = store.claim_pg_index_journal(false).await.unwrap();
+    let shared_b = store.claim_pg_index_journal(false).await.unwrap();
+    assert!(store.claim_pg_index_journal(true).await.is_err());
+    drop((shared_a, shared_b));
+    let exclusive = store.claim_pg_index_journal(true).await.unwrap();
+    assert!(store.claim_pg_index_journal(false).await.is_err());
+    assert!(store.claim_pg_index_journal(true).await.is_err());
+    exclusive.set_capture(true).await.unwrap();
+    assert!(store.index_journal_enabled().await.unwrap());
+
+    let insert = "INSERT INTO index_publication_journal(account_id,stable_id,mode)
+                  VALUES('pg-order','same-key','metadata') RETURNING seq";
+    let mut delayed = store.backend.begin().await.unwrap();
+    let older = q(insert).fetch_all_tx(&mut delayed).await.unwrap()[0].get_i64("seq");
+    let newer = q(insert).fetch_scalar_i64(&store.backend).await.unwrap();
+    assert!(older < newer);
+    let seen = store
+        .index_journal_key_rows(&[("pg-order", "same-key")])
+        .await
+        .unwrap();
+    assert_eq!(seen, vec![newer]);
+    delayed.commit().await.unwrap();
+    assert_eq!(
+        store
+            .index_journal_complete_rows(&[older, newer])
+            .await
+            .unwrap(),
+        0,
+        "an ordinary commit engine must leave the active journal's rows alone"
+    );
+    assert_eq!(exclusive.complete_rows(&seen).await.unwrap(), 1);
+    assert_eq!(
+        store
+            .index_journal_key_rows(&[("pg-order", "same-key")])
+            .await
+            .unwrap(),
+        vec![older],
+        "an earlier sequence that committed after the capture must survive"
+    );
+    let terminated = q("SELECT CAST(CASE WHEN pg_terminate_backend(?1::int,5000) THEN 1 ELSE 0 END AS BIGINT) AS n")
+        .bind(i64::from(exclusive.pid))
+        .fetch_scalar_i64(&store.backend)
+        .await
+        .unwrap();
+    assert_eq!(terminated, 1);
+    assert!(exclusive.complete_rows(&[older]).await.is_err());
+    assert!(!exclusive.recently_verified());
+    drop(exclusive);
+    assert_eq!(
+        store.index_journal_complete_rows(&[older]).await.unwrap(),
+        0
+    );
+    let exclusive = store.claim_pg_index_journal(true).await.unwrap();
+    exclusive.set_capture(false).await.unwrap();
+    assert!(!store.index_journal_enabled().await.unwrap());
+    drop(exclusive);
+    assert_eq!(
+        store.index_journal_complete_rows(&[older]).await.unwrap(),
+        1
+    );
+    let shared = store.claim_pg_index_journal(false).await.unwrap();
+    assert!(!shared.exclusive());
 }
 
 #[tokio::test]

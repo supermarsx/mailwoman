@@ -15,7 +15,7 @@ No throughput figures are published for these modes yet. Do not turn them on to 
 
 ## Before you start
 
-- **Backends and processes.** Journal acknowledgement is built for one server process that owns one SQLite file; on PostgreSQL it stops start-up. The guard snapshot works on SQLite and on PostgreSQL, with one process or several (see its section for the bound and the PostgreSQL requirements). Write-behind accounting works on both backends and with several processes (see its section for the bound).
+- **Backends and processes.** Journal acknowledgement requires one engine per database on SQLite and PostgreSQL. The guard snapshot and write-behind accounting can run with several processes. Their sections describe the bounds and database requirements.
 - **A restart applies a change.** All the variables are read once at start-up.
 - **Invalid values stop start-up.** Before it opens the database, the server checks every variable on this page. An unknown word or a number out of range stops it with `refusing to start: <VARIABLE>…` naming the variable.
 
@@ -57,16 +57,14 @@ The authority triggers fire for every writer, also under `session_replication_ro
 
 **Shutdown.** On a graceful stop the server closes admission and waits for accepted jobs for up to `MW_INDEX_PUBLICATION_DRAIN_SECS` (default 10 s, range 0 to 60). Jobs still pending after that stay in the journal and replay at the next start.
 
-**One process per database.** The index lives in each process, and journal order equals commit order only within one SQLite file. A journal-mode process takes an exclusive lock on the sidecar file `<database file>.index-journal.lock` for its lifetime and refuses to start when another process holds it. The lock has limits:
+**One process per database.** Each engine has a local index. Stop all engine processes on the database before switching modes. Start only one engine while using journal acknowledgement.
 
-- It is keyed on the database path as configured. A second process that opens the same database through a symbolic link, a hard link or another path to the same file is not detected.
-- A commit-mode process that started **before** any journal-mode process on the file is not detected. Its start-up would turn journal capture off. A commit-mode process that starts while a journal-mode process holds the lock leaves the journal alone and logs an error.
-
-Do not run a second server process, in any mode, on a database used in journal mode.
+- **SQLite.** The engine holds an exclusive lock on `<database file>.index-journal.lock`. The lock is keyed by the configured path, so aliases to the same file can bypass detection. A commit-mode peer that was already running can also bypass detection.
+- **PostgreSQL.** The engine keeps one extra connection to the writable primary for a session advisory lock. Use a direct connection or a session-mode pooler and budget the extra connection. A conflicting journal owner prevents startup. Ordinary commit-mode engines can run without this extra session, so an already-running commit-mode peer can bypass detection. When ownership becomes unverifiable, fenced index reads fail closed and journal rows remain available for replay. PostgreSQL acknowledges only rows visible before reconciliation, so a transaction that commits later with an older sequence is picked up by a future replay.
 
 **Returning to `commit`.** Rows left by a journal-mode run are replayed when the next commit-mode process starts. Reads are held only during that replay; reads that arrive before the replay begins, or after a replay that failed, are served as in commit mode, and the remaining rows replay at the following start.
 
-PostgreSQL: refused at start-up (`MW_INDEX_PUBLICATION_ACK=journal is SQLite-only`).
+On PostgreSQL, the first commit-mode start after journal mode needs the same dedicated session to take ownership and disable capture. A later commit-mode restart after capture is disabled uses the regular pool.
 
 ## Write-behind request-protection accounting
 

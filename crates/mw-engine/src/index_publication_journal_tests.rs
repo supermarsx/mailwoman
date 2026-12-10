@@ -92,6 +92,10 @@ fn journal_options() -> PublicationOptions {
 
 async fn seed() -> (Store, String, String, String, String) {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    seed_store(store).await
+}
+
+async fn seed_store(store: Store) -> (Store, String, String, String, String) {
     let account = store
         .create_account(
             &NewAccount {
@@ -168,9 +172,20 @@ async fn engine_over(
 }
 
 async fn fixture(options: PublicationOptions) -> Fixture {
-    let (store, account, inbox, archive, id) = seed().await;
+    fixture_with_seed(seed().await, options).await
+}
+
+async fn fixture_with_seed(
+    (store, account, inbox, archive, id): (Store, String, String, String, String),
+    options: PublicationOptions,
+) -> Fixture {
     let search = Arc::new(mw_search::Index::open_in_ram().unwrap());
     let engine = engine_over(&store, &search, &account, options).await;
+    if !store.uses_sqlite() {
+        engine
+            .hold_pg_index_journal_lease(store.claim_pg_index_journal(true).await.unwrap())
+            .unwrap();
+    }
     let startup = engine.start_index_publication().await.unwrap();
     assert!(startup.ready && startup.replayed_keys == 0, "{startup:?}");
     engine
@@ -291,6 +306,38 @@ async fn add_mailbox(f: &Fixture, name: &str) -> String {
 #[tokio::test]
 async fn journal_email_set_returns_before_index_commit_and_fenced_query_waits_for_it() {
     let f = fixture(journal_options()).await;
+    assert_early_ack_and_fence(f).await;
+}
+
+#[tokio::test]
+async fn postgres_journal_email_set_returns_after_sql_commit_and_search_waits_for_index() {
+    use sqlx::Connection;
+    let Ok(dsn) = std::env::var("MW_TEST_PG") else {
+        mw_test_gate::skip("MW_TEST_PG absent; PostgreSQL index journal runtime not executed");
+        return;
+    };
+    let mut admin = sqlx::PgConnection::connect(&dsn).await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    let schema = format!("engine_journal_{pid}");
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let separator = if dsn.contains('?') { "&" } else { "?" };
+    let scoped = format!("{dsn}{separator}options=-csearch_path%3D{schema}");
+    let store = Store::open(&scoped, ServerKey::generate()).await.unwrap();
+    let f = fixture_with_seed(seed_store(store).await, journal_options()).await;
+    assert_early_ack_and_fence(f).await;
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+}
+
+async fn assert_early_ack_and_fence(f: Fixture) {
     assert!(f.engine.index_publication_status().early_ack);
     let hold = gate(&f.engine, PublicationTestPhase::BeforeExecution);
     // Email/set returns while the owner is held before executing its job.

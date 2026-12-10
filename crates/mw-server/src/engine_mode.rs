@@ -170,14 +170,45 @@ fn place_with_default(
 /// # Panics
 ///
 /// When the index publication variables ([`publication_options_from_env`]) are
-/// invalid, including `MW_INDEX_PUBLICATION_ACK=journal` on PostgreSQL: start-up
+/// invalid: start-up
 /// is refused rather than silently running another mode. Call
 /// [`publication_options_from_env`] first to turn that into an error instead.
+#[cfg(test)]
 pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine> {
     let publication = match publication_options_from_env(db_path) {
         Ok(options) => options,
         Err(e) => panic!("refusing to start: {e}"),
     };
+    build_engine_with_options(store, db_path, publication)
+}
+
+pub(crate) async fn build_guarded_engine(
+    store: &mw_store::Store,
+    db_path: &str,
+) -> anyhow::Result<Arc<Engine>> {
+    let publication = publication_options_from_env(db_path).map_err(anyhow::Error::msg)?;
+    // A commit engine recovering from journal mode must own capture before
+    // disabling it. Regular commit engines use only the ordinary pool.
+    let lease = if !store.uses_sqlite()
+        && (publication.ack == mw_engine::PublicationAck::Journal
+            || store.index_journal_enabled().await?)
+    {
+        Some(store.claim_pg_index_journal(true).await?)
+    } else {
+        None
+    };
+    let engine = build_engine_with_options(store, db_path, publication);
+    if let Some(lease) = lease {
+        engine.hold_pg_index_journal_lease(lease)?;
+    }
+    Ok(engine)
+}
+
+fn build_engine_with_options(
+    store: &mw_store::Store,
+    db_path: &str,
+    publication: mw_engine::PublicationOptions,
+) -> Arc<Engine> {
     let writer = search_writer_options(std::env::var("MW_SEARCH_INDEX_WORKERS").ok().as_deref())
         .unwrap_or_else(|e| panic!("refusing to start: {e}"));
     match claim_journal_process_lock(db_path, publication.ack) {
@@ -246,8 +277,7 @@ fn search_writer_options(value: Option<&str>) -> Result<mw_engine::SearchWriterO
 /// Index publication options from the environment (t34 Workstream B):
 ///
 /// * `MW_INDEX_PUBLICATION_ACK` = `commit` (default) | `journal`. `journal` is
-///   SQLite-only (one process owns the index; on PostgreSQL several processes
-///   share the database) and is refused for a `postgres://` database.
+///   exclusive to one engine per PostgreSQL schema or SQLite database.
 /// * `MW_INDEX_PUBLICATION_WINDOW_MS` 0..=10 (default 1): grouping window.
 /// * `MW_INDEX_PUBLICATION_MAX_BATCH_JOBS` 1..=max pending jobs (default 64).
 /// * `MW_INDEX_READ_FENCE_TIMEOUT_MS` 100..=30000 (default 5000).
@@ -262,7 +292,7 @@ pub(crate) fn publication_options_from_env(
 }
 
 pub(crate) fn publication_options_from(
-    db_path: &str,
+    _db_path: &str,
     var: impl Fn(&str) -> Option<String>,
 ) -> Result<mw_engine::PublicationOptions, String> {
     let mut options = mw_engine::PublicationOptions::default();
@@ -284,11 +314,6 @@ pub(crate) fn publication_options_from(
         options.ack = mw_engine::PublicationAck::parse(&raw).ok_or_else(|| {
             format!("MW_INDEX_PUBLICATION_ACK={raw} is not one of commit, journal")
         })?;
-    }
-    if options.ack == mw_engine::PublicationAck::Journal
-        && (db_path.starts_with("postgres://") || db_path.starts_with("postgresql://"))
-    {
-        return Err("MW_INDEX_PUBLICATION_ACK=journal is SQLite-only: on PostgreSQL the index is per process while the database is shared, and journal sequence order is not commit order. Unset it or set it to commit.".into());
     }
     if let Some(ms) = number("MW_INDEX_PUBLICATION_WINDOW_MS", 0, 10)? {
         options.collection_window = Duration::from_millis(ms);
@@ -2211,7 +2236,7 @@ mod tests {
     }
 
     #[test]
-    fn index_publication_env_defaults_parse_ranges_and_refuse_journal_on_postgres() {
+    fn index_publication_env_defaults_parse_ranges_for_both_backends() {
         let defaults = publication("mail.db", &[]).unwrap();
         assert_eq!(defaults.ack, mw_engine::PublicationAck::Commit);
         assert_eq!(defaults.collection_window, Duration::from_millis(1));
@@ -2252,8 +2277,8 @@ mod tests {
             "postgres://db/mail",
             &[("MW_INDEX_PUBLICATION_ACK", "journal")],
         )
-        .unwrap_err();
-        assert!(pg.contains("SQLite-only"), "{pg}");
+        .unwrap();
+        assert_eq!(pg.ack, mw_engine::PublicationAck::Journal);
         assert!(
             publication(
                 "postgresql://db/mail",

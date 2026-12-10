@@ -785,7 +785,7 @@ pub static CATALOGUE: &[Knob] = &[
         Plain,
         R::Boot,
         "commit",
-        "search-index publication acknowledgement in engine mode: commit, or journal (single-process SQLite only: startup is refused for PostgreSQL and while another process holds the database file's .index-journal.lock sidecar)",
+        "search-index publication acknowledgement in engine mode: commit, or journal (one engine per database; SQLite uses a sidecar lock and PostgreSQL uses a dedicated primary session)",
     ),
     boot(
         "MW_INDEX_PUBLICATION_WINDOW_MS",

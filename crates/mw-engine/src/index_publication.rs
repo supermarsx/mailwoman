@@ -6,7 +6,7 @@
 //! * `commit` (default): callers that await their waiter return after the index
 //!   commit. A move or delete that cannot acquire admission stores its repair
 //!   key with the source change, then returns while the index catches up.
-//! * `journal` (SQLite only): store triggers (migration 0116) write a journal row
+//! * `journal`: store triggers (migration 0116) write a journal row
 //!   in the same transaction as every indexed source change. `Email/set` may
 //!   return after its SQL commit without awaiting the index. Durability comes
 //!   from the journal: the owner acknowledges rows only after a successful
@@ -18,11 +18,9 @@
 //!   startup replay.
 //!
 //! Limits (documented, not enforced here):
-//! * Single process. The index is per process; journal sequence order is
-//!   commit order only on one SQLite file. `mw-server` refuses journal mode when
-//!   another process holds the journal lock file, but a commit-mode process
-//!   started before any journal-mode run is not detected, and its startup would
-//!   disable capture.
+//! * Single process. The index is per process. SQLite uses its journal lock file
+//!   and its commit-ordered sequence. PostgreSQL uses an exclusive session
+//!   lock and acknowledges exact committed rows observed before the source read.
 //! * Startup replays retained rows before using the index for fenced reads.
 //!   Unfinished replay keeps the fence closed while the sweeper retries.
 //! * Fairness: one FIFO owner serves every account. Journal mode caps each
@@ -396,8 +394,41 @@ struct Context {
     search: Arc<mw_search::Index>,
     hooks: Arc<RwLock<V6Hooks>>,
     claim: OnceLock<Arc<mw_search::PublicationOwnerClaim>>,
+    pg_lease: OnceLock<mw_store::index_publication::PgIndexJournalLease>,
+}
+impl crate::Engine {
+    /// Install the database participation lock before startup opens the index.
+    pub fn hold_pg_index_journal_lease(
+        &self,
+        lease: mw_store::index_publication::PgIndexJournalLease,
+    ) -> Result<()> {
+        self.index_publisher
+            .0
+            .context
+            .pg_lease
+            .set(lease)
+            .map_err(|_| error("PostgreSQL index publication owner already installed"))
+    }
 }
 impl Context {
+    async fn verify_pg_lease(&self) -> Result<()> {
+        if let Some(lease) = self.pg_lease.get() {
+            lease.verify().await?;
+        }
+        Ok(())
+    }
+
+    async fn set_journal_capture(&self, enabled: bool) -> Result<()> {
+        match self.pg_lease.get() {
+            Some(lease) => lease.set_capture(enabled).await?,
+            None if self.store.uses_sqlite() => {
+                self.store.set_index_journal_enabled(enabled).await?;
+            }
+            None => return Err(error("PostgreSQL index publication owner unavailable")),
+        }
+        Ok(())
+    }
+
     fn owner(&self) -> Result<&Arc<mw_search::PublicationOwnerClaim>> {
         self.claim
             .get()
@@ -524,7 +555,6 @@ impl std::future::Future for PublicationWaiter {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
-        use std::future::Future;
         match std::pin::Pin::new(&mut self.0).poll(cx) {
             std::task::Poll::Ready(Ok(result)) => std::task::Poll::Ready(result),
             std::task::Poll::Ready(Err(_)) => std::task::Poll::Ready(Err(error(
@@ -674,6 +704,7 @@ impl Publisher {
                 search,
                 hooks,
                 claim: OnceLock::new(),
+                pg_lease: OnceLock::new(),
             }),
             sender: Mutex::new(None),
         })))
@@ -768,6 +799,7 @@ impl Publisher {
         Ok(gate)
     }
     pub(crate) async fn reserve(&self, account: &str, slots: usize) -> Result<PublicationTicket> {
+        self.0.context.verify_pg_lease().await?;
         self.reserve_inner(account, slots, false).await
     }
     pub(crate) async fn mail_mutation(
@@ -1061,6 +1093,12 @@ impl Publisher {
     /// mode, after trigger capture was enabled durably.
     pub(crate) fn acknowledges_after_journal(&self) -> bool {
         self.0.core.journal.early_ack.load(Ordering::Acquire)
+            && self
+                .0
+                .context
+                .pg_lease
+                .get()
+                .is_none_or(|lease| lease.recently_verified())
     }
     /// Read-your-writes fence for an index-backed read of `account`.
     ///
@@ -1072,6 +1110,7 @@ impl Publisher {
     /// poisoned or stopped, a full rebuild is required, the account is being
     /// erased, or a repair of one of the account's keys is pending.
     pub(crate) async fn read_fence(&self, account: &str) -> Result<()> {
+        self.0.context.verify_pg_lease().await?;
         let core = &self.0.core;
         if core.options.ack != PublicationAck::Journal
             && !core.journal.replay_pending.load(Ordering::Acquire)
@@ -1205,7 +1244,8 @@ impl Publisher {
     /// Journal sequence to trim up to after a full rebuild; `None` when the
     /// journal is not in use in this process. Capture BEFORE the source scan.
     pub(crate) async fn journal_capture(&self) -> Result<Option<i64>> {
-        if !self.0.core.journal.active.load(Ordering::Acquire)
+        if !self.0.context.store.uses_sqlite()
+            || !self.0.core.journal.active.load(Ordering::Acquire)
             || !self.0.context.store.uses_sqlite()
         {
             return Ok(None);
@@ -1253,7 +1293,7 @@ impl Publisher {
     }
     /// Startup: reconcile the journal with the configured mode.
     ///
-    /// * journal: enable trigger capture (refused on PostgreSQL), turn on early
+    /// * journal: enable trigger capture, turn on early
     ///   acknowledgement, replay every row present, then open the read fence and
     ///   start the sweeper. A replay with failures leaves the fence closed; the
     ///   sweeper retries until a pass is clean.
@@ -1261,11 +1301,12 @@ impl Publisher {
     ///   run), disable capture, replay the rows and report. With neither, this is
     ///   two reads and nothing else.
     pub(crate) async fn start_journal(&self) -> Result<JournalStartup> {
+        self.0.context.verify_pg_lease().await?;
         let core = &self.0.core;
         let store = &self.0.context.store;
         match core.options.ack {
             PublicationAck::Journal => {
-                store.set_index_journal_enabled(true).await?;
+                self.0.context.set_journal_capture(true).await?;
                 core.journal.early_ack.store(true, Ordering::Release);
                 let upto = store.index_journal_max_seq().await?;
                 let pass = self.replay_pass(upto).await;
@@ -1303,7 +1344,7 @@ impl Publisher {
                     if enabled {
                         // A control row left enabled makes migrate-store refuse
                         // this file; commit mode must not keep capturing.
-                        store.set_index_journal_enabled(false).await?;
+                        self.0.context.set_journal_capture(false).await?;
                     }
                     let upto = store.index_journal_max_seq().await?;
                     self.replay_pass(upto).await
@@ -1505,6 +1546,15 @@ impl Publisher {
         let epoch = gate.epoch.load(Ordering::Acquire);
         let unowned = self.0.context.search.unowned_projection_stamp()?;
         let clean = || {
+            if self
+                .0
+                .context
+                .pg_lease
+                .get()
+                .is_some_and(|lease| !lease.recently_verified())
+            {
+                return false;
+            }
             if core.stats.poisoned.load(Ordering::Acquire)
                 || core.stats.requires_full_rebuild.load(Ordering::Acquire)
                 || self.0.context.search.publication_is_poisoned()
@@ -2071,7 +2121,7 @@ async fn reconcile(
             } else {
                 None
             };
-            let journal_heads = if journal_active && !context.store.uses_sqlite() {
+            let journal_rows = if journal_active && !context.store.uses_sqlite() {
                 let keys = requests
                     .iter()
                     .flat_map(|r| {
@@ -2080,16 +2130,16 @@ async fn reconcile(
                             .map(|id| (r.account_id.as_str(), id.as_str()))
                     })
                     .collect::<Vec<_>>();
-                let mut heads = Vec::new();
+                let mut rows = Vec::new();
                 for chunk in keys.chunks(mw_store::index_publication::MAX_INDEX_JOURNAL_BATCH) {
-                    match context.store.index_journal_key_heads(chunk).await {
-                        Ok(observed) => heads.extend(observed),
+                    match context.store.index_journal_key_rows(chunk).await {
+                        Ok(observed) => rows.extend(observed),
                         Err(reason) => tracing::warn!(
-                            "index publication journal: key bounds unavailable, rows kept: {reason}"
+                            "index publication journal: visible IDs unavailable, rows kept: {reason}"
                         ),
                     }
                 }
-                heads
+                rows
             } else {
                 Vec::new()
             };
@@ -2385,18 +2435,17 @@ async fn reconcile(
             } && postures == after_postures;
             // Journal mode: Email/set returns before this publication, so the
             // same client's next mutation of the same message routinely
-            // commits between the two reads (mark read, then restore). Every
-            // such message-row change committed after `journal_upto` has its
-            // own journal row (triggers, same transaction) and normally its own
-            // queued job; rows above `upto` are not acknowledged here, and the
-            // sweeper replays them otherwise. What was published is the
+            // commits between the two reads (mark read, then restore). The
+            // triggers record those changes beside the source update. Rows
+            // committed after the captured scope remain available to queued
+            // jobs or the sweeper. What was published is the
             // validated earlier state, so this job is complete. Retrying would
             // chase a moving source and, after `revalidation_attempts`, poison
             // the owner for every account. Account rows, posture and the store
             // generation are not journaled: any change there keeps the strict
             // path below.
             let journal_covered = !unchanged
-                && journal_upto.is_some()
+                && (journal_upto.is_some() || !journal_rows.is_empty())
                 && core.options.ack == PublicationAck::Journal
                 && postures == after_postures
                 && requests.iter().all(|request| {
@@ -2426,12 +2475,17 @@ async fn reconcile(
                         })
                         .collect::<Vec<_>>();
                     acknowledge_journal(context, core, &keys).await;
-                } else if !journal_heads.is_empty() {
-                    let keys = journal_heads
-                        .iter()
-                        .map(|(account, id, upto)| (account.as_str(), id.as_str(), *upto))
-                        .collect::<Vec<_>>();
-                    acknowledge_journal(context, core, &keys).await;
+                } else if !journal_rows.is_empty() {
+                    for chunk in journal_rows.chunks(mw_store::index_publication::MAX_INDEX_JOURNAL_BATCH) {
+                        let result = match context.pg_lease.get() {
+                            Some(lease) => lease.complete_rows(chunk).await,
+                            None if core.options.ack == PublicationAck::Commit => {
+                                context.store.index_journal_complete_rows(chunk).await
+                            }
+                            None => Err(mw_store::StoreError::Invalid("PostgreSQL index publication owner unavailable")),
+                        };
+                        record_journal_ack(core, result);
+                    }
                 }
                 core.complete_dirty(&intents, force_rebuild);
                 return Ok(IndexPublicationReceipt {
@@ -2468,18 +2522,21 @@ async fn reconcile(
 /// failure only leaves rows to replay, which reconcile to current source.
 async fn acknowledge_journal(context: &Context, core: &Core, keys: &[(&str, &str, i64)]) {
     for chunk in keys.chunks(mw_store::index_publication::MAX_INDEX_JOURNAL_BATCH) {
-        match context.store.index_journal_complete(chunk).await {
-            Ok(removed) => {
-                core.journal
-                    .acknowledged
-                    .fetch_add(removed, Ordering::Relaxed);
-            }
-            Err(reason) => {
-                core.journal.ack_failures.fetch_add(1, Ordering::Relaxed);
-                tracing::warn!(
-                    "index publication journal: acknowledgement failed, rows kept: {reason}"
-                );
-            }
+        record_journal_ack(core, context.store.index_journal_complete(chunk).await);
+    }
+}
+fn record_journal_ack(core: &Core, result: std::result::Result<u64, mw_store::StoreError>) {
+    match result {
+        Ok(removed) => {
+            core.journal
+                .acknowledged
+                .fetch_add(removed, Ordering::Relaxed);
+        }
+        Err(reason) => {
+            core.journal.ack_failures.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(
+                "index publication journal: acknowledgement failed, rows kept: {reason}"
+            );
         }
     }
 }
@@ -2636,8 +2693,9 @@ async fn oversized_document(
     current: Option<&mw_search::IndexDoc>,
     content: &str,
 ) -> Result<mw_search::IndexDoc> {
-    let cached = current
-        .filter(|doc| !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content));
+    let cached = current.filter(|doc| {
+        !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content)
+    });
     if let Some(doc) = cached.filter(|doc| doc.mime_search.is_some()) {
         return Ok(doc.clone());
     }
