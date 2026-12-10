@@ -189,13 +189,13 @@ bash deploy.sh deploy --full-stack                                       # exist
 bash deploy.sh deploy --full-stack --domain mail.example.org --mode engine   # first installation with Caddy
 ```
 
-The same command starts a first full-stack installation or migrates an existing SQLite installation managed by this script. The default is PostgreSQL 16 and Valkey 8, plus Caddy when `--domain` is used. Mail servers stay external.
+The same command starts a first full-stack installation or migrates an existing SQLite installation managed by this script. Both use PostgreSQL 19 and Valkey 8 by default, plus Caddy when `--domain` is used. Mail servers stay external.
 
-Use the following commands to select PostgreSQL 19 for a fresh installation or an existing SQLite deployment. The option enables the full stack and saves the official PostgreSQL 19.0 image by digest.
+Use `--postgres-major 16` if you need PostgreSQL 16 for a fresh installation or an existing SQLite deployment. The option enables the full stack and saves the selected official image by digest.
 
 ```sh
-bash deploy.sh deploy --postgres-major 19 --dry-run
-bash deploy.sh deploy --postgres-major 19
+bash deploy.sh deploy --full-stack --dry-run
+bash deploy.sh deploy --postgres-major 16
 ```
 
 - PostgreSQL holds the data. Valkey runs with no persistence and a 256 MB memory limit, and the app connects to it as `MW_REDIS_URL`. With the built-in cache defaults no cache class stores anything in it; see [Cache](cache.md).
@@ -225,7 +225,7 @@ Both enable Secure cookies and leave TLS to your proxy. Do not pass `--domain`, 
 
 ### What the migration does
 
-On an existing SQLite installation managed by this script, `deploy --full-stack` or `deploy --postgres-major 19`:
+On an existing SQLite installation managed by this script, `deploy --full-stack`:
 
 1. Prepares the images and checks that the app image supports complete migration (`migrate-store --complete`); otherwise it stops before touching the app.
 2. Stops the app and takes a checksummed snapshot of SQLite, uploads and configuration.
@@ -288,8 +288,8 @@ The state directory is `.deploy.local` beside the script, or the path given with
 | `MODE` | `proxy` (JMAP) or `engine` (IMAP/POP3 + SMTP). | `proxy` |
 | `UPSTREAM_DEFAULT` | The mail server users sign in to: an `http(s)://` JMAP URL in proxy mode, an `imaps://`, `imap://`, `pop3s://` or `pop3://` URL in engine mode. Passed to the app as `MW_UPSTREAM_DEFAULT`. | empty |
 | `STACK` | `single` (SQLite) or `full` (PostgreSQL and Valkey). | `single` |
-| `POSTGRES_MAJOR` | Managed database major. Use `--postgres-major 19` when creating a PostgreSQL 19 store. | `16` |
-| `POSTGRES_IMAGE`, `VALKEY_IMAGE` | Full-stack images. The PostgreSQL image must declare the selected major and its official data layout. | `postgres:16` or `postgres:19.0`, and `valkey/valkey:8`, pinned by digest |
+| `POSTGRES_MAJOR` | Managed database major. Existing PostgreSQL deployments keep their saved major. | `19` for newly created PostgreSQL stores |
+| `POSTGRES_IMAGE`, `VALKEY_IMAGE` | Full-stack images. The PostgreSQL image must declare the selected major and its official data layout. | `postgres:19.0` and `valkey/valkey:8`, pinned by digest |
 | `PROXY_PREFIX` | First three octets of Caddy's private `/24` network. Fixed after the first deploy. | `172.30.70` |
 | `PROXY_NETWORK` | Docker network for `network` exposure. | empty |
 | `CADDY_IMAGE` | Caddy image. | `caddy:2.11.7-alpine`, pinned by digest |

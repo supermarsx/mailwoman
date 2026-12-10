@@ -39,18 +39,32 @@ if [[ $POSTGRES_MAJOR == 19 ]]; then
     # CLI coverage on private, synthetic state without starting app containers.
     cli="$work/cli"
     bash "$ROOT/deploy.sh" init --no-pull --state-dir "$cli" --project "$project"
-    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --postgres-major 19 2>&1)
-    grep -Fq 'Full stack: PostgreSQL 19' <<<"$preview" || die 'SQLite conversion preview did not opt in to PostgreSQL 19'
+    postgres16_image=$(sed -n 's/^POSTGRES_16_IMAGE=//p' "$ROOT/deploy.sh")
+    sed -i -e 's/^POSTGRES_MAJOR=.*/POSTGRES_MAJOR=16/' \
+        -e "s|^POSTGRES_IMAGE=.*|POSTGRES_IMAGE=$postgres16_image|" "$cli/deploy.env"
+    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --full-stack 2>&1)
+    grep -Fq 'Full stack: PostgreSQL 19' <<<"$preview" || die 'legacy SQLite config did not default to PostgreSQL 19'
+    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --postgres-major 16 2>&1)
+    grep -Fq 'Full stack: PostgreSQL 16' <<<"$preview" || die 'SQLite conversion did not honor PostgreSQL 16 opt-in'
+    sed -i '/^POSTGRES_MAJOR=/d' "$cli/deploy.env"
+    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --full-stack 2>&1)
+    grep -Fq 'Full stack: PostgreSQL 19' <<<"$preview" || die 'SQLite config predating POSTGRES_MAJOR did not default to PostgreSQL 19'
     mkdir "$cli/active"
-    sed -e 's/^STACK=single$/STACK=full/' -e '/^POSTGRES_MAJOR=/d' "$cli/deploy.env" > "$cli/active/deploy.env"
+    sed 's/^STACK=single$/STACK=full/' "$cli/deploy.env" > "$cli/active/deploy.env"
     touch "$cli/active/release.env"
+    cp "$cli/active/deploy.env" "$cli/deploy.env"
+    preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --full-stack 2>&1)
+    grep -Fq 'Full stack: PostgreSQL 16' <<<"$preview" || die 'routine deploy did not retain applied legacy PostgreSQL 16'
     if preview=$(bash "$ROOT/deploy.sh" deploy --dry-run --no-pull --state-dir "$cli" --postgres-major 19 2>&1); then
         die 'in-place PostgreSQL 16 to 19 was not refused'
     fi
     grep -Fq 'Applied PostgreSQL major is 16' <<<"$preview" || die 'major switch guard gave no actionable cause'
-    bash "$ROOT/deploy.sh" init --no-pull --state-dir "$work/cli19" --project "$project" --postgres-major 19
+    bash "$ROOT/deploy.sh" init --no-pull --state-dir "$work/cli19" --project "$project" --full-stack
     grep -xq 'POSTGRES_MAJOR=19' "$work/cli19/deploy.env" || die 'PostgreSQL 19 was not saved'
     grep -Fxq "POSTGRES_IMAGE=$POSTGRES_IMAGE" "$work/cli19/deploy.env" || die 'PostgreSQL 19 image was not pinned'
+    bash "$ROOT/deploy.sh" init --no-pull --state-dir "$work/cli16" --project "$project" --postgres-major 16
+    grep -xq 'POSTGRES_MAJOR=16' "$work/cli16/deploy.env" || die 'PostgreSQL 16 opt-in was not saved'
+    grep -Fxq "POSTGRES_IMAGE=$postgres16_image" "$work/cli16/deploy.env" || die 'PostgreSQL 16 opt-in image was not pinned'
     if preview=$(POSTGRES_MAJOR=16 stack_prepare 2>&1); then die 'PostgreSQL image major mismatch was not refused'; fi
     grep -Fq 'does not declare the PostgreSQL 16 data layout' <<<"$preview" ||
         die 'image layout guard gave no actionable cause'

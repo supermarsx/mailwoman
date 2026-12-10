@@ -25,10 +25,10 @@ PORT=8080
 PORT_SET=false
 MODE=proxy
 STACK=single
-POSTGRES_MAJOR=16
-POSTGRES_IMAGE=postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
-POSTGRES_16_IMAGE=$POSTGRES_IMAGE
+POSTGRES_16_IMAGE=postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
 POSTGRES_19_IMAGE=postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+POSTGRES_MAJOR=19
+POSTGRES_IMAGE=$POSTGRES_19_IMAGE
 REQUESTED_POSTGRES_MAJOR=
 VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2
 POSTGRES_VOLUME=
@@ -144,10 +144,11 @@ Options:
                     port from 8080 to 8099)
   --full-stack      Include PostgreSQL and Valkey; migrate an existing SQLite
                     installation automatically (offline backup, verify, cut over)
+                    Uses PostgreSQL 19 for a new stack or a SQLite conversion.
                     Keeps the configured proxy/exposure; Caddy is optional
   --postgres-major 16|19
-                    Full stack with the selected PostgreSQL major (default: 16).
-                    Select 19 for a fresh stack or an existing SQLite deployment.
+                    Select a major for a fresh stack or a SQLite conversion.
+                    Applied PostgreSQL deployments retain their major.
   --mode MODE       proxy for JMAP; engine for IMAP/POP3 + SMTP (init only)
   --http-protocols LIST  Caddy protocols: 'h1', 'h1 h2', or 'h1 h2 h3' (default)
   --proxy-prefix IP First 3 octets of a private /24 for Caddy, e.g. 172.30.71
@@ -450,6 +451,7 @@ read_config() {
     [[ -f $file && ! -L $file ]] || die "Missing or symlinked configuration: $file"
     # Settings a deploy.env may leave out (older files, or ones edited by hand) are
     # empty unless this file sets them, never left over from a file read earlier.
+    # An older file with a PostgreSQL volume can omit its major only when it is 16.
     if [[ ${file##*/} == deploy.env ]]; then
         STACK=single; POSTGRES_MAJOR=16; POSTGRES_IMAGE=$POSTGRES_16_IMAGE; VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2; PROXY_NETWORK=; ACME_CA=; ACME_CA_ROOT=; MEMORY_LIMIT=; CPU_LIMIT=; SIGNATURE_IDENTITY=; SIGNATURE_ISSUER=; UPSTREAM_DEFAULT=; IMAGE_REPOSITORY=
         BACKUP_KEEP=; BACKUP_KEEP_DAYS=; BACKUP_RECIPIENT=; BACKUP_HOOK=; BACKUP_TARGETS_FILE=; ALERT_HOOK=
@@ -738,6 +740,7 @@ if [[ -f $STATE/deploy.env ]]; then
     for key in "${!REQUESTED[@]}"; do
         if [[ $key == STACK && ${REQUESTED[$key]} == full && $STACK == single && $ACTION == deploy ]]; then
             STACK=full
+            REQUESTED_POSTGRES_MAJOR=${REQUESTED_POSTGRES_MAJOR:-19}
             continue
         fi
         [[ ${REQUESTED[$key]} == "${!key}" ]] || die "$key is '${!key}' in $STATE/deploy.env, not '${REQUESTED[$key]}'; edit that file to change it"
