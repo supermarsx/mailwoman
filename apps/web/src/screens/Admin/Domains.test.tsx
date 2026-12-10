@@ -5,6 +5,7 @@ import { Domains } from './Domains.tsx';
 import { renderInShell } from './shell/testkit.tsx';
 import { expectNoAxeViolations } from './shell/uxTestkit.ts';
 import { AdminProblemError } from './shell/adminApi.ts';
+import * as adminApi from './shell/adminApi.ts';
 import type { DomainsApi, DomainDetail, DomainChange } from '../../api/admin/domains.ts';
 
 const domain: DomainDetail = { name: 'example.com', enabled: true, preferred: false, upstream: { imap: { host: 'mail.example.com', port: 993, tls: 'implicit', auth: 'password' } }, settings: { discovery: 'off', retainedSetting: true }, allowlist: [], blocklist: [], updatedAt: 1, mode: 'engine', aliases: [], hosts: [], etag: '"v1"', mappingEtag: '"m1"', preferenceEtag: '"p1"' };
@@ -156,6 +157,27 @@ describe('Admin Domains editor', () => {
     const row = within(table).getByRole('rowheader', { name: 'other.example.com' }).closest('tr')!;
     fireEvent.click(within(row).getByRole('button', { name: 'Remove other.example.com' }));
     await waitFor(() => expect(api.mapping).toHaveBeenCalledWith(domain.name, 'hosts', 'other.example.com', true, '"m1"'));
+  });
+  it('tests an attachment with the selected domain policy', async () => {
+    const api = service({ capabilities: vi.fn(async () => ['domains.read', 'settings.read']) });
+    const request = vi.spyOn(adminApi, 'adminRequest').mockResolvedValue({
+      data: { decision: { downloadAllowed: true, previewAllowed: true, warning: false, reason: null }, matched: [] },
+      etag: '"test"',
+      status: 200,
+    });
+    try {
+      await open(api);
+      await page('Attachment policy');
+      const filename = await screen.findByRole('textbox', { name: 'File name' });
+      fireEvent.input(filename, { target: { value: 'report.pdf' } });
+      fireEvent.submit(filename.closest('form')!);
+      await screen.findByTestId('simulator-result');
+      expect(request).toHaveBeenCalledWith('/attachments/simulate', expect.objectContaining({
+        body: expect.objectContaining({ domain: domain.name, filename: 'report.pdf' }),
+      }));
+    } finally {
+      request.mockRestore();
+    }
   });
   it('renders proxy mode with JMAP fields and no engine protocol switch', async () => {
     const api = service({ detail: vi.fn(async () => ({ ...domain, mode: 'proxy' as const, upstream: { jmap: { sessionUrl: 'https://mail.example.com/jmap' } } })) });

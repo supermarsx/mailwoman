@@ -103,6 +103,7 @@ domain-page-aliases = Aliases de domínio
 domain-page-hosts = Nomes de host de login
 domain-page-diagnostics = Diagnóstico
 domain-attachments-scope = Testa as regras de anexos salvas no servidor e no domínio { $domain }. Esta prévia não inclui as regras específicas de cada caixa de correio.
+domain-attachments-open-settings = Abrir configurações de anexos
 domain-editor-overview-help = Abra uma página de configuração para alterar conexões, autenticação, regras de acesso ou mapeamentos de domínio. Cada conexão tem seu próprio editor dedicado.
 domain-list-edit = Editar
 domain-list-clone = Clonar

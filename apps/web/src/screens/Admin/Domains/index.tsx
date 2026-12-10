@@ -182,7 +182,7 @@ export function Domains(props: { service?: DomainsApi }): JSX.Element {
           <section aria-label={t('admin-attachments-title')}>
             <p class={css.note}>{t('domain-attachments-scope', { domain })}</p>
             <AttachmentSimulator domain={domain} />
-            <a class="btn btn--ghost" href={hrefFor(sectionPath('attachments'))}>{t('admin-attachments-title')}</a>
+            <a class="btn btn--ghost" href={hrefFor(sectionPath('attachments'))}>{t('domain-attachments-open-settings')}</a>
           </section>
         }</Show>
         <Show when={domainPage() === 'clone' && canUpstream() && canPolicy()}><form class={css.card} onSubmit={e => void cloneDomain(e)} aria-label={t('domain-list-clone')}><h4>{t('domain-list-clone')}</h4><p>{t('domain-clone-help')}</p><label class="field"><span>{t('admin-domains-name')}</span><input required value={cloneName()} onInput={e => setCloneName(e.currentTarget.value)} /></label><button type="submit" class="btn btn--primary" disabled={busy() || !cloneName().trim() || cloneName().trim() === d().name}>{t('domain-list-clone')}</button></form></Show>

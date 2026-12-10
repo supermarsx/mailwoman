@@ -116,6 +116,7 @@ domain-page-aliases = Domain aliases
 domain-page-hosts = Login hostnames
 domain-page-diagnostics = Diagnostics
 domain-attachments-scope = Tests the saved server and domain attachment rules for { $domain }. Individual mailbox overrides are outside this preview.
+domain-attachments-open-settings = Open attachment settings
 domain-editor-overview-help = Open a configuration page to change connections, authentication, access rules or domain mappings. Each connection has its own dedicated editor.
 domain-list-edit = Edit
 domain-list-clone = Clone
