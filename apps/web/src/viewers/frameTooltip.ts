@@ -13,8 +13,8 @@ import { THEMES } from '../theme/tokens.ts';
 import type { ThemeName } from '../theme/contract.css.ts';
 import { inertEmailDocument, type InertEmailDocument } from './inertEmailDocument.ts';
 
-/** Localized strings for the three placeholder states, resolved by the parent. */
-export interface FrameTipLabels { blocked: string; loading: string; error: string }
+/** Localized placeholder strings, resolved by the parent. */
+export interface FrameTipLabels { blocked: string; loading: string; error: string; trackerNote: string }
 export interface FrameTips { theme: ThemeName; labels: FrameTipLabels; invert?: boolean }
 
 /** `data-mw-tip` is read by the frame handler; sender text, never markup. */
@@ -67,6 +67,6 @@ export function frameTipParts(tips: FrameTips | undefined): { css: string; bodyA
   const attr = (name: string, value: string): string => ` data-mw-tip-${name}="${value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').slice(0, 200)}"`;
   return {
     css: frameTipVars(tips.theme) + FRAME_TIP_STYLE + (tips.invert ? '.mw-frame-tip{filter:invert(1) hue-rotate(180deg)}' : ''),
-    bodyAttrs: attr('blocked', tips.labels.blocked) + attr('loading', tips.labels.loading) + attr('error', tips.labels.error),
+    bodyAttrs: attr('blocked', tips.labels.blocked) + attr('loading', tips.labels.loading) + attr('error', tips.labels.error) + attr('tracker-note', tips.labels.trackerNote),
   };
 }

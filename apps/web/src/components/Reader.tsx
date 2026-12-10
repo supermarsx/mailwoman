@@ -1175,7 +1175,15 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     const width = values['reader.contentWidth']?.value;
     return { colorMode, fontSize: Number(values['reader.fontSize']?.value ?? 14), lineHeight: Number(values['reader.lineHeight']?.value ?? 1.6), contentWidth: width === 'comfortable' || width === 'wide' ? width : 'full' };
   };
-  const frameOptions = () => ({ appearance: readerAppearance(), themeVars: readerAppearance().colorMode === 'adaptive' ? themeCssVars(app.theme(), { density: app.density() }) : '', tips: { theme: app.theme(), invert: readerAppearance().colorMode === 'invert', labels: { blocked: t('image-tip-not-loaded'), loading: t('image-tip-loading'), error: t('image-tip-error') } } });
+  const frameOptions = () => ({
+    appearance: readerAppearance(),
+    themeVars: readerAppearance().colorMode === 'adaptive' ? themeCssVars(app.theme(), { density: app.density() }) : '',
+    tips: {
+      theme: app.theme(), invert: readerAppearance().colorMode === 'invert',
+      labels: { blocked: t('image-tip-not-loaded'), loading: t('image-tip-loading'), error: t('image-tip-error'),
+        trackerNote: currentBody()?.policy.trackers ? t('remote-images-tracker-note') : '' },
+    },
+  });
   const messageLoading = () => <MessageLoading variant={String(settings()['reader.loading']?.value ?? 'skeleton')} delayMs={Number(settings()['reader.loadingDelayMs']?.value ?? 150)} message={t('mail-reader-loading')} />;
   const plainFont = createMemo(() => decodeFont(settings()[COMPOSE_FONT_PROFILES.plain]?.value));
   const renderedPlainText = createMemo<string | null>(() => {
@@ -1827,6 +1835,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   emailId:email().id,sender:sender(),report:blockedReport(),activeGrant:activeGrant(),mode:bannerMode(),
                   decodedTrackers:remoteLoad.trackers(),imageFailures:remoteLoad.failures(),imageProgress:currentImageProgress(),
                   trackerOverrideAllowed:policy().trackerOverrideAllowed===true&&!(policy().locked.trackers&&policy().trackers),trackersAllowed:trackersAllowed(),
+                  trackingProtection:renderPolicy().trackers,
                   onRetryImages:remoteLoad.retry,onGrant:onRemoteGrant,onRevoke:onRemoteRevoke,
                   ...(bodyAllowsContent()&&imageSourceHosts().length>0?{onManageHosts:()=>setHostsOpen(open=>!open)}:{}),
                   ...(props.onOpenSettings?{onOpenPrivacySettings:()=>props.onOpenSettings?.('privacy')}:{})

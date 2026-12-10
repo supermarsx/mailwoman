@@ -62,5 +62,6 @@ image-hosts-failed = Nie udało się zapisać ustawienia źródła obrazów.
 image-tip-blocked = Obraz zablokowany. Wybierz Pokaż obrazy, aby go wczytać.
 image-tip-loading = Wczytywanie obrazu…
 image-tip-error = Obraz niedostępny
+remote-images-tracker-note = Obrazy powiązane z mechanizmami śledzącymi mogą pozostać zablokowane nawet wtedy, gdy obrazy zdalne są dozwolone.
 
 image-tip-not-loaded = Zdjęcie nie jest ładowane. sprawdź ustawienia prywatności obrazu lub zasady hostingu.

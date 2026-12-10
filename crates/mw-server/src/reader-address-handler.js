@@ -303,6 +303,11 @@
       : state === 'loading' ? 'loading' : state === 'error' ? 'error' : null;
     const text = (image.getAttribute('data-mw-tip') || '').trim()
       || (kind ? (image.getAttribute('alt') || '').trim() || (document.body.getAttribute('data-mw-tip-' + kind) || '').trim() : '');
+    const attempted = image.currentSrc || source;
+    if (kind === 'error' && /^https?:\/\//i.test(attempted) && !prefixes.some(prefix => prefix.endsWith('/p/') && attempted.startsWith(prefix))) {
+      const note = (document.body.getAttribute('data-mw-tip-tracker-note') || '').trim();
+      if (note) return [text.slice(0, Math.max(0, 299 - note.length)), note].filter(Boolean).join(' ');
+    }
     return text ? text.slice(0, 300) : null;
   }
   function tipHide() {

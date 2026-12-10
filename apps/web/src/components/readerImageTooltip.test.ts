@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const source = readFileSync(resolve(__dirname, '../../../../crates/mw-server/src/reader-address-handler.js'), 'utf8');
 const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const base = 'https://mail.example.test/api/rc/';
+const trackerNote = 'Images linked to trackers may stay blocked even when remote images are allowed.';
 const booted: Array<Map<string, (event: Record<string, unknown>) => void>> = [];
 
-function boot(html: string) {
+function boot(html: string, note = '') {
   registered.clear();
   const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
   vi.spyOn(document, 'addEventListener').mockImplementation(((type: string, fn: never, o?: boolean) => { (registered.get(type) ?? registered.set(type, new Set()).get(type)!).add(fn); add(type, fn, o); }) as typeof document.addEventListener);
@@ -19,13 +20,14 @@ function boot(html: string) {
   document.body.setAttribute('data-mw-tip-blocked', 'Blocked: use Show images');
   document.body.setAttribute('data-mw-tip-loading', 'Loading image…');
   document.body.setAttribute('data-mw-tip-error', 'Image unavailable');
+  document.body.setAttribute('data-mw-tip-tracker-note', note);
   const parent = { postMessage: vi.fn() };
   const port = { start: vi.fn(), postMessage: vi.fn(), close: vi.fn(), onmessage: null as null | ((e: { data: unknown }) => void) };
   const listeners = new Map<string, (event: Record<string, unknown>) => void>();
   new Function('document', 'parent', 'addEventListener', 'removeEventListener', source)(document, parent, (t: string, fn: (e: Record<string, unknown>) => void) => listeners.set(t, fn), (t: string) => listeners.delete(t));
   booted.push(listeners);
   const nonce = 'c'.repeat(48);
-  listeners.get('message')!({ source: parent, origin: 'null', data: { type: 'mw-reader-address-init', nonce, revision: 1, prefixes: [base + 'i/'] }, ports: [port] });
+  listeners.get('message')!({ source: parent, origin: 'null', data: { type: 'mw-reader-address-init', nonce, revision: 1, prefixes: [base + 'i/', base + 'p/'] }, ports: [port] });
   const patch = (ops: unknown[]) => port.onmessage!({ data: { type: 'patch', nonce, revision: 1, id: 1, ops } });
   return { listeners, patch };
 }
@@ -83,6 +85,21 @@ it('shows the sender title (data-mw-tip) first, even on a loaded image, and noth
   leave(titled!);
   hover(plain!);
   expect(tip()).toBeNull();
+});
+
+it('explains tracker protection for failed remote images even when the sender supplied a title', () => {
+  boot(`<img data-mw-ph="box"><img src="${base}i/signed?w=640" data-mw-tip="Company logo"><img src="https://images.example.test/banner.jpg"><img src="${base}p/inline"><img src="${base}i/pending">`, trackerNote);
+  const [blocked, signed, direct, inline, pending] = Array.from(document.querySelectorAll('img'));
+  for (const image of [signed, direct, inline]) image!.setAttribute('data-mw-image-state', 'error');
+  pending!.setAttribute('data-mw-image-state', 'loading');
+  for (const [image, text] of [
+    [blocked, 'Blocked: use Show images'], [signed, `Company logo ${trackerNote}`],
+    [direct, `Image unavailable ${trackerNote}`], [inline, 'Image unavailable'], [pending, 'Loading image…'],
+  ] as const) {
+    hover(image!);
+    expect(tip()!.textContent).toBe(text);
+    leave(image!);
+  }
 });
 
 it('ignores touch and synthetic events; Escape, pointerdown and scroll dismiss', () => {

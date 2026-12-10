@@ -53,6 +53,10 @@ for(const cacheEnabled of [true,false])test(`rapid message navigation avoids dup
  const images=()=>body.locator('img');
  await expect.poll(()=>images().evaluateAll(nodes=>nodes.filter(node=>(node as HTMLImageElement).naturalWidth>0).length).catch(()=>0)).toBe(7);
  const first=page.frameLocator('iframe.reader__frame').frameLocator('iframe').getByAltText('m0 image 0');await expect(first).toHaveAttribute('src',/\/api\/rc\/i\/m0-0/);await expect(first).not.toHaveAttribute('data-mw-ph',/.+/);expect(blockedRequests).toBe(0);
+ const failedImage=body.getByAltText('m0 image 7');
+ await expect(failedImage).toHaveAttribute('data-mw-image-state','error');
+ await failedImage.hover();
+ await expect(body.getByRole('tooltip')).toContainText('Images linked to trackers may stay blocked even when remote images are allowed.');
  await page.getByText('Image burst 1',{exact:true}).click();await page.getByText('Image burst 2',{exact:true}).click();
  await expect.poll(()=>images().evaluateAll(nodes=>nodes.filter(node=>(node as HTMLImageElement).naturalWidth>0&&node.getAttribute('alt')?.startsWith('m2')).length).catch(()=>0)).toBe(7);
  expect(batches).toEqual([]);expect(imageRequests.size).toBeGreaterThanOrEqual(16);expect([...imageRequests.entries()].filter(([,count])=>count>1)).toEqual([]);

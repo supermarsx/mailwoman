@@ -58,5 +58,6 @@ image-hosts-failed = Impossibile salvare l'impostazione dell'origine delle immag
 image-tip-blocked = Immagine bloccata. Scegli Mostra immagini per caricarla.
 image-tip-loading = Caricamento dell'immagine…
 image-tip-error = Immagine non disponibile
+remote-images-tracker-note = Le immagini collegate ai tracker possono rimanere bloccate anche quando le immagini remote sono consentite.
 
 image-tip-not-loaded = Immagine non caricata. verifica le impostazioni di privacy dell'immagine o le regole di hosting.

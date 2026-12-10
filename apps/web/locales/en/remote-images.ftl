@@ -76,3 +76,4 @@ image-tip-blocked = Image blocked. Choose Show images to load it.
 image-tip-not-loaded = Image not loaded. Check image privacy settings or host rules.
 image-tip-loading = Loading image…
 image-tip-error = Image unavailable
+remote-images-tracker-note = Images linked to trackers may stay blocked even when remote images are allowed.

@@ -56,5 +56,6 @@ image-hosts-failed = 画像ソースの設定を保存できませんでした�
 image-tip-blocked = 画像をブロックしました。「画像を表示」を選ぶと読み込まれます。
 image-tip-loading = 画像を読み込み中…
 image-tip-error = 画像を利用できません
+remote-images-tracker-note = 外部画像を許可しても、トラッカーに関連する画像はブロックされたままになることがあります。
 
 image-tip-not-loaded = 画像は充電されていません. 画像のプライバシー設定またはホストルールをチェックします。

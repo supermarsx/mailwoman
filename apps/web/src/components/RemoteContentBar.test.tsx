@@ -214,9 +214,11 @@ describe('RemoteContentBar failure recovery',()=>{
     const retry=vi.fn(),revoke=vi.fn();
     render(()=><RemoteContentBar {...CTX} report={report()} activeGrant={{scopeKind:'single',scopeValue:'M1',grantedAt:''}} imageFailures={{count:2,retrying:false}} onRetryImages={retry} onRevoke={revoke}/>);
     expect(screen.getByRole('button',{name:/^Undo/})).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Retry'}));expect(retry).toHaveBeenCalledOnce();expect(revoke).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveAttribute('data-tooltip',expect.stringContaining('Images linked to trackers may stay blocked'));
   });
   it('never offers Retry after privacy policy blocks the images',()=>{
     render(()=><RemoteContentBar {...CTX} mode="block" report={report()} imageFailures={{count:2,retrying:false}} onRetryImages={()=>undefined}/>);
     expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-tooltip',expect.stringContaining('Images linked to trackers may stay blocked'));
   });
 });

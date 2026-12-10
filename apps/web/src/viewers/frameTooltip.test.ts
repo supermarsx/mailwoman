@@ -3,7 +3,7 @@ import { bodyCsp, bodyFrameDoc } from './sandbox.ts';
 import { FRAME_TIP_STYLE, frameTipParts, frameTipVars, withoutImageTitles } from './frameTooltip.ts';
 import { THEMES } from '../theme/tokens.ts';
 
-const labels = { blocked: 'Image not loaded. Check image privacy settings or host rules.', loading: 'Loading image…', error: 'Image unavailable' };
+const labels = { blocked: 'Image not loaded. Check image privacy settings or host rules.', loading: 'Loading image…', error: 'Image unavailable', trackerNote: 'Images linked to trackers may stay blocked.' };
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 
 describe('withoutImageTitles', () => {
@@ -63,6 +63,7 @@ describe('frame tooltip tokens and style', () => {
     expect(frameTipParts({ theme: 'dark', labels, invert: true }).css).toContain('.mw-frame-tip{filter:invert(1)');
     expect(frameTipParts({ theme: 'dark', labels }).css).not.toContain('filter:invert');
     expect(frameTipParts({ theme: 'dark', labels: { ...labels, error: 'a"<b' } }).bodyAttrs).toContain('data-mw-tip-error="a&quot;&lt;b"');
+    expect(frameTipParts({ theme: 'dark', labels }).bodyAttrs).toContain(`data-mw-tip-tracker-note="${labels.trackerNote}"`);
     expect(frameTipParts(undefined)).toEqual({ css: '', bodyAttrs: '' });
   });
 });

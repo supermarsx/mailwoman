@@ -45,6 +45,7 @@ export interface RemoteContentBarProps {
   imageProgress?:{loaded:number;failed:number;pending:number;total:number}|undefined;
   trackerOverrideAllowed?:boolean;
   trackersAllowed?:boolean;
+  trackingProtection?: boolean;
   mode?: RemoteMode;
   /** The open message id (the `single`-scope grant value). */
   emailId: string;
@@ -115,6 +116,10 @@ export function RemoteContentBar(props: RemoteContentBarProps): JSX.Element {
       parts.push(t('remote-banner-hosts', { hosts: hosts.length > 8 ? `${shown}, …` : shown }));
     }
     if (trackers() !== null) parts.push(t('remote-banner-trackers-help'));
+    const imagesAllowed = mode() === 'proxy' || mode() === 'direct' || (mode() === 'ask' && granted());
+    if (imagesAllowed && (props.trackingProtection ?? !props.trackersAllowed) && ((props.imageFailures?.count ?? 0) > 0 || trackers() !== null)) {
+      parts.push(t('remote-images-tracker-note'));
+    }
     return parts.join('\n');
   });
   const fullText = (): string => [headline(), trackerText()].filter(Boolean).join(SEP);
