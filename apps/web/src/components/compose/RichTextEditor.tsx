@@ -124,7 +124,6 @@ const BUTTONS: readonly ToolbarButton[] = [
 ];
 /** Bold, italic, underline, strike: the Font group's second row. */
 const MARK_BUTTONS = BUTTONS.filter((b) => b.activeMark !== undefined);
-const QUICK_MARK_BUTTONS = MARK_BUTTONS.filter((b) => b.id !== 'strike');
 /** Lists and quote: the Paragraph group's first row. */
 const BLOCK_BUTTONS = BUTTONS.filter((b) => b.activeMark === undefined && b.id === 'quote');
 
@@ -621,6 +620,19 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   }
   const pictureGroups=():JSX.Element=><PictureGroups state={activeState} execute={execute} naturalSize={naturalSize} transform={op=>void transformPicture(op)} replace={file=>void replacePicture(file)} canStore={props.inline!==undefined||props.embedded!==undefined}/>;
 
+  const quickLists=():JSX.Element=><>{fmt.quickList('bullet')}{fmt.quickList('ordered')}</>;
+  const fontItems=(message=false):JSX.Element=><>
+    <RibbonItem>{row(
+      <select class="compose-rib__font" aria-label={t('mail-compose-font')} data-tooltip={t('mail-compose-font')} value={fontValue('fontFamily')} onChange={event=>setTextStyle('fontFamily',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><For each={COMPOSER_FONTS}>{font=><option value={font.stack}>{font.label}</option>}</For></select>,
+      <select class="compose-rib__size" aria-label={t('mail-compose-font-size')} data-tooltip={t('mail-compose-font-size')} value={fontValue('fontSize')} onChange={event=>setTextStyle('fontSize',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><Show when={fontValue('fontSize')&&!COMPOSE_FONT_SIZES.some(size=>`${size}pt`===fontValue('fontSize'))}><option value={fontValue('fontSize')}>{fontValue('fontSize')}</option></Show><For each={COMPOSE_FONT_SIZES}>{size=><option value={`${size}pt`}>{size} pt</option>}</For></select>,
+      fmt.fontSteps(message),
+    )}</RibbonItem>
+    <RibbonItem>{row(<For each={MARK_BUTTONS}>{btn=>markButton(btn,message)}</For>,tools.changeCase(),fmt.clearFormatting(message),
+      <Show when={message&&has('paragraph')}>{quickLists()}</Show>,
+    )}</RibbonItem>
+    <RibbonItem>{row(tools.textColor(message),tools.clearColor(),tools.highlight(message),tools.clearHighlight(),fmt.effects(message),fmt.fontDialogButton(message))}</RibbonItem>
+  </>;
+
   // The Format tab: Clipboard, Font, Paragraph and Editing, each exactly three rows (t38 §2.2).
   const formatGroups=():JSX.Element=><>
     <Show when={has('clipboard')}><RibbonGroup label={t('mail-compose-group-clipboard')} priority={100} icon="paste" testId="rt-group-clipboard">
@@ -628,13 +640,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
       <RibbonItem>{tools.cut()}</RibbonItem><RibbonItem>{tools.copy()}</RibbonItem>
     </RibbonGroup></Show>
     <Show when={has('font')}><RibbonGroup label={t('mail-compose-font')} priority={90} icon="bold" testId="rt-group-font">
-      <RibbonItem>{row(
-        <select class="compose-rib__font" aria-label={t('mail-compose-font')} data-tooltip={t('mail-compose-font')} value={fontValue('fontFamily')} onChange={event=>setTextStyle('fontFamily',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><For each={COMPOSER_FONTS}>{font=><option value={font.stack}>{font.label}</option>}</For></select>,
-        <select class="compose-rib__size" aria-label={t('mail-compose-font-size')} data-tooltip={t('mail-compose-font-size')} value={fontValue('fontSize')} onChange={event=>setTextStyle('fontSize',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><Show when={fontValue('fontSize')&&!COMPOSE_FONT_SIZES.some(size=>`${size}pt`===fontValue('fontSize'))}><option value={fontValue('fontSize')}>{fontValue('fontSize')}</option></Show><For each={COMPOSE_FONT_SIZES}>{size=><option value={`${size}pt`}>{size} pt</option>}</For></select>,
-        fmt.fontSteps(),
-      )}</RibbonItem>
-      <RibbonItem>{row(<For each={MARK_BUTTONS}>{btn=>markButton(btn)}</For>,tools.changeCase(),fmt.clearFormatting())}</RibbonItem>
-      <RibbonItem>{row(tools.textColor(),tools.clearColor(),tools.highlight(),tools.clearHighlight(),fmt.effects(),fmt.fontDialog())}</RibbonItem>
+      {fontItems()}
     </RibbonGroup></Show>
     <Show when={has('paragraph')}><RibbonGroup label={t('mail-compose-group-paragraph')} priority={80} icon="paragraph" testId="rt-group-paragraph">
       <RibbonItem>{row(fmt.bulletList(),fmt.numberList(),fmt.indentButtons(),fmt.sortMenu())}</RibbonItem>
@@ -691,8 +697,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   const tableGroups=():JSX.Element=><Show when={has('table')}><TableLayoutGroups state={activeState} execute={execute} shading={tools.tableShading} clearShading={tools.clearTableShading}/></Show>;
 
   const messageGroups=():JSX.Element=><RibbonGroup label={t('mail-compose-ribbon-format')} priority={90} icon="bold" testId="rt-group-message-format">
-    <Show when={has('font')}><RibbonItem>{row(<For each={QUICK_MARK_BUTTONS}>{btn=>markButton(btn,true)}</For>)}</RibbonItem></Show>
-    <Show when={has('paragraph')}><RibbonItem>{row(fmt.quickList('bullet'),fmt.quickList('ordered'))}</RibbonItem></Show>
+    <Show when={has('font')} fallback={<Show when={has('paragraph')}><RibbonItem>{row(quickLists())}</RibbonItem></Show>}>{fontItems(true)}</Show>
   </RibbonGroup>;
   const groupsFor=(tab:EditorTab):JSX.Element=>tab==='message'?messageGroups():tab==='format'?formatGroups():tab==='insert'?insertGroups():tab==='picture'?pictureGroups():tableGroups();
 
@@ -704,6 +709,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     <div class="compose-rt" data-testid="compose-rt" data-markers={markers()}>
       <Show when={own}>{state=><Show when={props.toolbarMount} fallback={ownRibbon(state())}>{mount=><Portal mount={mount()}>{ownRibbon(state())}</Portal>}</Show>}</Show>
       <For each={COMPOSE_EDITOR_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groupsFor(tab)}</InRibbonSlot>}</Show>}</For>
+      <Show when={has('font')}>{fmt.fontDialog()}</Show>
       <div class="compose-rt__surface" data-zoom={zoom()} data-surface={background()} data-tone={darkSurface()?'dark':'light'} ref={host} />
       <Show when={editorError()}><p class="compose-rt__error" role="alert">{editorError()}</p></Show>
       <div class="compose-rt__footer" data-detached-local><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} value={zoom()} onChange={event=>setZoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value}>{value}%</option>}</For></select></label></div>

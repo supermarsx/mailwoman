@@ -6,16 +6,18 @@ vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOr
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {initSync} from '../../wasm/mw-sanitize/mw_sanitize.js';
-import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-library';
 import {NativeHtmlVisualEditor,type NativeHtmlVisualApi} from './NativeHtmlVisualEditor.tsx';
+import {createEditorRibbon, EditorRibbon} from './EditorRibbon.tsx';
 import {loadCatalog} from '../../i18n/index.ts';
 
 beforeAll(async()=>{initSync({module:readFileSync(resolve(process.cwd(),'src/wasm/mw-sanitize/mw_sanitize_bg.wasm'))});await loadCatalog('compose-format');await loadCatalog('mail');});
 beforeEach(()=>{state.map={};});
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
-function mount(html:string){
+function mount(html:string,messageRibbon=false){
  let api!:NativeHtmlVisualApi;
- render(()=><NativeHtmlVisualEditor html={html} revision={0} owned={()=>new Set()} onInput={()=>undefined} onReady={value=>api=value}/>);
+ const ribbon=messageRibbon?createEditorRibbon('message'):undefined;
+ render(()=><>{ribbon&&<EditorRibbon state={ribbon} tabs={[{id:'message'},{id:'format'}]} visible={()=>['message','format']} history={()=>null} showHistory={()=>false}/>}<NativeHtmlVisualEditor html={html} revision={0} owned={()=>new Set()} {...(ribbon?{ribbonSlots:ribbon.slots}:{})} onInput={()=>undefined} onReady={value=>api=value}/></>);
  const frame=screen.getByTitle('Visual editor') as HTMLIFrameElement;
  const doc=frame.contentDocument!,view=frame.contentWindow as Window&{CSSStyleSheet:typeof CSSStyleSheet};
  if(!view.CSSStyleSheet.prototype.replaceSync)Object.defineProperty(view.CSSStyleSheet.prototype,'replaceSync',{value:()=>{},configurable:true});
@@ -26,6 +28,21 @@ function selectAll(doc:Document){
  const range=doc.createRange();range.selectNodeContents(doc.getElementById('mw-native-editor')!);
  doc.getSelection()!.removeAllRanges();doc.getSelection()!.addRange(range);fireEvent(doc,new Event('selectionchange'));
 }
+
+it('formats a native HTML selection from the Message tab',async()=>{
+ const {api,doc}=mount('<p>Hello</p>',true);
+ selectAll(doc);
+ const group=within(screen.getByTestId('rt-group-message-format'));
+ fireEvent.change(group.getByLabelText('Font'),{target:{value:'Arial, Helvetica, sans-serif'}});
+ expect(await api.capture()).toContain('font-family: Arial');
+ fireEvent.change(group.getByLabelText('Font size'),{target:{value:'18pt'}});
+ expect(await api.capture()).toContain('font-size: 18pt');
+ fireEvent.click(group.getByTestId('rt-message-font-grow'));
+ expect(await api.capture()).toContain('font-size: 20pt');
+ expect(group.getByTestId('rt-message-bullet')).toBeVisible();
+ expect(group.getByTestId('editor-color-message-highlight')).toBeVisible();
+ expect(screen.getByTestId('rt-font-grow')).not.toBeVisible();
+});
 
 it('puts the compact format painter after the other editing tools',()=>{
  mount('<p>Hi</p>');
@@ -58,8 +75,8 @@ it('grows the font with the button and the shortcut, and the shortcut is inert w
 });
 it('hides switched-off controls and leaves their shortcuts inert',async()=>{
  for(const id of ['fontSizeStep','indent','clearFormatting','painter','lists'])state.map[`compose.feature.format.${id}`]={value:false};
- const {doc}=mount('<p style="margin-left:40px"><b>Hello</b></p>');
- for(const id of ['rt-font-grow','rt-indent','rt-clear-formatting','rt-copy-format','rt-bullet'])expect(screen.queryByTestId(id),id).toBeNull();
+ const {doc}=mount('<p style="margin-left:40px"><b>Hello</b></p>',true);
+ for(const id of ['rt-font-grow','rt-indent','rt-clear-formatting','rt-copy-format','rt-bullet','rt-message-font-grow','rt-message-clear-formatting','rt-message-bullet'])expect(screen.queryByTestId(id),id).toBeNull();
  selectAll(doc);
  doc.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).KeyboardEvent('keydown',{key:' ',ctrlKey:true,bubbles:true,cancelable:true}));
  expect(doc.querySelector('b')).not.toBeNull();

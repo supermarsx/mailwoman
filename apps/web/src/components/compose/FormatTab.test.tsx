@@ -6,6 +6,7 @@ vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOr
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-library';
 import {afterEach,beforeAll} from 'vitest';
 import {RichTextEditor} from './RichTextEditor.tsx';
+import {createEditorRibbon, EditorRibbon} from './EditorRibbon.tsx';
 import {loadCatalog} from '../../i18n/index.ts';
 
 beforeAll(async()=>{
@@ -25,6 +26,27 @@ const selectAll=()=>fireEvent.click(screen.getByRole('button',{name:'Select all'
 const flag=(id:string,value:boolean)=>{state.map[`compose.feature.${id}`]={value};};
 
 describe('Format tab (rich editor)',()=>{
+ it('changes the selected text from the Message font controls and opens one font dialog',async()=>{
+  const ribbon=createEditorRibbon('message');
+  let html='';
+  render(()=><><EditorRibbon state={ribbon} tabs={[{id:'message'},{id:'format'}]} visible={()=>['message','format']} history={()=>null} showHistory={()=>false}/><RichTextEditor initialHtml="<p>Hello</p>" ariaLabel="Body" ribbonSlots={ribbon.slots} onChange={value=>{html=value;}}/></>);
+  fireEvent.click(screen.getByRole('tab',{name:'Format text'}));
+  selectAll();
+  fireEvent.click(screen.getByRole('tab',{name:'Message'}));
+  const group=within(screen.getByTestId('rt-group-message-format'));
+  fireEvent.change(group.getByLabelText('Font'),{target:{value:'Arial, Helvetica, sans-serif'}});
+  expect(html).toContain('font-family: Arial');
+  fireEvent.change(group.getByLabelText('Font size'),{target:{value:'18pt'}});
+  expect(html).toContain('font-size: 18pt');
+  fireEvent.click(group.getByTestId('rt-message-font-grow'));
+  expect(html).toContain('font-size: 20pt');
+  expect(group.getByTestId('rt-message-bullet')).toBeVisible();
+  expect(group.getByTestId('rt-message-ordered')).toBeVisible();
+  expect(group.getByTestId('editor-color-message-text-color')).toBeVisible();
+  fireEvent.click(group.getByTestId('rt-message-font-dialog'));
+  expect(await screen.findAllByTestId('font-dialog')).toHaveLength(1);
+ });
+
  it('puts a compact clipboard first and the icon-only format painter after the writing tools',()=>{
   mount('<p>Hi</p>');
   const ids=Array.from(document.querySelectorAll('[data-ribbon-group]')).map(g=>g.getAttribute('data-testid'));

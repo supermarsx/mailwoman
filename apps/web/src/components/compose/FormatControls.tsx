@@ -255,13 +255,13 @@ export function createFormatControls(adapter: FormatAdapter) {
     );
   };
 
-  const clearMenu = (): JSX.Element => (
+  const clearMenu = (message = false): JSX.Element => (
     <Feature id="format.clearFormatting">
       <div class="cfmt-split" role="group" aria-label={t('cfmt-clear')}>
-        {button('cfmt-clear', 'eraser', () => adapter.clear('all'), { testId: 'rt-clear-formatting', tooltip: t('cfmt-clear-help') })}
-        <MenuButton label={t('cfmt-clear-options')} icon="chevronDown" testId="rt-clear-formatting-options" disabled={!ready()}>
+        {button('cfmt-clear', 'eraser', () => adapter.clear('all'), { testId: message ? 'rt-message-clear-formatting' : 'rt-clear-formatting', tooltip: t('cfmt-clear-help') })}
+        <MenuButton label={t('cfmt-clear-options')} icon="chevronDown" testId={message ? 'rt-message-clear-formatting-options' : 'rt-clear-formatting-options'} disabled={!ready()}>
           {(close) => <For each={CLEAR_VARIANTS}>{(variant) => (
-            <button type="button" role="menuitem" class="cfmt-menu__row" data-testid={`clear-${variant}`} onMouseDown={noFocus} onClick={() => { adapter.clear(variant); close(); }}>{t(`cfmt-clear-${variant}`)}</button>
+            <button type="button" role="menuitem" class="cfmt-menu__row" data-testid={`${message ? 'message-' : ''}clear-${variant}`} onMouseDown={noFocus} onClick={() => { adapter.clear(variant); close(); }}>{t(`cfmt-clear-${variant}`)}</button>
           )}</For>}
         </MenuButton>
       </div>
@@ -269,11 +269,11 @@ export function createFormatControls(adapter: FormatAdapter) {
   );
 
   return {
-    fontSteps: (): JSX.Element => (
+    fontSteps: (message = false): JSX.Element => (
       <Feature id="format.fontSizeStep">
         <div class="compose-rib__row">
-          <button type="button" class="compose-rt__btn" disabled={!ready()} aria-label={t('cfmt-font-grow')} data-tooltip={t('cfmt-font-grow-help')} data-testid="rt-font-grow" onMouseDown={noFocus} onClick={(event) => adapter.fontStep(1, event.shiftKey)}><Icon name="fontGrow" /></button>
-          <button type="button" class="compose-rt__btn" disabled={!ready()} aria-label={t('cfmt-font-shrink')} data-tooltip={t('cfmt-font-shrink-help')} data-testid="rt-font-shrink" onMouseDown={noFocus} onClick={(event) => adapter.fontStep(-1, event.shiftKey)}><Icon name="fontShrink" /></button>
+          <button type="button" class="compose-rt__btn" disabled={!ready()} aria-label={t('cfmt-font-grow')} data-tooltip={t('cfmt-font-grow-help')} data-testid={message ? 'rt-message-font-grow' : 'rt-font-grow'} onMouseDown={noFocus} onClick={(event) => adapter.fontStep(1, event.shiftKey)}><Icon name="fontGrow" /></button>
+          <button type="button" class="compose-rt__btn" disabled={!ready()} aria-label={t('cfmt-font-shrink')} data-tooltip={t('cfmt-font-shrink-help')} data-testid={message ? 'rt-message-font-shrink' : 'rt-font-shrink'} onMouseDown={noFocus} onClick={(event) => adapter.fontStep(-1, event.shiftKey)}><Icon name="fontShrink" /></button>
         </div>
       </Feature>
     ),
@@ -309,15 +309,19 @@ export function createFormatControls(adapter: FormatAdapter) {
       </Feature>
     ),
     clearFormatting: clearMenu,
-    /** The Font dialog launcher (Ctrl+D) and its dialog. */
+    fontDialogButton: (message = false): JSX.Element => (
+      <Feature id="format.fontDialog">
+        <button type="button" class="compose-rt__btn" disabled={!ready() || !adapter.font} aria-label={t('cfmt-font-dialog')} data-tooltip={t('cfmt-font-dialog-help')} data-testid={message ? 'rt-message-font-dialog' : 'rt-font-dialog'} aria-haspopup="dialog" onMouseDown={noFocus} onClick={() => setFontOpen(true)}><Icon name="preferences" /></button>
+      </Feature>
+    ),
+    /** One dialog for both launchers and Ctrl+D. */
     fontDialog: (): JSX.Element => (
       <Feature id="format.fontDialog">
-        <button type="button" class="compose-rt__btn" disabled={!ready() || !adapter.font} aria-label={t('cfmt-font-dialog')} data-tooltip={t('cfmt-font-dialog-help')} data-testid="rt-font-dialog" aria-haspopup="dialog" onMouseDown={noFocus} onClick={() => setFontOpen(true)}><Icon name="preferences" /></button>
         <Show when={fontOpen() && adapter.font}>{(font) => <FontDialog adapter={font()} onClose={() => setFontOpen(false)} />}</Show>
       </Feature>
     ),
     openFontDialog: (): boolean => { if (!fontOn() || !adapter.font) return false; setFontOpen(true); return true; },
-    effects: (): JSX.Element => <EffectsMenu adapter={adapter} ready={ready} />,
+    effects: (message = false): JSX.Element => <EffectsMenu adapter={adapter} ready={ready} message={message} />,
     sortMenu: (): JSX.Element => <Feature id="format.sort"><SortMenu adapter={adapter} ready={ready} /></Feature>,
     pasteButton: (): JSX.Element => (
       <div class="cfmt-paste cfmt-split" role="group" aria-label={t('mail-editor-paste')}>
@@ -351,7 +355,7 @@ export function createFormatControls(adapter: FormatAdapter) {
 const SUPPORT_KEY = { most: 'cfmt-support-most', some: 'cfmt-support-some' } as const;
 
 /** The Effects dropdown: every font effect, with how widely mail apps draw it. */
-function EffectsMenu(props: { adapter: FormatAdapter; ready: () => boolean }): JSX.Element {
+function EffectsMenu(props: { adapter: FormatAdapter; ready: () => boolean; message: boolean }): JSX.Element {
   const adapter = props.adapter;
   const entries = EFFECTS.flatMap((def) => (def.values ? def.values.map((value) => ({ def, value })) : [{ def, value: '' }]));
   const label = (def: EffectDef, value: string): string => {
@@ -363,7 +367,7 @@ function EffectsMenu(props: { adapter: FormatAdapter; ready: () => boolean }): J
     return t(`cfmt-effect-${def.kind}`);
   };
   return (
-    <MenuButton label={t('cfmt-effects')} icon="textEffects" iconOnly testId="rt-effects" disabled={!props.ready()} buttonClass="compose-rt__btn">
+    <MenuButton label={t('cfmt-effects')} icon="textEffects" iconOnly testId={props.message ? 'rt-message-effects' : 'rt-effects'} disabled={!props.ready()} buttonClass="compose-rt__btn">
       {(close) => (
         <div class="cfmt-effects">
           <For each={entries}>{({ def, value }) => (
@@ -373,7 +377,7 @@ function EffectsMenu(props: { adapter: FormatAdapter; ready: () => boolean }): J
                 role="menuitemcheckbox"
                 aria-checked={adapter.effectOn(def.kind, value)}
                 class="cfmt-menu__row cfmt-effect"
-                data-testid={`effect-${def.kind}${value ? `-${value.replace('#', '')}` : ''}`}
+                data-testid={`${props.message ? 'message-' : ''}effect-${def.kind}${value ? `-${value.replace('#', '')}` : ''}`}
                 data-support={def.support}
                 title={t(SUPPORT_KEY[def.support])}
                 onMouseDown={noFocus}
