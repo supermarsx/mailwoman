@@ -7667,7 +7667,7 @@ const MAX_INLINE_PARTS: usize = 100;
 /// brackets; `type` is lower-case `type/subtype` and is whatever the message
 /// declares, so a reader decides which types it shows. At most
 /// [`MAX_INLINE_PARTS`] entries are listed.
-fn inline_parts_json(raw: &[u8], stable_id: &str) -> Value {
+pub(super) fn inline_parts_json(raw: &[u8], stable_id: &str) -> Value {
     use mail_parser::{MessageParser, MimeHeaders, PartType};
     let Some(message) = MessageParser::default().parse(raw) else {
         return json!([]);

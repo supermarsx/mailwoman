@@ -263,6 +263,168 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         .unwrap();
     assert_eq!(response.status(), 200);
     assert!(mail.messages.lock().await.is_empty());
+
+    // An APPEND acknowledged for the wrong mailbox epoch must not create
+    // a local phantom. Recover the one real copy from synchronized Drafts.
+    let epoch_endpoint = format!("{base}/api/account/drafts/draft-epoch");
+    let plain = json!({"operationId":"save-plain","expectedRevision":null,"state":{
+        "version":1,"bodyFormat":"plain","subject":"Check actual Drafts","bodyText":"A plain draft"
+    }});
+    mail.report_wrong_uidvalidity_on_next_append();
+    let response = client
+        .put(&epoch_endpoint)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&plain)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 409);
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "draftSaveUncertain"
+    );
+    let recovered: Value = client
+        .get(&epoch_endpoint)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(recovered["status"], "saved");
+    assert_eq!(recovered["state"]["bodyText"], "A plain draft");
+    assert_eq!(mail.messages.lock().await.len(), 1);
+    let account = &login["accountId"];
+    let mailboxes: Value = client
+        .post(format!("{base}/jmap/api"))
+        .header("x-mailwoman-account", account.as_str().unwrap())
+        .header("x-mailwoman-storage-authority", authority)
+        .json(
+            &json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
+            "methodCalls":[["Mailbox/get",{"accountId":account,"properties":["id","role"]},"i"]]}),
+        )
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let folder = mailboxes["methodResponses"][0][1]["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["role"] == "drafts")
+        .unwrap();
+    let messages: Value = client
+        .post(format!("{base}/jmap/api"))
+        .header("x-mailwoman-account", account.as_str().unwrap())
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
+            "methodCalls":[["Email/query",{"accountId":account,"filter":{"inMailbox":folder["id"]}},"i"]]}))
+        .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(
+        messages["methodResponses"][0][1]["ids"],
+        json!([recovered["emailId"]])
+    );
+    let response = client
+        .delete(&epoch_endpoint)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":recovered["revision"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert!(mail.messages.lock().await.is_empty());
+
+    // Saving must survive a stale profile or an X-Original-To address that the
+    // account cannot send as. The saved editor and provider MIME have different
+    // authority: the former retains the requested sender for later editing.
+    let apparent_from = "original-recipient@example.net";
+    let mut profiles = Vec::new();
+    for (name, email) in [
+        ("Allowed name", "owner@example.org"),
+        ("Unverified name", apparent_from),
+    ] {
+        let profile: Value = client
+            .post(format!("{base}/api/account/identities"))
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"name":name,"email":email}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        profiles.push(profile);
+    }
+    let denied = client
+        .post(format!("{base}/api/account/sender/resolve"))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"email":apparent_from}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 403);
+    assert_eq!(
+        denied.json::<Value>().await.unwrap()["code"],
+        "forbiddenFrom"
+    );
+    for (case, id, expected_name) in [
+        (
+            "authorized",
+            profiles[0]["id"].as_str().unwrap(),
+            Some("Allowed name"),
+        ),
+        ("denied", profiles[1]["id"].as_str().unwrap(), None),
+        ("stale", "a-deleted-sender-profile", None),
+    ] {
+        let endpoint = format!("{base}/api/account/drafts/sender-{case}");
+        let saved: Value = client
+            .put(&endpoint)
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"operationId":format!("save-{case}"),"expectedRevision":null,"state":{
+                "version":1,"bodyFormat":"plain","subject":"Reply draft","bodyText":"Unsent reply",
+                "identityId":id,"fromOverride":apparent_from
+            }}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(saved["state"]["identityId"], id, "{case}");
+        assert_eq!(saved["state"]["fromOverride"], apparent_from, "{case}");
+        {
+            let captured = mail.messages.lock().await;
+            assert_eq!(captured.len(), 1);
+            let message = mw_mime::parse(&captured[0]).unwrap().email;
+            let from = &message.from.unwrap()[0];
+            assert_eq!(from.email, "owner@example.org", "{case}");
+            assert_eq!(
+                from.name.as_deref().filter(|name| !name.is_empty()),
+                expected_name,
+                "{case}"
+            );
+        }
+        let response = client
+            .delete(&endpoint)
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"expectedRevision":saved["revision"]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200, "{case}");
+        assert!(mail.messages.lock().await.is_empty());
+    }
+
     let upload: Value = client
         .post(format!(
             "{base}/jmap/upload/{}",
@@ -586,6 +748,20 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
                 .unwrap();
             assert_eq!(recovered["revision"], saved["revision"]);
             assert_eq!(recovered["state"], saved["state"]);
+            assert_eq!(recovered["backingDraftPresent"], false);
+            let replay = client
+                .put(&endpoint)
+                .header("x-mailwoman-storage-authority", authority)
+                .json(&input)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(replay.status(), 409);
+            assert_eq!(
+                replay.json::<Value>().await.unwrap()["code"],
+                "draftSourceChanged"
+            );
+            assert!(mail.messages.lock().await.is_empty());
         }
         let response = client
             .delete(&endpoint)

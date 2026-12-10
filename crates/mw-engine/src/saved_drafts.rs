@@ -60,6 +60,19 @@ pub struct PreparedAccountDraft {
     received_at: String,
 }
 
+fn is_backing_draft(
+    row: &mw_store::Message,
+    account_id: &str,
+    mailbox: &mw_store::Mailbox,
+) -> bool {
+    row.account_id == account_id
+        && row.mailbox_id == mailbox.id
+        && row.uidvalidity == mailbox.uidvalidity
+        && row.uidvalidity > 0
+        && row.uid > 0
+        && flags_from_json(&row.flags_json).contains(&Flag::Draft)
+}
+
 impl PreparedAccountDraft {
     pub fn message_id(&self) -> &str {
         self.message_id.trim_matches(['<', '>'])
@@ -253,32 +266,27 @@ impl Engine {
                 "draft specification must be an object".into(),
             ));
         }
-        let (name, email) = if let Some(id) = identity_id.filter(|id| !id.is_empty()) {
-            let row = self
+        // The editor record keeps the selected profile and any From override.
+        // Only a currently authorized identity can appear in the backing MIME.
+        // An unavailable choice must not prevent saving an unsent draft.
+        let mut from = (String::new(), runtime.identity.clone());
+        if let Some(id) = identity_id.filter(|id| !id.is_empty())
+            && let Some(row) = self
                 .store()
                 .get_native_personal_identity(account_id, id)
                 .await?
-                .filter(|row| row.account_id == account_id)
-                .ok_or_else(|| {
-                    EngineError::Protocol("the selected identity is unavailable".into())
-                })?;
-            if !crate::identity::sender_address_allowed(
+            && row.account_id == account_id
+            && crate::identity::sender_address_allowed(
                 self.store(),
                 account_id,
                 &runtime.identity,
                 &row.email,
             )
             .await?
-            {
-                return Err(EngineError::Protocol(
-                    "the selected identity is no longer authorized".into(),
-                ));
-            }
-            (row.name, row.email)
-        } else {
-            (String::new(), runtime.identity.clone())
-        };
-        spec["from"] = json!([{"name":name,"email":email}]);
+        {
+            from = (row.name, row.email);
+        }
+        spec["from"] = json!([{"name":from.0,"email":from.1}]);
         check_compose_spec(&spec)
             .map_err(|_| EngineError::Protocol("invalid draft content".into()))?;
         // Bound actual immutable blobs before the general MIME composer reads
@@ -383,15 +391,16 @@ impl Engine {
             )));
         }
         if !matches!(
-            reference,
+            &reference,
             MessageRef::Imap {
+                mailbox,
                 uid: 1..,
-                uidvalidity: 1..,
-                ..
-            }
+                uidvalidity,
+            } if mailbox.name == prepared.mailbox.name
+                && *uidvalidity == prepared.mailbox.uidvalidity
         ) {
             return Err(DraftAppendError::Uncertain(EngineError::Protocol(
-                "APPEND completed without durable coordinates".into(),
+                "APPEND did not confirm the expected Drafts folder and UIDVALIDITY".into(),
             )));
         }
         // Returns before the search index has the draft (user decision
@@ -564,13 +573,59 @@ impl Engine {
                 &json!({"ids":[email_id],"properties":["id","attachments","mailwomanInlineParts"]}),
             )
             .await;
-        result
+        let mut email = result
             .get("list")
             .and_then(Value::as_array)
             .and_then(|list| list.first())
             .filter(|email| email["id"] == email_id)
             .cloned()
-            .ok_or_else(|| EngineError::Protocol("saved draft parts could not be confirmed".into()))
+            .ok_or_else(|| {
+                EngineError::Protocol("saved draft parts could not be confirmed".into())
+            })?;
+        if !email["mailwomanInlineParts"].is_array() {
+            // Listing raw-derived properties alone uses the sealed cache. A
+            // reconnect may leave only the metadata; resume from the same
+            // upstream copy instead of repeatedly failing to rebind its CIDs.
+            let source = self.store().get_message(email_id).await?;
+            if source.account_id != account_id || source.size > DRAFT_RENDERED_BYTES as u64 {
+                return Err(EngineError::Protocol(
+                    "draft part source is unavailable".into(),
+                ));
+            }
+            let raw = self
+                .message_raw(account_id, email_id)
+                .await?
+                .filter(|raw| raw.len() <= DRAFT_RENDERED_BYTES)
+                .ok_or_else(|| EngineError::Protocol("draft part source is unavailable".into()))?;
+            email["mailwomanInlineParts"] = crate::jmap::inline_parts_json(&raw, email_id);
+        }
+        Ok(email)
+    }
+    /// Confirm a saved email still names a draft in the account's effective
+    /// Drafts folder. Query failures are distinct from a missing backing copy.
+    pub async fn account_draft_backing_present(
+        &self,
+        account_id: &str,
+        email_id: &str,
+    ) -> Result<bool> {
+        let view = self.mailbox_role_view(account_id).await?;
+        if view.problems.iter().any(|problem| problem.role == "drafts") {
+            return Err(EngineError::Protocol(
+                "Drafts folder could not be resolved".into(),
+            ));
+        }
+        let Some(mailbox) = view
+            .mailboxes
+            .iter()
+            .find(|row| row.role.as_deref() == Some("drafts"))
+        else {
+            return Ok(false);
+        };
+        match self.store().get_message(email_id).await {
+            Ok(row) => Ok(is_backing_draft(&row, account_id, mailbox)),
+            Err(mw_store::StoreError::NotFound) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
     /// Recover a single upstream Drafts copy by its generated Message-ID.
     pub async fn confirmed_account_draft_append(
@@ -613,12 +668,7 @@ impl Engine {
             return Ok(None);
         };
         let row = self.store().get_message(id).await?;
-        if row.account_id != account_id
-            || row.mailbox_id != mailbox.id
-            || row.uidvalidity != mailbox.uidvalidity
-            || row.uid == 0
-            || !flags_from_json(&row.flags_json).contains(&Flag::Draft)
-        {
+        if !is_backing_draft(&row, account_id, mailbox) {
             return Ok(None);
         }
         Ok(Some(id.clone()))

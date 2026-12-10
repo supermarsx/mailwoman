@@ -341,8 +341,22 @@ async fn load(
                     MailboxInvalidationKind::AccountDraft,
                 );
             }
-            match document(recovered.as_ref().unwrap_or(&row), &authority, true) {
-                Ok(v) => Json(v).into_response(),
+            let result = recovered.as_ref().unwrap_or(&row);
+            match document(result, &authority, true) {
+                Ok(mut v) => {
+                    if let Some(email) = confirmed_backing_email(result)
+                        && let Some(engine) = &state.engine
+                        && matches!(
+                            engine
+                                .account_draft_backing_present(&result.account_id, email)
+                                .await,
+                            Ok(false)
+                        )
+                    {
+                        v["backingDraftPresent"] = json!(false);
+                    }
+                    Json(v).into_response()
+                }
                 Err(e) => e,
             }
         }
@@ -508,6 +522,17 @@ async fn save(
     match state.store.claim_account_draft(&input).await {
         Ok(DraftClaim::Claimed) => {}
         Ok(DraftClaim::Saved(row)) => {
+            let Some(email) = confirmed_backing_email(&row) else {
+                return failure(StatusCode::CONFLICT, "draftSaveUncertain");
+            };
+            match engine
+                .account_draft_backing_present(&session.account_id, email)
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => return failure(StatusCode::CONFLICT, "draftSourceChanged"),
+                Err(_) => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
+            }
             return match document(&row, &authority, true) {
                 Ok(v) => Json(v).into_response(),
                 Err(e) => e,
@@ -685,19 +710,29 @@ async fn finish_draft_save(
     email: &str,
     mut draft: EditorState,
 ) -> Option<AccountDraft> {
-    let parts = state
-        .engine
-        .as_ref()?
-        .account_draft_parts(account, email)
-        .await
-        .ok()?;
-    rebind(&mut draft, &parts).ok()?;
-    let rebound = serde_json::to_vec(&draft).ok()?;
-    if state
-        .store
-        .rebind_account_draft_state(owner, id, operation, &rebound)
+    let engine = state.engine.as_ref()?;
+    if !engine
+        .account_draft_backing_present(account, email)
         .await
         .ok()?
+    {
+        return None;
+    }
+    // Text-only drafts already have the complete editor state in the claim.
+    // Only drafts with uploads need a MIME read and replacement blob references.
+    let rebound = if draft.attachments.is_empty() && draft.inline.is_empty() {
+        true
+    } else {
+        let parts = engine.account_draft_parts(account, email).await.ok()?;
+        rebind(&mut draft, &parts).ok()?;
+        let bytes = serde_json::to_vec(&draft).ok()?;
+        state
+            .store
+            .rebind_account_draft_state(owner, id, operation, &bytes)
+            .await
+            .ok()?
+    };
+    if rebound
         && let Some(row) = state
             .store
             .complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp())

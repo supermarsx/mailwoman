@@ -20,6 +20,7 @@ enum AppendReply {
     Normal,
     Refused,
     WithoutUid,
+    WrongUidValidity,
 }
 
 pub struct MockImap {
@@ -87,6 +88,10 @@ impl MockImap {
 
     pub fn omit_next_append_uid(&self) {
         *self.append_reply.lock().unwrap() = AppendReply::WithoutUid;
+    }
+
+    pub fn report_wrong_uidvalidity_on_next_append(&self) {
+        *self.append_reply.lock().unwrap() = AppendReply::WrongUidValidity;
     }
 }
 const CAPS: &str = "IMAP4rev1 UIDPLUS AUTH=PLAIN";
@@ -200,10 +205,12 @@ async fn serve(
                 "single-message Trash/Drafts fixture"
             );
             messages.push(Message { raw, flags, date });
-            response = if matches!(reply, AppendReply::WithoutUid) {
-                format!("{tag} OK saved\r\n")
-            } else {
-                format!("{tag} OK [APPENDUID 55 {}] saved\r\n", messages.len())
+            response = match reply {
+                AppendReply::WithoutUid => format!("{tag} OK saved\r\n"),
+                AppendReply::WrongUidValidity => {
+                    format!("{tag} OK [APPENDUID 99 {}] saved\r\n", messages.len())
+                }
+                _ => format!("{tag} OK [APPENDUID 55 {}] saved\r\n", messages.len()),
             };
         } else if upper.starts_with("UID FETCH ") {
             let sequence = command.split_whitespace().nth(2).unwrap();

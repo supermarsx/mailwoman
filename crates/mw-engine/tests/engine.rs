@@ -2405,6 +2405,73 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
 }
 
 #[tokio::test]
+async fn account_draft_falls_back_to_mailbox_for_unavailable_senders() {
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    for (id, name, email) in [
+        ("allowed", "Mailbox name", "me@example.org"),
+        (
+            "denied",
+            "Unverified name",
+            "original-recipient@example.net",
+        ),
+    ] {
+        h.engine
+            .store()
+            .upsert_native_personal_identity(&mw_store::IdentityRow {
+                id: id.into(),
+                account_id: h.account_id.clone(),
+                name: name.into(),
+                email: email.into(),
+                source: "configured".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+
+    let spec = json!({"subject":"Unsent reply","to":[{"email":"friend@example.org"}]});
+    for (id, name) in [
+        ("allowed", Some("Mailbox name")),
+        ("denied", None),
+        ("deleted", None),
+    ] {
+        let draft = h
+            .engine
+            .prepare_account_draft(&h.account_id, &spec, Some(id))
+            .await
+            .unwrap();
+        let email = h.engine.persist_account_draft(draft).await.unwrap();
+        {
+            let upstream = h.backend.state.lock().unwrap();
+            let raw = &upstream.messages["Drafts"].last().unwrap().1;
+            let parsed = mw_mime::parse(raw).unwrap().email.from.unwrap();
+            assert_eq!(parsed[0].email, "me@example.org", "{id}");
+            assert_eq!(
+                parsed[0].name.as_deref().filter(|name| !name.is_empty()),
+                name,
+                "{id}"
+            );
+        }
+        if id != "allowed" {
+            let response = jmap(
+                &h,
+                json!([["EmailSubmission/set", {"create":{"send":{
+                "emailId":email,"identityId":id
+            }}},"submit"]]),
+            )
+            .await;
+            assert_eq!(
+                method_result(&response, "submit")["notCreated"]["send"]["type"],
+                "invalidProperties",
+                "{id}"
+            );
+        }
+    }
+    assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn inbox_watch_publishes_before_a_slow_archive_finishes() {
     let backend = Arc::new(FakeBackend::with_inbox(vec![]));
     let h = setup_with(backend.clone()).await;
