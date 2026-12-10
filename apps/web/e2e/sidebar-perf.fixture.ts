@@ -400,7 +400,11 @@ export function probe():void {
     click:async(selector,watches,timeoutMs)=>{
       const element=document.querySelector<HTMLElement>(selector);
       if(!element)throw new Error(`No element for ${selector}`);
-      const pending=Object.entries(watches).map(([name,[kind,arg]])=>watch(kind,arg,timeoutMs).then(seen=>[name,seen] as const));
+      const pending=Object.entries(watches).map(([name,[kind,arg]])=>{
+        // A switch can finish without ever painting its optional acknowledgement.
+        const deadline=kind==='ack'?Math.min(timeoutMs??2_000,2_000):timeoutMs;
+        return watch(kind,arg,deadline).then(seen=>[name,seen] as const);
+      });
       const t0=now();element.click();const sync=now()-t0;
       return {t0,sync,seen:Object.fromEntries(await Promise.all(pending))};
     },

@@ -21,13 +21,26 @@ vi.mock('../api/transport.ts',async original=>{
 beforeEach(()=>{sync.status='syncing';sync.synced=false;sync.calls=[];});
 afterEach(()=>{cleanup();suspendAccountPreferences();localStorage.clear();vi.useRealTimers();});
 async function mount(emails=[] as ReturnType<typeof mkEmail>[]){
- const app=createAppState(makeClient({emails}));
+ const client=makeClient({emails}),jmap=client.jmap;
+ client.jmap=async(body,opts)=>{
+  const response=await jmap(body,opts);
+  return {...response,methodResponses:response.methodResponses.map(([name,args,tag])=>[name,
+    name==='Mailbox/get'?{...args,mailwomanInitialSync:sync.status}:args,tag])};
+ };
+ const app=createAppState(client);
  render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
  await app.login({username:'me@example.org',password:'p'});
  return app;
 }
 const list=()=>document.querySelector('section.list')!;
 describe('MessageList during the first sync',()=>{
+ it('uses the live folder list to skip an already-indexed account probe',async()=>{
+  sync.status='ready';
+  const app=await mount();
+  await waitFor(()=>expect(document.querySelector('.list__empty')).not.toBeNull());
+  expect(app.firstFolderSync()).toBe('ready');
+  expect(sync.calls).toEqual([]);
+ });
  it('shows density-sized skeleton rows, not "No messages", while the folder is not indexed',async()=>{
   const app=await mount();
   await waitFor(()=>expect(sync.calls.length).toBeGreaterThan(0));

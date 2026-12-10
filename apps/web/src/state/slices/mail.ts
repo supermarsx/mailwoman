@@ -285,6 +285,7 @@ export interface MailSlice {
   authChecked: Accessor<boolean>;
   mailboxes: Accessor<Mailbox[]>;
   folderTreeVerified: Accessor<boolean>;
+  firstFolderSync: Accessor<'waiting' | 'ready' | 'probe' | undefined>;
   selectedMailboxId: Accessor<Id | null>;
   /** t78: the Events view's counts (total, unread), for its sidebar badge; `null` until read. */
   eventsCounts: Accessor<{ total: number; unread: number } | null>;
@@ -570,6 +571,17 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const owner=verifiedFolderOwner();
     return owner!==null&&owner===preferenceAccount()&&owner.id===accountId();
   };
+  const [folderSyncBaseline,setFolderSyncBaseline]=createSignal<{owner:PreferenceAccount;status:'waiting'|'ready'|'probe'}>();
+  const firstFolderSync=()=>{
+    const baseline=folderSyncBaseline();
+    return baseline&&baseline.owner===preferenceAccount()&&baseline.owner.id===accountId()?baseline.status:undefined;
+  };
+  function resolveFirstFolderSync(owner:PreferenceAccount,value?:MailboxGetResponse):void {
+    if(!preferenceAccountIsCurrent(owner)||firstFolderSync()!=='waiting')return;
+    // A standard JMAP backend has no initial-sync extension.
+    const status=value&&(value.mailwomanInitialSync===undefined||value.mailwomanInitialSync==='ready')?'ready':'probe';
+    setFolderSyncBaseline({owner,status});
+  }
   /** The list rows on screen came from a kept page and no live answer has followed yet. */
   let rowsKept=false;
   /** No live first page has been applied for this account since it became current. */
@@ -2123,15 +2135,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function reloadFolders(refreshSelected: boolean): Promise<void> {
     if (refreshSelected) readCache.invalidate(undefined,{abort:false});
     const acct = accountId();
-    const current = captureMailAuthority();
-    if (acct === null || !current()) return;
-    let res:JmapResponse;
-    try { res = await (firstFoldersFor(acct)??jmapCall(mailboxGet(acct))); }
-    catch(error) { if(current())refusedFolders(error);throw error; }
+    const owner=preferenceAccount(),current=captureMailAuthority();
+    if (acct === null || !owner || !current()) return;
+    const value=await fullFolderResponse(owner,acct,firstFoldersFor(acct)??jmapCall(mailboxGet(acct)));
     if (!current()) return;
     countScope();
-    const value=responseFor<MailboxGetResponse>(res,'c0');
-    if(value.accountId!==acct||!Array.isArray(value.list)||value.notFound?.length)return;
+    if(!value)return;
     const opening=publishFolderList(sortMailboxes(value.list),value.state);
     if(opening)await opening;
     else if(selectedMailboxId()&&refreshSelected)await refreshCurrentList(false,true);
@@ -2294,18 +2303,28 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    *  meanwhile takes its answer instead of asking again (a page load used to send three). */
   let firstFolders:{owner:PreferenceAccount;acct:string;response:Promise<JmapResponse>}|null=null;
   const firstFoldersFor=(acct:string):Promise<JmapResponse>|undefined=>{const owner=preferenceAccount();return firstFolders!==null&&firstFolders.owner===owner&&firstFolders.acct===acct?firstFolders.response:undefined;};
+  async function fullFolderResponse(owner:PreferenceAccount,acct:string,response:Promise<JmapResponse>):Promise<MailboxGetResponse|undefined>{
+    let value:MailboxGetResponse|undefined;
+    try {
+      const received=responseFor<MailboxGetResponse>(await response,'c0');
+      if(received.accountId===acct&&Array.isArray(received.list)&&!received.notFound?.length)value=received;
+      return value;
+    }catch(error){if(preferenceAccountIsCurrent(owner))refusedFolders(error);throw error;}
+    finally{resolveFirstFolderSync(owner,value);}
+  }
   let lastVerifiedSession:JmapSession|undefined;
   async function loadMailboxes(verifiedSession?:JmapSession,kept?:SidebarSnapshot): Promise<void> {
     const authority = preferenceAccount();
     if (authority === null) return;
     const current = () => preferenceAccountIsCurrent(authority);
+    if(firstFolderSync()===undefined)setFolderSyncBaseline({owner:authority,status:'waiting'});
     // Load the destination's cache policy alongside folder discovery.
     void loadSettings().catch(() => undefined);
     // A native shell learns its JMAP address from the session: there the stored
     // tree waits for it, so a click on a kept folder is sent to the right place.
     const native=(globalThis as {__MW_CONFIG__?:{native?:boolean}}).__MW_CONFIG__?.native===true;
     if(!kept&&!(native&&!verifiedSession))void showStoredSidebar(authority);
-    const session = verifiedSession??await client.session();
+    const session = verifiedSession??await client.session().catch(error=>{resolveFirstFolderSync(authority);throw error;});
     if (!current()) return;
     lastVerifiedSession=session;
     setDownloadUrl(session.downloadUrl);
@@ -2325,22 +2344,21 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       openSnapshotView(authority);
       const outcome=await snapshotOpen!.done;
       if(!current())return;
-      if(!outcome.ok)throw outcome.error;
+      if(!outcome.ok){resolveFirstFolderSync(authority);throw outcome.error;}
       // A failed refresh leaves the kept folders usable; a refusal removes them.
       void reloadFolders(false).catch(()=>undefined);
       return;
     }
     if(!kept&&native&&!verifiedSession)void showStoredSidebar(authority);
-    let res:JmapResponse;
+    let value:MailboxGetResponse|undefined;
     const first={owner:authority,acct,response:jmapCall(mailboxGet(acct))};
     first.response.catch(()=>undefined);
     firstFolders=first;
-    try{res = await first.response;}catch(error){if(current())refusedFolders(error);throw error;}
+    try{value=await fullFolderResponse(authority,acct,first.response);}
     finally{if(firstFolders===first)firstFolders=null;}
     if (!current()) return;
     countScope();
-    const value=responseFor<MailboxGetResponse>(res,'c0');
-    if(value.accountId!==acct||!Array.isArray(value.list)||value.notFound?.length)return;
+    if(!value)return;
     const boxes = sortMailboxes(value.list);
     const fallback=publishFolderList(boxes,value.state);
     if(fallback){await fallback;return;}
@@ -3654,6 +3672,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     authChecked,
     mailboxes,
     folderTreeVerified,
+    firstFolderSync,
     selectedMailboxId,
     eventsCounts,
     refreshEventsCounts,

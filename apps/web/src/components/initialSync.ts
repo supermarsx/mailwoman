@@ -42,12 +42,13 @@ const STATES=new Set(['ready','syncing','retrying','failed']);
 const POLL_MS=2000,ERROR_POLL_MS=3000,MAX_FAILURES=3;
 
 /**
- * Watch first-sync progress for `mailbox` (or for the whole account when it is
- * `null`, as for search results). `onIndexed` runs once when the mailbox, or
+ * Watch first-sync progress for `mailbox`, or for the whole account when it is
+ * `null` for search results. An undefined mailbox is still being selected.
+ * `onIndexed` runs once when the mailbox, or
  * the account, finishes indexing after it was seen unfinished, so the caller
  * can reload what it shows.
  */
-export function createInitialSync(mailbox:Accessor<string|null>,onIndexed:()=>void|Promise<void>):InitialSync {
+export function createInitialSync(mailbox:Accessor<string|null|undefined>,onIndexed:()=>void|Promise<void>):InitialSync {
   const app=useApp(),client=createConfiguredClient();
   const [generation,setGeneration]=createSignal(0),[attempt,setAttempt]=createSignal(0);
   const [status,setStatus]=createSignal<InitialSyncStatus>('unknown');
@@ -63,8 +64,12 @@ export function createInitialSync(mailbox:Accessor<string|null>,onIndexed:()=>vo
     setIndexed(false);
     // No signed-in mail account to ask about (or not this one): nothing pends.
     if(!id||!account||account.id!==id){setStatus('ready');return;}
-    if(readyAccount===account){setStatus('ready');setIndexed(true);return;}
+    const baseline=app.firstFolderSync?.();
+    if((readyAccount===account||baseline==='ready')&&!retryRequested){setStatus('ready');setIndexed(true);return;}
     setStatus('unknown');
+    // Let the scheduled folder read establish readiness. A real mailbox
+    // selection or account-wide search can then request indexing progress.
+    if(!retryRequested&&(baseline==='waiting'||box===undefined))return;
     const abort=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let failures=0,sawUnfinished=false;
     onCleanup(()=>{abort.abort();if(timer)clearTimeout(timer);});
     const current=()=>!abort.signal.aborted&&preferenceAccountIsCurrent(account)&&app.accountId()===id&&mailbox()===box;

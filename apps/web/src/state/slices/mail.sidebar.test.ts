@@ -164,6 +164,7 @@ describe('switching to a mailbox whose tree is kept', () => {
       // request is the refresh of the folder's first page, which nothing waits for.
       expect(mail.mailboxes().map((value) => value.id)).toEqual(PARENT_IDS);
       expect(mail.folderTreeVerified()).toBe(false);
+      expect(mail.firstFolderSync()).toBe('waiting');
       expect(mail.selectedMailboxId()).toBe('parent-inbox');
       expect(since(mark)).toEqual(['Email/query+Email/get']);
       expect(s.gate.pending()).toBe(1);
@@ -172,6 +173,7 @@ describe('switching to a mailbox whose tree is kept', () => {
       s.gate.release();
       await switching;
       await vi.waitFor(() => expect(mail.folderTreeVerified()).toBe(true));
+      expect(mail.firstFolderSync()).toBe('ready');
     });
   });
   it('shows a linked mailbox after `authorize` alone while its identity is fresh', async () => {

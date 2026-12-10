@@ -154,6 +154,7 @@ describe('repeat visit', () => {
         await vi.waitFor(() => expect(mail.messages().map((value) => value.id)).toEqual(['parent-work-message']));
         expect(mail.selectedMailboxId()).toBe('parent-work');
         expect(mail.listLoading()).toBe(false);
+        expect(mail.firstFolderSync()).toBe('waiting');
         // Only `me` has answered. Session, the folder list and the first page are held; settings and preferences too.
         expect(s.log.filter((name) => name === 'me')).toHaveLength(1);
         expect(s.pending()).toBeGreaterThanOrEqual(1);
@@ -168,6 +169,7 @@ describe('repeat visit', () => {
         await answerSettings({});
         s.release();
         await boot;
+        expect(mail.firstFolderSync()).toBe('ready');
         expect(mail.mailboxes().map((value) => value.id)).toEqual(IDS);
         expect(mail.messages().map((value) => value.id)).toEqual(['parent-work-message']);
       }, s);

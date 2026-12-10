@@ -194,6 +194,7 @@ export interface MailboxGetArgs {
   properties?: string[] | null;
 }
 export interface MailboxGetResponse {
+  mailwomanInitialSync?: 'ready' | 'syncing' | 'retrying' | 'failed';
   mailwomanFolderRoleGuard?: boolean;
   mailwomanRoleMappingProblems?: {role:string;reason:string}[];
   accountId: Id;

@@ -138,12 +138,20 @@ async function bootSample(page:Page,control:FixtureControl,scenario:string,w:Wor
     longTasks:data.longTasks,dom:{added:data.dom.added,removed:data.dom.removed}};
 }
 
-async function waitForStoredLists(page:Page):Promise<void> {
-  await expect.poll(()=>page.evaluate(async()=>{
+async function waitForStoredLists(page:Page, sidebar=false):Promise<void> {
+  await expect.poll(()=>page.evaluate(async sidebar=>{
     if(!(await indexedDB.databases()).some(database=>database.name==='mailwoman-mail-cache'))return 0;
     const database=await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('mailwoman-mail-cache');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-    try{return await new Promise<number>((resolve,reject)=>{const request=database.transaction('entries').objectStore('entries').count();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}finally{database.close();}
-  }),{timeout:10_000}).toBeGreaterThan(0);
+    try {
+      return await new Promise<number>((resolve,reject)=>{
+        const request=database.transaction('entries').objectStore('entries').getAll();
+        request.onsuccess=()=>resolve(sidebar
+          ?request.result.filter(row=>row.kind==='bootstrap'&&row.key==='sidebar').length
+          :request.result.length);
+        request.onerror=()=>reject(request.error);
+      });
+    } finally { database.close(); }
+  },sidebar),{timeout:10_000}).toBeGreaterThan(0);
 }
 
 type Click={t0:number;sync:number;seen:Record<string,Seen|null>};
@@ -264,7 +272,7 @@ for(const bootstrap of ['seed','absent'] as const)plan.push({name:`boot-${bootst
       await page.goto(origin);
       samples.push(await bootSample(page,control,'cold-load',w,bootstrap,iteration,0));
       // Warm: the same tab reloaded with its storage (and the stored list pages) kept.
-      await waitForStoredLists(page);
+      await waitForStoredLists(page,true);
       const first=control.requests.length;
       await page.reload();
       samples.push(await bootSample(page,control,'warm-reload',w,bootstrap,iteration,first));

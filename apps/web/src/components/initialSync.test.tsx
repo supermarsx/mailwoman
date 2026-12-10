@@ -3,17 +3,46 @@ import {cleanup,render,screen} from '@solidjs/testing-library';
 import {createSignal} from 'solid-js';
 import {createInitialSync} from './initialSync.ts';
 import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
-const state=vi.hoisted(()=>({jmap:vi.fn(),account:'a' as string|null}));
+const state=vi.hoisted(()=>({jmap:vi.fn(),account:'a' as string|null,baseline:()=>undefined as 'waiting'|'ready'|'probe'|undefined}));
 vi.mock('../api/transport.ts',()=>({createConfiguredClient:()=>({jmap:state.jmap})}));
-vi.mock('../state/context.ts',()=>({useApp:()=>({accountId:()=>state.account})}));
+vi.mock('../state/context.ts',()=>({useApp:()=>({accountId:()=>state.account,firstFolderSync:state.baseline})}));
 const result=(status:string,synced?:boolean,account='a')=>({methodResponses:[['Mailbox/get',{accountId:account,mailwomanInitialSync:status,list:synced===undefined?[]:[{id:'inbox',mailwomanSynced:synced}]},'sync']]});
-function Probe(props:{mailbox:()=>string|null;onIndexed:()=>void}){
+function Probe(props:{mailbox:()=>string|null|undefined;onIndexed:()=>void}){
  const sync=createInitialSync(props.mailbox,props.onIndexed);
  return <div><p data-testid="probe">{`${sync.status()}|${sync.pending()}|${sync.failed()}|${sync.running()}`}</p><button onClick={()=>sync.retry()}>retry</button></div>;
 }
 const probe=()=>screen.getByTestId('probe').textContent;
-afterEach(()=>{cleanup();suspendAccountPreferences();vi.useRealTimers();vi.resetAllMocks();state.account='a';});
+afterEach(()=>{cleanup();suspendAccountPreferences();vi.useRealTimers();vi.resetAllMocks();state.account='a';state.baseline=()=>undefined;});
 describe('first-sync progress',()=>{
+ it('reuses live account readiness without querying before or after selection',async()=>{
+  activateAccountPreferences('a');
+  const [baseline,setBaseline]=createSignal<'waiting'|'ready'>('waiting');
+  const [box,setBox]=createSignal<string>();
+  state.baseline=baseline;
+  render(()=><Probe mailbox={box} onIndexed={vi.fn()}/>);
+  expect(probe()).toBe('unknown|true|false|false');
+  setBox('inbox');
+  expect(state.jmap).not.toHaveBeenCalled();
+  setBaseline('ready');
+  expect(probe()).toBe('ready|false|false|false');
+  setBox('archive');
+  expect(state.jmap).not.toHaveBeenCalled();
+ });
+ it('starts a per-folder probe when shared readiness is unavailable and a folder is selected',async()=>{
+  vi.useFakeTimers();activateAccountPreferences('a');
+  const [baseline,setBaseline]=createSignal<'waiting'|'probe'>('waiting');
+  const [box,setBox]=createSignal<string>();
+  state.baseline=baseline;
+  state.jmap.mockResolvedValueOnce(result('syncing',false));
+  render(()=><Probe mailbox={box} onIndexed={vi.fn()}/>);
+  setBaseline('probe');
+  expect(state.jmap).not.toHaveBeenCalled();
+  setBox('inbox');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state.jmap).toHaveBeenCalledOnce();
+  expect(state.jmap.mock.calls[0]![0].methodCalls[0][1].ids).toEqual(['inbox']);
+  expect(probe()).toBe('syncing|true|false|true');
+ });
  it('is pending until the shown mailbox is indexed, then reloads once',async()=>{
   vi.useFakeTimers();activateAccountPreferences('a');const indexed=vi.fn();
   state.jmap.mockResolvedValueOnce(result('syncing',false)).mockResolvedValueOnce(result('syncing',true)).mockResolvedValueOnce(result('ready',true));
