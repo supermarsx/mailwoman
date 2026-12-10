@@ -186,13 +186,15 @@ describe('third batch: interpretations, domains and lookalikes', () => {
       vvalley: 'vvalley', 'V-Valley': 'vvalley', 'arrows ecs': 'arrowecs', 'Arrow ECS': 'arrowecs', teasmpeak: 'teamspeak', 'theter ush': 'tether',
       blockahincom: 'blockchaincom', 'Blockchain.com': 'blockchaincom', weromexico: 'aeromexico', 'Aeroméxico': 'aeromexico', also: 'also',
       commerbank: 'commerzbank', Commerzbank: 'commerzbank', opencode: 'opencode', ring: 'ring', 'Z.ai': 'zai', cuf: 'cuf', CUF: 'cuf',
-      psn: 'playstation', 'Westcom': 'comstor', 'Dell EMC': 'dellemc', 'Let\'s Encrypt': 'letsencrypt', 'Willis Towers Watson': 'wtw', HBO: 'hbo',
+      psn: 'playstation', 'PlayStation Network (PSN)': 'playstation', 'Grok (xAI)': 'grok', 'Square/Block': 'block',
+      dinesplus: 'disneyplus', seezer: 'deezer', mo: 'mo', 'mta(uk)': 'mtauk',
+      'Westcom': 'comstor', 'Dell EMC': 'dellemc', 'Let\'s Encrypt': 'letsencrypt', 'Willis Towers Watson': 'wtw', HBO: 'hbo',
     };
     for (const [name, id] of Object.entries(cases)) {
       expect(brandFor(name)?.id, name).toBe(id);
     }
     // Left out on purpose: names that cannot be resolved without guessing.
-    for (const name of ['mo', 'mta(uk)', 'vig consulting']) expect(brandFor(name), name).toBeUndefined();
+    for (const name of ['mta', 'vig consulting']) expect(brandFor(name), name).toBeUndefined();
   });
 
   it('matches the added sender domains by whole suffix, preferring the most specific host', () => {
@@ -203,6 +205,9 @@ describe('third batch: interpretations, domains and lookalikes', () => {
       'cash.app': 'cashapp', 'msd.com': 'msd', 'merckgroup.com': 'merck', 'luzsaude.pt': 'luzsaude', 'cuf.pt': 'cuf', 'at.gov.pt': 'autoridadetributaria',
       'seg-social.pt': 'segurancasocial', 'eportugal.gov.pt': 'eportugal', 'other.gov.pt': 'govpt', 'playstation.com': 'playstation', 'sony.com': 'sony',
       'jpmorgan.com': 'jpmorgan', 'chase.com': 'chase', 'tdsynnex.com': 'tdsynnex', 'vodafone.pt': 'vodafone', 'hbo.com': 'hbo', 'hbomax.com': 'hbomax',
+      'cliente@mo-online.com': 'mo', 'mofashion.com': 'mo', 'info@mta.org.uk': 'mtauk', 'gleam.run': 'gleam', 'gleam.io': 'gleamio',
+      'arrowecs.com': 'arrowecs', 'x.ai': 'grok', 'grok.com': 'grok', 'dellemc.com': 'dellemc', 'emc.com': 'dellemc',
+      'sonyentertainmentnetwork.com': 'playstation', 'block.xyz': 'block', 'emdgroup.com': 'merck', 'merck.com': 'msd',
     };
     for (const [host, id] of Object.entries(cases)) expect(brandForHost(host)?.id, host).toBe(id);
   });
@@ -212,6 +217,10 @@ describe('third batch: interpretations, domains and lookalikes', () => {
       'meet.google.com.evil.io', 'bolt.eu.evil.io', 'ubs.com.evil.io', 'notubs.com', 'adyen.com-pay.net', 'x.com.evil.io', 'fakex.com']) {
       expect(brandForHost(host), host).toBeUndefined();
     }
+    expect(brandForHost('arrow.com')?.id).not.toBe('arrowecs');
+    expect(brandForHost('nationwide.co.uk')).toBeUndefined();
+    expect(brandForHost('mo-online.com.example.org')).toBeUndefined();
+    expect(brandForHost('notmta.org.uk')).toBeUndefined();
   });
 
   it('keeps ordinary words out of operator-chosen provider labels', () => {
@@ -227,7 +236,7 @@ describe('fourth batch: insurers, Moey and eyewear', () => {
   it('resolves names, typos and domains', () => {
     const names: Record<string, string> = {
       'logo segurso': 'logoseguro', Logo: 'logoseguro', 'OK! Teleseguros': 'okseguros', 'OK Seguros': 'okseguros', 'ok-seguros': 'okseguros',
-      'Ageas Portugal': 'ageas', 'Generali Tranquilidade': 'tranquilidade', 'LV=': 'lv', 'Legal & General': 'legalandgeneral', Anthem: 'elevance',
+      'Ageas Portugal': 'ageas', 'Generali Tranquilidade': 'tranquilidade', 'LV=': 'lv', 'Legal & General': 'legalandgeneral', Anthem: 'elevance', Elevance: 'elevance',
       'Blue Cross Blue Shield': 'bcbs', 'MS&AD': 'msad', 'Moey!': 'moey', 'Ray-Ban': 'rayban', 'ic! berlin': 'icberlin', Persol: 'persol', Pearle: 'pearlevision',
     };
     for (const [name, id] of Object.entries(names)) expect(brandFor(name)?.id, name).toBe(id);
@@ -236,6 +245,8 @@ describe('fourth batch: insurers, Moey and eyewear', () => {
       'zurich.com': 'zurich', 'allianz.pt': 'allianzportugal', 'allianz.com': 'allianz', 'prudential.com': 'prudential', 'prudentialplc.com': 'prudentialplc',
       'moey.pt': 'moey', 'creditoagricola.pt': 'creditoagricola', 'ray-ban.com': 'rayban', 'luxottica.com': 'luxottica', 'essilor.com': 'essilor',
       'essilorluxottica.com': 'essilorluxottica', 'specsavers.co.uk': 'specsavers', 'ic-berlin.de': 'icberlin', 'multiopticas.pt': 'multiopticas', 'kp.org': 'kaiser',
+      'zurich.co.uk': 'zurich', 'allianzcare.com': 'allianzcare', 'nationwide.com': 'nationwide', 'tomford.com': 'tomford',
+      'anthem.com': 'elevance', 'elevancehealth.com': 'elevance', 'pearlevision.com': 'pearlevision', 'oakley.com': 'oakley', 'persol.com': 'persol',
     };
     for (const [host, id] of Object.entries(hosts)) expect(brandForHost(host)?.id, host).toBe(id);
   });

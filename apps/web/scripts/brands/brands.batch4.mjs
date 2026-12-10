@@ -40,7 +40,7 @@ export const BATCH4 = [
   ['cigna', 'Cigna', 'cigna', [], ['cigna.com'], 'insurance'],
   ['aetna', 'Aetna', 'aetna', [], ['aetna.com'], 'insurance'],
   ['unitedhealthcare', 'UnitedHealthcare', ['unitedhealthcare', 'unitedhealthgroup'], ['united healthcare', 'unitedhealth group'], ['uhc.com', 'unitedhealthcare.com', 'unitedhealthgroup.com'], 'insurance'],
-  ['elevance', 'Elevance Health', ['elevancehealth', 'anthem'], ['anthem', 'anthem blue cross'], ['elevancehealth.com', 'anthem.com'], 'insurance'],
+  ['elevance', 'Elevance Health', ['elevancehealth', 'anthem'], ['elevance', 'anthem', 'anthem blue cross'], ['elevancehealth.com', 'anthem.com'], 'insurance'],
   ['humana', 'Humana', 'humana', [], ['humana.com'], 'insurance'],
   ['kaiser', 'Kaiser Permanente', ['kaiserpermanente'], ['kaiser'], ['kaiserpermanente.org', 'kp.org'], 'insurance'],
   ['bcbs', 'Blue Cross Blue Shield', ['bluecrossblueshield'], ['bcbs', 'blue cross'], ['bcbs.com'], 'insurance'],
