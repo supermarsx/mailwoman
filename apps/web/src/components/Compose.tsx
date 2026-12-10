@@ -2347,7 +2347,6 @@ export function Compose(props: DraftAttachmentHandlers & {
   const headerValidNow=()=>headerValid({to:to(),cc:cc(),bcc:bcc(),subject:subject()});
   const headerAutoSeconds=()=>{const value=settings()['mail.compose.headerAutoCollapseSeconds']?.value;return typeof value==='number'&&value>=0?value:0;};
   const headerEmpty=()=>to().trim()===''&&cc().trim()===''&&bcc().trim()===''&&subject().trim()==='';
-  const [fromChipOpen,setFromChipOpen]=createSignal(false);
   // What the rich editor's selection is on. The HTML editors keep their own Table tab; the rich editor's
   // Table layout and Picture tabs show only while the caret is in a table or an image is selected.
   const [editorContext,setEditorContext]=createSignal<EditorContext>({image:false,table:false});
@@ -2403,7 +2402,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       const address=isolate(choice.address??'');const who=isolate(identity()?.email??'');
       // A match names the header it came from: "Replying from X because it matched Delivered-To".
       const header=choice.source?HEADER_LABELS[choice.source]:'';const via=header!==''&&choice.reason.startsWith('match');
-      items.push({id:'identity',severity:'neutral',icon:'mail',label:via?t('mail-status-from-via',{identity:who,header}):t(`mail-status-from-${choice.reason}`,{identity:who}),detail:t(`mail-compose-from-why-${choice.reason}`,{address,identity:who})+(via?` ${t('mail-compose-from-via',{header})}`:''),testId:'compose-from-hint',actionLabel:t('mail-compose-from-change'),onAction:()=>{setFromVisibleOverride(true);setFromChipOpen(true);revealHeader();}});
+      items.push({id:'identity',severity:'neutral',icon:'mail',label:via?t('mail-status-from-via',{identity:who,header}):t(`mail-status-from-${choice.reason}`,{identity:who}),detail:t(`mail-compose-from-why-${choice.reason}`,{address,identity:who})+(via?` ${t('mail-compose-from-via',{header})}`:''),testId:'compose-from-hint',actionLabel:t('mail-compose-from-change'),onAction:()=>{setFromVisibleOverride(true);revealHeader();}});
     }
     if(uploading())items.push({id:'upload',severity:'busy',icon:'attachment',label:t('mail-compose-uploading')});
     if(sendAt()!==''){const when=new Date(sendAt());if(!Number.isNaN(when.getTime()))items.push({id:'scheduled',severity:'neutral',icon:'clock',label:t('mail-compose-recall-scheduled',{when:regionalDateTime(when)})});}
@@ -2544,7 +2543,7 @@ export function Compose(props: DraftAttachmentHandlers & {
         <Show when={compact()}><section class="compose__quick-summary" aria-label={t('mail-quick-reply')}><Show when={customFrom()}><p><strong>{t('mail-compose-from')}:</strong> {isolate(fromOverride())}</p></Show><p><strong>{t('mail-compose-to')}:</strong> {to()}<Show when={cc()}>{' · '}{t('mail-compose-cc')}: {cc()}</Show><Show when={bcc()}>{' · '}{t('mail-compose-bcc')}: {bcc()}</Show></p><p>{subject()}</p><button type="button" class="btn btn--ghost" onClick={() => setExpanded(true)}>{t('mail-quick-reply-expand')}</button></section></Show>
         <Show when={!compact()}>
           <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
-          <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
+          <Show when={showFrom()}><label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
             <select onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
               <Show when={app.identities().length===0}><option value="" selected={fromSelection()===''}>{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option></Show>
@@ -2557,9 +2556,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                 )}
               </For>
             </select>
-          </label>}>
-            <div class="field compose__from-row"><span>{t('mail-compose-from')}</span><button type="button" class="compose-head__chip" data-testid="compose-from-chip" aria-label={t('mail-header-from-chip',{address:isolate(effectiveSenderAddress())})} onClick={()=>setFromChipOpen(true)}>{isolate(effectiveSenderAddress())}</button></div>
-          </Show></Show>
+          </label></Show>
           <Show when={customFrom()}><label class="field compose__from"><span>{t('mail-compose-from-alias')}</span><input type="text" inputMode="email" required maxlength={320} autocomplete="off" autocapitalize="off" spellcheck={false} value={fromOverride()} onInput={event=>{identityTouched=true;automaticVirtualSender=undefined;cancelReplySender();setFromOverride(event.currentTarget.value);}} onKeyDown={event=>{
             if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
             event.preventDefault();event.stopPropagation();

@@ -72,7 +72,6 @@
   .compose .compose-head__body .compose__to, .compose .compose-head__body .compose__subject, .compose .compose-head__body .compose__from-row { grid-template-columns:3.25rem minmax(0,1fr) auto; column-gap:.35rem; }
   .compose .compose-head__body .compose__subject { grid-template-columns:3.25rem minmax(0,1fr); }
 }
-.compose-head__chip { display:inline-flex; align-items:center; gap:.3rem; padding:.05rem .5rem; border:var(--border-hair) solid var(--border); background:var(--bg-alt); font-size:.8125rem; max-inline-size:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* The header's corner toggle (top-right) and the height transition: the fields sit in a grid row that
    animates between 0fr and 1fr, so the editor below only moves by the height difference. */
