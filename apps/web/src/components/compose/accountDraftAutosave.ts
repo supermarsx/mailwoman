@@ -4,9 +4,13 @@ export type DraftSaveMode='realtime'|'periodic'|'manual';
 export type DraftSaveStatus='idle'|'pending'|'saving'|'saved'|'error'|'uncertain'|'conflict'|'unsupported';
 export interface DraftSavePolicy {mode:DraftSaveMode;debounceMs:number;intervalSecs:number}
 export interface DraftSaveTransport {load?(id:string):Promise<AccountDraftDocument>;cleanup?(id:string):Promise<AccountDraftDocument>;save(id:string,operation:string,revision:string|null,state:DraftEditorState):Promise<AccountDraftDocument>}
+interface DraftSnapshot {
+ state: DraftEditorState;
+ key: string;
+}
 /** One serial writer per composer. Reconcile ambiguous saves before another write. */
 export function createDraftAutosave(options:{id:string;transport:DraftSaveTransport;current:()=>boolean;status:(value:DraftSaveStatus)=>void;failure:(code:string)=>void;saved:(before:DraftEditorState,document:AccountDraftDocument)=>void;operation?:()=>string}){
- let id=options.id,revision:string|null=null,latest:DraftEditorState|undefined,lastSaved='',busy=false,halted=false,disposed=false,suspended=false;
+ let id=options.id,revision:string|null=null,latest:DraftSnapshot|undefined,lastSaved='',busy=false,halted=false,disposed=false,suspended=false;
  let policy:DraftSavePolicy={mode:'realtime',debounceMs:1000,intervalSecs:30};
  let timer:ReturnType<typeof setTimeout>|undefined,retryTimer:ReturnType<typeof setTimeout>|undefined,retryCount=0;
  let attempted:DraftEditorState|undefined,lastFailure='';
@@ -21,7 +25,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  function schedule(){
   clearTimeout(timer);timer=undefined;
   if(halted){retry();return;}
-  if(!active()||suspended||busy||halted||!latest||stateKey(latest)===lastSaved||policy.mode==='manual')return;
+  if(!active()||suspended||busy||!latest||latest.key===lastSaved||policy.mode==='manual')return;
   timer=setTimeout(()=>{timer=undefined;void flush();},policy.mode==='periodic'?policy.intervalSecs*1000:policy.debounceMs);
  }
  async function flush():Promise<boolean>{
@@ -44,7 +48,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
       let acknowledged=false;
       if(attempted&&sameContent(attempted,document.state)){confirm(attempted,document);acknowledged=true;}
       else lastSaved=stateKey(document.state);
-      if(latest&&stateKey(latest)===lastSaved){if(!acknowledged)options.saved(document.state,document);halted=false;retryCount=0;lastFailure='';emit('saved');return true;}
+      if(latest?.key===lastSaved){if(!acknowledged)options.saved(document.state,document);halted=false;retryCount=0;lastFailure='';emit('saved');return true;}
      }
      halted=false;attempted=undefined;
     }catch(error){
@@ -53,8 +57,9 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
      if(error instanceof DraftSaveError&&error.code==='draftNotFound'&&revision===null){halted=false;attempted=undefined;}else throw error;
     }
    }
-   const snapshot=structuredClone(latest!),fingerprint=stateKey(snapshot);
-   if(fingerprint===lastSaved){accepted=true;emit('saved');return true;}
+   if(!latest)return false;
+   if(latest.key===lastSaved){accepted=true;emit('saved');return true;}
+   const snapshot=structuredClone(latest.state);
    attempted=snapshot;emit('saving');
    let document:AccountDraftDocument;
    try{document=await options.transport.save(id,(options.operation??(()=>uuidv7()))(),revision,snapshot);}
@@ -71,7 +76,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
    if(document.status!=='saved'||!document.revision||!document.state)throw new DraftSaveError('draftSaveUncertain');
    confirm(snapshot,document);
    if(document.cleanupPending){halted=true;emit('error');options.failure('draftCleanupPending');return false;}
-   accepted=true;attempted=undefined;retryCount=0;lastFailure='';emit(latest&&stateKey(latest)!==lastSaved?'pending':'saved');return true;
+   accepted=true;attempted=undefined;retryCount=0;lastFailure='';emit(latest&&latest.key!==lastSaved?'pending':'saved');return true;
   }catch(error){
    if(!active())return false;
    const code=error instanceof DraftSaveError?error.code:'draftSaveUncertain';
@@ -86,14 +91,22 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
   const replacements=new Map<string,{blobId:string;size:number}>();
   snapshot.attachments.forEach((file,index)=>{const saved=document.state?.attachments[index];if(saved&&saved.name===file.name)replacements.set(file.blobId,saved);});
   snapshot.inline.forEach(file=>{const saved=document.state?.inline.find(value=>value.cid===file.cid);if(saved)replacements.set(file.blobId,saved);});
-  if(latest)latest={...latest,attachments:latest.attachments.map(file=>({...file,...pick(replacements.get(file.blobId))})),inline:latest.inline.map(file=>({...file,...pick(replacements.get(file.blobId))}))};
+  if(latest&&replacements.size>0){
+   const state={
+    ...latest.state,
+    attachments:latest.state.attachments.map(file=>({...file,...pick(replacements.get(file.blobId))})),
+    inline:latest.state.inline.map(file=>({...file,...pick(replacements.get(file.blobId))})),
+   };
+   latest={state,key:stateKey(state)};
+  }
   lastSaved=stateKey(document.state);options.saved(snapshot,document);
  }
  function update(state:DraftEditorState){
   if(!active())return;
-  const changed=stateKey(state)!==stateKey(latest);latest=structuredClone(state);
-  if(!changed)return;
-  if(!busy&&!halted)emit(stateKey(latest)===lastSaved?'saved':'pending');
+  const key=stateKey(state);
+  if(latest?.key===key)return;
+  latest={state:structuredClone(state),key};
+  if(!busy&&!halted)emit(key===lastSaved?'saved':'pending');
   if(halted){retry();return;}
   if(policy.mode!=='periodic'||timer===undefined)schedule();
  }
@@ -101,8 +114,8 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  function resume(document:AccountDraftDocument){
   clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;
   id=document.id;revision=document.revision;
-  latest=document.state?structuredClone(document.state):undefined;
-  lastSaved=document.status==='saved'&&document.state?stateKey(document.state):'';
+  latest=document.state?{state:structuredClone(document.state),key:stateKey(document.state)}:undefined;
+  lastSaved=document.status==='saved'?latest?.key??'':'';
   halted=document.status==='uncertain'||document.cleanupPending;
   emit(halted?'uncertain':document.status==='saved'?'saved':'error');
   if(halted)retry();
@@ -110,7 +123,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  function dispose(){disposed=true;clearTimeout(timer);clearTimeout(retryTimer);latest=undefined;}
  return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else schedule();},seedRevision:(value:string|null)=>{revision=value;},
   /** The revision this writer would present to the server now: the last confirmed save, or one read back while reconciling. */
-  revision:()=>revision,update,configure,flush,resume,dispose,hasPending:()=>!!latest&&stateKey(latest)!==lastSaved,isBusy:()=>busy};
+  revision:()=>revision,update,configure,flush,resume,dispose,hasPending:()=>!!latest&&latest.key!==lastSaved,isBusy:()=>busy};
 }
 function pick(value:{blobId:string;size:number}|undefined):{blobId?:string;size?:number}{return value?{blobId:value.blobId,size:value.size}:{};}
 
