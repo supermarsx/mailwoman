@@ -6,6 +6,19 @@ posture check precedes derived index access; explicit zero-access posture skips
 the projection and Focus correspondence index reads, including stale documents
 left from before a posture change. No authorization decision is cached.
 
+The default inbox request asks for list fields. The reader loads additional
+recipient, threading, delivery and display headers on open. Accounts can opt
+into header preloading, and lists still request the expiry fields when their
+expiry policy uses them.
+
+The ordinary `Email/query` and referenced `Email/get` batch shares the
+revision-keyed header cache. Without a header cache, the Store reads row
+ownership, metadata, posture and compact envelopes in one query. A legacy page
+can fetch missing projections from the stored envelopes in one additional
+query. The lean list schedules projection and attachment repair as bounded
+background work. Explicit reader and header requests can still repair the
+metadata needed for their response.
+
 Mentions, calendar hints and the Focus list-header signal share a request-local
 projection map. For a normal page of 30 distinct owned messages, the previous
 mentions plus Focus path performed 60 exact-ID Tantivy searches. The new path

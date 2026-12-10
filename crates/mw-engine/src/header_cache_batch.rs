@@ -25,6 +25,7 @@ impl Engine {
         account: &str,
         messages: &[Option<mw_store::Message>],
         posture: AccountPosture,
+        defer_projection: bool,
     ) -> Result<Vec<Option<Vec<u8>>>> {
         if messages.len() > crate::jmap::core::MAX_OBJECTS
             || messages
@@ -39,6 +40,7 @@ impl Engine {
         // Keep only namespace/index pairs, never a second cloned map of mail
         // values. Validate ALL request chunks before writing any source misses.
         let mut inserts = Vec::new();
+        let mut projections = Vec::new();
         for (chunk_index, chunk) in messages.chunks(mw_cache::MAX_MAIL_BATCH_KEYS).enumerate() {
             let offset = chunk_index * mw_cache::MAX_MAIL_BATCH_KEYS;
             let owned = chunk
@@ -85,10 +87,15 @@ impl Engine {
                 .iter()
                 .map(|position| owned[*position].1.stable_id.clone())
                 .collect::<Vec<_>>();
-            let loaded = self
-                .store()
-                .get_account_header_envelopes(account, &ids)
-                .await?;
+            let loaded = if defer_projection {
+                self.store()
+                    .get_account_list_header_envelopes(account, &ids)
+                    .await?
+            } else {
+                self.store()
+                    .get_account_header_envelopes(account, &ids)
+                    .await?
+            };
             if loaded.len() != misses.len() {
                 return Err(EngineError::Protocol("invalid header batch result".into()));
             }
@@ -112,6 +119,8 @@ impl Engine {
                     if posture == AccountPosture::Standard && cache.is_some() {
                         inserts.push((index, keys[position].clone()));
                     }
+                } else if header.needs_projection && posture == AccountPosture::Standard {
+                    projections.push(&message.stable_id);
                 }
                 // Full legacy/over-cap envelopes remain request-only; None is
                 // never inserted. No request-local loader/coalescing slot is needed.
@@ -146,6 +155,9 @@ impl Engine {
                     .await
                     .map_err(cache_err)?;
             }
+        }
+        for id in projections {
+            self.queue_list_envelope_projection(account, id);
         }
         Ok(output)
     }

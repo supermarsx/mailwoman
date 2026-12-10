@@ -2394,7 +2394,9 @@ impl Store {
         Ok(project_in_order(stable_ids, found))
     }
 
-    fn message_with_meta_from_row(row: &Row) -> (String, (Message, Option<crate::StoredMeta>)) {
+    pub(crate) fn message_with_meta_from_row(
+        row: &Row,
+    ) -> (String, (Message, Option<crate::StoredMeta>)) {
         let message = Self::message_from_row(row);
         let metadata = row
             .get_opt_string("meta_stable_id")

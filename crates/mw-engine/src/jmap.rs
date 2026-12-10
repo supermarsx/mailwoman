@@ -2459,6 +2459,8 @@ impl Engine {
                     .iter()
                     .any(|property| property == crate::focus::FOCUS_PROPERTY)
             });
+        let headers = wanted_header_properties(args);
+        let metadata_only = metadata_envelope_only(args);
         let fill = EmailFill {
             prepared_only,
             reader_attachments: body_use
@@ -2473,7 +2475,20 @@ impl Engine {
                 && !body_use
                 && !wants_body_values
                 && membership_properties_only(args),
-            metadata_only: metadata_envelope_only(args),
+            metadata_only,
+            defer_legacy_repairs: metadata_only
+                && !prepared_only
+                && !wants_threading
+                && !wants_raw_derived
+                && headers.is_empty(),
+            list_attachment_flag: args
+                .get("properties")
+                .and_then(Value::as_array)
+                .is_some_and(|properties| {
+                    properties
+                        .iter()
+                        .any(|property| property == "hasAttachment")
+                }),
             threading: wants_threading,
             raw_derived: wants_raw_derived,
             calendar: wants_calendar,
@@ -2482,7 +2497,7 @@ impl Engine {
                 .get("properties")
                 .and_then(Value::as_array)
                 .is_none_or(|named| named.iter().any(|property| property == "mailwomanMentions")),
-            headers: wanted_header_properties(args),
+            headers,
         };
         let mut repairs = Vec::new();
         let mut assembly = match self
@@ -2710,29 +2725,39 @@ impl Engine {
         // comes from the same statement (t34-e12): one read instead of one live
         // posture read here plus two in `fill_auth`.
         let sql_posture = self.posture_from_store_sql();
-        let (rows, row_posture) = if sql_posture {
+        let has_cache = self.v6_hooks().has_cache();
+        let (rows, zero_access, list_headers) = if fill.defer_legacy_repairs && !has_cache {
+            let snapshot = self
+                .store()
+                .get_account_list_message_headers(account_id, &unique)
+                .await?;
+            (
+                snapshot.messages,
+                snapshot.zero_access.filter(|_| sql_posture),
+                Some(snapshot.envelopes),
+            )
+        } else if sql_posture {
             let (rows, zero_access) = self
                 .store()
                 .get_account_messages_with_metas_and_posture(account_id, &unique)
                 .await?;
-            (
-                rows,
-                zero_access.map(|zero| {
-                    if zero {
-                        crate::v6::AccountPosture::ZeroAccess
-                    } else {
-                        crate::v6::AccountPosture::Standard
-                    }
-                }),
-            )
+            (rows, zero_access, None)
         } else {
             (
                 self.store()
                     .get_account_messages_with_metas(account_id, &unique)
                     .await?,
                 None,
+                None,
             )
         };
+        let row_posture = zero_access.map(|zero| {
+            if zero {
+                crate::v6::AccountPosture::ZeroAccess
+            } else {
+                crate::v6::AccountPosture::Standard
+            }
+        });
         let (msgs, metas): (Vec<_>, Vec<_>) = rows
             .into_iter()
             .map(|row| match row {
@@ -2759,9 +2784,7 @@ impl Engine {
         }
         let cache_postures = match row_posture {
             // Every row is owned by `account_id`, so this one entry covers them.
-            Some(posture) if self.v6_hooks().has_cache() => {
-                HashMap::from([(account_id.to_owned(), posture)])
-            }
+            Some(posture) if has_cache => HashMap::from([(account_id.to_owned(), posture)]),
             _ => self.mail_cache_postures(&msgs).await,
         };
         // The index never establishes ownership. Restrict the query to rows
@@ -2776,7 +2799,7 @@ impl Engine {
             && (fill.mentions || fill.calendar || fill.focus)
             && if let Some(posture) = row_posture {
                 posture == crate::v6::AccountPosture::Standard
-            } else if self.v6_hooks().has_cache() {
+            } else if has_cache {
                 cache_postures.get(account_id) == Some(&crate::v6::AccountPosture::Standard)
             } else {
                 self.account_posture_live(account_id).await == crate::v6::AccountPosture::Standard
@@ -2816,14 +2839,19 @@ impl Engine {
                 }
             }
             envelopes
-        } else if self.v6_hooks().has_cache() {
+        } else if has_cache {
             if fill.metadata_only {
                 let posture = cache_postures
                     .get(account_id)
                     .copied()
                     .unwrap_or(crate::v6::AccountPosture::ZeroAccess);
-                self.cached_header_envelopes_with_posture(account_id, &msgs, posture)
-                    .await?
+                self.cached_header_envelopes_with_posture(
+                    account_id,
+                    &msgs,
+                    posture,
+                    fill.defer_legacy_repairs,
+                )
+                .await?
             } else {
                 let mut out = Vec::with_capacity(unique.len());
                 for msg in &msgs {
@@ -2842,10 +2870,13 @@ impl Engine {
             }
         } else {
             if fill.metadata_only {
-                let rows = self
-                    .store()
-                    .get_account_header_envelopes(account_id, &unique)
-                    .await?;
+                let rows = if let Some(headers) = list_headers {
+                    headers
+                } else {
+                    self.store()
+                        .get_account_header_envelopes(account_id, &unique)
+                        .await?
+                };
                 let mut envelopes = Vec::with_capacity(rows.len());
                 for (header, message) in rows.into_iter().zip(&msgs) {
                     let envelope = match (header, message) {
@@ -2854,6 +2885,9 @@ impl Engine {
                                 return Err(EngineError::Protocol(
                                     "message changed during header read; retry".into(),
                                 ));
+                            }
+                            if header.needs_projection {
+                                self.queue_list_envelope_projection(account_id, &message.stable_id);
                             }
                             Some(header.envelope)
                         }
@@ -2934,27 +2968,36 @@ impl Engine {
             if (crate::attachment_metadata::needs_repair(&email) || missing_attachment_parts)
                 && msg.blob_ref.is_some()
             {
-                repair_raw = self.cached_body_with_posture(&msg, cache_posture).await?;
-                if repair_raw.is_none() && missing_attachment_parts {
-                    // This is an explicit reader open. Restore the source using
-                    // the normal ownership-fenced, coalesced message fetch.
-                    match self.message_raw(account_id, id).await {
-                        Ok(raw) => repair_raw = raw,
-                        Err(error) => {
-                            tracing::debug!(%error, "attachment source recovery deferred")
+                if fill.defer_legacy_repairs {
+                    if fill.list_attachment_flag
+                        && row_posture.or_else(|| cache_postures.get(account_id).copied())
+                            != Some(crate::v6::AccountPosture::ZeroAccess)
+                    {
+                        self.queue_legacy_list_attachment_repair(&msg);
+                    }
+                } else {
+                    repair_raw = self.cached_body_with_posture(&msg, cache_posture).await?;
+                    if repair_raw.is_none() && missing_attachment_parts {
+                        // This is an explicit reader open. Restore the source using
+                        // the normal ownership-fenced, coalesced message fetch.
+                        match self.message_raw(account_id, id).await {
+                            Ok(raw) => repair_raw = raw,
+                            Err(error) => {
+                                tracing::debug!(%error, "attachment source recovery deferred")
+                            }
                         }
                     }
-                }
-                if let Some(raw) = &repair_raw
-                    && crate::attachment_metadata::repair(&mut email, raw)
-                {
-                    let posture =
-                        match row_posture.or_else(|| cache_postures.get(account_id).copied()) {
-                            Some(posture) => posture,
-                            None => self.account_posture_live(account_id).await,
-                        };
-                    if posture == crate::v6::AccountPosture::Standard {
-                        queued_repair = Some(email.clone());
+                    if let Some(raw) = &repair_raw
+                        && crate::attachment_metadata::repair(&mut email, raw)
+                    {
+                        let posture =
+                            match row_posture.or_else(|| cache_postures.get(account_id).copied()) {
+                                Some(posture) => posture,
+                                None => self.account_posture_live(account_id).await,
+                            };
+                        if posture == crate::v6::AccountPosture::Standard {
+                            queued_repair = Some(email.clone());
+                        }
                     }
                 }
             }
@@ -8269,6 +8312,10 @@ struct EmailFill {
     prepared_source: Option<mw_store::mail_data_publication::MailDataFence>,
     /// Only explicit known metadata properties may use the smaller envelope.
     metadata_only: bool,
+    /// Common list properties can use their last stored attachment flag while
+    /// legacy MIME metadata is repaired in the background.
+    defer_legacy_repairs: bool,
+    list_attachment_flag: bool,
     /// The `header:Name:asAddresses[:all]` properties the request names, for
     /// the delivery headers in [`READABLE_ADDRESS_HEADERS`].
     headers: Vec<WantedHeader>,
@@ -10339,10 +10386,11 @@ mod email_get_batch_tests {
             assert_eq!(narrow, full);
             assert_eq!(sql.against("FROM messages"), 1, "{sql:#?}");
             assert_eq!(sql.against("message_meta"), 0);
+            assert_eq!(sql.against("message_list_envelope"), 0);
             assert_eq!(sql.against("envelope_json"), 0);
             assert_eq!(sql.against("bodies"), 0);
             assert!(
-                sql.len() < full_sql.len(),
+                sql.len() <= full_sql.len(),
                 "narrow {sql:#?}, full {full_sql:#?}"
             );
             println!(
@@ -10626,6 +10674,36 @@ mod email_get_batch_tests {
         })
         .await
         .expect("attachment repair should finish");
+    }
+
+    #[tokio::test]
+    async fn legacy_list_attachment_metadata_is_repaired_off_the_request() {
+        let f = Fixture::with(1).await;
+        let original = br#"{"subject":"Stored subject","messageId":null,"hasAttachment":false,"attachments":[]}"#;
+        seed_legacy_projection(&f, Some(LEGACY_PDF_RAW), original).await;
+        let args = json!({
+            "ids":[f.ids[0]], "properties":["id","subject","hasAttachment"]
+        });
+        // The returned row uses exactly the legacy envelope. A synchronous
+        // MIME repair would have changed its attachment flag before returning.
+        let first = f.engine.email_get(&f.account, &args).await;
+        assert_eq!(first["list"][0]["subject"], "Stored subject");
+        assert_eq!(first["list"][0]["hasAttachment"], false);
+        // A busy worker is allowed to defer admission. Subsequent list reads
+        // retry until the repaired envelope is visible.
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                if f.engine.email_get(&f.account, &args).await["list"][0]["hasAttachment"] == true {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("background repair should publish the corrected attachment flag");
+        wait_for_attachment_repair(&f).await;
+        let (_, reads) = counted(&f.threads, f.engine.email_get(&f.account, &args)).await;
+        assert_eq!(reads.against("bodies"), 0, "{reads:#?}");
     }
 
     #[tokio::test]

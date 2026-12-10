@@ -1,6 +1,41 @@
 use super::*;
 use crate::{AccountKind, Credentials, MailboxUpsert, MessageUpsert, NewAccount};
 use serde_json::json;
+
+#[test]
+fn opening_a_sealed_projection_rejects_unprojected_fields_and_invalid_values() {
+    let key = ServerKey::generate();
+    let account = "account";
+    let id = "message";
+    let source = json!({
+        "subject": "Inbox",
+        "from": [{"email": "sender@example.org", "name": null, "private": "source only"}],
+        "attachments": [{"partId": "1", "size": 7, "data": "source only"}],
+        "_mailwomanHeaderProjection": {"version": 1, "pairs": [["sensitivity", "personal"]]},
+        "bodyValues": {"1": {"value": "source only"}}
+    });
+    let raw = serde_json::to_vec(&source).unwrap();
+    let sealed = seal_projection(&key, account, id, &raw).unwrap().unwrap();
+    assert_eq!(open_projection(&key, account, id, &sealed), project(&raw));
+    assert!(open_projection(&key, "other-account", id, &sealed).is_none());
+    assert!(open_projection(&key, account, "other-message", &sealed).is_none());
+
+    for fields in [
+        json!({"bodyValues": {}}),
+        json!({"from": [{"email": "sender@example.org", "private": "source only"}]}),
+        json!({"attachments": [{"partId": "1", "data": "source only"}]}),
+        json!({"attachments": [{"partId": "1", "size": "invalid"}]}),
+        json!({"_mailwomanHeaderProjection": {"version": 1, "pairs": [["unlisted-header", "x"]]}}),
+        json!({"_mailwomanHeaderProjection": {"version": 1, "pairs": [["sensitivity", "x".repeat(64 * 1024)]]}}),
+    ] {
+        let payload =
+            serde_json::to_vec(&json!({"version": HEADER_ENVELOPE_VERSION, "email": fields}))
+                .unwrap();
+        let invalid = key.seal_bound(&payload, PURPOSE, &[account, id]).unwrap();
+        assert!(open_projection(&key, account, id, &invalid).is_none());
+    }
+}
+
 async fn fixture(store: &Store) -> (String, String, String, Vec<u8>) {
     let username = format!("{}@headers.invalid", uuid::Uuid::new_v4());
     let account = store
@@ -165,6 +200,56 @@ async fn contract(store: &Store) {
             .await
             .unwrap(),
         0
+    );
+    let ids = [id.clone(), "missing".into(), id.clone()];
+    let snapshot = store
+        .get_account_list_message_headers(&account, &ids)
+        .await
+        .unwrap();
+    assert_eq!(snapshot.zero_access, Some(false));
+    assert!(snapshot.messages[1].is_none());
+    assert!(snapshot.envelopes[1].is_none());
+    for (message, header) in snapshot
+        .messages
+        .iter()
+        .zip(&snapshot.envelopes)
+        .filter_map(|(message, header)| message.as_ref().zip(header.as_ref()))
+    {
+        assert_eq!(message.0.cache_revision, header.cache_revision);
+        assert!(!header.projected);
+        assert!(header.needs_projection);
+        let value: Value = serde_json::from_slice(&header.envelope).unwrap();
+        assert_eq!(value["subject"], "raw SQL update");
+        assert!(value.get("bodyValues").is_none());
+    }
+    let list = store
+        .get_account_list_header_envelopes(&account, &ids)
+        .await
+        .unwrap();
+    assert_eq!(
+        list[0].as_ref().unwrap().envelope,
+        snapshot.envelopes[0].as_ref().unwrap().envelope
+    );
+    assert_eq!(
+        list[2].as_ref().unwrap().envelope,
+        list[0].as_ref().unwrap().envelope
+    );
+    assert!(
+        store
+            .get_account_list_header_envelopes("foreign", &ids)
+            .await
+            .unwrap()
+            .iter()
+            .all(Option::is_none)
+    );
+    assert_eq!(
+        q("SELECT COUNT(*) FROM message_list_envelope WHERE stable_id=?1")
+            .bind(&id)
+            .fetch_scalar_i64(&store.backend)
+            .await
+            .unwrap(),
+        0,
+        "list reads must leave projection repair to background work",
     );
     let repaired = store
         .get_account_header_envelope(&account, &id)

@@ -1462,6 +1462,8 @@ async fn membership_readback_cost() {
             prepared_source: None,
             membership_only,
             metadata_only: true,
+            defer_legacy_repairs: false,
+            list_attachment_flag: false,
             headers: Vec::new(),
             threading: false,
             raw_derived: false,

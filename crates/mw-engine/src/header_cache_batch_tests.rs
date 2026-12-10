@@ -10,6 +10,18 @@ fn attach_header_cache(f: &Fixture) -> mw_cache::Cache {
 }
 
 #[tokio::test]
+async fn list_without_cache_fetches_owned_rows_and_compact_headers_in_one_statement() {
+    let f = Fixture::with(50).await;
+    let args = header_batch_args(&f.ids);
+    let (page, reads) = counted(&f.threads, f.engine.email_get(&f.account, &args)).await;
+    assert_eq!(page["list"].as_array().unwrap().len(), 50);
+    assert_eq!(reads.against("message_list_envelope"), 1);
+    assert_eq!(reads.matching("m.stable_id,m.account_id").len(), 1);
+    assert!(reads.matching("envelope_json").is_empty());
+    assert_eq!(reads.against("bodies"), 0);
+}
+
+#[tokio::test]
 async fn cached_header_pages_batch_cold_and_partial_misses_not_full_reader_values() {
     for count in [5, 50] {
         let f = Fixture::with(count).await;
@@ -57,7 +69,8 @@ async fn header_batch_late_revision_mismatch_does_not_partially_populate_earlier
             .cached_header_envelopes_with_posture(
                 &f.account,
                 &rows,
-                crate::v6::AccountPosture::Standard
+                crate::v6::AccountPosture::Standard,
+                false,
             )
             .await
             .is_err()
@@ -68,6 +81,7 @@ async fn header_batch_late_revision_mismatch_does_not_partially_populate_earlier
             &f.account,
             &rows[..1],
             crate::v6::AccountPosture::Standard,
+            false,
         ),
     )
     .await;
@@ -87,7 +101,8 @@ async fn header_batch_late_revision_mismatch_does_not_partially_populate_earlier
             .cached_header_envelopes_with_posture(
                 &f.account,
                 &current,
-                crate::v6::AccountPosture::Standard
+                crate::v6::AccountPosture::Standard,
+                false,
             )
             .await
             .unwrap()
@@ -136,7 +151,8 @@ async fn header_batch_zero_access_ignores_warm_shared_entries_and_foreign_ids_co
             .cached_header_envelopes_with_posture(
                 "foreign-account",
                 &owned,
-                crate::v6::AccountPosture::Standard
+                crate::v6::AccountPosture::Standard,
+                false,
             )
             .await
             .is_err()

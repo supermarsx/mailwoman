@@ -13,10 +13,24 @@ static BACKGROUND_REPAIRS: tokio::sync::Semaphore =
 static BACKGROUND_REPAIR_BYTES: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(MAX_BACKGROUND_REPAIR_BYTES);
 
-struct RepairGuard(Arc<crate::engine::ReaderBodyWork>);
+#[derive(Clone, Copy)]
+enum RepairKind {
+    Attachment,
+    ListProjection,
+}
+
+impl RepairKind {
+    fn flag(self, work: &crate::engine::ReaderBodyWork) -> &std::sync::atomic::AtomicBool {
+        match self {
+            Self::Attachment => &work.attachment_repair,
+            Self::ListProjection => &work.list_projection_repair,
+        }
+    }
+}
+struct RepairGuard(Arc<crate::engine::ReaderBodyWork>, RepairKind);
 impl Drop for RepairGuard {
     fn drop(&mut self) {
-        self.0.attachment_repair.store(false, Ordering::Release);
+        self.1.flag(&self.0).store(false, Ordering::Release);
     }
 }
 
@@ -236,6 +250,146 @@ pub(crate) fn repair(email: &mut Value, raw: &[u8]) -> bool {
 }
 
 impl crate::engine::Engine {
+    fn claim_background_repair(
+        &self,
+        account: &str,
+        id: &str,
+        kind: RepairKind,
+    ) -> Option<(tokio::sync::SemaphorePermit<'static>, RepairGuard)> {
+        let permit = BACKGROUND_REPAIRS.try_acquire().ok()?;
+        let work = self.reader_body_work(account, id);
+        if kind.flag(&work).swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        Some((permit, RepairGuard(work, kind)))
+    }
+
+    /// Regenerate an absent compact envelope off the list request. The Store
+    /// validates the source revision at the write.
+    pub(crate) fn queue_list_envelope_projection(&self, account: &str, id: &str) {
+        let Some((permit, guard)) =
+            self.claim_background_repair(account, id, RepairKind::ListProjection)
+        else {
+            return;
+        };
+        let store = self.store().clone();
+        let posture = self.v6_hooks().publication_posture_source();
+        let (account, id) = (account.to_owned(), id.to_owned());
+        tokio::spawn(async move {
+            let (_permit, _guard) = (permit, guard);
+            if posture.posture_live(&account).await == crate::v6::AccountPosture::Standard
+                && let Err(error) = store.get_account_header_envelope(&account, &id).await
+            {
+                tracing::debug!(%error, "compact envelope repair deferred");
+            }
+        });
+    }
+
+    /// The list has its last stored attachment flag already. Fix legacy flags
+    /// and MIME metadata in the background without loading a body on the list
+    /// request. An explicit reader can still repair synchronously.
+    pub(crate) fn queue_legacy_list_attachment_repair(&self, message: &mw_store::Message) {
+        let Some(blob) = message.blob_ref.as_ref() else {
+            return;
+        };
+        let limit = self
+            .index_publisher
+            .max_source_bytes()
+            .min(MAX_BACKGROUND_REPAIR_BYTES);
+        let budget = usize::try_from(message.size)
+            .unwrap_or_default()
+            .max(limit.min(MAX_BACKGROUND_REPAIR_BYTES / MAX_BACKGROUND_REPAIRS));
+        if budget == 0 || budget > limit {
+            return;
+        }
+        let Some((permit, guard)) = self.claim_background_repair(
+            &message.account_id,
+            &message.stable_id,
+            RepairKind::Attachment,
+        ) else {
+            return;
+        };
+        let Ok(bytes) = BACKGROUND_REPAIR_BYTES.try_acquire_many(budget as u32) else {
+            return;
+        };
+        let store = self.store().clone();
+        let posture = self.v6_hooks().publication_posture_source();
+        let publisher = self.index_publisher.clone();
+        let pending_repairs = self.attachment_repairs.clone();
+        let (account, id, blob, revision) = (
+            message.account_id.clone(),
+            message.stable_id.clone(),
+            blob.clone(),
+            message.cache_revision.clone(),
+        );
+        tokio::spawn(async move {
+            let (_permit, _guard, _bytes) = (permit, guard, bytes);
+            let result: Result<()> = async {
+                if posture.posture_live(&account).await != crate::v6::AccountPosture::Standard {
+                    return Ok(());
+                }
+                let (source, envelope) = store
+                    .get_account_message_with_envelope(&account, &id)
+                    .await?;
+                if source.cache_revision != revision
+                    || source.blob_ref.as_deref() != Some(blob.as_str())
+                {
+                    return Ok(());
+                }
+                if envelope.as_ref().is_some_and(|value| value.len() > budget) {
+                    return Ok(());
+                }
+                let mut email = envelope
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .filter(Value::is_object)
+                    .unwrap_or_else(|| json!({}));
+                if !needs_repair(&email) {
+                    return Ok(());
+                }
+                let slot = crate::engine::mime_permit().await;
+                let Some(raw) = store.get_body_limited(&account, &blob, budget).await? else {
+                    return Ok(());
+                };
+                let repaired = tokio::task::spawn_blocking(move || {
+                    let _slot = slot;
+                    repair(&mut email, &raw).then(|| {
+                        if crate::header_projection::read(&email).is_none() {
+                            crate::header_projection::stamp(&mut email, &raw);
+                        }
+                        (
+                            email.get("hasAttachment").and_then(Value::as_bool),
+                            serde_json::to_vec(&email).ok(),
+                        )
+                    })
+                })
+                .await
+                .map_err(|error| {
+                    EngineError::Protocol(format!("list MIME repair failed: {error}"))
+                })?;
+                let Some((Some(has_attachment), Some(encoded))) = repaired else {
+                    return Ok(());
+                };
+                if encoded.len() > budget
+                    || posture.posture_live(&account).await != crate::v6::AccountPosture::Standard
+                {
+                    return Ok(());
+                }
+                let _pending = pending_repairs.begin(
+                    &source,
+                    AttachmentCorrection {
+                        blob,
+                        has_attachment,
+                    },
+                );
+                persist_attachment_repair(&publisher, &store, &source, &encoded).await
+            }
+            .await;
+            if let Err(error) = result {
+                tracing::debug!(%error, "list attachment metadata repair deferred");
+            }
+        });
+    }
+
     /// Reader-only restoration after expiry. Fresh source and revision fences
     /// prevent a derived body projection from overwriting concurrent metadata.
     pub(crate) async fn hydrate_reader_body_values(&self, account: &str, id: &str) -> Result<()> {
@@ -314,14 +468,13 @@ impl crate::engine::Engine {
         ) else {
             return;
         };
-        let Ok(permit) = BACKGROUND_REPAIRS.try_acquire() else {
+        let Some((permit, guard)) = self.claim_background_repair(
+            &message.account_id,
+            &message.stable_id,
+            RepairKind::Attachment,
+        ) else {
             return;
         };
-        let work = self.reader_body_work(&message.account_id, &message.stable_id);
-        if work.attachment_repair.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let guard = RepairGuard(work);
         let Ok(encoded) = serde_json::to_vec(email) else {
             return;
         };

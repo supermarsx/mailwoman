@@ -318,6 +318,7 @@ pub(crate) struct ReaderBodyWork {
     fetch: tokio::sync::Mutex<()>,
     pub(crate) hydrate: tokio::sync::Mutex<()>,
     pub(crate) attachment_repair: std::sync::atomic::AtomicBool,
+    pub(crate) list_projection_repair: std::sync::atomic::AtomicBool,
 }
 
 /// State of the one search-index rebuild that may run at a time

@@ -13,6 +13,7 @@ pub const MAX_HEADER_ENVELOPE_BYTES: usize = 128 * 1024;
 /// include this version independently of the full message's cache revision.
 pub const HEADER_ENVELOPE_VERSION: u64 = 1;
 const LIGHT_SQLITE: &str = "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))";
+const LIGHT_POSTGRES: &str = "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))";
 const PURPOSE: &str = "message-list-envelope-v1";
 const KEYS: &[&str] = &[
     "id",
@@ -67,8 +68,15 @@ const READABLE_HEADERS: &[&str] = &[
 pub struct HeaderEnvelope {
     pub envelope: Vec<u8>,
     pub cache_revision: String,
-    /// False means the unchanged full envelope was required as a fallback.
+    /// True only when the stored compact projection supplied the envelope.
     pub projected: bool,
+    /// The list derived a valid compact envelope from legacy storage.
+    pub needs_projection: bool,
+}
+pub struct ListMessageHeaders {
+    pub messages: Vec<Option<(crate::Message, Option<crate::StoredMeta>)>>,
+    pub envelopes: Vec<Option<HeaderEnvelope>>,
+    pub zero_access: Option<bool>,
 }
 impl std::fmt::Debug for HeaderEnvelope {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -92,12 +100,31 @@ fn token_len(bytes: &[u8]) -> Option<usize> {
     stream.next()?.ok()?;
     Some(stream.byte_offset())
 }
-fn normalize(key: &str, value: &mut Value) -> Option<()> {
+#[derive(Clone, Copy)]
+enum UnknownFields {
+    Strip,
+    Reject,
+}
+
+fn allowed_fields(
+    fields: &mut Map<String, Value>,
+    unknown: UnknownFields,
+    allowed: impl Fn(&str) -> bool,
+) -> Option<()> {
+    match unknown {
+        UnknownFields::Strip => fields.retain(|key, _| allowed(key)),
+        UnknownFields::Reject if fields.keys().any(|key| !allowed(key)) => return None,
+        UnknownFields::Reject => {}
+    }
+    Some(())
+}
+
+fn normalize(key: &str, value: &mut Value, unknown: UnknownFields) -> Option<()> {
     match key {
         "attachments" => {
             for part in value.as_array_mut()? {
                 let part = part.as_object_mut()?;
-                part.retain(|key, _| PART_KEYS.contains(&key.as_str()));
+                allowed_fields(part, unknown, |key| PART_KEYS.contains(&key))?;
                 if part.iter().any(|(key, value)| {
                     if key == "size" {
                         !value.is_u64()
@@ -113,7 +140,7 @@ fn normalize(key: &str, value: &mut Value) -> Option<()> {
             if !value.is_null() {
                 for address in value.as_array_mut()? {
                     let address = address.as_object_mut()?;
-                    address.retain(|key, _| matches!(key.as_str(), "email" | "name"));
+                    allowed_fields(address, unknown, |key| matches!(key, "email" | "name"))?;
                     if address
                         .values()
                         .any(|value| !value.is_null() && !value.is_string())
@@ -204,7 +231,7 @@ fn project(bytes: &[u8]) -> Option<Vec<u8>> {
                 return None;
             }
             let mut value: Value = serde_json::from_slice(&bytes[at..at + length]).ok()?;
-            normalize(&key, &mut value)?;
+            normalize(&key, &mut value, UnknownFields::Strip)?;
             fields.insert(key, value);
         }
         at += length;
@@ -255,20 +282,21 @@ fn open_projection(key: &ServerKey, account: &str, id: &str, sealed: &[u8]) -> O
     if bytes.len() > MAX_HEADER_ENVELOPE_BYTES {
         return None;
     }
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    let mut value: Value = serde_json::from_slice(&bytes).ok()?;
     if value["version"] != HEADER_ENVELOPE_VERSION {
         return None;
     }
-    let email = value.get("email")?.as_object()?;
-    if email.keys().any(|key| !KEYS.contains(&key.as_str())) {
-        return None;
+    let email = value.get_mut("email")?.as_object_mut()?;
+    // The writer projects away unrecognized fields. A sealed projection only
+    // passes validation if it already conforms, including nested fields.
+    for (field, value) in email.iter_mut() {
+        if !KEYS.contains(&field.as_str()) {
+            return None;
+        }
+        normalize(field, value, UnknownFields::Reject)?;
     }
     let encoded = serde_json::to_vec(email).ok()?;
-    // Reject a payload that would change under the descriptor whitelist.
-    if serde_json::from_slice::<Value>(&project(&encoded)?).ok()? != Value::Object(email.clone()) {
-        return None;
-    }
-    Some(encoded)
+    (encoded.len() <= MAX_HEADER_ENVELOPE_BYTES).then_some(encoded)
 }
 
 pub(crate) async fn refresh_tx(
@@ -325,41 +353,140 @@ impl Store {
         account: &str,
         ids: &[String],
     ) -> Result<Vec<Option<HeaderEnvelope>>, StoreError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let sql = match self.backend.dialect() {
-            Dialect::Sqlite => LIGHT_SQLITE,
-            Dialect::Postgres => {
-                "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
+        let (mut result, missing) = self.read_header_projections(account, ids).await?;
+        for id in missing {
+            if let Some(envelope) = self.header_fallback(account, &id).await? {
+                result.insert(id, envelope);
             }
-        };
-        let rows = q(sql)
-            .bind(serde_json::to_string(ids).unwrap())
-            .bind(account)
-            .bind((MAX_HEADER_ENVELOPE_BYTES + 44) as i64)
-            .fetch_all(&self.backend)
+        }
+        Ok(crate::cache::project_in_order(ids, result))
+    }
+
+    /// Fetch current compact projections, with one additional scoped read when
+    /// legacy rows need their stored full envelopes. The inbox never writes a
+    /// compact projection or requests a raw message as part of this batch.
+    pub async fn get_account_list_header_envelopes(
+        &self,
+        account: &str,
+        ids: &[String],
+    ) -> Result<Vec<Option<HeaderEnvelope>>, StoreError> {
+        let (mut found, missing) = self.read_header_projections(account, ids).await?;
+        self.add_legacy_list_headers(account, &missing, &mut found)
             .await?;
-        let mut result = HashMap::new();
-        for row in rows {
-            let id = row.get_string("stable_id");
+        Ok(crate::cache::project_in_order(ids, found))
+    }
+
+    /// With no header cache to probe, read the owned rows and compact envelopes
+    /// in one snapshot. A legacy fallback may still need a separate batch.
+    pub async fn get_account_list_message_headers(
+        &self,
+        account: &str,
+        ids: &[String],
+    ) -> Result<ListMessageHeaders, StoreError> {
+        if ids.len() > 5000 {
+            return Err(StoreError::Invalid(
+                "message projection batch exceeds 5000 IDs",
+            ));
+        }
+        const SNAPSHOT: &str = "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,
+            m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,
+            mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,
+            CAST(CASE WHEN z.account_id IS NULL OR z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access,
+            CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light
+            FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id
+            LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id
+            LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id
+            WHERE m.account_id=?2 AND m.stable_id IN ";
+        static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+        let sql = &SQL.get_or_init(|| {
+            [
+                format!("{SNAPSHOT}(SELECT value FROM json_each(?1))"),
+                format!("{SNAPSHOT}(SELECT value FROM json_array_elements_text(?1::json))"),
+            ]
+        })[usize::from(self.backend.dialect() == Dialect::Postgres)];
+        let rows = if ids.is_empty() {
+            Vec::new()
+        } else {
+            q(sql)
+                .bind(crate::cache::id_list_json(ids))
+                .bind(account)
+                .bind((MAX_HEADER_ENVELOPE_BYTES + 44) as i64)
+                .fetch_all(&self.backend)
+                .await?
+        };
+        let zero_access =
+            (!rows.is_empty()).then(|| rows.iter().any(|row| row.get_i64("zero_access") != 0));
+        let mut messages = HashMap::with_capacity(rows.len());
+        let mut headers = HashMap::with_capacity(rows.len());
+        let mut missing = Vec::new();
+        for row in &rows {
+            let (id, message) = Self::message_with_meta_from_row(row);
             if let Some(envelope) = row
                 .get_opt_blob("light")
                 .and_then(|sealed| open_projection(&self.key, account, &id, &sealed))
             {
-                result.insert(
-                    id,
+                headers.insert(
+                    id.clone(),
                     HeaderEnvelope {
                         envelope,
-                        cache_revision: row.get_string("cache_revision"),
+                        cache_revision: message.0.cache_revision.clone(),
                         projected: true,
+                        needs_projection: false,
                     },
                 );
-            } else if let Some(envelope) = self.header_fallback(account, &id).await? {
-                result.insert(id, envelope);
+            } else {
+                missing.push(id.clone());
+            }
+            messages.insert(id, message);
+        }
+        self.add_legacy_list_headers(account, &missing, &mut headers)
+            .await?;
+        Ok(ListMessageHeaders {
+            messages: crate::cache::project_in_order(ids, messages),
+            envelopes: crate::cache::project_in_order(ids, headers),
+            zero_access,
+        })
+    }
+
+    async fn add_legacy_list_headers(
+        &self,
+        account: &str,
+        ids: &[String],
+        found: &mut HashMap<String, HeaderEnvelope>,
+    ) -> Result<(), StoreError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => {
+                "SELECT stable_id,cache_revision,envelope_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
+            }
+            Dialect::Postgres => {
+                "SELECT stable_id,cache_revision,envelope_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_array_elements_text(?1::json))"
+            }
+        };
+        for row in q(sql)
+            .bind(crate::cache::id_list_json(ids))
+            .bind(account)
+            .fetch_all(&self.backend)
+            .await?
+        {
+            if let Some(sealed) = row.get_opt_blob("envelope_json") {
+                let full = self.key.open(&sealed)?;
+                let compact = project(&full);
+                let needs_projection = compact.is_some();
+                found.insert(
+                    row.get_string("stable_id"),
+                    HeaderEnvelope {
+                        envelope: compact.unwrap_or(full),
+                        cache_revision: row.get_string("cache_revision"),
+                        projected: false,
+                        needs_projection,
+                    },
+                );
             }
         }
-        Ok(ids.iter().map(|id| result.get(id).cloned()).collect())
+        Ok(())
     }
 
     /// Bounded publication preparation only. Unlike the normal lazy getter,
@@ -377,22 +504,30 @@ impl Store {
         {
             return Err(StoreError::Invalid("prepared header input limit exceeded"));
         }
+        let (found, _) = self.read_header_projections(account, ids).await?;
+        Ok(crate::cache::project_in_order(ids, found))
+    }
+
+    async fn read_header_projections(
+        &self,
+        account: &str,
+        ids: &[String],
+    ) -> Result<(HashMap<String, HeaderEnvelope>, Vec<String>), StoreError> {
+        let mut found = HashMap::with_capacity(ids.len());
+        let mut missing = Vec::new();
         if ids.is_empty() {
-            return Ok(Vec::new());
+            return Ok((found, missing));
         }
         let sql = match self.backend.dialect() {
             Dialect::Sqlite => LIGHT_SQLITE,
-            Dialect::Postgres => {
-                "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
-            }
+            Dialect::Postgres => LIGHT_POSTGRES,
         };
         let rows = q(sql)
-            .bind(serde_json::to_string(ids).expect("bounded IDs"))
+            .bind(crate::cache::id_list_json(ids))
             .bind(account)
             .bind((MAX_HEADER_ENVELOPE_BYTES + 44) as i64)
             .fetch_all(&self.backend)
             .await?;
-        let mut found = HashMap::new();
         for row in rows {
             let id = row
                 .try_get_opt_string("stable_id")?
@@ -409,11 +544,14 @@ impl Store {
                         envelope,
                         cache_revision: revision,
                         projected: true,
+                        needs_projection: false,
                     },
                 );
+            } else {
+                missing.push(id);
             }
         }
-        Ok(ids.iter().map(|id| found.get(id).cloned()).collect())
+        Ok((found, missing))
     }
     async fn header_fallback(
         &self,
@@ -435,6 +573,7 @@ impl Store {
                     envelope,
                     cache_revision: revision,
                     projected: false,
+                    needs_projection: false,
                 }));
             };
             let mut tx = self.backend.begin().await?;
@@ -467,6 +606,7 @@ impl Store {
                 envelope: open_projection(&self.key, account, id, &projected).unwrap(),
                 cache_revision: revision,
                 projected: true,
+                needs_projection: false,
             }));
         }
         Err(StoreError::SourceChanged)
