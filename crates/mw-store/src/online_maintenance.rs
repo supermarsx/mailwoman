@@ -424,6 +424,17 @@ fn check_resources(
     }
     Ok(())
 }
+
+async fn pace_copy(started: Instant, minimum_ms: u64) {
+    let elapsed = started.elapsed();
+    let minimum = Duration::from_millis(minimum_ms);
+    let delay = if elapsed >= Duration::from_millis(50) {
+        minimum.max(elapsed.min(Duration::from_secs(1)))
+    } else {
+        minimum
+    };
+    tokio::time::sleep(delay).await;
+}
 async fn convert(
     live: LiveSqlite,
     path: &Path,
@@ -540,11 +551,12 @@ async fn convert(
         let _copy_clock=stage(job,Stage::Copy);
         loop {
             check_resources(&source.path, &target.path, options, job)?;
+            let started = Instant::now();
             let progress = session.seed_batch().await.map_err(|e| e.to_string())?;
             let done = progress.seed_complete;
             publish_status(path, job, "copying", Some(progress), None)?;
             if done { break; }
-            tokio::time::sleep(Duration::from_millis(options.pause_ms)).await;
+            pace_copy(started, options.pause_ms).await;
         }
         }
         publish_status(path, job, "verifying", None, None)?;
@@ -554,6 +566,7 @@ async fn convert(
         let _replay_clock=stage(job,Stage::Replay);
         loop {
             check_resources(&source.path, &target.path, options, job)?;
+            let started = Instant::now();
             let progress = session.catch_up_batch().await.map_err(|e| e.to_string())?;
             let done = progress.pending == 0;
             publish_status(path, job, "catching-up", Some(progress), None)?;
@@ -561,7 +574,7 @@ async fn convert(
             if catch_started.elapsed() > Duration::from_secs(300) {
                 return Err("Changes remain after the bounded catch-up window; the source remains authoritative".into());
             }
-            tokio::task::yield_now().await;
+            pace_copy(started, options.pause_ms).await;
         }
         }
         publish_status(path, job, "waiting-for-cutover", None, None)?;

@@ -51,6 +51,8 @@ If a batch could not do its work, the card says **Maintenance yielded to a busy 
 
 **Online SQLite conversion** builds a new SQLite database generation while mail stays online. Database requests may queue briefly while the server switches, extra disk space is needed, and the previous generation is retained.
 
+The copy limits work per batch and pauses longer when a batch is slow. An individual large cached message body can still take time to read on a busy disk. If foreground operations are slow while conversion is copying, **Cancel conversion** keeps the original database active and lets you retry later.
+
 1. Choose **Start conversion**. The card shows the **Stage** (**Preparing**, **Copying data**, **Verifying the copy**, **Applying recent changes**, **Waiting to switch**, **Switching database**, **Publishing the new generation**, then **Completed**), **Pending changes**, **Copied rows**, **Copied bytes**, **Started**, **Elapsed time** and **Average copy rate**. It checks the conversion every 2 seconds while the page is open.
 2. **Cancel conversion** is possible until publication; later it says **Cancellation is no longer available at this stage.**
 3. A conversion that stops with **Recovery review required** or **Failed** needs a look at the server log before you try again.

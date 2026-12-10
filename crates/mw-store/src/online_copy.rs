@@ -16,6 +16,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 const PREFIX: &str = "__mw_copy_";
@@ -23,6 +24,15 @@ const CONTROL: &str = "__mw_copy_control";
 const EVENTS: &str = "__mw_copy_events";
 const CATALOG: &str = "__mw_copy_catalog";
 const APPLIED: &str = "__mw_copy_applied";
+
+// Keep source snapshots short and avoid consecutive large payload reads in a
+// single background batch. The first row can still use the full byte budget.
+const COPY_SLICE_BYTES: u64 = 8 * 1024 * 1024;
+const COPY_SLICE_TIME: Duration = Duration::from_millis(50);
+
+fn slice_is_full(bytes: u64, next: u64, budget: u64, start: Instant) -> bool {
+    bytes.saturating_add(next) > budget.min(COPY_SLICE_BYTES) || start.elapsed() >= COPY_SLICE_TIME
+}
 #[derive(Debug, thiserror::Error)]
 pub enum CopyError {
     #[error("SQLite shadow copy failed: {0}")]
@@ -439,6 +449,7 @@ impl CopySession {
         let Some(table) = self.tables.get(self.table_index).cloned() else {
             return self.progress().await;
         };
+        let started = Instant::now();
         let source = self.source.as_mut().ok_or(CopyError::Closed)?;
         let mut tx = source.begin().await?;
         let size = size_expression(&table);
@@ -468,7 +479,9 @@ impl CopySession {
             if length > self.options.batch_bytes {
                 return Err(CopyError::RowTooLarge(table.name.clone()));
             }
-            if !records.is_empty() && bytes + length > self.options.batch_bytes {
+            if !records.is_empty()
+                && slice_is_full(bytes, length, self.options.batch_bytes, started)
+            {
                 break;
             }
             let rowid: i64 = row.get("rid");
@@ -505,6 +518,7 @@ impl CopySession {
         if self.table_index != self.tables.len() || self.triggers_installed {
             return Err(CopyError::NotCaughtUp);
         }
+        let started = Instant::now();
         let source = self.source.as_mut().ok_or(CopyError::Closed)?;
         let mut tx = source.begin().await?;
         let events = sqlx::query(&format!(
@@ -535,7 +549,9 @@ impl CopySession {
                 if length > self.options.batch_bytes {
                     return Err(CopyError::RowTooLarge(table.name.clone()));
                 }
-                if !records.is_empty() && bytes + length > self.options.batch_bytes {
+                if !records.is_empty()
+                    && slice_is_full(bytes, length, self.options.batch_bytes, started)
+                {
                     break;
                 }
                 let record = read_record(&mut tx, table, rowid).await?;
@@ -1091,6 +1107,40 @@ mod tests {
         target.close().await.unwrap();
         fixture.clean().await;
     }
+    #[tokio::test]
+    async fn large_rows_are_split_into_separate_copy_batches() {
+        let fixture = Fixture::new(
+            "CREATE TABLE bodies(id INTEGER PRIMARY KEY, payload BLOB);\
+             INSERT INTO bodies VALUES (1, zeroblob(9437184)), (2, zeroblob(9437184));",
+        )
+        .await;
+        let mut copy = CopySession::prepare(
+            fixture.source.clone(),
+            fixture.target.clone(),
+            CopyOptions {
+                batch_rows: 16,
+                batch_bytes: 32 * 1024 * 1024,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(copy.seed_batch().await.unwrap().copied_rows, 1);
+        assert_eq!(copy.seed_batch().await.unwrap().copied_rows, 2);
+        seed(&mut copy).await;
+        finish(&mut copy).await;
+        let mut target = SqliteConnection::connect_with(&fixture.target)
+            .await
+            .unwrap();
+        let total: i64 = sqlx::query_scalar("SELECT SUM(length(payload)) FROM bodies")
+            .fetch_one(&mut target)
+            .await
+            .unwrap();
+        assert_eq!(total, 18 * 1024 * 1024);
+        target.close().await.unwrap();
+        fixture.clean().await;
+    }
+
     #[tokio::test]
     async fn baseline_uniqueness_churn_and_duplicate_replay_are_idempotent() {
         let fixture=Fixture::new("CREATE TABLE items(id INTEGER PRIMARY KEY,value TEXT UNIQUE);INSERT INTO items VALUES(1,'a'),(2,'b');").await;
