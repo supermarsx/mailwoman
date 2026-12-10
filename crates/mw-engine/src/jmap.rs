@@ -661,7 +661,10 @@ impl Engine {
         // Hierarchy (26.20 t28-e17): `parentId` and the leaf `name` come from
         // the server name and the server's delimiter. `isSubscribed` costs an
         // upstream LSUB, so it is answered only when `properties` names it.
-        let delimiter = self.hierarchy_delimiter(rt).await;
+        let delimiter = match rt.backend.cached_hierarchy_delimiter() {
+            Some(delimiter) => delimiter,
+            None => self.hierarchy_delimiter(rt).await,
+        };
         let tree = folders::Tree::new(mailboxes, delimiter);
         let manages = self.manages_folders(account_id, rt);
         let subscribed = if folders::wants_property(args, "isSubscribed") {

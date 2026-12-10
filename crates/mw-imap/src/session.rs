@@ -372,6 +372,14 @@ impl Session {
 
     /// Enumerate mailboxes with special-use roles and status counts.
     pub async fn list_mailboxes(&mut self) -> ImapResult<Vec<RawMailbox>> {
+        self.list_mailboxes_with_delimiter()
+            .await
+            .map(|(mailboxes, _)| mailboxes)
+    }
+
+    pub(crate) async fn list_mailboxes_with_delimiter(
+        &mut self,
+    ) -> ImapResult<(Vec<RawMailbox>, Option<Option<char>>)> {
         let want_status = self.caps.list_status_supported();
         let status_items = self.status_item_list();
 
@@ -410,6 +418,26 @@ impl Session {
             }
         }
 
+        // LIST reports the delimiter for each name. A single value can render
+        // the cached tree without a separate root query. Mixed or empty results
+        // cannot establish one delimiter for the account.
+        let listed_delimiter = entries.first().and_then(|first| {
+            let delimiter = first.delimiter.as_deref();
+            if !entries
+                .iter()
+                .all(|entry| entry.delimiter.as_deref() == delimiter)
+            {
+                return None;
+            }
+            match delimiter {
+                None => Some(None),
+                Some(delimiter) => {
+                    let mut chars = delimiter.chars();
+                    let first = chars.next()?;
+                    chars.next().is_none().then_some(Some(first))
+                }
+            }
+        });
         infer_missing_roles(&mut entries);
 
         // Legacy IMAP needs one STATUS command for every selectable mailbox.
@@ -428,7 +456,7 @@ impl Session {
             }
         }
 
-        Ok(entries
+        let mailboxes = entries
             .into_iter()
             .map(|e| {
                 let counts = status.get(&e.name).copied().unwrap_or_default();
@@ -451,7 +479,8 @@ impl Session {
                     unread: counts.unread,
                 }
             })
-            .collect())
+            .collect();
+        Ok((mailboxes, listed_delimiter))
     }
 
     fn status_item_list(&self) -> String {

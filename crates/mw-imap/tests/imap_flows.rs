@@ -1788,6 +1788,58 @@ async fn hierarchy_delimiter_is_asked_once_per_connection() {
     );
 }
 
+#[tokio::test]
+async fn authenticated_list_warms_sidebar_delimiter_without_a_second_command() {
+    let (addr, log) = spawn_mock(vec![dovecot_script(vec![
+        Ex::Cmd {
+            expect: "LIST \"\" \"*\"",
+            respond: "* LIST () \".\" \"INBOX\"\r\n* LIST () \".\" \"INBOX.Nested\"\r\n\
+                      {tag} OK List completed\r\n"
+                .into(),
+        },
+        Ex::Cmd {
+            expect: "LIST \"\" \"\"",
+            respond: "* LIST (\\Noselect) \"/\" \"\"\r\n{tag} OK List completed\r\n".into(),
+        },
+    ])])
+    .await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    assert_eq!(backend.cached_hierarchy_delimiter(), None);
+    let mailboxes = backend.list_mailboxes().await.unwrap();
+    assert_eq!(mailboxes.len(), 2);
+    assert_eq!(mailboxes[1].parent.as_deref(), Some("INBOX"));
+    assert_eq!(backend.cached_hierarchy_delimiter(), Some(Some('.')));
+    assert!(
+        !log.lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("LIST \"\" \"\""))
+    );
+    // Folder mutations can still request the authoritative namespace.
+    assert_eq!(backend.hierarchy_delimiter().await.unwrap(), Some('/'));
+    assert_eq!(backend.cached_hierarchy_delimiter(), Some(Some('/')));
+}
+
+#[tokio::test]
+async fn sidebar_delimiter_distinguishes_flat_and_mixed_list_results() {
+    for (response, expected) in [
+        ("* LIST () NIL \"INBOX\"\r\n{tag} OK listed\r\n", Some(None)),
+        (
+            "* LIST () \"/\" \"INBOX\"\r\n* LIST () \".\" \"other\"\r\n{tag} OK listed\r\n",
+            None,
+        ),
+    ] {
+        let (addr, _) = spawn_mock(vec![dovecot_script(vec![Ex::Cmd {
+            expect: "LIST \"\" \"*\"",
+            respond: response.into(),
+        }])])
+        .await;
+        let backend = connect_dovecot(addr, vec![]).await;
+        backend.list_mailboxes().await.unwrap();
+        assert_eq!(backend.cached_hierarchy_delimiter(), expected);
+    }
+}
+
 // A replacement connection learns the delimiter again (it may reach another
 // server behind the same name).
 #[tokio::test]

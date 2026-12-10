@@ -262,6 +262,13 @@ pub trait AccountBackend: Send + Sync {
         Err(EngineError::Unsupported("hierarchy_delimiter".into()))
     }
 
+    /// Hierarchy metadata already observed on this account's connection.
+    /// `Some(None)` is an observed flat namespace. Folder mutations still use
+    /// the authoritative hierarchy lookup.
+    fn cached_hierarchy_delimiter(&self) -> Option<Option<char>> {
+        None
+    }
+
     /// How one folder-name segment the user typed is spelt on the server
     /// (t65): IMAP writes it in modified UTF-7 (RFC 3501 §5.1.3) unless the
     /// session has UTF-8 names. The engine stores and compares server
