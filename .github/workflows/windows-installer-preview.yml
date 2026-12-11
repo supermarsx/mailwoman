@@ -1,0 +1,58 @@
+name: Windows installer preview
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/windows-installer-preview.yml'
+      - 'scripts/windows-installer-preview.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Unsigned thin NSIS preview (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            runner: windows-2025-vs2026
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Build, install, launch, and uninstall the thin desktop preview
+        shell: pwsh
+        env:
+          MW_PREVIEW_TARGET: ${{ matrix.target }}
+        run: ./scripts/windows-installer-preview.ps1 -Target $env:MW_PREVIEW_TARGET
+      - name: Save preview bundle and checksum (no GitHub Release)
+        uses: actions/upload-artifact@v7
+        with:
+          name: mailwoman-windows-${{ matrix.arch }}-unsigned-preview
+          path: ${{ runner.temp }}/mailwoman-windows-preview/
+          if-no-files-found: error
+          retention-days: 7
