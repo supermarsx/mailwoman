@@ -1831,7 +1831,9 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                 the body down after it is shown. */}
             <Show when={stackMounted()}>
               <div class={noticeCss.stack} data-testid="reader-notice-stack" style={noticesReady() ? undefined : {display:'none'}}>
-                <AttachmentWarningBar parts={(email() as {attachments?:AttachmentPart[]}).attachments??[]}/>
+                <Show when={receiptDocumentKey()} keyed>
+                  <AttachmentWarningBar parts={(email() as {attachments?:AttachmentPart[]}).attachments??[]}/>
+                </Show>
                 <MessagePrivacyBar images={showRemoteBar()?{
                   emailId:email().id,sender:sender(),report:blockedReport(),activeGrant:activeGrant(),mode:bannerMode(),
                   decodedTrackers:remoteLoad.trackers(),imageFailures:remoteLoad.failures(),imageProgress:currentImageProgress(),
