@@ -73,7 +73,10 @@ if ($desktop.Count -ne 1 -or $desktop[0].version -ne $config.version) {
 $version = $config.version
 $artifactDir = Join-Path $env:RUNNER_TEMP 'mailwoman-windows-preview'
 New-Item $artifactDir -ItemType Directory | Out-Null
-if (Get-ChildItem 'apps/desktop/src-tauri/resources' -Filter 'mw-server*' -File -ErrorAction SilentlyContinue) {
+# The tracked text placeholder satisfies Cargo's resource glob; it is not an engine.
+$stagedEngines = @(Get-ChildItem 'apps/desktop/src-tauri/resources' -Filter 'mw-server*' -File -ErrorAction SilentlyContinue |
+    Where-Object Name -ne 'mw-server.placeholder')
+if ($stagedEngines.Count -gt 0) {
     throw 'Thin preview checkout must not contain a bundled server.'
 }
 
