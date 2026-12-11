@@ -7,6 +7,9 @@ hero:
   name: Mailwoman manual
   tagline: Self-hosted webmail and a workspace for the mail accounts you already use.
   actions:
+    - theme: brand
+      text: Try the interactive demo
+      link: /demo/index.html
     - theme: alt
       text: Documentation map
       link: /README

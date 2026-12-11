@@ -10,6 +10,8 @@
 [![Latest release tag](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsupermarsx%2Fmailwoman%2Ftags&query=%24%5B0%5D.name&label=release&style=flat-square&labelColor=111111&color=f5c400)](versioning.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4d7cff?style=flat-square&labelColor=111111)](license.md)
 
+[![Open the Mailwoman demo](https://img.shields.io/badge/▶%20Try%20the%20interactive%20demo-4d7cff?style=for-the-badge)](https://supermarsx.github.io/mailwoman/demo/)
+
 [Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](#documentation) · [Status](#project-status)
 
 </div>
@@ -92,6 +94,12 @@ bash deploy.sh --domain mail.example.org --mode engine
 The script also handles updates, backups, restore and rollback (`bash deploy.sh --help`).
 Prerequisites, upstream configuration and every option are in the
 [deployment guide](docs/deploy/script.md).
+
+### Try the hosted demo
+
+Explore the [mail client](https://supermarsx.github.io/mailwoman/demo/#mail) or
+[admin console](https://supermarsx.github.io/mailwoman/demo/#admin) without signing in.
+This browser-only simulation uses fictional data. Mail is not sent, and reloading resets your changes.
 
 ### Try it locally against the demo backend
 

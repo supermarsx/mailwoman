@@ -4,6 +4,8 @@ screen: true
 ---
 # The mailbox
 
+[Open the mail client demo](/demo/index.html#mail) to explore a browser-only sandbox with fictional data. No sign-in is needed, and reloading resets the demo.
+
 The mailbox is the main screen of Mailwoman. It shows the folders of your account, the messages in the selected folder, and the message you have open. This page names the parts of the screen. The pages that follow explain what you do in each part.
 
 ![The mailbox with the folder sidebar on the left, the message list in the middle and an opened message on the right, with markers 1 to 6 on the sidebar, the tabs, the toolbar, the search box, the message list and the reader.](/screenshots/user-mailbox/mailbox-tour.webp){.mw-shot}

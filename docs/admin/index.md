@@ -4,6 +4,8 @@ screen: true
 
 # The admin console
 
+[Open the admin console demo](/demo/index.html#admin) to explore a browser-only sandbox with fictional data. No sign-in is needed, and reloading resets the demo.
+
 The admin console is where you configure the server: mail domains and their mail servers, who may sign in and how, the security centre, integrations, and the server's operation. It is part of the web app but has its own address, its own accounts and its own sessions; a mailbox account cannot open it. This page shows how to reach it, sign in, find your way around and what the dashboard tells you.
 
 ![The admin console on the Dashboard: the navigation grouped under My account, Overview, People, Security and Configuration on the left, the search button at the top right, and the setup checklist, account counts and request history in the main column.](/screenshots/admin-access/admin-index-console.webp){.mw-shot}

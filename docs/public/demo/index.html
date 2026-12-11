@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <meta name="description" content="Try a simulated Mailwoman mailbox and admin console with fictional data.">
+  <title>Mailwoman · Interactive demo</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./demo.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <header class="masthead">
+    <a class="brand" href="../" aria-label="Mailwoman documentation"><img src="../logo.svg" alt="" width="34" height="34"><span>Mailwoman<small>INTERACTIVE DEMO</small></span></a>
+    <nav class="modes" aria-label="Demo workspace">
+      <a href="#mail" id="mail-mode">Mail client</a>
+      <a href="#admin" id="admin-mode">Admin console</a>
+    </nav>
+    <div class="top-actions"><button type="button" id="theme" aria-label="Switch to light theme">Light</button><button type="button" id="reset">Reset demo</button></div>
+  </header>
+  <div class="notice"><strong>Sandbox</strong><span>Fictional data only. No emails are delivered and nothing changes on a real server.</span></div>
+  <main id="workspace" tabindex="-1"></main>
+  <noscript><p class="noscript">This interactive demo needs JavaScript. <a href="../">Read the Mailwoman manual</a> instead.</p></noscript>
+  <div id="status" role="status" aria-live="polite"></div>
+  <dialog id="compose" aria-labelledby="compose-title">
+    <form id="compose-form">
+      <div class="dialog-head"><h2 id="compose-title">New message</h2><button type="button" id="dismiss-compose" aria-label="Close compose">×</button></div>
+      <p class="muted">Use a fictional address. Sending only adds a copy to the demo’s Sent folder.</p>
+      <label>To <input type="email" name="to" autocomplete="off" placeholder="colleague@example.org"></label>
+      <label>Subject <input name="subject" maxlength="160" autocomplete="off"></label>
+      <label>Message <textarea name="body" rows="6" maxlength="4000"></textarea></label>
+      <footer><button type="button" id="save-draft">Save draft</button><button type="submit" class="primary">Simulate send</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>
