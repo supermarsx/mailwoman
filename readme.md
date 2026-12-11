@@ -97,9 +97,10 @@ Prerequisites, upstream configuration and every option are in the
 
 ### Try the hosted demo
 
-Explore the [mail client](https://supermarsx.github.io/mailwoman/demo/#mail) or
-[admin console](https://supermarsx.github.io/mailwoman/demo/#admin) without signing in.
-This browser-only simulation uses fictional data. Mail is not sent, and reloading resets your changes.
+Explore the [mail client](https://supermarsx.github.io/mailwoman/demo/live/) or
+[admin console](https://supermarsx.github.io/mailwoman/demo/live/admin/) without signing in.
+The demo uses the production web frontend with fictional data. Mail delivery is disabled,
+the admin console is read-only, and reloading resets your changes.
 
 ### Try it locally against the demo backend
 
