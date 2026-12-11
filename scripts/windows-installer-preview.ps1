@@ -36,6 +36,19 @@ function Get-PeMachine([string] $Path) {
     } finally { $reader.Dispose() }
 }
 
+function Get-ExpectedNsisPayloadHash([string] $Path) {
+    # Tauri CLI 2.11.0 patches the first bundle type marker before NSIS
+    # copies the EXE, then restores the original Cargo output.
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $original = '__TAURI_BUNDLE_TYPE_VAR_UNK'
+    $replacement = [Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_NSS')
+    # Latin-1 maps every input byte to exactly one character, preserving offsets.
+    $offset = [Text.Encoding]::Latin1.GetString($bytes).IndexOf($original, [StringComparison]::Ordinal)
+    if ($offset -lt 0) { throw 'Tauri bundle type marker not found in the compiled application.' }
+    [Array]::Copy($replacement, 0, $bytes, $offset, $replacement.Length)
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+}
+
 # No baked endpoint, no updater, no bundled server, and no machine provisioning.
 foreach ($name in 'MW_SHELL_SERVER_URL', 'MW_SHELL_UPDATER_URL', 'MW_SHELL_UPDATER_PUBKEY') {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
@@ -112,8 +125,8 @@ try {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "App not installed: $exe" }
     if ((Get-PeMachine $exe) -ne $expectedMachine) { throw "Installed PE does not match $Target." }
     $builtExe = Join-Path $metadata.target_directory "$Target/release/mailwoman-desktop.exe"
-    if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $builtExe).Hash) {
-        throw 'Installer did not install the application compiled in this job.'
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-ExpectedNsisPayloadHash $builtExe)) {
+        throw 'Installed executable does not match the compiled NSIS payload.'
     }
     if (Get-ChildItem -LiteralPath $installDir -Filter 'mw-server*' -Recurse -File) {
         throw 'The thin installer unexpectedly packaged a server.'
