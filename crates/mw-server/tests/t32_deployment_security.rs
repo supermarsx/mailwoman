@@ -60,6 +60,7 @@ async fn assessment_reports_actual_policy_without_secrets_and_requires_global_di
             .put_api_key(&mw_store::ApiKeyRow {
                 id: id.into(),
                 key_prefix: id.into(),
+                label: String::new(),
                 key_hash: "unused-test-hash-marker".into(),
                 account_id: "test-account".into(),
                 scopes_json: serde_json::to_string(&scope).unwrap(),

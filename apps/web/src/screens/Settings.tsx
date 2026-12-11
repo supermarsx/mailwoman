@@ -51,7 +51,7 @@ import { createFocusTrap } from '../components/a11y';
 // sections — additive, rendered only for an authenticated account. The normal
 // appearance controls above are byte-unchanged.
 import { ZeroAccessSettings, spawnZeroAccessWorker } from '../modules/zeroaccess/index.ts';
-import { ApiKeys, McpKeys } from '../modules/apikeys/index.ts';
+import { ApiKeys } from '../modules/apikeys/index.ts';
 // V7 (plan §3 e14): in-app password change (SPEC §18.3). Lazily importable module;
 // mounted into the authenticated settings block.
 import { PasswordChange } from '../modules/passwd/index.ts';
@@ -446,9 +446,6 @@ export function Settings(props: SettingsProps): JSX.Element {
               </AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="access" active={visible('access')} retain={false}>{()=>              <AsyncBoundary>
                 <ApiKeys accountId={accountId()} />
-              </AsyncBoundary>}</RetainedSettingsSection>
-              <RetainedSettingsSection name="access" active={visible('access')} retain={false}>{()=>              <AsyncBoundary>
-                <Show when={!navigation.route().editor}><McpKeys accountId={accountId()} /></Show>
               </AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="product-security" active={visible('product-security')} accountBound={false}>{()=> <AsyncBoundary><ProductSecurity/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="metadata" active={visible('metadata')}>{()=>              <AsyncBoundary>

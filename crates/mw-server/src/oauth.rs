@@ -531,7 +531,7 @@ async fn create_key(
         .v6
         .auth
         .store()
-        .put_api_key(minted.record.clone())
+        .put_named_api_key(&minted.record, &body.label)
         .await
     {
         return server_error(e);
@@ -543,7 +543,7 @@ async fn create_key(
         json!({}),
     )
     .await;
-    // A key is never countersigned at mint; the label is echoed, not stored.
+    // A key is never countersigned at mint.
     let record = key_record_camel(&minted.record, &body.label, false);
     Json(json!({ "displayToken": minted.display_token, "record": record })).into_response()
 }
@@ -571,8 +571,7 @@ async fn list_keys(State(state): State<AppState>, headers: axum::http::HeaderMap
                 last_used_at: r.last_used_at,
                 revoked_at: r.revoked_at,
             };
-            // `api_keys` has no label column, so a listed key has no label.
-            Some(key_record_camel(&key, "", r.unattended_send))
+            Some(key_record_camel(&key, &r.label, r.unattended_send))
         })
         .collect();
     Json(out).into_response()

@@ -54,6 +54,17 @@ impl OAuthStoreAdapter {
     pub fn store(&self) -> &Store {
         &self.store
     }
+
+    pub(crate) async fn put_named_api_key(
+        &self,
+        key: &ApiKey,
+        label: &str,
+    ) -> Result<(), OAuthError> {
+        self.store
+            .put_api_key(&api_key_to_row(key, label)?)
+            .await
+            .map_err(oauth_err)
+    }
 }
 
 fn oauth_err(e: impl std::fmt::Display) -> OAuthError {
@@ -101,10 +112,11 @@ fn kind_from_str(s: &str) -> TokenKind {
 /// this copied the request into the column, so a key was "countersigned" by the
 /// user who minted it. `Store::put_api_key` ignores the field when the prefix
 /// already exists, so writing a key back does not clear a countersign either.
-fn api_key_to_row(key: &ApiKey) -> Result<ApiKeyRow, OAuthError> {
+fn api_key_to_row(key: &ApiKey, label: &str) -> Result<ApiKeyRow, OAuthError> {
     Ok(ApiKeyRow {
         id: key.prefix.clone(),
         key_prefix: key.prefix.clone(),
+        label: label.to_owned(),
         key_hash: key.hash.clone(),
         account_id: key.account_id.clone(),
         scopes_json: serde_json::to_string(&key.scope).map_err(oauth_err)?,
@@ -220,10 +232,7 @@ impl OAuthStore for OAuthStoreAdapter {
     }
 
     async fn put_api_key(&self, key: ApiKey) -> Result<(), OAuthError> {
-        self.store
-            .put_api_key(&api_key_to_row(&key)?)
-            .await
-            .map_err(oauth_err)
+        self.put_named_api_key(&key, "").await
     }
 
     async fn get_api_key(&self, prefix: &str) -> Result<Option<ApiKey>, OAuthError> {

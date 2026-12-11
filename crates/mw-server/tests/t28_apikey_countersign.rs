@@ -342,6 +342,7 @@ async fn minting_with_unattended_send_ticked_does_not_countersign_the_key() {
         "no key is countersigned"
     );
     let row = listed(base, &alice, &key.prefix).await.expect("listed");
+    assert_eq!(row["label"], "t28");
     assert_eq!(row["scope"]["unattendedSend"], true);
     assert_eq!(row["unattendedSendApproved"], false);
 }

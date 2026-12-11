@@ -1,11 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
+import { render, fireEvent, screen, waitFor, within } from '@solidjs/testing-library';
 import { ApiKeys } from './ApiKeys.tsx';
 import { McpKeys, withTool } from './McpKeys.tsx';
 import { scopeToWire, scopeFromWire, readOnlyScope, UNATTENDED_SEND_DISCLOSURE } from './types.ts';
 import { t } from '../../test/i18n.ts';
 import { ToastRegion } from '../../components/toast/index.ts';
 import { clearSettings, loadSettings } from '../../api/settings.ts';
+import { createSettingsNavigation, SettingsNavigationContext } from '../../screens/Settings/navigation.tsx';
 
 function okJson(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -57,9 +58,9 @@ describe('API keys — shown once', () => {
     });
 
     render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     fireEvent.input(screen.getByLabelText('Key label'), { target: { value: 'backup script' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
 
     await waitFor(() => expect(screen.getByTestId('minted-token')).toBeInTheDocument());
     expect(screen.getByTestId('minted-token').textContent).toBe('mwk_abcd.SECRETSECRETSECRET');
@@ -83,8 +84,8 @@ describe('API keys — shown once', () => {
   it('requires a label before minting', async () => {
     const fetcher = vi.fn(async () => okJson([]));
     render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/label/));
   });
 });
@@ -93,16 +94,25 @@ describe('API and MCP key expiry', () => {
   it('uses the administrator maximum as the default and rejects a longer API key locally', async () => {
     await setLifetimePolicy(30);
     const fetcher = vi.fn(async () => okJson({ displayToken: 'mwk_test.secret' }));
-    render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
-    fireEvent.input(screen.getByLabelText('Key label'), { target: { value: 'Backup' } });
+    render(() => <SettingsNavigationContext.Provider value={createSettingsNavigation({ section: 'access' })}>
+      <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />
+    </SettingsNavigationContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    fireEvent.input(await screen.findByLabelText('Key label'), { target: { value: 'Backup' } });
     const lifetime = screen.getByLabelText('Lifetime (days)');
     expect(lifetime).toHaveValue('30');
     expect(screen.queryByRole('checkbox', { name: /No expiry/ })).toBeNull();
     fireEvent.input(lifetime, { target: { value: '31' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/between 1 and 30/);
     expect(fetcher).not.toHaveBeenCalled();
+
+    fireEvent.input(lifetime, { target: { value: '15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    await screen.findByTestId('minted-key');
+    fireEvent.click(screen.getByRole('button', { name: 'I have saved it' }));
+    expect(await screen.findByRole('heading', { name: 'API and MCP keys' })).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('lets an MCP key opt out explicitly under an uncapped policy', async () => {
@@ -167,7 +177,7 @@ describe('API keys — accessibility (WCAG 2.2 AA)', () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     // The scope builder is a keyboard-navigable, named grouping.
     expect(screen.getByRole('group', { name: t('apikeys-scope-label') })).toBeInTheDocument();
     fireEvent.input(screen.getByLabelText(t('apikeys-label-aria')), { target: { value: 'k' } });
@@ -193,7 +203,7 @@ describe('API keys — accessibility (WCAG 2.2 AA)', () => {
         <ToastRegion />
       </>
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     fireEvent.input(screen.getByLabelText(t('apikeys-label-aria')), { target: { value: 'k' } });
     fireEvent.click(screen.getByRole('button', { name: t('apikeys-create') }));
     const alert = await screen.findByRole('alert');
@@ -211,12 +221,12 @@ describe('scope builder', () => {
       return okJson([]);
     });
     render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     fireEvent.input(screen.getByLabelText('Key label'), { target: { value: 'k' } });
     fireEvent.click(screen.getByLabelText('Send'));
     fireEvent.click(screen.getByLabelText('PIM (calendar / tasks / notes / contacts)'));
     fireEvent.input(screen.getByLabelText('Rate limit'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
 
     await waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/keys', expect.anything()));
     const body = JSON.parse((fetcher.mock.calls.find((c) => c[0] === '/api/keys')?.[1]?.body as string) ?? '{}') as {
@@ -265,7 +275,7 @@ it('keeps creation on its own page and warns before discarding an unfinished key
   const fetcher=vi.fn(async()=>okJson([]));
   render(()=><ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]}/>);
   expect(screen.queryByLabelText('Key label')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Create key'}));
+  fireEvent.click(screen.getByRole('button',{name:'Create API key'}));
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   fireEvent.input(screen.getByLabelText('Key label'),{target:{value:'Unfinished integration'}});
   fireEvent.click(screen.getByRole('button',{name:'Back'}));
@@ -290,8 +300,60 @@ it('searches compact key rows and revokes only the chosen key before refreshing'
   expect(screen.getAllByRole('button',{name:/^Revoke:/})).toHaveLength(1);
   fireEvent.input(screen.getByRole('searchbox'),{target:{value:'Nightly'}});
   expect(screen.queryByText(/Calendar sync/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Revoke: Nightly backup'}));
-  await waitFor(()=>expect(screen.queryByRole('button',{name:'Revoke: Nightly backup'})).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button',{name:/^Revoke:.*Nightly backup/}));
+  const confirmation=screen.getByRole('alertdialog');
+  expect(fetcher).not.toHaveBeenCalledWith('/api/keys/backup/revoke',expect.anything());
+  fireEvent.click(within(confirmation).getByRole('button',{name:'Revoke'}));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:/^Revoke:.*Nightly backup/})).not.toBeInTheDocument());
   expect(fetcher).toHaveBeenCalledWith('/api/keys/backup/revoke',expect.objectContaining({method:'POST'}));
   expect(screen.getByText('Revoked')).toBeInTheDocument();
+});
+
+it('lists active API and MCP keys with their own permissions and filters expired keys', async () => {
+  const scope = readOnlyScope('a');
+  const record = { accountId: 'a', scope, createdAt: '2026-07-14T00:00:00Z', lastUsedAt: null, revokedAt: null, unattendedSendApproved: false };
+  render(() => <ApiKeys accountId="a" initialKeys={[
+    { ...record, prefix: 'backup', label: 'Nightly backup' },
+    { ...record, prefix: 'older', label: '', scope: { ...scope, expiresAt: '2020-07-14T00:00:00Z' } },
+    { ...record, prefix: 'agent', label: 'Agent', scope: { ...scope, mcpTools: ['mail.search'] } },
+  ]} />);
+  const table = await screen.findByRole('table', { name: 'API and MCP keys' });
+  expect(table).toHaveTextContent('Expired');
+  expect(table).toHaveTextContent('mwk_older');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Key status' }), { target: { value: 'active' } });
+  expect(table).not.toHaveTextContent('Expired');
+  fireEvent.click(screen.getByRole('button', { name: /^MCP keys/ }));
+  expect(table).not.toHaveTextContent('Nightly backup');
+  expect(table).toHaveTextContent('Agent');
+  expect(table).toHaveTextContent('1 tool');
+  expect(table).toHaveTextContent('Search mail');
+  fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'unknown integration' } });
+  expect(screen.getByText('No keys match your filters.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByRole('table')).toHaveTextContent('Nightly backup');
+});
+
+it('returns from MCP key creation to the refreshed shared table', async () => {
+  const record = {
+    prefix: 'agent', accountId: 'a', label: 'Test agent', scope: { ...readOnlyScope('a'), mcpTools: ['mail.search'] },
+    createdAt: '2026-07-14T00:00:00Z', lastUsedAt: null, revokedAt: null, unattendedSendApproved: false,
+  };
+  let created = false;
+  const fetcher = vi.fn(async (_input: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return okJson(created ? [record] : []);
+    created = true;
+    return okJson({ displayToken: 'mwk_agent.secret', record });
+  });
+  render(() => <ApiKeys accountId="a" fetcher={fetcher} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Create MCP key' }));
+  fireEvent.input(screen.getByLabelText('MCP key label'), { target: { value: 'Test agent' } });
+  fireEvent.click(screen.getByLabelText('Search mail'));
+  fireEvent.click(screen.getByRole('button', { name: 'Create MCP key' }));
+  await screen.findByTestId('minted-mcp-key');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('alertdialog')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t('settings-editor-keep') }));
+  fireEvent.click(screen.getByRole('button', { name: 'I have saved it' }));
+  expect(await screen.findByRole('table')).toHaveTextContent('Test agent');
+  expect(screen.queryByTestId('minted-mcp-token')).not.toBeInTheDocument();
 });

@@ -214,7 +214,7 @@ pub const RULES: &[Rule] = &[
     del!("password_change_audit", "account_id", Bind::Account, export: rows!("security",
         "SELECT ts,backend,outcome FROM password_change_audit WHERE account_id=?1", "ts:i,backend:s,outcome:s")),
     del!("api_keys", "account_id", Bind::Account, export: rows!("security",
-        "SELECT id,key_prefix,scopes,expires_at,created_at,last_used_at,revoked_at FROM api_keys WHERE account_id=?1",
+        "SELECT id,key_prefix,label,scopes,expires_at,created_at,last_used_at,revoked_at FROM api_keys WHERE account_id=?1",
         "id:s,keyPrefix:s,scopes:s,expiresAt:i,createdAt:i,lastUsedAt:i,revokedAt:i")),
     del!("oauth_tokens", "account_id", Bind::Account, export: rows!("security",
         "SELECT client_id,scopes,kind,expires_at,created_at,revoked_at FROM oauth_tokens WHERE account_id=?1",

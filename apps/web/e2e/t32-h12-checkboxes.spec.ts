@@ -426,7 +426,10 @@ test.describe('checkboxes in the mail client', () => {
     const dialog = await settingsDialog(page);
     const problems: string[] = [];
     await settingsSection(dialog, 'API access');
+    await dialog.getByRole('button', { name: 'Create MCP key', exact: true }).click();
     problems.push(...(await checkControl(page, dialog.getByRole('checkbox', { name: 'Search mail' }), 'api key scope', { labelText: true })));
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Create API key', exact: true }).click();
     problems.push(...(await checkControl(page, dialog.getByRole('checkbox', { name: 'Mail', exact: true }), 'api key surface', { labelText: true })));
     problems.push(...(await targetSize(page)), ...(await everyBoxOnItsRow(page, 'settings › api access')));
     await settingsSection(dialog, 'Notifications');
@@ -676,6 +679,7 @@ test.describe('checkboxes in other themes, accents and right-to-left', () => {
       const problems: string[] = [];
       const dialog = await settingsDialog(page);
       await settingsSection(dialog, 'API access');
+      await dialog.getByRole('button', { name: 'Create MCP key', exact: true }).click();
       problems.push(...(await checkControl(page, dialog.getByRole('checkbox', { name: 'Search mail' }), `${look.theme} api scope`, { labelText: true })));
       await closeSettings(page);
       await page.getByTestId('nav-calendar').click();
@@ -695,6 +699,7 @@ test.describe('checkboxes under forced colours', () => {
     const problems: string[] = [];
     const dialog = await settingsDialog(page);
     await settingsSection(dialog, 'API access');
+    await dialog.getByRole('button', { name: 'Create MCP key', exact: true }).click();
     problems.push(...(await checkControl(page, dialog.getByRole('checkbox', { name: 'Search mail' }), 'forced api scope', { labelText: true, forced: true })));
     await closeSettings(page);
     await page.getByRole('button', { name: 'Compose', exact: true }).first().click();
@@ -714,6 +719,7 @@ test.describe('checkboxes at phone width', () => {
     await drawerButton(page).click();
     const dialog = await settingsDialog(page);
     await settingsSection(dialog, 'API access');
+    await dialog.getByRole('button', { name: 'Create MCP key', exact: true }).click();
     problems.push(...(await checkControl(page, dialog.getByRole('checkbox', { name: 'Search mail' }), 'phone api scope', { labelText: true })));
     problems.push(...(await targetSize(page)), ...(await everyBoxOnItsRow(page, new URL(page.url()).hash || new URL(page.url()).pathname)));
     expect(problems).toEqual([]);

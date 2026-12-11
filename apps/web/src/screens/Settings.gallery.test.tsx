@@ -25,8 +25,7 @@ vi.mock('../modules/passwd/index.ts', () => ({
   },
 }));
 vi.mock('../modules/apikeys/index.ts', () => ({
-  ApiKeys: () => <p>api keys section</p>,
-  McpKeys: () => <p>mcp keys section</p>,
+  ApiKeys: () => <p>api and mcp keys section</p>,
 }));
 vi.mock('./Settings/index.ts', () => ({ AccountSettings: () => <p>account section</p> }));
 // Keep this boundary test independent of the security centre's network resources.
@@ -388,8 +387,7 @@ describe('the signed-in sections', () => {
     for (const text of [
       'account section',
       'rules section',
-      'api keys section',
-      'mcp keys section',
+      'api and mcp keys section',
       'metadata section',
     ]) {
       expect(screen.getByText(text)).toBeInTheDocument();

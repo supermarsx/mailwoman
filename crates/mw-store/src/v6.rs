@@ -36,6 +36,7 @@ fn unix_now() -> i64 {
 pub struct ApiKeyRow {
     pub id: String,
     pub key_prefix: String,
+    pub label: String,
     pub key_hash: String,
     pub account_id: String,
     pub scopes_json: String,
@@ -175,9 +176,10 @@ impl Store {
     /// `unattended_send` is written on insert only. Replacing an existing key
     /// leaves the stored value alone: the column is the admin countersign, and
     /// [`Self::set_api_key_unattended_send`] is the one statement that changes it.
+    /// The label is also insert-only so rewrites through OAuthStore preserve it.
     pub async fn put_api_key(&self, row: &ApiKeyRow) -> Result<(), StoreError> {
-        q("INSERT INTO api_keys (id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        q("INSERT INTO api_keys (id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at, label)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
            ON CONFLICT(key_prefix) DO UPDATE SET
              key_hash = excluded.key_hash, account_id = excluded.account_id,
              scopes = excluded.scopes,
@@ -192,6 +194,7 @@ impl Store {
             .bind(&row.created_at)
             .bind(row.last_used_at.clone())
             .bind(row.revoked_at.clone())
+            .bind(&row.label)
             .execute(&self.backend)
             .await?;
         Ok(())
@@ -199,7 +202,7 @@ impl Store {
 
     /// Look up an API key by its public prefix.
     pub async fn get_api_key(&self, prefix: &str) -> Result<Option<ApiKeyRow>, StoreError> {
-        let row = q("SELECT id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at
+        let row = q("SELECT id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at, label
                      FROM api_keys WHERE key_prefix = ?1")
             .bind(prefix)
             .fetch_optional(&self.backend)
@@ -207,6 +210,7 @@ impl Store {
         Ok(row.map(|r| ApiKeyRow {
             id: r.get_string("id"),
             key_prefix: r.get_string("key_prefix"),
+            label: r.get_string("label"),
             key_hash: r.get_string("key_hash"),
             account_id: r.get_string("account_id"),
             scopes_json: r.get_string("scopes"),
@@ -219,7 +223,7 @@ impl Store {
 
     /// Every API key (admin oversight), newest first.
     pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyRow>, StoreError> {
-        let rows = q("SELECT id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at
+        let rows = q("SELECT id, key_prefix, key_hash, account_id, scopes, unattended_send, created_at, last_used_at, revoked_at, label
                       FROM api_keys ORDER BY created_at DESC")
             .fetch_all(&self.backend)
             .await?;
@@ -228,6 +232,7 @@ impl Store {
             .map(|r| ApiKeyRow {
                 id: r.get_string("id"),
                 key_prefix: r.get_string("key_prefix"),
+                label: r.get_string("label"),
                 key_hash: r.get_string("key_hash"),
                 account_id: r.get_string("account_id"),
                 scopes_json: r.get_string("scopes"),
@@ -1318,6 +1323,7 @@ mod tests {
         let row = ApiKeyRow {
             id: "k1".into(),
             key_prefix: "abcd1234".into(),
+            label: "Backup script".into(),
             key_hash: "hash".into(),
             account_id: "a@x".into(),
             scopes_json: "{}".into(),
@@ -1330,7 +1336,10 @@ mod tests {
         let got = s.get_api_key("abcd1234").await.unwrap().unwrap();
         assert_eq!(got.account_id, "a@x");
         assert!(got.unattended_send);
-        assert_eq!(s.list_api_keys().await.unwrap().len(), 1);
+        assert_eq!(got.label, "Backup script");
+        let keys = s.list_api_keys().await.unwrap();
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0].label, "Backup script");
         s.revoke_api_key("abcd1234", "2026-01-02T00:00:00Z")
             .await
             .unwrap();
@@ -1353,6 +1362,7 @@ mod tests {
         let row = |prefix: &str, unattended_send: bool| ApiKeyRow {
             id: prefix.into(),
             key_prefix: prefix.into(),
+            label: String::new(),
             key_hash: "hash".into(),
             account_id: "a@x".into(),
             scopes_json: "{}".into(),

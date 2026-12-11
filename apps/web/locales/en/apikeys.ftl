@@ -15,7 +15,7 @@ apikeys-label = Label
 apikeys-label-aria = Key label
 apikeys-label-placeholder = e.g. backup script
 
-apikeys-create = Create key
+apikeys-create = Create API key
 apikeys-saved = I have saved it
 
 apikeys-reveal-warning = Copy this secret now — it is shown once and cannot be retrieved again.
@@ -33,11 +33,46 @@ apikeys-existing = Existing keys
 apikeys-none = No keys yet.
 apikeys-created = created { $date }
 apikeys-last-used = last used { $date }
-apikeys-never-used = never used
+apikeys-never-used = Never used
 apikeys-revoked-at = revoked { $date }
 apikeys-revoke = Revoke
 apikeys-status-active = Active
 apikeys-status-revoked = Revoked
+apikeys-access-heading = API and MCP keys
+apikeys-access-intro = Manage credentials for scripts, integrations, and MCP clients.
+apikeys-empty-help = Create an API key for a script or integration, or an MCP key for a client that uses tools.
+apikeys-no-matches = No keys match your filters.
+apikeys-clear-filters = Clear filters
+apikeys-search = Search keys
+apikeys-filter-type = Key type
+apikeys-filter-status = Key status
+apikeys-filter-all = All keys
+apikeys-filter-api = API keys
+apikeys-filter-mcp = MCP keys
+apikeys-filter-all-statuses = All statuses
+apikeys-type-api = API
+apikeys-type-mcp = MCP
+apikeys-results = Showing { $shown } of { $total } keys · { $active } active
+apikeys-column-identity = Key
+apikeys-column-status = Status
+apikeys-column-permissions = Permissions
+apikeys-column-last-used = Last used
+apikeys-column-expires = Expires
+apikeys-status-expired = Expired
+apikeys-status-inactive = Inactive
+apikeys-no-expiry = No expiry
+apikeys-date-unknown = Unknown
+apikeys-tool-count =
+    { $count ->
+        [one] { $count } tool
+       *[other] { $count } tools
+    }
+apikeys-unattended-approved = Unattended send approved
+apikeys-list-error = Could not load your keys.
+apikeys-revoke-key = Revoke: { $name }
+apikeys-revoke-title = Revoke { $name }?
+apikeys-revoke-detail = This key will stop working immediately. Any client using it will need a replacement key.
+apikeys-revoke-success = Key revoked.
 
 # -- Scope builder -----------------------------------------------------------
 apikeys-scope-label = Scope

@@ -192,19 +192,6 @@ export const warn = style({
 
 export const error = style({ fontSize: '0.85rem', color: vars.color.danger, margin: 0 });
 
-// Text status pill for a key (never colour-only — carries a text label so it
-// survives loss of colour perception, WCAG 1.4.1).
-const statusBase = {
-  fontSize: '0.72rem',
-  fontWeight: vars.weight.bold,
-  textTransform: 'uppercase',
-  letterSpacing: vars.tracking.label,
-  whiteSpace: 'nowrap',
-} as const;
-
-export const statusActive = style({ ...statusBase, color: vars.color.success });
-export const statusRevoked = style({ ...statusBase, color: vars.color.danger });
-
 // The "copied to clipboard" confirmation (announced via an aria-live region and
 // visible — not colour-only).
 export const copiedNote = style({ fontSize: '0.8rem', color: vars.color.success, margin: 0 });
