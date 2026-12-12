@@ -98,6 +98,7 @@ import type { FocusedSender } from '../../api/focusedSenders.ts';
 import { currentMarkReadPolicy, decideMarkRead } from './readPolicy.ts';
 import { settings, settingsLoadStatus, settingsConfirmed, loadSettings, writeSetting } from '../../api/settings.ts';
 import { mailFeature } from '../mailFeatures.ts';
+import { classifyKeywords, isSpamMessage, NOT_SPAM, spamClassification, spamKeywordPatch, spamRecoveryInbox, type SpamClassification } from '../spamClassification.ts';
 import { effectiveRecallSeconds } from '../sendDelay.ts';
 import { recallQueued, sendQueuedNow, type QueuedSend } from '../queuedSend.ts';
 import type { MessageLoad } from '../../perf/clientTiming.ts';
@@ -413,6 +414,7 @@ export interface MailSlice {
   trashMessage(ids: Id | readonly Id[], knownEmails?: readonly Email[]): Promise<void>;
   moveMessage(ids: Id | readonly Id[], mailboxId: Id): Promise<void>;
   markSpam(ids: Id | readonly Id[]): Promise<void>;
+  markNotSpam(ids: Id | readonly Id[]): Promise<void>;
   /** Set or clear `$seen` (read / unread). */
   markRead(ids: Id | readonly Id[], read: boolean): Promise<void>;
   /** Set or clear `$flagged`: the IMAP `\Flagged` flag, not a follow-up reminder. */
@@ -1661,6 +1663,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     onMoved?: (ids:readonly Id[])=>void,
     knownEmails: readonly Email[] = [],
     keepOpen = false,
+    classification?: SpamClassification,
   ): Promise<void> {
     const acct = accountId();
     const current = captureMailAuthority();
@@ -1672,6 +1675,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const knownById=new Map(knownEmails.map(email=>[email.id,email]));
     const requested=[...new Set(ids)];
     const toMove=requested.filter(id=>{
+      if(classification)return true;
       // The reader can show the optimistic destination while a prior move
       // is still in flight. Only settled membership is a same-folder move.
       if(relocations.get(id)?.throughGeneration===null)return true;
@@ -1698,6 +1702,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
     if (taken.length === 0) return;
     const markMovedRead=appliedOverride('markMovedRead',targetMailboxId,accountUiPreferences().folderProps)===true;
+    const destination = { [targetMailboxId]: true };
+    const movedKeywords = (email: Email) => {
+      const keywords = markMovedRead ? { ...email.keywords, $seen: true } : email.keywords ?? {};
+      return classification ? classifyKeywords(keywords, classification) : keywords;
+    };
     const originallyTaken=taken;
     const restore = (items: readonly Taken[]) => {
       if(!current()||sourceKey(pageSource())!==origin)return;
@@ -1744,19 +1753,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           previousMailboxIds:email.mailboxIds,
           mailboxIds: { [targetMailboxId]: true },
           ...(markMovedRead?{seen:true}:{}),
+          ...(classification?{classification,previousClassification:spamClassification(email.keywords)}:{}),
         });
         queuedOffline.add(email.id);
         if (typeof queued === 'string') queuedIds.set(email.id, queued);
       }
     } else {
       const patches: Record<Id, Record<string, unknown>> = {};
-      for (const { email } of taken) patches[email.id] = { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{'keywords/$seen':true}:{}) };
+      for (const { email } of taken) patches[email.id] = { mailboxIds: destination,...(markMovedRead?{'keywords/$seen':true}:{}),...(classification?spamKeywordPatch(classification,spamClassification(email.keywords)):{}) };
       // An open reader follows its own window's move at once (t39 L8): the
       // push that comes back must not read as a change from elsewhere.
       const followReaders = (items: readonly Taken[], back: boolean): void => {
         for (const { email } of items) {
           if(back&&relocations.has(email.id)&&relocations.get(email.id)?.token!==token)continue;
-          for (const view of readerViews) view.patch(email.id, { mailboxIds: back ? email.mailboxIds : { [targetMailboxId]: true },...(markMovedRead?{keywords:back?email.keywords:{...email.keywords,$seen:true}}:{}) });
+          for (const view of readerViews) view.patch(email.id, { mailboxIds: back ? email.mailboxIds : destination,...(markMovedRead||classification?{keywords:back?(email.keywords??{}):movedKeywords(email)}:{}) });
         }
       };
       followReaders(taken, false);
@@ -1795,6 +1805,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
     if (!current()) return;
     const moved = taken;
+    if (classification) {
+      for (const { email } of moved) patchMessage(email.id, { mailboxIds: destination, keywords: movedKeywords(email) });
+      if (source?.kind==='mailbox' && source.mailboxId===targetMailboxId) {
+        restore(moved.map(item=>({...item,email:{...item.email,mailboxIds:destination,keywords:movedKeywords(item.email)}})));
+      }
+    }
     onMoved?.(moved.map(item=>item.email.id));
     const completed=progressId&&refusedCount>0?t('mail-toast-move-partial',{count:moved.length,total,failed:refusedCount,folder}):progressId&&offline?t('mail-toast-move-queued',{count:moved.length,folder}):label(moved.length);
     const undoEntry=showUndo(completed, async (report) => {
@@ -1817,11 +1833,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         if (isOffline() && queue.enqueueOffline) {
           for (const { email } of reverse) {
             if (!current()) return;
-            await queue.enqueueOffline('move', { accountId: acct, emailId: email.id, previousMailboxIds:{[targetMailboxId]:true}, mailboxIds: email.mailboxIds,...(markMovedRead?{seen:email.keywords?.['$seen']===true}:{}) });
+            await queue.enqueueOffline('move', { accountId: acct, emailId: email.id, previousMailboxIds:destination, mailboxIds: email.mailboxIds,...(markMovedRead?{seen:email.keywords?.['$seen']===true}:{}),...(classification?{classification:spamClassification(email.keywords),previousClassification:classification}:{}) });
           }
         } else {
           const patches: Record<Id, Record<string, unknown>> = {};
-          for (const { email } of reverse) patches[email.id] = { mailboxIds: email.mailboxIds,...(markMovedRead?{'keywords/$seen':email.keywords?.['$seen']===true?true:null}:{}) };
+          for (const { email } of reverse) patches[email.id] = { mailboxIds: email.mailboxIds,...(markMovedRead?{'keywords/$seen':email.keywords?.['$seen']===true?true:null}:{}),...spamKeywordPatch(classification?spamClassification(email.keywords):undefined) };
           for (const { email } of reverse) for (const view of readerViews) view.patch(email.id, { mailboxIds: email.mailboxIds,...(markMovedRead?{keywords:email.keywords}:{}) });
           const finishCounts = beginCountWrite();
           let response: JmapResponse;
@@ -1839,9 +1855,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         }
       }
       clearProjection([...back,...reverse]);
+      if (classification) {
+        for (const { email } of [...back,...reverse]) patchMessage(email.id, { mailboxIds: email.mailboxIds, keywords: email.keywords??{} });
+        if (selectedMailboxId()===targetMailboxId) {
+          takeFromList([...back,...reverse].filter(({email})=>!email.mailboxIds[targetMailboxId]).map(({email})=>email.id),true);
+        }
+      }
       restore([...back, ...reverse]);
       report?.(back.length+reverse.length);
-    },10_000,t('mail-undo-action'),false,progressId?{count:moved.length,id:progressId,defer:true,tone:refusedCount>0?'warning':'info'}:{count:moved.length},async()=>{if(!current())throw new UndoUnavailable();await moveIdsAgain(moved.map(item=>item.email.id),targetMailboxId,markMovedRead);});
+    },10_000,t('mail-undo-action'),false,progressId?{count:moved.length,id:progressId,defer:true,tone:refusedCount>0?'warning':'info'}:{count:moved.length},async()=>{if(!current())throw new UndoUnavailable();await moveIdsAgain(moved.map(item=>item.email.id),targetMailboxId,markMovedRead,classification);});
     if(noticeGroup&&undoEntry){noticeGroup.entries.push(undoEntry);noticeGroup.completed+=moved.length;}
     } catch(error) {
       if(!progressId)throw error;
@@ -1865,23 +1887,30 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
   }
   /** Repeat a move for the undo history's Redo: straight to the server (the messages may be in another folder's list now), leaving the rows of the current list. */
-  async function moveIdsAgain(ids: readonly Id[], targetMailboxId: Id,markMovedRead=false): Promise<void> {
+  async function moveIdsAgain(ids: readonly Id[], targetMailboxId: Id,markMovedRead=false,classification?:SpamClassification): Promise<void> {
     const acct = accountId();
     if (acct === null) throw new UndoUnavailable();
     if (isOffline() && ctx.enqueueOffline) {
-      for (const id of ids) await ctx.enqueueOffline('move', { accountId: acct, emailId: id, previousMailboxIds:findEmail(id)?.mailboxIds,mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{seen:true}:{}) });
+      for (const id of ids) {
+        const email = findEmail(id);
+        await ctx.enqueueOffline('move', { accountId: acct, emailId: id, previousMailboxIds:email?.mailboxIds,mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{seen:true}:{}),...(classification?{classification,previousClassification:spamClassification(email?.keywords)}:{}) });
+      }
       takeFromList(ids);
       return;
     }
     const patches: Record<Id, Record<string, unknown>> = {};
-    for (const id of ids) patches[id] = { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{'keywords/$seen':true}:{}) };
+    for (const id of ids) patches[id] = { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{'keywords/$seen':true}:{}),...(classification?spamKeywordPatch(classification,spamClassification(findEmail(id)?.keywords)):{}) };
     const finishCounts = beginCountWrite();
     let res: JmapResponse;
     try { res = await jmapCall(updateEmails(acct, patches)); } catch (error) { await finishCounts(); throw error; }
     const refused = refusedUpdates(res, ids);
     await finishCounts(res);
     if (refused.size === ids.length) throw new UndoUnavailable(t('undo-reason-moved'));
-    takeFromList(ids.filter((id) => !refused.has(id)));
+    if (!classification || selectedMailboxId()!==targetMailboxId) takeFromList(ids.filter((id) => !refused.has(id)));
+    if (classification) for (const id of ids) {
+      const email = findEmail(id);
+      if (email && !refused.has(id)) patchMessage(id, { mailboxIds: { [targetMailboxId]: true }, keywords: classifyKeywords(markMovedRead?{...email.keywords,$seen:true}:email.keywords, classification) });
+    }
     for (const id of ids) for (const view of readerViews) if (!refused.has(id)) view.patch(id, { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{keywords:{...(view.openEmail()?.keywords??{}),$seen:true}}:{}) });
     ctx.broadcastChange?.();
   }
@@ -1976,6 +2005,18 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await relocateWithUndo(asIds(ids), target, (count) =>
       count === 1 ? t('mail-toast-marked-spam') : t('mail-toast-marked-spam-count', { count }),
     );
+  }
+  async function markNotSpam(ids: Id | readonly Id[]): Promise<void> {
+    const boxes = mailboxes();
+    const inbox = spamRecoveryInbox(boxes);
+    if (!inbox) {
+      showToast('error', t('mail-toast-no-spam-recovery-inbox'));
+      return;
+    }
+    const messages = asIds(ids).map(findEmail).filter((email): email is Email => email!==null && isSpamMessage(email, boxes));
+    await relocateWithUndo(messages.map(email=>email.id), inbox.id, count =>
+      count === 1 ? t('mail-toast-marked-not-spam') : t('mail-toast-marked-not-spam-count', { count }),
+    false, undefined, messages, true, NOT_SPAM);
   }
   async function moveMessage(ids: Id | readonly Id[], mailboxId: Id): Promise<void> {
     const event:MovedMessages={accountId:accountId()??'',mailboxId:selectedMailboxId(),sort:folderViewValue('sort',selectedMailboxId()??undefined),ids:[],order:listMessages().map(email=>email.id),mode:afterMoveMode()};
@@ -3750,6 +3791,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     trashMessage,
     moveMessage,
     markSpam,
+    markNotSpam,
     markRead,
     flagMessage,
     markReplyState,

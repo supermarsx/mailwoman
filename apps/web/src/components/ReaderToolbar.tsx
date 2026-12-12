@@ -23,6 +23,7 @@ import {replacesArchive,smartArchivePolicy} from '../state/smartArchive.ts';
 import {smartArchiveAction} from './smartArchiveActions.ts';
 import {createReplyDraftIndex} from './compose/replyDrafts.ts';
 import {mailFeature} from '../state/mailFeatures.ts';
+import {isSpamMessage,spamRecoveryInbox} from '../state/spamClassification.ts';
 import type {Email} from '../api/jmap-types.ts';
 import type {ReplyMode} from './compose/reply.ts';
 import type {ComposeInitial} from './compose/reply.ts';
@@ -62,7 +63,7 @@ void loadCatalog('properties'); void loadCatalog('search');
 
 /** Fold order: lower stays on the row longer. */
 export const PRIORITY: Record<string,number> = {
- reply:0,'reply-all':1,forward:2,'edit-draft':-1,'view-draft':2.4,'open-draft':2.5,delete:3,archive:4,'smart-archive':4.1,move:4.5,conversation:5,links:6,read:7,flag:8,pin:9,spam:10,security:11,headers:11.5,sweep:12,print:13,export:14,properties:15,zoom:10.5,search:6.5,colors:10.7,
+ reply:0,'reply-all':1,forward:2,'edit-draft':-1,'view-draft':2.4,'open-draft':2.5,'not-spam':2.8,delete:3,archive:4,'smart-archive':4.1,move:4.5,conversation:5,links:6,read:7,flag:8,pin:9,spam:10,security:11,headers:11.5,sweep:12,print:13,export:14,properties:15,zoom:10.5,search:6.5,colors:10.7,
 };
 
 interface RowAction {id:string;groupEnd?:boolean;inline:()=>JSX.Element;menu:()=>ContextAction[]}
@@ -144,6 +145,10 @@ export function ReaderToolbar(props:{
  }
  const pinned=()=>props.email.pinned===true;
  const unread=()=>props.email.keywords?.['$seen']!==true;
+ const isSpam=()=>isSpamMessage(props.email,app.mailboxes());
+ const spamActionIds=()=>isSpam()
+  ? (spamRecoveryInbox(app.mailboxes())?['not-spam']:[])
+  : (mailFeature('showSpam')?['spam']:[]);
  const completion=createMemo(()=>followUpCompletionAction(props.email,app));
  const conversation=createConversation({threadId:()=>props.email.threadId??undefined,messageId:id,active:()=>props.active});
  const linkReview=createLinkReview({links:()=>props.links,truncated:()=>props.linksTruncated,scope:()=>props.linkScope,active:()=>props.active,...(props.onCompose?{onCompose:props.onCompose}:{})});
@@ -186,6 +191,7 @@ export function ReaderToolbar(props:{
   move:{id:'move',inline:()=><ReaderMoveMenu email={props.email}/>,menu:()=>[{id:'move',searchLabel:t('mail-move-search'),label:t('mail-reader-move-to'),icon:ACTION_ICONS.moveTo,children:moveActions(props.email,app),run:()=>{}}]},
   delete:plain({id:'delete',icon:icon('delete'),label:()=>t('mail-delete'),help:()=>t('mail-action-help-delete'),run:()=>void app.trashMessage(id())}),
   spam:plain({id:'spam',icon:icon('spam'),label:()=>t('mail-spam'),help:()=>t('mail-action-help-spam'),run:()=>void app.markSpam(id())}),
+  'not-spam':plain({id:'not-spam',icon:icon('notSpam'),label:()=>t('props-act-not-spam'),help:()=>t('mail-action-help-not-spam'),testId:'reader-not-spam',run:()=>void app.markNotSpam(id())}),
   export:plain({id:'export',icon:icon(ACTION_ICONS.export),label:()=>t('mail-export'),help:()=>t('mail-action-help-export'),testId:'reader-export',run:()=>{if(!exportFromMenu(app,id(),props.email))void app.exportMessage(id());}}),
   properties:plain({id:'properties',icon:icon('info'),label:()=>t('props-menu-properties'),help:()=>t('props-menu-properties'),testId:'reader-properties',run:()=>{openMessageProperties(props.email,dialogActionsFor(app,props.email));}}),
   print:plain({id:'print',icon:icon('print'),label:()=>t('mail-print'),help:()=>t('mail-print-help'),run:()=>props.onPrint()}),
@@ -204,8 +210,8 @@ export function ReaderToolbar(props:{
    inline:()=><ReaderAction icon="serverMetadata" label={t('mail-headers-title')} help={t('mail-headers-action-help')} testId="reader-headers" popup="dialog" expanded={headersOpen()} onClick={()=>setHeadersOpen(true)}/>,
    menu:()=>[{id:'headers',label:t('mail-headers-title'),icon:'serverMetadata',run:()=>{setHeadersOpen(true);}}]},
  };
- const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...(mailFeature('showSpam')?['spam']:[]),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(props.onTranslate?['translate-message']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
- const extraRows=createMemo(()=>[...saveRowsFor(app,[props.email]),...focusActions(app,props.email),...messageActionRows(app,props.email,new Set(['move-to']))]);
+ const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...spamActionIds(),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(props.onTranslate?['translate-message']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
+ const extraRows=createMemo(()=>[...saveRowsFor(app,[props.email]),...focusActions(app,props.email),...messageActionRows(app,props.email,new Set(['move-to','not-spam']))]);
  const extraId=(value:ContextAction)=>readerMenuActionId(value.id)??value.id;
  const extraIds=createMemo(()=>[...new Set(extraRows().map(extraId))].filter(key=>!primaryIds().includes(key)));
  const extraRow=(key:string)=>extraRows().find(value=>extraId(value)===key);

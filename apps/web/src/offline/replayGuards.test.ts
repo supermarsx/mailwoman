@@ -20,6 +20,15 @@ it('guards an unchanged object with the fresh server state before setting it',as
  expect(await drainOutbox(store,{jmap} as unknown as Client)).toEqual({sent:1,failed:0});
  expect(jmap.mock.calls[1]?.[0].methodCalls[0][1]).toMatchObject({ifInState:'latest'});
 });
+it('replays the Inbox move and spam classification together even when the message is already in the Inbox',async()=>{
+ const store=memoryOutboxStore([queued('move',{mailboxIds:{inbox:true},previousMailboxIds:{inbox:true},
+  classification:{junk:false,notJunk:true},previousClassification:{junk:true,notJunk:false,aliases:['$Junk']}})]);
+ const jmap=vi.fn().mockResolvedValueOnce(get({$Junk:true})).mockResolvedValueOnce({sessionState:'s',methodResponses:[['Email/set',{updated:{m:null},notUpdated:null},'set']]});
+ expect(await drainOutbox(store,{jmap} as unknown as Client)).toEqual({sent:1,failed:0});
+ expect(jmap.mock.calls[1]?.[0].methodCalls[0][1]).toMatchObject({
+  ifInState:'latest',update:{m:{mailboxIds:{inbox:true},'keywords/$junk':null,'keywords/$Junk':null,'keywords/$notjunk':true}},
+ });
+});
 it('reuses a queued send identity after a transport failure',async()=>{
  const store=memoryOutboxStore([{id:'stable',type:'send',state:'queued',createdAt:1,payload:{accountId:'a',draft:{from:{email:'a@example.test'},to:'b@example.test',subject:'Hello',htmlBody:'x',draftMailboxId:'drafts'}}}]);
  const jmap=vi.fn().mockRejectedValue(new TypeError('lost reply'));

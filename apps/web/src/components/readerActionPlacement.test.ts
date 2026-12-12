@@ -2,10 +2,10 @@ import {describe,it,expect} from 'vitest';
 import {READER_ACTIONS,READER_ACTION_PLACEMENTS,isReaderActionPlacement,readerActionKey,readerActionPlacement,readerMenuActionId} from './readerActionPlacement.ts';
 import {PRIORITY} from './ReaderToolbar.tsx';
 describe('reader action placement contract',()=>{
- it('has unique registry-safe keys and preserves all existing defaults',()=>{
+ it('has unique registry-safe keys and matching toolbar priorities',()=>{
   expect(READER_ACTIONS).toHaveLength(36);expect(new Set(READER_ACTIONS.map(item=>item.id)).size).toBe(36);
-  expect(READER_ACTIONS.filter(item=>item.defaultPlacement==='toolbar')).toHaveLength(25);
-  expect(READER_ACTIONS.filter(item=>item.defaultPlacement==='menu')).toHaveLength(10);
+  expect(READER_ACTIONS.filter(item=>item.defaultPlacement==='toolbar')).toHaveLength(26);
+  expect(READER_ACTIONS.filter(item=>item.defaultPlacement==='menu')).toHaveLength(9);
   expect(READER_ACTIONS.filter(item=>item.defaultPlacement==='hidden').map(item=>item.id)).toEqual(['delete-sender']);
   for(const item of READER_ACTIONS){expect(item.id).toMatch(/^[a-z][a-z0-9-]*$/);expect(readerActionKey(item.id)).toBe(`reader.actions.${item.id}`);expect(readerActionPlacement(item.id,{})).toBe(item.defaultPlacement);}
   expect(Object.keys(PRIORITY).sort()).toEqual(READER_ACTIONS.filter(item=>item.defaultPlacement==='toolbar').map(item=>item.id).sort());

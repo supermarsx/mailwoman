@@ -450,6 +450,9 @@ mail-toast-follow-up-cleared = Follow-up cleared
 mail-toast-archived = Archived
 mail-toast-trashed = Moved to Trash
 mail-toast-marked-spam = Marked as spam
+mail-toast-marked-not-spam = Marked as not spam
+mail-toast-marked-not-spam-count = { $count } messages marked as not spam
+mail-toast-no-spam-recovery-inbox = An Inbox that accepts messages is required to mark mail as not spam.
 mail-toast-moved-to = Moved to { $folder }
 mail-toast-moved = Moved to folder
 mail-toast-archived-count = { $count } messages archived
@@ -654,6 +657,7 @@ mail-action-help-flag = Set or remove the message flag for follow-up.
 mail-action-help-archive = Move this message to the configured archive folder.
 mail-action-help-delete = Move this message to the trash folder. You can undo the move.
 mail-action-help-spam = Mark this message as junk and move it to the configured spam folder.
+mail-action-help-not-spam = Mark this message as not spam and move it to the Inbox.
 mail-action-help-export = Open the export page to download this message in a format you choose.
 mail-action-help-sweep = Review the other messages from this sender and choose what to clean up (delete all, keep the latest, delete older ones or block the sender) before anything is applied.
 

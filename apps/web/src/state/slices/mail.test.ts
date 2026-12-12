@@ -1231,6 +1231,20 @@ describe('mail slice — archive / trash / spam / move', () => {
     ['markSpam', 'junk', 'Marked as spam'],
   ] as const;
 
+  it('moves junk to the Inbox and changes both spam keywords in one write, with undo',async()=>{
+    const junk=email('junk-mail',{mailboxIds:{junk:true},keywords:{$Junk:true,project:true}});
+    await withInbox([junk,email('regular')],async(mail,{jmap})=>{
+      jmap.mockClear();
+      await mail.markNotSpam(['junk-mail','regular']);
+      const updates=()=>jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls).filter(call=>call[0]==='Email/set').map(call=>call[1]['update']);
+      expect(updates()).toEqual([{'junk-mail':{mailboxIds:{inbox:true},'keywords/$Junk':null,'keywords/$junk':null,'keywords/$notjunk':true}}]);
+      expect(mail.messages().find(item=>item.id==='junk-mail')?.keywords).toEqual({project:true,$notjunk:true});
+      expect(mail.pendingUndo()?.label).toBe('Marked as not spam');
+      await mail.undoNow();
+      expect(updates()[1]).toEqual({'junk-mail':{mailboxIds:{junk:true},'keywords/$junk':true,'keywords/$notjunk':null}});
+    });
+  });
+
   for (const [method, role, label] of cases) {
     it(`${method} removes the row and offers an undo that puts it back where it was`, async () => {
       await withInbox([email('a'), email('b'), email('c')], async (mail, { jmap }) => {

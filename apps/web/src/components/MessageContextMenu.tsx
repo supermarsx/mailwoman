@@ -18,6 +18,7 @@ import {snoozePresets} from './MessageActions.tsx';
 import {ACTION_ICONS,snoozePresetIcon} from '../actionIcons.ts';
 import type {IconName} from './Icon.tsx';
 import {mailFeature,mailFeatureOffTitle,spamFolderHidden} from '../state/mailFeatures.ts';
+import {isSpamMessage} from '../state/spamClassification.ts';
 import {copyMessageToFolder,copyText,quickPrint,replyFromList} from './messageQuickActions.ts';
 import {pickerOptions} from './FolderBulkDialogs.tsx';
 import {createContextMenu,type ContextAction} from './ContextMenu.tsx';
@@ -186,7 +187,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   for(const [role,label,icon,run] of [
    ['junk','mail-mark-spam','spam',()=>app.markSpam(id)],
    ['trash','mail-delete','delete',()=>app.trashMessage(id)],
-  ] as const)if(app.mailboxes().some(box=>box.role===role&&!message.mailboxIds[box.id]&&!spamFolderHidden(box)))rows.push({id:role,label:t(label),icon,run});
+  ] as const)if((role!=='junk'||!isSpamMessage(message,app.mailboxes()))&&app.mailboxes().some(box=>box.role===role&&!message.mailboxIds[box.id]&&!spamFolderHidden(box)))rows.push({id:role,label:t(label),icon,run});
   // Hand-set answered / forwarded marks (the keywords an IMAP server keeps as flags too).
   {const selected=app.selectedIds(),ids=selected.has(id)&&selected.size>1?[...selected]:[id];
    const targets=app.messages().filter(value=>ids.includes(value.id));

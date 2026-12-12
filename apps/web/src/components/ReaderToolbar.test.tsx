@@ -11,13 +11,13 @@ import type {Email} from '../api/jmap-types.ts';
 import {fetchMailHeaders} from '../api/mailHeaders.ts';
 import {clearFeatures,loadFeatures} from '../state/features.ts';
 
-const state=vi.hoisted(()=>({jmap:vi.fn(),open:vi.fn(),archive:vi.fn(),trash:vi.fn(),finish:vi.fn().mockResolvedValue(undefined),flag:vi.fn().mockResolvedValue(undefined),spam:vi.fn(),search:vi.fn(),moveFocus:vi.fn(),focusEnabled:false,focusValue:undefined as 'focused'|'other'|undefined,boxes:[] as Mailbox[],extras:undefined as ContextAction[]|undefined,settings:{} as Record<string,{value:unknown;locked?:boolean;source?:string}>,bumpSettings:()=>{}}));
+const state=vi.hoisted(()=>({jmap:vi.fn(),open:vi.fn(),archive:vi.fn(),trash:vi.fn(),finish:vi.fn().mockResolvedValue(undefined),flag:vi.fn().mockResolvedValue(undefined),spam:vi.fn(),notSpam:vi.fn(),search:vi.fn(),moveFocus:vi.fn(),focusEnabled:false,focusValue:undefined as 'focused'|'other'|undefined,boxes:[] as Mailbox[],extras:undefined as ContextAction[]|undefined,settings:{} as Record<string,{value:unknown;locked?:boolean;source?:string}>,bumpSettings:()=>{}}));
 vi.mock('../realtime/context.ts',()=>({useRealtime:()=>({subTabs:{tabs:()=>[],activate:vi.fn()}})}));
 vi.mock('../api/transport.ts',()=>({createConfiguredClient:()=>({jmap:state.jmap})}));
 vi.mock('../api/mailHeaders.ts',async original=>({...await original<typeof import('../api/mailHeaders.ts')>(),fetchMailHeaders:vi.fn()}));
 vi.mock('../api/settings.ts',async importOriginal=>{const actual=await importOriginal<typeof import('../api/settings.ts')>();const {createSignal}=await vi.importActual<typeof import('solid-js')>('solid-js');const [tick,bump]=createSignal(0);state.bumpSettings=()=>bump(value=>value+1);return {...actual,settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true,settings:()=>{tick();return {'reader.actionStyle':{value:'icons'},...state.settings};}};});
 vi.mock('../modules/contacts/saveFromMessage.rows.ts',async original=>{const actual=await original<typeof import('../modules/contacts/saveFromMessage.rows.ts')>();return {...actual,saveRowsFor:(...args:Parameters<typeof actual.saveRowsFor>)=>state.extras??actual.saveRowsFor(...args)};});
-vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},identities:()=>[],contacts:()=>[],accountId:()=> 'a',supportsFromDomainSearch:()=>true,searchMessageField:state.search,mailboxes:()=>state.boxes,focusedInbox:()=>state.focusEnabled,senderFocus:()=>state.focusValue,alwaysMoveSender:state.moveFocus,showToast:vi.fn(),openMessage:state.open,archiveMessage:state.archive,trashMessage:state.trash,completeFollowUp:state.finish,pinMessage:vi.fn(),markRead:vi.fn(),flagMessage:state.flag,markSpam:state.spam,exportMessage:vi.fn()})}));
+vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},identities:()=>[],contacts:()=>[],accountId:()=> 'a',supportsFromDomainSearch:()=>true,searchMessageField:state.search,mailboxes:()=>state.boxes,focusedInbox:()=>state.focusEnabled,senderFocus:()=>state.focusValue,alwaysMoveSender:state.moveFocus,showToast:vi.fn(),openMessage:state.open,archiveMessage:state.archive,trashMessage:state.trash,completeFollowUp:state.finish,pinMessage:vi.fn(),markRead:vi.fn(),flagMessage:state.flag,markSpam:state.spam,markNotSpam:state.notSpam,exportMessage:vi.fn()})}));
 
 const email=(over:Partial<Email>={}):Email=>({id:'m1',threadId:'t1',subject:'Hello',from:[{name:'Ann',email:'ann@example.org'}],keywords:{$seen:true},mailboxIds:{inbox:true},...over}) as Email;
 const thread=(ids:string[])=>({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t1',emailIds:ids}],notFound:[]},'thread']]});
@@ -57,6 +57,21 @@ const configure=(values:Record<string,unknown>)=>{state.settings=Object.fromEntr
 afterEach(()=>{suspendAccountPreferences();vi.clearAllMocks();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 describe('reader action row: conversation and links',()=>{
+ it('offers Not spam in the toolbar for Junk, and respects the More placement',async()=>{
+  state.jmap.mockResolvedValue(thread(['m1']));
+  state.boxes=[
+   {id:'inbox',name:'Inbox',parentId:null,role:'inbox',sortOrder:0,totalEmails:0,unreadEmails:0},
+   {id:'junk',name:'Junk',parentId:null,role:'junk',sortOrder:1,totalEmails:0,unreadEmails:0},
+  ];
+  toolbar({email:email({mailboxIds:{junk:true}})});
+  fireEvent.click(screen.getByRole('button',{name:'Not spam'}));
+  expect(state.notSpam).toHaveBeenCalledWith('m1');
+  expect(screen.queryByRole('button',{name:'Spam'})).toBeNull();
+  configure({'reader.actions.not-spam':'menu'});
+  fireEvent.click(screen.getByRole('button',{name:'More actions'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Not spam'}));
+  expect(state.notSpam).toHaveBeenCalledTimes(2);
+ });
  it('opens message translation from More when the reader offers it',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));
   const unavailable=toolbar();
@@ -165,7 +180,7 @@ describe('reader action row: overflow into More',()=>{
  });
  it('folds by PRIORITY: Delete, Archive and Move outlast the conversation, links and the rest',()=>{
   const order=Object.entries(PRIORITY).sort((a,b)=>a[1]-b[1]).map(([id])=>id);
-  expect(order.slice(0,11)).toEqual(['edit-draft','reply','reply-all','forward','view-draft','open-draft','delete','archive','smart-archive','move','conversation']);
+  expect(order.slice(0,12)).toEqual(['edit-draft','reply','reply-all','forward','view-draft','open-draft','not-spam','delete','archive','smart-archive','move','conversation']);
  });
  it('folds nothing when everything fits, and More stays because it holds the message-only actions',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));

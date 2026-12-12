@@ -1,5 +1,6 @@
 import {rememberReplay} from './replayCache.ts';
 import {recordPendingIds,resolvePendingIds} from './pendingObjects.ts';
+import {spamClassification,spamKeywordPatch,type SpamClassification} from '../state/spamClassification.ts';
 // Offline outbound queue (contract store `mw-outbox`, plan §2.5): capture
 // mutations made while the network is down, then drain them FIFO on reconnect →
 // JMAP → reconcile against the set/submission response.
@@ -88,6 +89,8 @@ export interface MovePayload {
   mailboxIds: Record<Id, boolean>;
   seen?: boolean;
   previousMailboxIds?:Record<Id,boolean>;
+  classification?: SpamClassification;
+  previousClassification?: SpamClassification;
 }
 export interface SendPayload {
   accountId: Id;
@@ -183,7 +186,7 @@ export function outboundToRequest(item: OutboundItem): JmapRequest {
     case 'move': {
       const p = item.payload as MovePayload;
       return request(MAIL_USING, [
-        ['Email/set', { accountId: p.accountId, update: { [p.emailId]: { mailboxIds: p.mailboxIds, ...(p.seen===undefined?{}:{'keywords/$seen':p.seen?true:null}) } } }, 'set'],
+        ['Email/set', { accountId: p.accountId, update: { [p.emailId]: { mailboxIds: p.mailboxIds, ...(p.seen===undefined?{}:{'keywords/$seen':p.seen?true:null}), ...spamKeywordPatch(p.classification,p.previousClassification) } } }, 'set'],
       ]);
     }
     case 'draft': {
@@ -412,10 +415,19 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
         const email=result.list?.find(row=>row.id===p.emailId);
         if(result.accountId!==p.accountId||!email||typeof result.state!=='string')throw new Error('Queued message is no longer available');
         const boxes=(value:Record<string,boolean>|undefined)=>JSON.stringify(Object.keys(value??{}).filter(id=>value?.[id]).sort());
-        const already=item.type==='flag'?email.keywords?.[(p as FlagPayload).keyword]===((p as FlagPayload).value||undefined):boxes(email.mailboxIds)===boxes((p as MovePayload).mailboxIds)&&((p as MovePayload).seen===undefined||email.keywords?.['$seen']===((p as MovePayload).seen||undefined));
+        const move = p as MovePayload;
+        const currentSpam = spamClassification(email.keywords);
+        const matchesSpam = (value: SpamClassification | undefined) => !value
+          || (value.junk === currentSpam.junk && value.notJunk === currentSpam.notJunk);
+        const already=item.type==='flag'?email.keywords?.[(p as FlagPayload).keyword]===((p as FlagPayload).value||undefined):boxes(email.mailboxIds)===boxes(move.mailboxIds)&&(move.seen===undefined||email.keywords?.['$seen']===(move.seen||undefined))&&matchesSpam(move.classification);
         if(already){await store.delete(item.id);sent++;continue;}
-        const same=item.type==='flag'?typeof (p as FlagPayload).previousValue==='boolean'&&(email.keywords?.[(p as FlagPayload).keyword]===true)===(p as FlagPayload).previousValue:!!(p as MovePayload).previousMailboxIds&&boxes(email.mailboxIds)===boxes((p as MovePayload).previousMailboxIds);
+        const same=item.type==='flag'?typeof (p as FlagPayload).previousValue==='boolean'&&(email.keywords?.[(p as FlagPayload).keyword]===true)===(p as FlagPayload).previousValue:!!move.previousMailboxIds&&boxes(email.mailboxIds)===boxes(move.previousMailboxIds)&&(matchesSpam(move.previousClassification)||(move.classification!==undefined&&matchesSpam(move.classification)));
         if(!same){await store.put({...item,state:'failed',lastError:'stateMismatch: the message changed on the server; the server version was kept'} as QueuedItem);failed++;continue;}
+        if(item.type==='move'&&move.classification) {
+          // Use the live spelling as an IMAP peer may change only the case.
+          const update = request.methodCalls[0]![1]['update'] as Record<Id, Record<string, unknown>>;
+          Object.assign(update[p.emailId]!,spamKeywordPatch(move.classification,currentSpam));
+        }
         request.methodCalls[0]![1]['ifInState']=result.state;
       }
       if(!active())break;

@@ -12,7 +12,7 @@ import {blockSender,createFilterFrom,dialogActionsFor,messageActionRows} from '.
 
 const boxes=[{id:'in',name:'Inbox',role:'inbox'},{id:'junk',name:'Junk',role:'junk'},{id:'misc',name:'Misc',role:null}];
 const email=(over:Partial<Email>={}):Email=>({id:'m1',mailboxIds:{in:true},from:[{name:'A',email:'a@example.org'}],...over} as Email);
-const app=(extra:Record<string,unknown>={})=>({mailboxes:()=>boxes,accountId:()=>'acct',showToast:vi.fn(),moveMessage:vi.fn(async()=>undefined),markSpam:vi.fn(async()=>undefined),...extra}) as never;
+const app=(extra:Record<string,unknown>={})=>({mailboxes:()=>boxes,accountId:()=>'acct',showToast:vi.fn(),moveMessage:vi.fn(async()=>undefined),markSpam:vi.fn(async()=>undefined),markNotSpam:vi.fn(async()=>undefined),...extra}) as never;
 
 afterEach(()=>{jmap.mockReset();takeRuleDraft();});
 
@@ -22,12 +22,15 @@ describe('message actions no other menu offered',()=>{
   // 7f7faa478 added Create task (tasks feature on, an account signed in).
   expect(ids).toEqual(['move-to','create-task','view-source','create-filter','block-sender']);
  });
- it('adds Not spam only for a message in the junk folder, and moves it to the inbox',async()=>{
-  const a=app();
-  const rows=messageActionRows(a,email({mailboxIds:{junk:true}}));
-  const notSpam=rows.find(r=>r.id==='not-spam')!;
-  await notSpam.run();
-  expect((a as unknown as {moveMessage:ReturnType<typeof vi.fn>}).moveMessage).toHaveBeenCalledWith('m1','in');
+ it('routes both Junk-folder and spam-flagged messages to the Not spam action',async()=>{
+  const markNotSpam=vi.fn();
+  const a=app({markNotSpam});
+  for(const message of [email({mailboxIds:{junk:true}}),email({keywords:{$Junk:true}})]){
+   const action=messageActionRows(a,message).find(row=>row.id==='not-spam');
+   expect(action?.icon).toBe('notSpam');
+   await action?.run();
+  }
+  expect(markNotSpam.mock.calls).toEqual([['m1'],['m1']]);
  });
  it('leaves out a sender-based action when the message has no sender',()=>{
   const ids=messageActionRows(app(),email({from:[]})).map(r=>r.id);

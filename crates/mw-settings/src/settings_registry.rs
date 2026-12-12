@@ -4268,7 +4268,7 @@ pub static REGISTRY: &[SettingDef] = &[
     def!(
         "reader.actions.not-spam",
         Kind::Enum(&["toolbar", "menu", "hidden"]),
-        "\"menu\"",
+        "\"toolbar\"",
         GDU,
         "reader",
         "where the not spam reader action appears: toolbar, More menu, or hidden; permissions still apply"

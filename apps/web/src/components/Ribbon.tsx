@@ -72,7 +72,7 @@ export function Ribbon(props: RibbonProps): JSX.Element {
   const groups=[
     {label:'mail-context-reply',icon:'reply' as const,ids:['reply','reply-all','forward','quick-reply']},
     {label:'mail-reader-move-to',icon:'moveTo' as const,ids:['archive','delete','trash','spam','junk','move','move-to','copy','snooze']},
-    {label:'mail-mark-as',icon:'flag' as const,ids:['mark-as','read','flag','followup','labels','pin','create-task','quick-print','finish-followup']},
+    {label:'mail-mark-as',icon:'flag' as const,ids:['mark-as','read','flag','not-spam','followup','labels','pin','create-task','quick-print','finish-followup']},
   ];
   const rows=(ids:readonly string[])=>(props.readerActions?.toolbar??commands.actions()).filter(row=>ids.includes(row.id)&&ribbonPlacement(row.id)==='toolbar').map(row=>{
     const chosen=app.selectedIds(),message=props.email;

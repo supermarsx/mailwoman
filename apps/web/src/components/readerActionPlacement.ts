@@ -38,7 +38,7 @@ export const READER_ACTIONS=[
  {id:'save-contacts',labelKey:'reader-action-save-contacts',defaultPlacement:'menu'},
  {id:'focus-focused',labelKey:'reader-action-focus-focused',defaultPlacement:'menu'},
  {id:'focus-other',labelKey:'reader-action-focus-other',defaultPlacement:'menu'},
- {id:'not-spam',labelKey:'reader-action-not-spam',defaultPlacement:'menu'},
+ {id:'not-spam',labelKey:'reader-action-not-spam',defaultPlacement:'toolbar'},
  {id:'view-source',labelKey:'reader-action-view-source',defaultPlacement:'menu'},
  {id:'create-filter',labelKey:'reader-action-create-filter',defaultPlacement:'menu'},
  {id:'create-task',labelKey:'message-task-action',defaultPlacement:'menu'},

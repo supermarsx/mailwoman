@@ -22,13 +22,13 @@ import {requestMessageTransfer,transfersEnabled} from '../state/messageTransferR
 import {createMessageTask} from './messageTask.ts';
 import {moveActions} from './ReaderMoveMenu.tsx';
 import { loadCatalog } from '../i18n/catalog.ts';
+import {isSpamMessage,spamRecoveryInbox} from '../state/spamClassification.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('properties');
 
 type App=ReturnType<typeof useApp>;
 
 const senderOf=(email:Email)=>(email.from?.[0]?.email??'').trim();
-const inRole=(email:Email,app:App,role:string)=>app.mailboxes().some(box=>box.role===role&&email.mailboxIds?.[box.id]===true);
 
 /** Open the raw message in a new tab as plain text. */
 export async function viewSource(app:Pick<App,'showToast'>,id:string):Promise<void> {
@@ -63,19 +63,13 @@ export function createFilterFrom(email:Email):void {
  requestSettings('rules');
 }
 
-/** Not spam: back to the inbox from the junk folder. */
-export function notSpam(app:App,email:Email):Promise<void>|void {
- const inbox=app.mailboxes().find(box=>box.role==='inbox');
- if(inbox)return app.moveMessage(email.id,inbox.id);
-}
-
 /** The rows for one message; `skip` leaves out ids a menu already has. */
 export function messageActionRows(app:App,email:Email,skip:ReadonlySet<string>=new Set()):ContextAction[] {
  const rows:ContextAction[]=[];
  const add=(row:ContextAction)=>{if(!skip.has(row.id))rows.push(row);};
  if(replacesArchive())add({id:'standard-archive',label:t('mail-archive'),icon:'archiveDown',run:()=>app.archiveMessage(email.id,{standard:true})});
  add({id:'move-to',searchLabel:t('mail-move-search'),label:t('mail-reader-move-to'),icon:'moveTo',children:moveActions(email,app),run:()=>{}});
- if(inRole(email,app,'junk')&&app.mailboxes().some(box=>box.role==='inbox'))add({id:'not-spam',label:t('props-act-not-spam'),icon:'spam',run:()=>notSpam(app,email)});
+ if(isSpamMessage(email,app.mailboxes())&&spamRecoveryInbox(app.mailboxes()))add({id:'not-spam',label:t('props-act-not-spam'),icon:'notSpam',run:()=>app.markNotSpam(email.id)});
  if(featureOn('tasks') && app.accountId?.())add({id:'create-task',label:t('message-task-action'),icon:'check',run:()=>createMessageTask(app,email)});
  if(transfersEnabled())add({id:'cross-account-transfer',label:t('workspace-transfer-title'),icon:'moveTo',run:()=>requestMessageTransfer(email)});
  add({id:'view-source',label:t('props-act-source'),icon:'file',run:()=>viewSource(app,email.id)});
@@ -89,9 +83,10 @@ export function messageActionRows(app:App,email:Email,skip:ReadonlySet<string>=n
 /** What the Properties dialog may ask the menus to do for this message. */
 export function dialogActionsFor(app:App,email:Email):MessageDialogActions {
  const actions:MessageDialogActions={onViewSource:()=>void viewSource(app,email.id),onPrint:()=>void quickPrint(app,email.id)};
- const junk=app.mailboxes().find(box=>box.role==='junk'),inbox=app.mailboxes().find(box=>box.role==='inbox');
- if(inRole(email,app,'junk')&&inbox)actions.onNotSpam=()=>void notSpam(app,email);
- else if(junk&&!inRole(email,app,'junk'))actions.onSpam=()=>void app.markSpam(email.id);
+ const boxes=app.mailboxes();
+ if(isSpamMessage(email,boxes)){
+  if(spamRecoveryInbox(boxes))actions.onNotSpam=()=>void app.markNotSpam(email.id);
+ }else if(boxes.some(box=>box.role==='junk'))actions.onSpam=()=>void app.markSpam(email.id);
  if(senderOf(email)){actions.onCreateFilter=()=>createFilterFrom(email);actions.onBlockSender=()=>void blockSender(app,email);}
  return actions;
 }
