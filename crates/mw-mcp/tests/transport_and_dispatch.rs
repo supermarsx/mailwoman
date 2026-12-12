@@ -51,6 +51,7 @@ fn full_scope() -> Scope {
             .iter()
             .map(|t| t.wire_name().to_string())
             .collect(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }
@@ -428,7 +429,21 @@ async fn tools_list_declares_untrusted_output_for_exactly_the_content_tools() {
             "mail.read",
             "calendar.read",
             "tasks.read",
-            "contacts.read"
+            "contacts.read",
+            "contacts.books",
+            "attachments.list",
+            "attachments.download",
+            "templates.list",
+            "outbox.list",
+            "spam.list",
+            "sent.list",
+            "drafts.list",
+            "trash.list",
+            "notifications.list",
+            "calendar.list",
+            "notes.list",
+            "keys.list",
+            "keys.public_list",
         ]
     );
     // Each of those also says so in the description an agent reads.

@@ -81,6 +81,9 @@ pub struct Scope {
     pub rate_limit: Option<u32>,
     /// MCP tool ids grantable to this key (see `mw-mcp`).
     pub mcp_tools: Vec<String>,
+    /// Explicit operations for the HTTP API. This list is independent of MCP.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub api_tools: Vec<String>,
     /// Whether `mail.send` may bypass the Outbox human-in-the-loop gate. Requires
     /// the key's admin-countersign flag; see `mw-mcp` send gating (§2.4).
     pub unattended_send: bool,
@@ -102,6 +105,7 @@ impl Scope {
             expires_at: None,
             rate_limit: None,
             mcp_tools: Vec::new(),
+            api_tools: Vec::new(),
             unattended_send: false,
         }
     }
@@ -165,6 +169,13 @@ impl Scope {
         {
             return false;
         }
+        if !required
+            .api_tools
+            .iter()
+            .all(|tool| self.api_tools.contains(tool))
+        {
+            return false;
+        }
         // Unattended send is a strictly additional privilege.
         if required.unattended_send && !self.unattended_send {
             return false;
@@ -177,7 +188,7 @@ impl Scope {
     ///
     /// - `read`/`send`/`delete`/`mail`/`pim`/`unattended_send`: held only if both
     ///   hold it.
-    /// - `accounts`/`folders`/`mcp_tools`: the ids in both (`All` on one side
+    /// - `accounts`/`folders`/`mcp_tools`/`api_tools`: the ids in both (`All` on one side
     ///   leaves the other side's selection).
     /// - `ip_allowlist`, `expires_at`, `rate_limit` restrict a scope instead of
     ///   granting, so the tighter one wins: the earlier expiry, the lower rate
@@ -204,6 +215,12 @@ impl Scope {
                 .mcp_tools
                 .iter()
                 .filter(|t| ceiling.mcp_tools.contains(t))
+                .cloned()
+                .collect(),
+            api_tools: self
+                .api_tools
+                .iter()
+                .filter(|tool| ceiling.api_tools.contains(tool))
                 .cloned()
                 .collect(),
             unattended_send: self.unattended_send && ceiling.unattended_send,

@@ -35,23 +35,24 @@ use serde_json::{Value, json};
 use mw_engine::Engine;
 use mw_mcp::{
     BackendError, Caller, CountersignSource, DraftInput, DraftRef, Folder, MailBody, McpBackend,
-    McpServer, OAuthAuthorizer, SearchHit, mcp_router,
+    McpServer, OAuthAuthorizer, SearchHit, WorkspaceTool, mcp_router,
 };
+#[path = "mcp_workspace.rs"]
+mod workspace;
 
 use crate::stores_v6::{AdminOAuthAudit, OAuthStoreAdapter};
-
-type Auth = mw_oauth::AuthServer<OAuthStoreAdapter>;
 
 /// The real engine-backed MCP backend. Each tool call maps to the engine's JMAP
 /// surface (`handle_jmap`), never a raw IMAP/SMTP command (§20.3 prompt-injection
 /// posture). Mail content the tool returns is wrapped untrusted by the tool layer.
 pub struct McpEngineBackend {
     engine: Arc<Engine>,
+    state: crate::AppState,
 }
 
 impl McpEngineBackend {
-    pub fn new(engine: Arc<Engine>) -> Self {
-        Self { engine }
+    fn new(engine: Arc<Engine>, state: crate::AppState) -> Self {
+        Self { engine, state }
     }
 
     async fn jmap(&self, account: &str, request: Value) -> Result<Value, BackendError> {
@@ -323,8 +324,12 @@ impl McpBackend for McpEngineBackend {
         // via `CalendarEvent/set`. Does not auto-accept on anyone's behalf.
         let mut spec = proposal;
         if let Some(obj) = spec.as_object_mut() {
-            obj.entry("status")
-                .or_insert_with(|| Value::String("tentative".into()));
+            obj.insert("status".into(), json!("tentative"));
+            if let Some(participants) = obj.get_mut("participants").and_then(Value::as_object_mut) {
+                for participant in participants.values_mut().filter_map(Value::as_object_mut) {
+                    participant.insert("expectReply".into(), json!(false));
+                }
+            }
         }
         let req = json!({
             "using": PIM_USING,
@@ -382,6 +387,15 @@ impl McpBackend for McpEngineBackend {
         let resp = self.jmap(account, req).await?;
         Ok(pim_list(&resp, "g"))
     }
+
+    async fn workspace_tool(
+        &self,
+        account: &str,
+        tool: WorkspaceTool,
+        arguments: &Value,
+    ) -> Result<Value, BackendError> {
+        self.run_workspace_tool(account, tool, arguments).await
+    }
 }
 
 /// The Mailwoman-native PIM capability URNs (frozen §2.2) advertised in `using` for
@@ -392,6 +406,7 @@ const PIM_USING: &[&str] = &[
     "urn:mailwoman:calendars",
     "urn:mailwoman:tasks",
     "urn:mailwoman:contacts",
+    "urn:mailwoman:notes",
 ];
 
 /// A `<after>/<before>` RFC3339 window → a `CalendarEvent/query` filter, or `None`
@@ -490,7 +505,8 @@ impl McpEngineBackend {
 }
 
 /// The concrete MCP server type mounted at `/mcp`.
-type Server = McpServer<McpEngineBackend, OAuthAuthorizer<OAuthStoreAdapter, AdminOAuthAudit>>;
+pub(crate) type Server =
+    McpServer<McpEngineBackend, OAuthAuthorizer<OAuthStoreAdapter, AdminOAuthAudit>>;
 
 /// The countersign flag of an API key, read from the `api_keys` row (0007) each
 /// time it is asked for. A revoked key, an unknown prefix and a store error all
@@ -516,25 +532,28 @@ impl CountersignSource for StoreCountersign {
 /// Build the `/mcp` router: the real engine backend + an `OAuthAuthorizer` over the
 /// mounted `AuthServer` + audit sink, with the countersign flag read from the
 /// engine's store on each call.
-pub fn build_mcp_router(
-    engine: Arc<Engine>,
-    auth: Arc<Auth>,
-    audit: Arc<AdminOAuthAudit>,
-) -> axum::Router {
+pub(crate) fn build_tool_server(state: &crate::AppState) -> Option<Server> {
+    let engine = state.engine.clone()?;
+    let auth = state.v6.auth.clone();
+    let audit = AdminOAuthAudit::new(state.v6.admin.clone());
     let countersign = Arc::new(StoreCountersign {
         engine: engine.clone(),
     });
-    let backend = Arc::new(McpEngineBackend::new(engine));
+    let backend = Arc::new(McpEngineBackend::new(engine, state.clone()));
     let authorizer: Arc<OAuthAuthorizer<OAuthStoreAdapter, AdminOAuthAudit>> =
         Arc::new(OAuthAuthorizer::new(auth, audit, countersign));
-    let server: Arc<Server> = Arc::new(McpServer::new(backend, authorizer));
+    Some(McpServer::new(backend, authorizer))
+}
+
+pub(crate) fn build_mcp_router(state: &crate::AppState) -> Option<axum::Router> {
+    let server = Arc::new(build_tool_server(state)?);
     // RFC 8707 (A3 / L6): this endpoint's canonical resource identifier — the
     // audience a bearer token must be bound to. Audience enforcement is now ON BY
     // DEFAULT: a bearer token issued for a different resource is rejected as a
     // wrong-audience token before it can reach a tool. See [`mcp_resource`] for how
     // the resource is resolved (explicit override, else derived from the deployment's
     // configured public origin).
-    mcp_router(server, mcp_resource())
+    Some(mcp_router(server, mcp_resource()))
 }
 
 /// The canonical RFC 8707 resource identifier for the `/mcp` endpoint (L6).

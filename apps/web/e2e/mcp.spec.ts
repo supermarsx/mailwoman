@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 /**
  * V6 live E2E — MCP (plan §3 e13): a real MCP client handshake over the mounted
- * Streamable-HTTP transport → tools/list (the frozen 10 tools) → untrusted
+ * Streamable-HTTP transport → tools/list → untrusted
  * provenance on mail-content tools → mail.send is enumerated but GATED (an
  * unauthenticated tools/call is refused — never a raw transmit).
  *
@@ -16,7 +16,7 @@ async function rpc(request: import('@playwright/test').APIRequestContext, body: 
 }
 
 test.describe('v6 MCP server (live)', () => {
-  test('handshake → tools/list(10) → untrusted provenance → gated send', async ({ request }) => {
+  test('handshake → tools/list → untrusted provenance → gated send', async ({ request }) => {
     const initResp = await rpc(request, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     test.skip(
       initResp.status() === 404,
@@ -33,7 +33,10 @@ test.describe('v6 MCP server (live)', () => {
       params: {},
     })).json();
     const tools = list.result.tools as Array<{ name: string; _meta?: { untrustedOutput?: boolean } }>;
-    expect(tools.length, 'frozen 10-tool set').toBe(10);
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+      'attachments.list', 'templates.list', 'outbox.cancel', 'spam.not_spam',
+      'sent.list', 'trash.restore', 'notifications.list', 'notes.list', 'keys.list',
+    ]));
 
     const names = tools.map((t) => t.name);
     for (const expected of [

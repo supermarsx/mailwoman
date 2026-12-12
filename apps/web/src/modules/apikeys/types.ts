@@ -19,6 +19,7 @@ export interface ApiKeyScope {
   readonly expiresAt: string | null;
   readonly rateLimit: number | null;
   readonly mcpTools: readonly string[];
+  readonly apiTools: readonly string[];
   readonly unattendedSend: boolean;
 }
 
@@ -37,6 +38,7 @@ export function readOnlyScope(accountId: string): ApiKeyScope {
     expiresAt: null,
     rateLimit: null,
     mcpTools: [],
+    apiTools: [],
     unattendedSend: false,
   };
 }
@@ -58,6 +60,7 @@ export interface WireScope {
   expires_at: string | null;
   rate_limit: number | null;
   mcp_tools: string[];
+  api_tools?: string[];
   unattended_send: boolean;
 }
 
@@ -80,6 +83,7 @@ export function scopeToWire(scope: ApiKeyScope): WireScope {
     expires_at: scope.expiresAt,
     rate_limit: scope.rateLimit,
     mcp_tools: [...scope.mcpTools],
+    ...(scope.apiTools.length ? { api_tools: [...scope.apiTools] } : {}),
     unattended_send: scope.unattendedSend,
   };
 }
@@ -103,6 +107,7 @@ export function scopeFromWire(wire: WireScope): ApiKeyScope {
     expiresAt: wire.expires_at,
     rateLimit: wire.rate_limit,
     mcpTools: [...wire.mcp_tools],
+    apiTools: [...(wire.api_tools ?? [])],
     unattendedSend: wire.unattended_send,
   };
 }
@@ -130,25 +135,67 @@ export interface MintedKey {
  * The MCP tool ids grantable per key (SPEC §20.3 / plan §2.4). The checkbox text
  * lives in apikeys.ftl as `apikeys-tool-<id>-label` / `-desc` (dots become dashes).
  */
+export const MCP_TOOL_GROUPS = ["messages", "contacts", "attachments", "templates", "events", "outbox", "spam", "sent", "drafts", "trash", "folders", "notifications", "calendar", "tasks", "notes", "keys"] as const;
+export type McpToolGroup = typeof MCP_TOOL_GROUPS[number];
+
 export interface McpTool {
   readonly id: string;
-  /** Whether granting this tool implies the mail-send path (Outbox-gated). */
-  readonly sends: boolean;
+  readonly group: McpToolGroup;
+  readonly surface: 'mail' | 'pim';
+  readonly verb: 'read' | 'send';
 }
 
-/** The frozen §2.4 MCP tool set; the mail tool descriptions say results are untrusted input. */
 export const MCP_TOOLS: readonly McpTool[] = [
-  { id: 'mail.search', sends: false },
-  { id: 'mail.read', sends: false },
-  { id: 'folders.list', sends: false },
-  { id: 'drafts.create', sends: false },
-  { id: 'mail.send', sends: true },
-  { id: 'calendar.read', sends: false },
-  { id: 'calendar.propose', sends: false },
-  { id: 'tasks.read', sends: false },
-  { id: 'tasks.write', sends: false },
-  { id: 'contacts.read', sends: false },
+  { id: 'mail.search', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.read', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.send', group: 'messages', surface: 'mail', verb: 'send' },
+  { id: 'mail.mark_read', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.flag', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.move', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.archive', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'contacts.read', group: 'contacts', surface: 'pim', verb: 'read' },
+  { id: 'contacts.books', group: 'contacts', surface: 'pim', verb: 'read' },
+  { id: 'contacts.write', group: 'contacts', surface: 'pim', verb: 'send' },
+  { id: 'attachments.list', group: 'attachments', surface: 'mail', verb: 'read' },
+  { id: 'attachments.download', group: 'attachments', surface: 'mail', verb: 'read' },
+  { id: 'templates.list', group: 'templates', surface: 'mail', verb: 'read' },
+  { id: 'calendar.read', group: 'events', surface: 'pim', verb: 'read' },
+  { id: 'calendar.propose', group: 'events', surface: 'pim', verb: 'send' },
+  { id: 'outbox.list', group: 'outbox', surface: 'mail', verb: 'read' },
+  { id: 'outbox.cancel', group: 'outbox', surface: 'mail', verb: 'read' },
+  { id: 'spam.list', group: 'spam', surface: 'mail', verb: 'read' },
+  { id: 'spam.mark', group: 'spam', surface: 'mail', verb: 'read' },
+  { id: 'spam.not_spam', group: 'spam', surface: 'mail', verb: 'read' },
+  { id: 'sent.list', group: 'sent', surface: 'mail', verb: 'read' },
+  { id: 'drafts.create', group: 'drafts', surface: 'mail', verb: 'send' },
+  { id: 'drafts.list', group: 'drafts', surface: 'mail', verb: 'read' },
+  { id: 'drafts.discard', group: 'drafts', surface: 'mail', verb: 'read' },
+  { id: 'trash.list', group: 'trash', surface: 'mail', verb: 'read' },
+  { id: 'trash.move', group: 'trash', surface: 'mail', verb: 'read' },
+  { id: 'trash.restore', group: 'trash', surface: 'mail', verb: 'read' },
+  { id: 'folders.list', group: 'folders', surface: 'mail', verb: 'read' },
+  { id: 'folders.create', group: 'folders', surface: 'mail', verb: 'read' },
+  { id: 'folders.rename', group: 'folders', surface: 'mail', verb: 'read' },
+  { id: 'notifications.list', group: 'notifications', surface: 'mail', verb: 'read' },
+  { id: 'notifications.mark_read', group: 'notifications', surface: 'mail', verb: 'read' },
+  { id: 'calendar.list', group: 'calendar', surface: 'pim', verb: 'read' },
+  { id: 'tasks.read', group: 'tasks', surface: 'pim', verb: 'read' },
+  { id: 'tasks.write', group: 'tasks', surface: 'pim', verb: 'send' },
+  { id: 'notes.list', group: 'notes', surface: 'pim', verb: 'read' },
+  { id: 'notes.write', group: 'notes', surface: 'pim', verb: 'send' },
+  { id: 'keys.list', group: 'keys', surface: 'mail', verb: 'read' },
+  { id: 'keys.public_list', group: 'keys', surface: 'mail', verb: 'read' },
 ];
+
+export function toolScope(ids: readonly string[]): Pick<ApiKeyScope, 'read' | 'send' | 'mail' | 'pim'> {
+  const grants = MCP_TOOLS.filter(tool => ids.includes(tool.id));
+  return {
+    read: grants.some(tool => tool.verb === 'read'),
+    send: grants.some(tool => tool.verb === 'send'),
+    mail: grants.some(tool => tool.surface === 'mail'),
+    pim: grants.some(tool => tool.surface === 'pim'),
+  };
+}
 
 /** The honest `unattended_send` disclosure copy (plan §2.4 / R4 — safety-critical). */
 export const UNATTENDED_SEND_DISCLOSURE =

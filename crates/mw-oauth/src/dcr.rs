@@ -151,6 +151,7 @@ pub fn no_scope() -> Scope {
         expires_at: None,
         rate_limit: None,
         mcp_tools: Vec::new(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }

@@ -1520,20 +1520,15 @@ async fn build_app_inner(
     // **`/mcp` exists in engine mode only, and its absence in proxy mode is
     // deliberate** (t24-e14). This comment used to promise "a no-op mount in proxy
     // mode — tools return an engine error but `tools/list` still works"; the code
-    // never did that, and could not: `build_mcp_router` takes an `Arc<Engine>` and
-    // every one of the frozen ten tools is a call into it, so a proxy-mode mount
+    // never did that, and could not: `build_mcp_router` requires an engine and
+    // the tools call into it, so a proxy-mode mount
     // would have to fabricate an engine. A stub that answers `initialize` and
-    // enumerates ten tools it cannot execute is a worse answer than no endpoint: an
+    // enumerates tools it cannot execute is a worse answer than no endpoint: an
     // MCP client discovers a tool surface, binds to it, and fails at call time. The
     // honest answer to "is MCP available here" is the transport-level 404 an absent
     // route gives — which `static_handler` now actually returns, instead of the SPA
     // shell it used to hand back with a 200 (see [`wants_spa_shell`]).
     // `apps/web/e2e/mcp.spec.ts:21` was already written to skip loudly on that 404.
-    let mcp_router = engine.as_ref().map(|engine| {
-        let audit = stores_v6::AdminOAuthAudit::new(admin.clone());
-        mcp::build_mcp_router(engine.clone(), auth.clone(), audit)
-    });
-
     let v6 = Arc::new(V6State {
         auth,
         admin,
@@ -1655,6 +1650,7 @@ async fn build_app_inner(
     // V8 SSO (t9-e3): the shared one-shot pending-flow store (replay/CSRF binding)
     // plus the provider source (store-built in prod; mock in the unit gate).
     let sso_pending = Arc::new(sso::PendingFlows::new(sso::PENDING_TTL));
+    let mcp_router = mcp::build_mcp_router(&state);
     let app = router(state, mcp_router, v7, sso_source, sso_pending);
     let app = match public_authority {
         Some(authority) => authority.protect(app),

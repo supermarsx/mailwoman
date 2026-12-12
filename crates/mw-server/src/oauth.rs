@@ -733,6 +733,7 @@ fn scope_camel(s: &Scope) -> Value {
         "expiresAt": s.expires_at,
         "rateLimit": s.rate_limit,
         "mcpTools": s.mcp_tools,
+        "apiTools": s.api_tools,
         "unattendedSend": s.unattended_send,
     })
 }

@@ -12,6 +12,8 @@
 //!   * `GET /api/v1/messages?mailbox=&limit=` → `Email/query` + `Email/get`
 //!   * `GET /api/v1/messages/{id}`            → `Email/get`
 //!   * `GET /api/v1/mailboxes`                → `Mailbox/get`
+//!   * `GET /api/v1/tools`                    → granted mailbox operation schemas
+//!   * `POST /api/v1/tools/{name}`            → invoke one explicitly granted operation
 //!
 //! Logging here is opaque-only (method name + counts) — never a subject, address,
 //! or body (§21.1).
@@ -33,7 +35,7 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Router, body::Bytes};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -53,6 +55,72 @@ pub(crate) fn rest_router() -> Router<AppState> {
         .route("/api/v1/messages", get(list_messages))
         .route("/api/v1/messages/{id}", get(get_message))
         .route("/api/v1/mailboxes", get(list_mailboxes))
+        .route("/api/v1/tools", get(list_tools))
+        .route("/api/v1/tools/{name}", post(call_tool))
+}
+
+async fn list_tools(
+    State(state): State<AppState>,
+    Extension(caller): Extension<mw_mcp::AuthorizedCall>,
+) -> Response {
+    if state.engine.is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let tools: Vec<_> = mw_mcp::ALL_TOOLS
+        .into_iter()
+        .filter(|tool| {
+            caller
+                .scope
+                .allows(&tool.required_api_scope(&caller.account_id))
+        })
+        .map(mw_mcp::McpTool::schema)
+        .collect();
+    (
+        [(header::CACHE_CONTROL, "private, no-store")],
+        Json(json!({"accountId":caller.account_id,"tools":tools})),
+    )
+        .into_response()
+}
+
+async fn call_tool(
+    State(state): State<AppState>,
+    Extension(caller): Extension<mw_mcp::AuthorizedCall>,
+    UrlPath(name): UrlPath<String>,
+    Json(args): Json<Value>,
+) -> Response {
+    let (Some(server), Some(tool)) = (
+        crate::mcp::build_tool_server(&state),
+        mw_mcp::McpTool::from_wire(&name),
+    ) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !args.is_object()
+        || args
+            .get("account")
+            .is_some_and(|account| account.as_str() != Some(caller.account_id.as_str()))
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match server.call_api(tool, &caller, &args).await {
+        Ok(result) => {
+            ([(header::CACHE_CONTROL, "private, no-store")], Json(result)).into_response()
+        }
+        Err(error) => {
+            use mw_mcp::McpError::*;
+            let status = match error {
+                ScopeDenied | CountersignRequired => StatusCode::FORBIDDEN,
+                BadArguments(_) | Protocol(_) => StatusCode::BAD_REQUEST,
+                UnknownTool(_) => StatusCode::NOT_FOUND,
+                Engine(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            (
+                status,
+                [(header::CACHE_CONTROL, "private, no-store")],
+                Json(json!({"error":error.to_string()})),
+            )
+                .into_response()
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

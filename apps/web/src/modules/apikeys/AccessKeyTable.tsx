@@ -5,6 +5,7 @@ import { isolate, t } from '../../i18n';
 import { formatDate, formatDateTime, formatNumber, formatTime } from '../../i18n/format.ts';
 import * as table from '../../screens/Settings/managementTable.css.ts';
 import { summarizeScope } from './ScopeBuilder.tsx';
+import { toolMessageId } from './ToolPermissions.tsx';
 import { MCP_TOOLS, type ApiKeyRecord } from './types.ts';
 import * as css from './styles.css.ts';
 import * as access from './accessTable.css.ts';
@@ -21,7 +22,7 @@ function keyStatus(key: ApiKeyRecord, now: number): KeyStatus {
 }
 
 function toolName(id: string): string {
-  return MCP_TOOLS.some(tool => tool.id === id) ? t(`apikeys-tool-${id.replaceAll('.', '-')}-label`) : isolate(id);
+  return MCP_TOOLS.some(tool => tool.id === id) ? t(toolMessageId(id,'label')) : isolate(id);
 }
 
 export function accessKeyName(key: ApiKeyRecord): string {
@@ -55,12 +56,13 @@ export function AccessKeyTable(props: { keys: ApiKeyRecord[]; onRevoke: (key: Ap
   const rows = createMemo(() => props.keys.map(key => {
     const kind: KeyType = key.scope.mcpTools.length ? 'mcp' : 'api';
     const status = keyStatus(key, now());
-    const tools = key.scope.mcpTools.map(toolName);
+    const toolIds = [...key.scope.mcpTools, ...(key.scope.apiTools ?? [])];
+    const tools = toolIds.map(toolName);
     const permissions = summarizeScope({
       ...key.scope, expiresAt: null, mcpTools: [], unattendedSend: false,
     });
     const headline = kind === 'mcp' ? t('apikeys-tool-count', { count: tools.length }) : permissions[0];
-    return { key, kind, status, tools, headline, permissions };
+    return { key, kind, status, tools, toolIds, headline, permissions };
   }).sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')
     || Date.parse(b.key.createdAt) - Date.parse(a.key.createdAt)));
   const counts = createMemo(() => {
@@ -75,7 +77,7 @@ export function AccessKeyTable(props: { keys: ApiKeyRecord[]; onRevoke: (key: Ap
     const needle = query().trim().toLocaleLowerCase();
     return rows().filter(row => (type() === 'all' || row.kind === type())
       && (status() === 'all' || (row.status === 'active') === (status() === 'active'))
-      && [row.key.label, `mwk_${row.key.prefix}`, ...row.tools, ...row.key.scope.mcpTools, ...row.permissions]
+      && [row.key.label, `mwk_${row.key.prefix}`, ...row.tools, ...row.toolIds, ...row.permissions]
         .join(' ').toLocaleLowerCase().includes(needle));
   });
   function clearFilters(): void {

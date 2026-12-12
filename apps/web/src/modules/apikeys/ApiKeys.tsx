@@ -3,7 +3,8 @@ import {t,isolate,loadCatalog} from '../../i18n';
 import {ApiKeyService,type Fetcher} from './service.ts';
 import {ScopeBuilder} from './ScopeBuilder.tsx';
 import {createKeyExpiry,KeyExpiryField} from './KeyExpiryField.tsx';
-import {readOnlyScope,type ApiKeyRecord,type ApiKeyScope,type MintedKey} from './types.ts';
+import {readOnlyScope,toolScope,type ApiKeyRecord,type ApiKeyScope,type MintedKey} from './types.ts';
+import {ToolPermissions} from './ToolPermissions.tsx';
 import {AccessKeyTable,accessKeyName} from './AccessKeyTable.tsx';
 import {McpKeys} from './McpKeys.tsx';
 import {toast} from '../../components/toast/index.ts';
@@ -113,7 +114,14 @@ function ApiKeyEditor(props:{accountId:string;service:ApiKeyService;onCreated:()
     if(expiresAt===undefined)return;
     setBusy(true);
     try {
-      const result = await props.service.create({ label: label().trim(), accountId: props.accountId, scope: { ...scope(), expiresAt } });
+      const current = scope();
+      const apiTools = current.folders.kind==='all' ? current.apiTools : [];
+      const required = toolScope(apiTools);
+      const result = await props.service.create({ label: label().trim(), accountId: props.accountId, scope: {
+        ...current, expiresAt, apiTools,
+        read: current.read || required.read, send: current.send || required.send,
+        mail: current.mail || required.mail, pim: current.pim || required.pim,
+      } });
       if (disposed) return;
       setMinted(result);
       setLabel('');
@@ -135,6 +143,15 @@ function ApiKeyEditor(props:{accountId:string;service:ApiKeyService;onCreated:()
         <label class={css.field}><span class={css.subHeading}>{t('apikeys-label')}</span><input ref={labelInput} class={`${css.input} ${layout.control}`} value={label()} placeholder={t('apikeys-label-placeholder')} aria-label={t('apikeys-label-aria')} onInput={event=>setLabel(event.currentTarget.value)}/></label>
         <KeyExpiryField expiry={expiry}/>
         <ScopeBuilder scope={scope()} onChange={setScope}/>
+        <details class={css.toolGroup}>
+          <summary>{t('apikeys-api-tools')}</summary>
+          <p class={css.meta}>{t('apikeys-api-tools-help')}</p>
+          <fieldset class={layout.fields} disabled={scope().folders.kind!=='all'}>
+            <ToolPermissions mode="api" selected={scope().apiTools} onChange={(id,on)=>setScope(current=>({
+              ...current, apiTools:on?[...current.apiTools,id]:current.apiTools.filter(tool=>tool!==id),
+            }))} />
+          </fieldset>
+        </details>
         <Show when={error()}><p class={css.error} role="alert">{error()}</p></Show>
         <div class={css.row}><button type="submit" class={css.button}><Icon name="key"/>{t('apikeys-create')}</button><button type="button" class={css.ghost} onClick={()=>void guard.leave(async()=>{await props.onBack();})}>{t('common-cancel')}</button></div>
       </fieldset>

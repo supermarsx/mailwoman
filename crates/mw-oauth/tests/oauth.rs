@@ -26,6 +26,7 @@ fn base_scope() -> Scope {
         expires_at: None,
         rate_limit: None,
         mcp_tools: Vec::new(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }
@@ -696,6 +697,7 @@ fn ceiling_scope() -> Scope {
     Scope {
         folders: ScopeSelector::Subset(vec!["inbox".into(), "archive".into()]),
         mcp_tools: vec!["mail.search".into()],
+        api_tools: Vec::new(),
         ..base_scope()
     }
 }
@@ -715,6 +717,7 @@ fn over_broad_scope() -> Scope {
         expires_at: None,
         rate_limit: None,
         mcp_tools: vec!["mail.search".into(), "mail.send".into()],
+        api_tools: Vec::new(),
         unattended_send: true,
     }
 }

@@ -53,6 +53,15 @@ export const grid = style({
   gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
   gap: vars.space[3],
 });
+export const toolGroups = style({
+  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))',
+  alignItems: 'start', gap: vars.space[3],
+});
+export const toolGroup = style({
+  display: 'grid', gap: vars.space[1], minInlineSize: 0, margin: 0,
+  padding: `${vars.space[2]} ${vars.space[3]}`,
+  border: `${vars.border.hair} solid ${vars.color.border}`, borderRadius: vars.radius.md,
+});
 
 export const input = style({
   padding: `${less1(vars.space[2])} ${less1(vars.space[3])}`,

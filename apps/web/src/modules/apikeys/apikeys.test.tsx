@@ -213,6 +213,21 @@ describe('API keys — accessibility (WCAG 2.2 AA)', () => {
 });
 
 describe('scope builder', () => {
+  it('shows the categorized API tools and keeps API grants separate from MCP grants', async () => {
+    const fetcher = vi.fn(async (_input: string, init?: RequestInit) => init?.method === 'POST'
+      ? okJson({ displayToken: 'mwk_x.y', record: null }) : okJson([]));
+    render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    fireEvent.input(screen.getByLabelText('Key label'), { target: { value: 'Notes integration' } });
+    const disclosure = screen.getByText('API tool permissions', { selector:'summary' });
+    disclosure.closest('details')!.open = true;
+    const group = screen.getByRole('group', {name:'Notes'});
+    fireEvent.click(within(group).getByRole('checkbox', {name:'Save note'}));
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    await screen.findByTestId('minted-key');
+    const scope = JSON.parse(String(fetcher.mock.calls.find(([,init])=>init?.method==='POST')?.[1]?.body)).scope;
+    expect(scope).toMatchObject({ api_tools:['notes.write'], mcp_tools:[], pim:true, send:true });
+  });
   it('toggles capabilities and surfaces into the request scope', async () => {
     const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
       if (input === '/api/keys' && init?.method === 'POST') {
@@ -241,14 +256,15 @@ describe('scope builder', () => {
 describe('MCP keys — per-tool grants + unattended-send disclosure', () => {
   it('granting mail.send implies the send verb and reveals the unattended-send disclosure', () => {
     const base = { ...readOnlyScope('a'), mcpTools: [] as string[] };
-    const withSend = withTool(base, 'mail.send', true, true);
+    const withSend = withTool(base, 'mail.send', true);
     expect(withSend.mcpTools).toContain('mail.send');
     expect(withSend.send).toBe(true);
     // Removing the tool drops the unattended flag.
     const withUnattended = { ...withSend, unattendedSend: true };
-    const removed = withTool(withUnattended, 'mail.send', false, true);
+    const removed = withTool(withUnattended, 'mail.send', false);
     expect(removed.mcpTools).not.toContain('mail.send');
     expect(removed.unattendedSend).toBe(false);
+    expect(removed.send).toBe(false);
   });
 
   it('shows the unattended-send disclosure only after mail.send is granted', async () => {
@@ -276,7 +292,7 @@ it('keeps creation on its own page and warns before discarding an unfinished key
   render(()=><ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]}/>);
   expect(screen.queryByLabelText('Key label')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Create API key'}));
-  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('searchbox',{name:'Search keys'})).not.toBeInTheDocument();
   fireEvent.input(screen.getByLabelText('Key label'),{target:{value:'Unfinished integration'}});
   fireEvent.click(screen.getByRole('button',{name:'Back'}));
   expect(screen.getByRole('alertdialog')).toBeVisible();

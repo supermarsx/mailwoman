@@ -33,6 +33,24 @@ impl<B: McpBackend, A: Authorizer> McpServer<B, A> {
         }
     }
 
+    /// Execute an operation for a caller already verified by the HTTP API guard.
+    pub async fn call_api(
+        &self,
+        tool: McpTool,
+        caller: &AuthorizedCall,
+        args: &Value,
+    ) -> Result<Value, McpError> {
+        if !caller
+            .scope
+            .allows(&tool.required_api_scope(&caller.account_id))
+        {
+            return Err(McpError::ScopeDenied);
+        }
+        let mut caller = caller.clone();
+        caller.scope.unattended_send = false;
+        self.invoke(tool, &caller, args).await
+    }
+
     /// Dispatch one JSON-RPC request. Returns `Some(response_value)` for requests
     /// (those with an `id`) and `None` for notifications.
     pub async fn handle_rpc(&self, cred: &Credential<'_>, req: Value) -> Option<Value> {
@@ -195,6 +213,18 @@ impl<B: McpBackend, A: Authorizer> McpServer<B, A> {
                 let contacts = self.backend.contacts_read(account).await.map_err(engine)?;
                 Ok(json!({ "contacts": wrap_all("contact", contacts) }))
             }
+            McpTool::Workspace(tool) => {
+                tool.validate(args)?;
+                let result = self
+                    .backend
+                    .workspace_tool(account, tool, args)
+                    .await
+                    .map_err(engine)?;
+                Ok(match tool.content_source() {
+                    Some(source) => untrusted_envelope(source, result),
+                    None => result,
+                })
+            }
         }
     }
 
@@ -231,17 +261,7 @@ impl<B: McpBackend, A: Authorizer> McpServer<B, A> {
 
 /// Build the `tools/list` result from the frozen tool set.
 fn tools_list() -> Value {
-    let tools: Vec<Value> = ALL_TOOLS
-        .into_iter()
-        .map(|t| {
-            json!({
-                "name": t.wire_name(),
-                "description": t.description(),
-                "inputSchema": t.input_schema(),
-                "_meta": { "untrustedOutput": t.content_source().is_some() },
-            })
-        })
-        .collect();
+    let tools: Vec<Value> = ALL_TOOLS.into_iter().map(McpTool::schema).collect();
     json!({ "tools": tools })
 }
 

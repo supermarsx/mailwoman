@@ -134,4 +134,13 @@ pub trait McpBackend: Send + Sync {
     ) -> Result<String, BackendError>;
 
     async fn contacts_read(&self, account: &str) -> Result<Vec<serde_json::Value>, BackendError>;
+
+    async fn workspace_tool(
+        &self,
+        _account: &str,
+        _tool: crate::WorkspaceTool,
+        _arguments: &serde_json::Value,
+    ) -> Result<serde_json::Value, BackendError> {
+        Err(BackendError::new("workspace tool unavailable on this backend"))
+    }
 }

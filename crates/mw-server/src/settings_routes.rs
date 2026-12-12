@@ -1453,7 +1453,7 @@ fn user_def(key: &str) -> Result<&'static SettingDef, Response> {
     }
 }
 
-async fn user_entry(
+pub(crate) async fn user_entry(
     state: &AppState,
     subject: &UserSubject,
     key: &str,

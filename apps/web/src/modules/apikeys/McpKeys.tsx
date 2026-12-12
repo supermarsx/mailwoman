@@ -5,21 +5,18 @@
 // off → sends land in the Outbox for in-app confirmation; on → requires an admin
 // countersign, see §2.4 / R4).
 
-import { createSignal, For, Show, onCleanup, onMount, type JSX } from 'solid-js';
+import { createSignal, Show, onCleanup, onMount, type JSX } from 'solid-js';
 import { t, loadCatalog } from '../../i18n';
 import { ApiKeyService, type Fetcher } from './service.ts';
 import { createKeyExpiry, KeyExpiryField } from './KeyExpiryField.tsx';
-import { MCP_TOOLS, readOnlyScope, type ApiKeyScope, type MintedKey } from './types.ts';
+import { readOnlyScope, toolScope, type ApiKeyScope, type MintedKey } from './types.ts';
 import { toast } from '../../components/toast/index.ts';
 import { Icon } from '../../components/Icon.tsx';
+import { ToolPermissions } from './ToolPermissions.tsx';
 import { useEditorGuard } from '../../screens/Settings/entityEditor.tsx';
 import * as linked from '../../screens/Settings/linkedAccounts.css.ts';
 import * as layout from '../../screens/Settings/editor.css.ts';
 import * as css from './styles.css.ts';
-
-/** Fluent message id for an MCP tool's `field` (`label`/`desc`); ids use `-`. */
-const toolMessageId = (toolId: string, field: 'label' | 'desc'): string =>
-  `apikeys-tool-${toolId.replace(/\./g, '-')}-${field}`;
 
 export interface McpKeysProps {
   accountId: string;
@@ -29,15 +26,13 @@ export interface McpKeysProps {
   onBack?: () => Promise<unknown>;
 }
 
-function withTool(scope: ApiKeyScope, toolId: string, on: boolean, sends: boolean): ApiKeyScope {
+function withTool(scope: ApiKeyScope, toolId: string, on: boolean): ApiKeyScope {
   const set = new Set(scope.mcpTools);
   if (on) set.add(toolId);
   else set.delete(toolId);
   const mcpTools = [...set];
-  // Enabling the send tool grants the `send` verb; removing it drops unattended send.
-  const send = sends ? on || scope.send : scope.send;
   const unattendedSend = mcpTools.includes('mail.send') ? scope.unattendedSend : false;
-  return { ...scope, mcpTools, send, unattendedSend };
+  return { ...scope, ...toolScope(mcpTools), mcpTools, unattendedSend };
 }
 
 export function McpKeys(props: McpKeysProps): JSX.Element {
@@ -62,7 +57,7 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
     }
   }
 
-  const initial = readOnlyScope(props.accountId);
+  const initial = { ...readOnlyScope(props.accountId), read: false, mail: false };
   const [scope, setScope] = createSignal<ApiKeyScope>(initial);
   const [minted, setMinted] = createSignal<MintedKey | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -133,22 +128,7 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
 
             <div class={css.field}>
               <span class={css.subHeading}>{t('apikeys-tools')}</span>
-              <div class={css.grid} role="group" aria-label={t('apikeys-tools-group')}>
-                <For each={MCP_TOOLS}>
-                  {(tool) => (
-                    <label class={css.check} title={t(toolMessageId(tool.id, 'desc'))}>
-                      <input
-                        class={css.checkbox}
-                        type="checkbox"
-                        checked={scope().mcpTools.includes(tool.id)}
-                        onChange={(e) => setScope(withTool(scope(), tool.id, e.currentTarget.checked, tool.sends))}
-                      />
-                      {t(toolMessageId(tool.id, 'label'))}
-                      {tool.sends ? ` ${t('apikeys-outbox-suffix')}` : ''}
-                    </label>
-                  )}
-                </For>
-              </div>
+              <ToolPermissions mode="mcp" selected={scope().mcpTools} onChange={(id,on)=>setScope(withTool(scope(),id,on))} />
             </div>
 
             <Show when={sendGranted()}>

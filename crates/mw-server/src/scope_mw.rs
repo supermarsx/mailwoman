@@ -183,7 +183,13 @@ pub(crate) async fn rest_scope_guard(
     next: Next,
 ) -> Response {
     let headers = req.headers().clone();
+    let path = req.uri().path().to_string();
+    let api_tool_name = path.strip_prefix("/api/v1/tools/");
+    let api_tools = path == "/api/v1/tools" || api_tool_name.is_some();
     let Some(key) = extract_api_key(&headers) else {
+        if api_tools {
+            return scope_error_response(&OAuthError::InvalidGrant);
+        }
         // No scoped key → the browser cookie / native bearer path, unchanged.
         req.extensions_mut().insert(RestSessionSource::Cookie);
         req.extensions_mut().insert(RestFolders(None));
@@ -191,7 +197,6 @@ pub(crate) async fn rest_scope_guard(
     };
 
     let method = req.method().clone();
-    let path = req.uri().path().to_string();
     let folder = named_folder(&path, req.uri().query());
     let source_ip = client_ip(&headers, req.extensions());
 
@@ -214,7 +219,20 @@ pub(crate) async fn rest_scope_guard(
         // Key-only: the key IS the account authority — impose no account constraint.
         None => ScopeSelector::Subset(vec![]),
     };
-    let required = rest_required_scope(&method, &path, required_accounts, folder.as_deref());
+    let required = if let Some(name) = api_tool_name {
+        let Some(tool) = mw_mcp::McpTool::from_wire(name) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let mut scope = tool.required_api_scope("");
+        scope.accounts = required_accounts;
+        scope
+    } else if api_tools {
+        let mut scope = nothing_required();
+        scope.accounts = required_accounts;
+        scope
+    } else {
+        rest_required_scope(&method, &path, required_accounts, folder.as_deref())
+    };
 
     let audit = AdminOAuthAudit::new(state.v6.admin.clone());
     let ctx = RequestContext {
@@ -225,7 +243,7 @@ pub(crate) async fn rest_scope_guard(
     // A request naming its folder is checked against the grant here. One naming
     // none (a list across folders, a read by id) passes the other checks and the
     // handler restricts what it returns to the granted folders (`RestFolders`).
-    let checked = if folder.is_some() {
+    let checked = if folder.is_some() || api_tool_name.is_some() {
         state
             .v6
             .auth
@@ -249,6 +267,24 @@ pub(crate) async fn rest_scope_guard(
             {
                 return resp;
             }
+            if !api_tools && !legacy_rest_granted(&granted.scope, &path) {
+                return scope_error_response(&OAuthError::InvalidScope);
+            }
+            if api_tools {
+                let Some((prefix, _)) = key
+                    .token
+                    .strip_prefix("mwk_")
+                    .and_then(|token| token.split_once('.'))
+                else {
+                    return scope_error_response(&OAuthError::InvalidGrant);
+                };
+                req.extensions_mut().insert(mw_mcp::AuthorizedCall {
+                    account_id: granted.account_id.clone(),
+                    scope: granted.scope.clone(),
+                    admin_countersigned: false,
+                    caller: mw_mcp::Caller::api_key(prefix),
+                });
+            }
             req.extensions_mut()
                 .insert(RestFolders::from_grant(&granted.scope.folders));
             let source = if cookie_account.is_some() {
@@ -263,6 +299,22 @@ pub(crate) async fn rest_scope_guard(
         }
         Err(e) => scope_error_response(&e),
     }
+}
+
+fn legacy_rest_granted(scope: &Scope, path: &str) -> bool {
+    if scope.api_tools.is_empty() && scope.mcp_tools.is_empty() {
+        return true;
+    }
+    let tool = if path == "/api/v1/messages" {
+        "mail.search"
+    } else if path.starts_with("/api/v1/messages/") {
+        "mail.read"
+    } else if path == "/api/v1/mailboxes" {
+        "folders.list"
+    } else {
+        return false;
+    };
+    scope.api_tools.iter().any(|grant| grant == tool)
 }
 
 /// `/mcp` guard: enforce IP-allowlist + per-key rate-limit + expiry for a presented
@@ -436,6 +488,7 @@ fn rest_required_scope(
         expires_at: None,
         rate_limit: None,
         mcp_tools: Vec::new(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }
@@ -456,6 +509,7 @@ fn nothing_required() -> Scope {
         expires_at: None,
         rate_limit: None,
         mcp_tools: Vec::new(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }

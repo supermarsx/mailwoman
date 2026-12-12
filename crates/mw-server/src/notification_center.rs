@@ -124,16 +124,22 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
         Ok(owner) => owner,
         Err(response) => return response,
     };
-    let rows = match state.store.personal_records(&owner, &prefix(&owner)).await {
-        Ok(rows) => rows,
-        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-    };
+    match list_for_owner(&state.store, &owner).await {
+        Ok(notices) => private(Json(json!({"notices":notices}))),
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+pub(crate) async fn list_for_owner(
+    store: &mw_store::Store,
+    owner: &str,
+) -> Result<Vec<Notice>, mw_store::StoreError> {
+    let rows = store.personal_records(owner, &prefix(owner)).await?;
     let mut notices: Vec<Notice> = rows
         .into_iter()
         .filter_map(|(_, value)| serde_json::from_str(&value).ok())
         .collect();
     notices.sort_by(|a, b| b.ts.cmp(&a.ts).then_with(|| b.id.cmp(&a.id)));
-    private(Json(json!({"notices":notices})))
+    Ok(notices)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,6 +149,26 @@ struct Change {
 }
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+}
+pub(crate) async fn read_for_owner(
+    store: &mw_store::Store,
+    owner: &str,
+    id: &str,
+) -> Result<Notice, mw_store::StoreError> {
+    if !valid_id(id) {
+        return Err(mw_store::StoreError::NotFound);
+    }
+    let value = store
+        .personal_record(owner, &key(owner, id))
+        .await?
+        .ok_or(mw_store::StoreError::NotFound)?;
+    let mut notice: Notice = serde_json::from_str(&value)
+        .map_err(|error| mw_store::StoreError::Corrupt(error.to_string()))?;
+    if !notice.read {
+        notice.read = true;
+        save(store, owner, &notice).await?;
+    }
+    Ok(notice)
 }
 async fn change(
     State(state): State<AppState>,
@@ -160,6 +186,13 @@ async fn change(
         )
     {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    if change.action == "read" {
+        return match read_for_owner(&state.store, &owner, &change.id).await {
+            Ok(notice) => private(Json(json!({"notice": notice}))),
+            Err(mw_store::StoreError::NotFound) => StatusCode::NOT_FOUND.into_response(),
+            Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        };
     }
     let raw = match state
         .store
@@ -193,7 +226,6 @@ async fn change(
             notice.read = true;
         }
         "restore" => notice.state = "active".into(),
-        "read" => notice.read = true,
         _ => {}
     }
     match save(&state.store, &owner, &notice).await {

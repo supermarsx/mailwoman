@@ -39,6 +39,7 @@ fn full_scope() -> Scope {
             .iter()
             .map(|t| t.wire_name().to_string())
             .collect(),
+        api_tools: Vec::new(),
         unattended_send: false,
     }
 }
@@ -57,7 +58,81 @@ fn send_scope(unattended: bool) -> Scope {
         expires_at: None,
         rate_limit: None,
         mcp_tools: vec!["mail.send".to_string()],
+        api_tools: Vec::new(),
         unattended_send: unattended,
+    }
+}
+
+#[test]
+fn http_and_mcp_tool_grants_are_independent() {
+    let tool = mw_mcp::McpTool::from_wire("spam.not_spam").unwrap();
+    let mcp = tool.required_scope("mailbox");
+    let api = tool.required_api_scope("mailbox");
+    assert!(mcp.allows(&mcp));
+    assert!(api.allows(&api));
+    assert!(!mcp.allows(&api));
+    assert!(!api.allows(&mcp));
+    assert!(mcp.intersect(&api).mcp_tools.is_empty());
+    assert!(api.intersect(&mcp).api_tools.is_empty());
+}
+
+#[tokio::test]
+async fn http_send_requires_the_api_grant_and_queues_a_held_submission() {
+    let backend = Arc::new(MockBackend::default());
+    let tool = mw_mcp::McpTool::MailSend;
+    let server = server_with(
+        backend.clone(),
+        MockAuthorizer::new("mailbox", send_scope(true)),
+    );
+    let mut caller = mw_mcp::AuthorizedCall {
+        account_id: "mailbox".into(),
+        scope: tool.required_scope("mailbox"),
+        admin_countersigned: true,
+        caller: mw_mcp::Caller::api_key("example"),
+    };
+    let args = json!({"to":["recipient@example.org"]});
+    assert!(matches!(
+        server.call_api(tool, &caller, &args).await,
+        Err(mw_mcp::McpError::ScopeDenied)
+    ));
+    caller.scope = tool.required_api_scope("mailbox");
+    caller.scope.unattended_send = true;
+    let result = server.call_api(tool, &caller, &args).await.unwrap();
+    assert_eq!(result["queued"], true);
+    assert_eq!(result["sent"], false);
+}
+
+#[test]
+fn the_permission_editor_and_server_offer_the_same_tools() {
+    let editor = include_str!("../../../apps/web/src/modules/apikeys/types.ts");
+    let rows: Vec<_> = editor
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("{ id: '"))
+        .collect();
+    assert_eq!(rows.len(), mw_mcp::ALL_TOOLS.len());
+    for tool in mw_mcp::ALL_TOOLS {
+        let scope = tool.required_scope("mailbox");
+        let row = format!("{}',", tool.wire_name());
+        let row = rows
+            .iter()
+            .find(|line| line.starts_with(&row))
+            .expect(tool.wire_name());
+        assert!(
+            row.contains(if scope.pim {
+                "surface: 'pim'"
+            } else {
+                "surface: 'mail'"
+            }),
+            "{row}"
+        );
+        assert!(
+            row.contains(if scope.send {
+                "verb: 'send'"
+            } else {
+                "verb: 'read'"
+            }),
+            "{row}"
+        );
     }
 }
 
@@ -121,7 +196,7 @@ async fn handshake_lists_tools_and_searches() {
         .await
         .expect("response");
     let tools = list["result"]["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), mw_mcp::ALL_TOOLS.len());
     let search = tools
         .iter()
         .find(|t| t["name"] == "mail.search")
