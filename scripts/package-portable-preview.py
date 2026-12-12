@@ -1,5 +1,6 @@
 """Assemble unsigned portable previews and launch the staged server on loopback."""
 import hashlib
+from html.parser import HTMLParser
 import os
 import secrets
 import ssl
@@ -13,6 +14,7 @@ import tempfile
 import time
 import tomllib
 import urllib.request
+from urllib.parse import urlsplit
 
 target = sys.argv[1]
 windows = sys.platform == "win32"
@@ -37,6 +39,7 @@ def archive(kind, files, web=False):
                 "apps/web/dist", root / "web",
                 ignore=shutil.ignore_patterns("*.map", "*.map.br", "*.map.gz"),
             )
+            check_web_assets(root / "web")
             smoke(root)
         else:
             subprocess.run([root / ("mailwoman-admin" + exe), "--help"], check=True, timeout=30)
@@ -46,6 +49,37 @@ def archive(kind, files, web=False):
         with path.open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n", encoding="ascii")
+
+
+class ModuleEntrypoints(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.html = False
+        self.modules = []
+
+    def handle_starttag(self, tag, attrs):
+        self.html |= tag == "html"
+        attributes = dict(attrs)
+        if tag == "script" and attributes.get("type") == "module" and attributes.get("src"):
+            self.modules.append(attributes["src"])
+
+
+def check_web_assets(web):
+    # Check the shipped frontend offline: the anonymous HTML route is intentionally
+    # unavailable to automated clients under the server's default policy.
+    entrypoints = ModuleEntrypoints()
+    entrypoints.feed((web / "index.html").read_text(encoding="utf-8"))
+    entrypoints.close()
+    if not entrypoints.html or not entrypoints.modules:
+        raise RuntimeError("portable web frontend has no HTML/module entry point")
+    if not (web / "sw.js").stat().st_size:
+        raise RuntimeError("portable web frontend has an empty service worker")
+    for src in entrypoints.modules:
+        url = urlsplit(src)
+        module = (web / url.path.lstrip("/")).resolve()
+        if (url.scheme or url.netloc or not module.is_relative_to(web.resolve())
+                or not module.is_file() or not module.stat().st_size):
+            raise RuntimeError(f"portable web frontend is missing a local module: {src}")
 
 
 def smoke(root):
@@ -90,9 +124,6 @@ def smoke(root):
                     time.sleep(1)
                 else:
                     raise RuntimeError("portable server did not become healthy")
-                with urllib.request.urlopen(base + "/", timeout=5, context=trust) as res:
-                    if res.status != 200 or b"<html" not in res.read(262144).lower():
-                        raise RuntimeError("portable server did not serve its web frontend")
                 cmd = [
                     root / ("mailwoman-admin" + exe), "--admin-url", base + "/portable-ops",
                     "--username", "portable-test", "--ca-certificate", ca,
