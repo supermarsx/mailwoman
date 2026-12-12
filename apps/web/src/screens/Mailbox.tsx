@@ -26,7 +26,7 @@ import {pendingCompose,takePendingCompose} from '../state/pendingCompose.ts';
 import {requestModuleAction,type ModuleAction} from '../state/moduleActions.ts';
 import {CommandRibbonContext,CommandRibbonScope,createCommandRibbon} from '../components/CommandRibbonContext.tsx';
 import {createContextMenu} from '../components/ContextMenu.tsx';
-import {workspaceCloseAction} from '../components/workspaceCloseActions.ts';
+import {workspaceCloseAction,workspaceCloseTargets} from '../components/workspaceCloseActions.ts';
 import {createEntityContextMenu} from '../components/entityContextMenu.ts';
 import {attachmentDecision,attachmentPolicyUrl,loadAttachmentPolicy} from '../api/attachmentPolicy.ts';
 import {settingsRequest} from '../state/settingsRequest.ts';
@@ -1485,7 +1485,22 @@ export function MailboxScreen(): JSX.Element {
     if (!ids.length) return false;
     void action(ids); return true;
   }
+  function closeByShortcut(kind: 'current' | 'others' | 'all', event: KeyboardEvent): boolean {
+    if (event.repeat || dirtyClose()) return false;
+    const targets = workspaceCloseTargets(subTabs.tabs(), subTabs.activeId(), id => id !== 'mail');
+    if (kind === 'current') {
+      if (!targets.current) return false;
+      void closePane(targets.current);
+    } else {
+      if (!targets[kind].length) return false;
+      void closePanes(targets[kind]);
+    }
+    return true;
+  }
   useActions({
+    closeTab: event => closeByShortcut('current', event),
+    closeOtherTabs: event => closeByShortcut('others', event),
+    closeAllTabs: event => closeByShortcut('all', event),
     settings: () => { openSettings(); return true; },
     refresh: () => { if (surface() !== 'mail') return false; if(activePane()?.kind==='attachments')requestModuleAction('attachments','refresh');else if(activePane()?.kind==='folder')activePane()?.refresh?.();else void app.refreshCurrentMailbox({upstream:true}); return true; },
     trash: () => shortcutMailAction(ids => app.trashMessage(ids)),

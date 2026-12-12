@@ -3234,6 +3234,30 @@ pub static REGISTRY: &[SettingDef] = &[
         "keyboard binding for openInTab"
     ),
     def!(
+        "shortcuts.closeTab",
+        text(Text::Plain, 64),
+        "\"inherit\"",
+        GDU,
+        "shortcuts",
+        "keyboard binding for closing the current workspace tab"
+    ),
+    def!(
+        "shortcuts.closeOtherTabs",
+        text(Text::Plain, 64),
+        "\"inherit\"",
+        GDU,
+        "shortcuts",
+        "keyboard binding for closing other workspace tabs"
+    ),
+    def!(
+        "shortcuts.closeAllTabs",
+        text(Text::Plain, 64),
+        "\"inherit\"",
+        GDU,
+        "shortcuts",
+        "keyboard binding for closing all workspace tabs"
+    ),
+    def!(
         "mail.quoteStyle",
         Kind::Enum(&["classic", "outlook", "gmail", "apple-mail", "thunderbird"]),
         "\"classic\"",

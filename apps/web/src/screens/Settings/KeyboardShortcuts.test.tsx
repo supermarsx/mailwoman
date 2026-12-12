@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { KeyboardShortcuts } from './KeyboardShortcuts.tsx';
 import { createSettingsNavigation } from './navigation.tsx';
 import type { SettingsMap } from '../../api/settings.ts';
@@ -23,6 +23,19 @@ it('opens a dedicated editor and saves through the account settings authority',a
   fireEvent.click(screen.getByRole('button',{name:'Save shortcut'}));
   await waitFor(()=>expect(data.save).toHaveBeenCalledWith('shortcuts.compose','Ctrl+Shift+K'));
   await waitFor(()=>expect(screen.getByRole('table')).toBeVisible());
+});
+it('shows the preset keys for the tab-closing shortcuts and supports customizing them',async()=>{
+  data.values['shortcuts.closeTab']={value:'inherit',source:'user',locked:false};
+  const navigation=createSettingsNavigation({section:'shortcuts'});
+  render(()=><KeyboardShortcuts navigation={navigation}/>);
+  for(const [name,key] of [['current','F7'],['other','F8'],['all','F9']]){
+    const row=screen.getByRole('row',{name:new RegExp(`Close ${name} workspace tab`)});
+    expect(within(row).getByText(`Ctrl+Shift+${key}`)).toBeVisible();
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Edit Close current workspace tab shortcut'}));
+  fireEvent.input(await screen.findByLabelText('Binding'),{target:{value:'Alt+Shift+F7'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save shortcut'}));
+  await waitFor(()=>expect(data.save).toHaveBeenCalledWith('shortcuts.closeTab','Alt+Shift+F7'));
 });
 it('refuses a conflict with an inherited action and respects admin locks',async()=>{
   const navigation=createSettingsNavigation({section:'shortcuts',editor:{kind:'edit',id:'compose'}});

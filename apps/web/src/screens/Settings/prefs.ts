@@ -117,6 +117,12 @@ export function savePrefs(prefs: SettingsPrefs): void {
  * Key syntax: a single key (`e`, `/`, `Backspace`), `↑`/`↓` for the arrow keys,
  * and `Ctrl+` for the platform modifier (Ctrl, or Cmd on a Mac).
  */
+const WORKSPACE_CLOSE_BINDINGS = [
+  { action: 'closeTab', keys: 'Ctrl+Shift+F7' },
+  { action: 'closeOtherTabs', keys: 'Ctrl+Shift+F8' },
+  { action: 'closeAllTabs', keys: 'Ctrl+Shift+F9' },
+];
+
 export const PRESET_BINDINGS: Record<KeyboardPreset, ReadonlyArray<{ action: string; keys: string }>> = {
   default: [
     { action: 'trash', keys: 'Delete' },
@@ -132,6 +138,7 @@ export const PRESET_BINDINGS: Record<KeyboardPreset, ReadonlyArray<{ action: str
     { action: 'zoomReset', keys: 'Ctrl+0' },
     { action: 'renameFolder', keys: 'F2' },
     { action: 'openInTab', keys: 'Shift+Enter' },
+    ...WORKSPACE_CLOSE_BINDINGS,
   ],
   gmail: [
     { action: 'trash', keys: 'Delete' },
@@ -147,6 +154,7 @@ export const PRESET_BINDINGS: Record<KeyboardPreset, ReadonlyArray<{ action: str
     { action: 'zoomReset', keys: 'Ctrl+0' },
     { action: 'renameFolder', keys: 'F2' },
     { action: 'openInTab', keys: 'Shift+Enter' },
+    ...WORKSPACE_CLOSE_BINDINGS,
   ],
   outlook: [
     { action: 'trash', keys: 'Delete' },
@@ -162,6 +170,7 @@ export const PRESET_BINDINGS: Record<KeyboardPreset, ReadonlyArray<{ action: str
     { action: 'zoomReset', keys: 'Ctrl+0' },
     { action: 'renameFolder', keys: 'F2' },
     { action: 'openInTab', keys: 'Shift+Enter' },
+    ...WORKSPACE_CLOSE_BINDINGS,
   ],
   vim: [
     { action: 'trash', keys: 'Delete' },
@@ -177,6 +186,7 @@ export const PRESET_BINDINGS: Record<KeyboardPreset, ReadonlyArray<{ action: str
     { action: 'zoomReset', keys: 'Ctrl+0' },
     { action: 'renameFolder', keys: 'F2' },
     { action: 'openInTab', keys: 'Shift+Enter' },
+    ...WORKSPACE_CLOSE_BINDINGS,
   ],
   off: [],
 };

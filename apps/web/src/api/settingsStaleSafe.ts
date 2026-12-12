@@ -24,7 +24,7 @@ const GROUPS: Readonly<Record<string, string>> = {
   'mail.messageListColumnWidth.': 'importance received sender sent size subject to',
   'reader.': 'actionStyle attachmentActionStyle attachmentsAtEnd attachmentsCollapsed attachmentsDensity autoHideHeader colorMode contentWidth fontSize lineHeight loading loadingDelayMs scrollHideAttachments scrollHideHeader scrollHideLinkedFiles scrollHideRemoteImages zoom',
   'reader.actions.': 'archive block-sender colors conversation create-filter create-task delete delete-sender edit-draft export finish-followup flag focus-focused focus-other forward headers links move not-spam open-draft pin print properties read reply reply-all save-contacts save-sender search security smart-archive spam sweep view-draft view-source zoom',
-  'shortcuts.': 'activationToast archive compose enabled forward markRead markUnread next openInTab previous refresh reply replyAll search settings spam trash zoomIn zoomOut zoomReset',
+  'shortcuts.': 'activationToast archive closeAllTabs closeOtherTabs closeTab compose enabled forward markRead markUnread next openInTab previous refresh reply replyAll search settings spam trash zoomIn zoomOut zoomReset',
   'views.': 'assistant.name assistant.visibility attachments.name attachments.visibility calendar.name calendar.visibility contacts.name contacts.visibility keys.name keys.visibility notes.name notes.visibility notifications.name notifications.visibility outbox.name outbox.visibility tasks.name tasks.visibility templates.name templates.visibility',
 };
 

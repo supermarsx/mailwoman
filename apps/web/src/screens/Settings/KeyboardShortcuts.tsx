@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show, type JSX } from 'sol
 import { settings } from '../../api/settings.ts';
 import { bindingsFor } from '../../keymap/dispatcher.ts';
 import { resolveCustomBindings, SHORTCUT_ACTIONS, validBinding, type ShortcutAction } from '../../keymap/custom.ts';
-import { loadPrefs } from './prefs.ts';
+import { loadPrefs, PRESET_BINDINGS } from './prefs.ts';
 import { useSetting } from './useSetting.ts';
 import { LockNote } from './LockNote.tsx';
 import { useLeaveConfirm } from '../../components/confirm.tsx';
@@ -53,7 +53,11 @@ export function KeyboardShortcuts(props: { navigation: SettingsNavigation }): JS
   const [query, setQuery] = createSignal('');
   const shown = () => { const words = query().trim().toLocaleLowerCase().split(/\s+/).filter(Boolean); return SHORTCUT_ACTIONS.filter(id => { const text = `${t(`settings-kbd-action-${id}`)} ${String(binding(id))} ${id}`.toLocaleLowerCase(); return words.every(word => text.includes(word)); }); };
   const resolved = () => resolveCustomBindings(bindingsFor(loadPrefs().keyboardPreset), settings());
-  const binding = (id: ShortcutAction) => settings()[`shortcuts.${id}`]?.value ?? 'inherit';
+  const binding = (id: ShortcutAction) => {
+    const value = settings()[`shortcuts.${id}`]?.value ?? 'inherit';
+    if (value !== 'inherit') return value;
+    return PRESET_BINDINGS[loadPrefs().keyboardPreset].filter(entry => entry.action === id).map(entry => entry.keys).join(' / ') || value;
+  };
   return <Show when={action()} keyed fallback={<SettingsCard id="shortcuts-card-table" wide title={t('settings-kbd-title')} description={t('settings-shortcuts-help')}>
     <ControlRow controlId="shortcuts-enabled" label={t('settings-shortcuts-enabled')} note={<><LockNote locked={enabled.locked()}/>
     <Show when={enabled.error()}><p role="alert">{enabled.error()}</p></Show></>}>{() =>

@@ -1014,6 +1014,29 @@ describe('retained mailbox workspace',()=>{
     fireEvent.click(screen.getByRole('menuitem',{name:'Close all tabs'}));
     await waitFor(()=>expect(realtime.subTabs.tabs().map(tab=>tab.title)).toEqual(['Mail','Contacts']));
   });
+  it('closes current, other and all workspace tabs by shortcut and preserves pinned tabs during bulk close',async()=>{
+    const {app,realtime}=mount();
+    await app.login({username:'me@example.org',password:'p'});
+    const open=async(name:string)=>{
+      fireEvent.click(screen.getByRole('button',{name}));
+      return screen.findByRole('tab',{name});
+    };
+    const titles=()=>realtime.subTabs.tabs().map(tab=>tab.title);
+    const shortcut=(tab:HTMLElement,key:string,repeat=false)=>fireEvent.keyDown(tab,{key,ctrlKey:true,shiftKey:true,repeat});
+    await open('Contacts');
+    realtime.subTabs.togglePin(realtime.subTabs.activeId()!);
+    const tasks=await open('Tasks');
+    shortcut(tasks,'F7',true);
+    expect(titles()).toContain('Tasks');
+    shortcut(tasks,'F7');
+    await waitFor(()=>expect(titles()).toEqual(['Mail','Contacts']));
+    await open('Notes');
+    const current=await open('Tasks');
+    shortcut(current,'F8');
+    await waitFor(()=>expect(titles()).toEqual(['Mail','Contacts','Tasks']));
+    shortcut(current,'F9');
+    await waitFor(()=>expect(titles()).toEqual(['Mail','Contacts']));
+  });
   it('a bulk close lists the composers that would lose their message in one dialog: keep, then discard (t50)',async()=>{
     // No storage authority: the composer cannot keep an account draft, so closing it loses the message.
     const {app,realtime,show,client}=setup();const unstored=async()=>({username:'me@example.org',accountId:'acct1'});
@@ -1034,7 +1057,7 @@ describe('retained mailbox workspace',()=>{
     expect(screen.queryByTestId('compose-close-confirm')).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button',{name:'Keep them open'}));
     await waitFor(()=>expect(realtime.subTabs.tabs().map(tab=>tab.id)).toEqual(['mail',composer]));
-    fireEvent.contextMenu(screen.getByRole('tab',{name:'Unstored draft'}));fireEvent.click(screen.getByRole('menuitem',{name:'Close'}));fireEvent.click(screen.getByRole('menuitem',{name:'Close all tabs'}));
+    fireEvent.keyDown(screen.getByRole('tab',{name:'Unstored draft'}),{key:'F9',ctrlKey:true,shiftKey:true});
     fireEvent.click(within(await screen.findByTestId('workspace-tabs-close-dirty')).getByRole('button',{name:'Discard and close'}));
     await waitFor(()=>expect(realtime.subTabs.tabs().map(tab=>tab.id)).toEqual(['mail']));
     expect(screen.queryByTestId('compose-close-confirm')).not.toBeInTheDocument();
