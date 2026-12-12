@@ -1,0 +1,83 @@
+name: Portable server and remote admin preview
+on:
+  push:
+    branches: [maintenance/portable-server-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Build the real webmail and admin frontend
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          test -s dist/index.html
+          test -s dist/sw.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-web-assets
+          path: apps/web/dist/
+          if-no-files-found: error
+  portable:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
+          - {runner: windows-2025, target: x86_64-pc-windows-msvc}
+          - {runner: windows-11-arm, target: aarch64-pc-windows-msvc}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
+          - {runner: macos-15, target: aarch64-apple-darwin}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-web-assets
+          path: apps/web/dist
+      - name: Verify native target
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx "host: ${{ matrix.target }}"
+      - name: Build server and remote admin; test client
+        shell: bash
+        env:
+          MW_EMBED_SPA: "0"
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}" -p mw-server -p mw-render --bin mailwoman --bin mailwoman-admin --bin mw-render
+          cargo test --release --locked --target "${{ matrix.target }}" -p mw-server --bin mailwoman-admin
+      - name: Assemble and smoke-test the archives
+        run: python scripts/package-portable-preview.py "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mailwoman-server-preview-${{ matrix.target }}
+          path: portable/server/
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mailwoman-admin-preview-${{ matrix.target }}
+          path: portable/admin/
+          compression-level: 0
+          if-no-files-found: error
