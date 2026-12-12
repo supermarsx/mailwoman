@@ -119,7 +119,7 @@ function ApiKeyEditor(props:{accountId:string;service:ApiKeyService;onCreated:()
       const required = toolScope(apiTools);
       const result = await props.service.create({ label: label().trim(), accountId: props.accountId, scope: {
         ...current, expiresAt, apiTools,
-        read: current.read || required.read, send: current.send || required.send,
+        read: current.read || required.read, send: current.send || required.send, delete: current.delete || required.delete,
         mail: current.mail || required.mail, pim: current.pim || required.pim,
       } });
       if (disposed) return;

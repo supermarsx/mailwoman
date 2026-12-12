@@ -470,10 +470,19 @@ impl Store {
     /// held is released the same way, which is what "send now" on a scheduled or
     /// undo-window submission means.
     pub async fn release_submission(&self, id: &str) -> Result<bool, StoreError> {
+        self.release_submission_with_hold(id, false).await
+    }
+
+    pub async fn release_submission_with_hold(
+        &self,
+        id: &str,
+        require_manual: bool,
+    ) -> Result<bool, StoreError> {
         let affected = q("UPDATE submissions
              SET hold = NULL, send_at = NULL, hold_seconds = 0, next_attempt_at = NULL
-             WHERE id = ?1 AND undo_status = 'pending'")
+             WHERE id = ?1 AND undo_status = 'pending' AND (?2 = 0 OR hold = 'manual')")
         .bind(id)
+        .bind(i64::from(require_manual))
         .execute(&self.backend)
         .await?;
         Ok(affected == 1)
@@ -2037,7 +2046,9 @@ mod tests {
                 .await
                 .unwrap()
         );
-        assert!(s.release_submission(&held).await.unwrap());
+        assert!(!s.release_submission_with_hold(&plain, true).await.unwrap());
+        assert!(s.release_submission_with_hold(&held, true).await.unwrap());
+        assert!(!s.release_submission_with_hold(&held, true).await.unwrap());
         let released = s.get_submission(&held).await.unwrap().unwrap();
         assert_eq!(
             (

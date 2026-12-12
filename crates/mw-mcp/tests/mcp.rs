@@ -128,9 +128,16 @@ fn the_permission_editor_and_server_offer_the_same_tools() {
         assert!(
             row.contains(if scope.send {
                 "verb: 'send'"
+            } else if scope.delete {
+                "verb: 'delete'"
             } else {
                 "verb: 'read'"
             }),
+            "{row}"
+        );
+        assert_eq!(
+            row.contains("mcpOnly: true"),
+            !tool.available_on_api(),
             "{row}"
         );
     }

@@ -393,8 +393,10 @@ impl McpBackend for McpEngineBackend {
         account: &str,
         tool: WorkspaceTool,
         arguments: &Value,
+        caller: &Caller,
     ) -> Result<Value, BackendError> {
-        self.run_workspace_tool(account, tool, arguments).await
+        self.run_workspace_tool(account, tool, arguments, caller)
+            .await
     }
 }
 

@@ -834,6 +834,32 @@ impl Store {
         Ok(())
     }
 
+    /// Compare a native user override by its exact stored value before replacing it.
+    pub async fn compare_user_setting_value(
+        &self,
+        account: &str,
+        key: &str,
+        expected: Option<&str>,
+        replacement: &str,
+        now: i64,
+    ) -> Result<bool, StoreError> {
+        let changed = match expected {
+            Some(expected) => {
+                q("UPDATE setting_value SET value = ?3, updated_by = ?1, updated_at = ?4
+                   WHERE scope_kind = 'user' AND scope_id = ?1 AND key = ?2 AND value = ?5")
+                    .bind(account).bind(key).bind(replacement).bind(now).bind(expected)
+                    .execute(&self.backend).await?
+            }
+            None => {
+                q("INSERT INTO setting_value (scope_kind, scope_id, key, value, locked, updated_by, updated_at)
+                   VALUES ('user', ?1, ?2, ?3, 0, ?1, ?4) ON CONFLICT(scope_kind, scope_id, key) DO NOTHING")
+                    .bind(account).bind(key).bind(replacement).bind(now)
+                    .execute(&self.backend).await?
+            }
+        };
+        Ok(changed == 1)
+    }
+
     /// Delete one scoped value row. `true` when a row was removed.
     pub async fn delete_setting_value(
         &self,

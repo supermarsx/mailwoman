@@ -1869,12 +1869,11 @@ pub(crate) async fn user_put(
         return response;
     }
 
-    let def = match user_def(&key) {
-        Ok(d) => d,
-        Err(r) => return r,
-    };
-    if let Err(r) = refuse_elsewhere(&key) {
-        return r;
+    if let Err(response) = user_def(&key)
+        .map(|_| ())
+        .and_then(|_| refuse_elsewhere(&key))
+    {
+        return response;
     }
     let Ok(Json(body)) = body else {
         return user_error(
@@ -1888,60 +1887,84 @@ pub(crate) async fn user_put(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if key == "mail.templates.personal" {
-        for policy in ["mail.templates.enabled", "mail.templates.allowPersonal"] {
-            let effective = match user_entry(&state, &subject, policy).await {
-                Ok(value) => value,
-                Err(response) => return response,
-            };
-            if effective.value != Value::Bool(true) {
-                return user_locked(&key, &effective);
-            }
-        }
-    }
-    let current = match user_entry(&state, &subject, &key).await {
-        Ok(e) => e,
-        Err(r) => return r,
-    };
-    if !current.user_may_override || !def.scopes.allows(SettingScope::User) {
-        return user_locked(&key, &current);
-    }
-    let value = match registry::validate(def, &body.value, "/value") {
-        Ok(v) if !v.is_null() || matches!(def.kind, registry::Kind::FolderRole) => v,
-        Ok(_) => {
-            return user_error(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "invalidValue",
-                "a value is required".into(),
-                Some("/value"),
-            );
-        }
-        Err(r) => {
-            let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY);
-            return user_error(status, r.code, r.detail, r.field.as_deref());
-        }
-    };
-    // Self-lockout guard: the resulting sign-in policy must still admit this request.
-    if let Err(detail) = crate::account_signin_geo::guard_write(
+    if let Err(response) = write_user_value(
         &state,
-        &subject.as_subject(),
+        &subject,
         &key,
-        &value,
+        &body.value,
         crate::scope_mw::proxy::client_ip(&headers, &ext),
     )
     .await
     {
-        return user_error(
+        return response;
+    }
+    state.push.preferences_changed(Some(&session.account_id));
+    match effective_for_session(&state, &session, &key).await {
+        Ok(Some(e)) => Json(e.to_user_json()).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => server_error(e),
+    }
+}
+
+pub(crate) async fn validate_user_value(
+    state: &AppState,
+    subject: &UserSubject,
+    key: &str,
+    input: &Value,
+) -> Result<Value, Response> {
+    let def = user_def(key)?;
+    refuse_elsewhere(key)?;
+    if key == "mail.templates.personal" {
+        for policy in ["mail.templates.enabled", "mail.templates.allowPersonal"] {
+            let effective = user_entry(state, subject, policy).await?;
+            if effective.value != Value::Bool(true) {
+                return Err(user_locked(key, &effective));
+            }
+        }
+    }
+    let current = user_entry(state, subject, key).await?;
+    if !current.user_may_override || !def.scopes.allows(SettingScope::User) {
+        return Err(user_locked(key, &current));
+    }
+    match registry::validate(def, input, "/value") {
+        Ok(v) if !v.is_null() || matches!(def.kind, registry::Kind::FolderRole) => Ok(v),
+        Ok(_) => Err(user_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalidValue",
+            "a value is required".into(),
+            Some("/value"),
+        )),
+        Err(r) => {
+            let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY);
+            Err(user_error(status, r.code, r.detail, r.field.as_deref()))
+        }
+    }
+}
+
+pub(crate) async fn write_user_value(
+    state: &AppState,
+    subject: &UserSubject,
+    key: &str,
+    input: &Value,
+    client_ip: Option<std::net::IpAddr>,
+) -> Result<(), Response> {
+    let value = validate_user_value(state, subject, key, input).await?;
+    // Self-lockout guard: the resulting sign-in policy must still admit this request.
+    if let Err(detail) =
+        crate::account_signin_geo::guard_write(state, &subject.as_subject(), key, &value, client_ip)
+            .await
+    {
+        return Err(user_error(
             StatusCode::CONFLICT,
             "signinGeographySelfLockout",
             detail,
             Some("/value"),
-        );
+        ));
     }
     let row = SettingValueRow {
         scope: SettingScope::User,
         scope_id: subject.account_id.clone(),
-        key: key.clone(),
+        key: key.to_owned(),
         value: value.to_string(),
         locked: false,
         updated_by: subject.account_id.clone(),
@@ -1950,20 +1973,13 @@ pub(crate) async fn user_put(
     let saved = if let Some(owner) = &subject.proxy_policy_owner {
         state
             .store
-            .put_personal_setting(owner, &key, &row.value)
+            .put_personal_setting(owner, key, &row.value)
             .await
     } else {
         state.store.put_setting_value(&row).await
     };
-    if let Err(e) = saved {
-        return server_error(e);
-    }
-    state.push.preferences_changed(Some(&session.account_id));
-    match effective_for_session(&state, &session, &key).await {
-        Ok(Some(e)) => Json(e.to_user_json()).into_response(),
-        Ok(None) => StatusCode::NOT_FOUND.into_response(),
-        Err(e) => server_error(e),
-    }
+    saved.map_err(server_error)?;
+    Ok(())
 }
 
 pub(crate) async fn user_delete(

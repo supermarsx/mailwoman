@@ -5015,6 +5015,27 @@ impl Engine {
         id: &str,
         on_success: Option<&OnSuccess>,
     ) -> Result<(Value, Option<Filed>, String)> {
+        self.release_submission_inner(account_id, id, on_success, false)
+            .await
+    }
+
+    /// Release only a manually held submission. The store checks the hold at
+    /// the same time it clears it, so a concurrent release or cancel wins.
+    pub async fn release_manual_submission(&self, account_id: &str, id: &str) -> Result<Value> {
+        let (status, _, _) = self
+            .release_submission_inner(account_id, id, None, true)
+            .await?;
+        self.broadcast_state(account_id).await;
+        Ok(status)
+    }
+
+    async fn release_submission_inner(
+        &self,
+        account_id: &str,
+        id: &str,
+        on_success: Option<&OnSuccess>,
+        require_manual: bool,
+    ) -> Result<(Value, Option<Filed>, String)> {
         let row = self.owned_submission(account_id, id).await?;
         let refused = |status: &str| {
             EngineError::Protocol(format!(
@@ -5070,7 +5091,11 @@ impl Engine {
             .is_some_and(|stored| OnSuccess::from_json(stored).is_some());
         // Compare-and-set on `pending`: a cancel that landed since the read
         // above wins, and nothing is sent.
-        if !self.store().release_submission(id).await? {
+        if !self
+            .store()
+            .release_submission_with_hold(id, require_manual)
+            .await?
+        {
             let now = self
                 .store()
                 .get_submission(id)

@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use crate::auth::{AuthorizedCall, Authorizer, Credential};
 use crate::backend::{DraftInput, McpBackend};
 use crate::gating::{SendDecision, gate_send};
-use crate::{ALL_TOOLS, HELD_NOTE, McpError, McpTool, SendOutcome, untrusted_envelope};
+use crate::{
+    ALL_TOOLS, HELD_NOTE, McpError, McpTool, SendOutcome, WorkspaceTool, untrusted_envelope,
+};
 
 /// Protocol version this server speaks (MCP revision).
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -40,9 +42,10 @@ impl<B: McpBackend, A: Authorizer> McpServer<B, A> {
         caller: &AuthorizedCall,
         args: &Value,
     ) -> Result<Value, McpError> {
-        if !caller
-            .scope
-            .allows(&tool.required_api_scope(&caller.account_id))
+        if !tool.available_on_api()
+            || !caller
+                .scope
+                .allows(&tool.required_api_scope(&caller.account_id))
         {
             return Err(McpError::ScopeDenied);
         }
@@ -215,9 +218,14 @@ impl<B: McpBackend, A: Authorizer> McpServer<B, A> {
             }
             McpTool::Workspace(tool) => {
                 tool.validate(args)?;
+                if tool == WorkspaceTool::OutboxRelease
+                    && gate_send(&authed.scope, authed.admin_countersigned) != SendDecision::SendNow
+                {
+                    return Err(McpError::CountersignRequired);
+                }
                 let result = self
                     .backend
-                    .workspace_tool(account, tool, args)
+                    .workspace_tool(account, tool, args, &authed.caller)
                     .await
                     .map_err(engine)?;
                 Ok(match tool.content_source() {

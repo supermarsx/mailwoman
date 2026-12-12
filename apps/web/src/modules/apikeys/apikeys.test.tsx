@@ -254,6 +254,19 @@ describe('scope builder', () => {
 });
 
 describe('MCP keys — per-tool grants + unattended-send disclosure', () => {
+  it('discloses sensitive permissions and derives delete and release privileges separately', () => {
+    const fetcher = vi.fn(async () => okJson([]));
+    render(() => <McpKeys accountId="a" fetcher={fetcher} />);
+    fireEvent.click(screen.getByRole('checkbox', {name:'Permanently delete email'}));
+    expect(screen.getByText(/Confirm the exact messages/)).toBeVisible();
+    fireEvent.click(screen.getByRole('checkbox', {name:'Release held mail'}));
+    expect(screen.getByText(/Outbox release requires unattended send/)).toBeVisible();
+    expect(screen.getByRole('checkbox', {name:/unattended send/i})).toBeRequired();
+    const base = readOnlyScope('a');
+    expect(withTool(base, 'mail.delete', true)).toMatchObject({delete:true, send:false});
+    expect(withTool(base, 'outbox.release', true)).toMatchObject({delete:false, send:true, unattendedSend:false});
+  });
+
   it('granting mail.send implies the send verb and reveals the unattended-send disclosure', () => {
     const base = { ...readOnlyScope('a'), mcpTools: [] as string[] };
     const withSend = withTool(base, 'mail.send', true);

@@ -135,14 +135,16 @@ export interface MintedKey {
  * The MCP tool ids grantable per key (SPEC §20.3 / plan §2.4). The checkbox text
  * lives in apikeys.ftl as `apikeys-tool-<id>-label` / `-desc` (dots become dashes).
  */
-export const MCP_TOOL_GROUPS = ["messages", "contacts", "attachments", "templates", "events", "outbox", "spam", "sent", "drafts", "trash", "folders", "notifications", "calendar", "tasks", "notes", "keys"] as const;
+export const MCP_TOOL_GROUPS = ["messages", "contacts", "attachments", "templates", "events", "outbox", "spam", "sent", "drafts", "trash", "folders", "settings", "notifications", "calendar", "tasks", "notes", "keys"] as const;
 export type McpToolGroup = typeof MCP_TOOL_GROUPS[number];
 
 export interface McpTool {
   readonly id: string;
   readonly group: McpToolGroup;
   readonly surface: 'mail' | 'pim';
-  readonly verb: 'read' | 'send';
+  readonly verb: 'read' | 'send' | 'delete';
+  readonly warning?: 'delete-mail' | 'delete-folder' | 'delete-record' | 'release' | 'share' | 'export' | 'calendar' | 'settings' | 'templates' | 'template-edit' | 'archive';
+  readonly mcpOnly?: boolean;
 }
 
 export const MCP_TOOLS: readonly McpTool[] = [
@@ -153,16 +155,30 @@ export const MCP_TOOLS: readonly McpTool[] = [
   { id: 'mail.flag', group: 'messages', surface: 'mail', verb: 'read' },
   { id: 'mail.move', group: 'messages', surface: 'mail', verb: 'read' },
   { id: 'mail.archive', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.smart_archive_preview', group: 'messages', surface: 'mail', verb: 'read' },
+  { id: 'mail.smart_archive', group: 'messages', surface: 'mail', verb: 'send', warning: 'archive' },
+  { id: 'mail.forward', group: 'messages', surface: 'mail', verb: 'send', warning: 'share' },
+  { id: 'mail.delete', group: 'messages', surface: 'mail', verb: 'delete', warning: 'delete-mail' },
   { id: 'contacts.read', group: 'contacts', surface: 'pim', verb: 'read' },
   { id: 'contacts.books', group: 'contacts', surface: 'pim', verb: 'read' },
   { id: 'contacts.write', group: 'contacts', surface: 'pim', verb: 'send' },
+  { id: 'contacts.export', group: 'contacts', surface: 'pim', verb: 'read', warning: 'export' },
+  { id: 'contacts.delete', group: 'contacts', surface: 'pim', verb: 'delete', warning: 'delete-record' },
   { id: 'attachments.list', group: 'attachments', surface: 'mail', verb: 'read' },
   { id: 'attachments.download', group: 'attachments', surface: 'mail', verb: 'read' },
+  { id: 'attachments.forward', group: 'attachments', surface: 'mail', verb: 'send', warning: 'share' },
   { id: 'templates.list', group: 'templates', surface: 'mail', verb: 'read' },
+  { id: 'templates.personal_list', group: 'templates', surface: 'mail', verb: 'read' },
+  { id: 'templates.write', group: 'templates', surface: 'mail', verb: 'send', warning: 'template-edit' },
+  { id: 'templates.delete', group: 'templates', surface: 'mail', verb: 'delete', warning: 'delete-record' },
+  { id: 'templates.replace_personal', group: 'templates', surface: 'mail', verb: 'send', warning: 'templates' },
   { id: 'calendar.read', group: 'events', surface: 'pim', verb: 'read' },
   { id: 'calendar.propose', group: 'events', surface: 'pim', verb: 'send' },
+  { id: 'events.write', group: 'events', surface: 'pim', verb: 'send', warning: 'calendar' },
+  { id: 'events.delete', group: 'events', surface: 'pim', verb: 'delete', warning: 'delete-record' },
   { id: 'outbox.list', group: 'outbox', surface: 'mail', verb: 'read' },
   { id: 'outbox.cancel', group: 'outbox', surface: 'mail', verb: 'read' },
+  { id: 'outbox.release', group: 'outbox', surface: 'mail', verb: 'send', warning: 'release', mcpOnly: true },
   { id: 'spam.list', group: 'spam', surface: 'mail', verb: 'read' },
   { id: 'spam.mark', group: 'spam', surface: 'mail', verb: 'read' },
   { id: 'spam.not_spam', group: 'spam', surface: 'mail', verb: 'read' },
@@ -170,12 +186,17 @@ export const MCP_TOOLS: readonly McpTool[] = [
   { id: 'drafts.create', group: 'drafts', surface: 'mail', verb: 'send' },
   { id: 'drafts.list', group: 'drafts', surface: 'mail', verb: 'read' },
   { id: 'drafts.discard', group: 'drafts', surface: 'mail', verb: 'read' },
+  { id: 'drafts.queue', group: 'drafts', surface: 'mail', verb: 'send', warning: 'share' },
   { id: 'trash.list', group: 'trash', surface: 'mail', verb: 'read' },
   { id: 'trash.move', group: 'trash', surface: 'mail', verb: 'read' },
   { id: 'trash.restore', group: 'trash', surface: 'mail', verb: 'read' },
+  { id: 'trash.empty', group: 'trash', surface: 'mail', verb: 'delete', warning: 'delete-mail' },
   { id: 'folders.list', group: 'folders', surface: 'mail', verb: 'read' },
   { id: 'folders.create', group: 'folders', surface: 'mail', verb: 'read' },
   { id: 'folders.rename', group: 'folders', surface: 'mail', verb: 'read' },
+  { id: 'folders.delete', group: 'folders', surface: 'mail', verb: 'delete', warning: 'delete-folder' },
+  { id: 'mailbox.settings_list', group: 'settings', surface: 'mail', verb: 'read' },
+  { id: 'mailbox.settings_write', group: 'settings', surface: 'mail', verb: 'send', warning: 'settings' },
   { id: 'notifications.list', group: 'notifications', surface: 'mail', verb: 'read' },
   { id: 'notifications.mark_read', group: 'notifications', surface: 'mail', verb: 'read' },
   { id: 'calendar.list', group: 'calendar', surface: 'pim', verb: 'read' },
@@ -187,11 +208,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
   { id: 'keys.public_list', group: 'keys', surface: 'mail', verb: 'read' },
 ];
 
-export function toolScope(ids: readonly string[]): Pick<ApiKeyScope, 'read' | 'send' | 'mail' | 'pim'> {
+export function toolScope(ids: readonly string[]): Pick<ApiKeyScope, 'read' | 'send' | 'delete' | 'mail' | 'pim'> {
   const grants = MCP_TOOLS.filter(tool => ids.includes(tool.id));
   return {
     read: grants.some(tool => tool.verb === 'read'),
     send: grants.some(tool => tool.verb === 'send'),
+    delete: grants.some(tool => tool.verb === 'delete'),
     mail: grants.some(tool => tool.surface === 'mail'),
     pim: grants.some(tool => tool.surface === 'pim'),
   };

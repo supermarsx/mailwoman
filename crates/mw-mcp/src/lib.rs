@@ -114,12 +114,29 @@ const fn all_tools() -> [McpTool; CORE_TOOLS.len() + WORKSPACE_TOOLS.len()] {
 impl McpTool {
     /// Schema advertised to clients of either transport.
     pub fn schema(self) -> serde_json::Value {
-        serde_json::json!({
+        let mut schema = serde_json::json!({
             "name": self.wire_name(),
             "description": self.description(),
             "inputSchema": self.input_schema(),
             "_meta": {"untrustedOutput": self.content_source().is_some()},
-        })
+        });
+        if let McpTool::Workspace(tool) = self {
+            schema["annotations"] = serde_json::json!({
+                "readOnlyHint": tool.read_only(),
+                "destructiveHint": !tool.read_only(),
+                "openWorldHint": true,
+            });
+            if let Some(warning) = tool.warning() {
+                schema["description"] =
+                    serde_json::json!(format!("{} Warning: {warning}", self.description()));
+                schema["_meta"]["mailwoman/sensitiveActionWarning"] = serde_json::json!(warning);
+            }
+        }
+        schema
+    }
+
+    pub fn available_on_api(self) -> bool {
+        self != Self::Workspace(WorkspaceTool::OutboxRelease)
     }
 
     /// The canonical wire name (`mail.search`, `folders.list`, …).
@@ -159,10 +176,10 @@ impl McpTool {
     /// The `Scope` fragment a caller must hold to invoke this tool against
     /// `account_id`.
     ///
-    /// The coarse verb set is `{read, send, delete}`; PIM mutations
-    /// (`calendar.propose`, `tasks.write`) and outbound mail (`drafts.create`,
-    /// `mail.send`) map to the `send` verb. The per-tool grant is carried in
-    /// `mcp_tools` so a broad `send` key still cannot call a tool it was not
+    /// The coarse verb set is `{read, send, delete}`. Deletions require
+    /// `delete`, and outbound mail and record writes require `send`.
+    /// The per-tool grant is carried in
+    /// `mcp_tools` so a broad key still cannot call a tool it was not
     /// explicitly granted. **Note:** `mail.send` requires `send` but NOT
     /// `unattended_send` here — a plain send key must still reach the Outbox
     /// hold; whether a call may transmit instead is decided later by
@@ -205,7 +222,8 @@ impl McpTool {
                 s.pim = tool.pim();
                 s.mail = !s.pim;
                 s.send = tool.needs_send();
-                s.read = !s.send;
+                s.delete = tool.needs_delete();
+                s.read = !s.send && !s.delete;
             }
         }
         s

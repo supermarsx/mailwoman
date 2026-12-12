@@ -140,7 +140,10 @@ pub trait McpBackend: Send + Sync {
         _account: &str,
         _tool: crate::WorkspaceTool,
         _arguments: &serde_json::Value,
+        _caller: &Caller,
     ) -> Result<serde_json::Value, BackendError> {
-        Err(BackendError::new("workspace tool unavailable on this backend"))
+        Err(BackendError::new(
+            "workspace tool unavailable on this backend",
+        ))
     }
 }

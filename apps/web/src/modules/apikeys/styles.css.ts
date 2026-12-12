@@ -201,6 +201,22 @@ export const warn = style({
 
 export const error = style({ fontSize: '0.85rem', color: vars.color.danger, margin: 0 });
 
+export const sensitive = style({
+  fontSize: '0.72rem',
+  color: vars.color.danger,
+  border: `${vars.border.rule} solid currentColor`,
+  borderRadius: vars.radius.md,
+  paddingInline: vars.space[1],
+});
+
+export const toolWarning = style({
+  color: vars.color.danger,
+  fontSize: '0.8rem',
+  lineHeight: 1.4,
+  margin: 0,
+  marginInlineStart: `calc(${vars.a11y.touchTarget} + ${vars.space[2]})`,
+});
+
 // The "copied to clipboard" confirmation (announced via an aria-live region and
 // visible — not colour-only).
 export const copiedNote = style({ fontSize: '0.8rem', color: vars.color.success, margin: 0 });

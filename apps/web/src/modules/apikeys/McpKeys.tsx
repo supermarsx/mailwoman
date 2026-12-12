@@ -31,7 +31,7 @@ function withTool(scope: ApiKeyScope, toolId: string, on: boolean): ApiKeyScope 
   if (on) set.add(toolId);
   else set.delete(toolId);
   const mcpTools = [...set];
-  const unattendedSend = mcpTools.includes('mail.send') ? scope.unattendedSend : false;
+  const unattendedSend = mcpTools.some(id => id === 'mail.send' || id === 'outbox.release') && scope.unattendedSend;
   return { ...scope, ...toolScope(mcpTools), mcpTools, unattendedSend };
 }
 
@@ -69,6 +69,7 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
   const goBack = () => void guard.leave(async () => { await props.onBack?.(); });
 
   const sendGranted = (): boolean => scope().mcpTools.includes('mail.send');
+  const releaseGranted = (): boolean => scope().mcpTools.includes('outbox.release');
 
   async function onCreate(): Promise<void> {
     if (busy() || minted()) return;
@@ -131,16 +132,22 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
               <ToolPermissions mode="mcp" selected={scope().mcpTools} onChange={(id,on)=>setScope(withTool(scope(),id,on))} />
             </div>
 
-            <Show when={sendGranted()}>
+            <Show when={sendGranted() || releaseGranted()}>
               <div class={css.field} data-testid="unattended-send-block">
-                <p class={css.warn} data-testid="unattended-send-disclosure">
-                  {t('apikeys-unattended-disclosure')}
-                </p>
+                <Show when={sendGranted()}>
+                  <p class={css.warn} data-testid="unattended-send-disclosure">
+                    {t('apikeys-unattended-disclosure')}
+                  </p>
+                </Show>
+                <Show when={releaseGranted()}>
+                  <p class={css.warn}>{t('apikeys-release-disclosure')}</p>
+                </Show>
                 <label class={css.check}>
                   <input
                     class={css.checkbox}
                     type="checkbox"
                     checked={scope().unattendedSend}
+                    required={releaseGranted()}
                     aria-label={t('apikeys-unattended-aria')}
                     onChange={(e) => setScope({ ...scope(), unattendedSend: e.currentTarget.checked })}
                   />

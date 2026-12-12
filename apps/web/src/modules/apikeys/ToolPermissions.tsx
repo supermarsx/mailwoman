@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, type JSX } from 'solid-js';
+import { createMemo, createSignal, For, Show, type JSX } from 'solid-js';
 import { SearchInput } from '../../components/SearchInput.tsx';
 import { t } from '../../i18n';
 import * as layout from '../../screens/Settings/editor.css.ts';
@@ -19,7 +19,7 @@ export function ToolPermissions(props: {
     const needle = query().trim().toLocaleLowerCase();
     return MCP_TOOL_GROUPS.map(group => {
       const label = t(`apikeys-tool-group-${group}`);
-      const tools = MCP_TOOLS.filter(tool => tool.group === group && [label, tool.id,
+      const tools = MCP_TOOLS.filter(tool => tool.group === group && (props.mode==='mcp' || !tool.mcpOnly) && [label, tool.id,
         t(toolMessageId(tool.id, 'label')), t(toolMessageId(tool.id, 'desc'))]
         .join(' ').toLocaleLowerCase().includes(needle));
       return { label, tools };
@@ -33,15 +33,23 @@ export function ToolPermissions(props: {
       <For each={groups()} fallback={<p class={css.meta}>{t('apikeys-tools-no-matches')}</p>}>{group =>
         <fieldset class={css.toolGroup}>
           <legend>{group.label}</legend>
-          <For each={group.tools}>{tool =>
-            <label class={css.check} title={t(toolMessageId(tool.id, 'desc'))}>
-              <input class={css.checkbox} type="checkbox" checked={props.selected.includes(tool.id)}
-                aria-description={t(toolMessageId(tool.id, 'desc'))}
-                onChange={event=>props.onChange(tool.id,event.currentTarget.checked)} />
-              {t(toolMessageId(tool.id, 'label'))}
-              {tool.id==='mail.send' ? ` ${t('apikeys-outbox-suffix')}` : ''}
-            </label>
-          }</For>
+          <For each={group.tools}>{tool => {
+            const selected = () => props.selected.includes(tool.id);
+            const description = t(toolMessageId(tool.id, 'desc'));
+            const warning = tool.warning ? t(`apikeys-tool-warning-${tool.warning}`) : '';
+            return <div>
+              <label class={css.check} title={description}>
+                <input class={css.checkbox} type="checkbox" checked={selected()}
+                  aria-description={warning ? `${description} ${warning}` : description}
+                  onChange={event=>props.onChange(tool.id,event.currentTarget.checked)} />
+                <span>{t(toolMessageId(tool.id, 'label'))}
+                  {tool.id==='mail.send' ? ` ${t('apikeys-outbox-suffix')}` : ''}
+                </span>
+                <Show when={warning}><span class={css.sensitive} aria-hidden="true">{t('apikeys-tool-sensitive')}</span></Show>
+              </label>
+              <Show when={warning && selected()}><p class={css.toolWarning}>{warning}</p></Show>
+            </div>;
+          }}</For>
         </fieldset>
       }</For>
     </div>

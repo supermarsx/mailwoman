@@ -258,11 +258,15 @@ impl Fixture {
     /// Mint an API key with the `mail.send` tool through `/api/keys`, as the
     /// owner. Returns `(token, prefix)`.
     async fn mint_send_key(&self, unattended: bool) -> (String, String) {
+        self.mint_mail_key("mail.send", unattended).await
+    }
+
+    async fn mint_mail_key(&self, tool: &str, unattended: bool) -> (String, String) {
         let scope = json!({
             "read": false, "send": true, "delete": false,
             "accounts": { "subset": [self.account_id] }, "folders": "all",
             "mail": true, "pim": false, "ip_allowlist": [], "expires_at": null,
-            "rate_limit": null, "mcp_tools": ["mail.send"], "unattended_send": unattended,
+            "rate_limit": null, "mcp_tools": [tool], "unattended_send": unattended,
         });
         // Minting a key is a step-up action (7e9af0d0): confirm the password first.
         common::auth::user_step_up_for(&self.owner, &self.base, PASS, "apiKeyCreate", &[]).await;
@@ -479,6 +483,45 @@ async fn an_mcp_send_from_an_ordinary_key_is_held_until_the_owner_releases_it() 
     // A second release is refused and sends nothing.
     let again = f.release(&sub_id).await;
     assert!(again["notUpdated"].get(&sub_id).is_some(), "{again}");
+    assert_eq!(f.smtp.delivered(), 1);
+}
+
+#[tokio::test]
+async fn releasing_held_mail_via_mcp_requires_approval_and_sends_only_once() {
+    let smtp = Smtp::start().await;
+    let _g = serial(&smtp).await;
+    let f = Fixture::start(&smtp).await;
+    let (writer, _) = f.mint_send_key(false).await;
+    let sent = f.mcp_send(&writer, "held for explicit MCP release").await;
+    let submission_id = structured(&sent)["outboxId"].as_str().unwrap();
+    let source = f.submission(submission_id).await;
+    let (forwarder, _) = f.mint_mail_key("mail.forward", false).await;
+    let forwarded = f.mcp(&forwarder, "tools/call", json!({
+        "name":"mail.forward", "arguments":{
+            "account":f.account_id,"message_id":source["emailId"],"to":[RECIPIENT],"confirm":true,
+        }
+    })).await;
+    assert_eq!(structured(&forwarded)["queued"], true, "{forwarded}");
+    let forward_id = structured(&forwarded)["outboxId"].as_str().unwrap();
+    assert_eq!(f.submission(forward_id).await["mailwomanHold"], "manual");
+    let (releaser, prefix) = f.mint_mail_key("outbox.release", true).await;
+    let args = |confirm| {
+        json!({"name":"outbox.release","arguments":{
+            "account":f.account_id,"submission_id":submission_id,"confirm":confirm,
+        }})
+    };
+
+    let denied = f.mcp(&releaser, "tools/call", args(true)).await;
+    assert_eq!(denied["error"]["code"], -32002, "{denied}");
+    assert_eq!(f.countersign(&prefix, true).await, 200);
+    let unconfirmed = f.mcp(&releaser, "tools/call", args(false)).await;
+    assert_eq!(unconfirmed["error"]["code"], -32602, "{unconfirmed}");
+    assert_eq!(f.smtp.delivered(), 0);
+    let released = f.mcp(&releaser, "tools/call", args(true)).await;
+    assert_eq!(structured(&released)["undoStatus"], "final", "{released}");
+    let repeated = f.mcp(&releaser, "tools/call", args(true)).await;
+    assert!(repeated.get("error").is_some(), "{repeated}");
+    assert_eq!(f.submission(forward_id).await["mailwomanHold"], "manual");
     assert_eq!(f.smtp.delivered(), 1);
 }
 

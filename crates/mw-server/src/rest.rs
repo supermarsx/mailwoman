@@ -68,6 +68,7 @@ async fn list_tools(
     }
     let tools: Vec<_> = mw_mcp::ALL_TOOLS
         .into_iter()
+        .filter(|tool| tool.available_on_api())
         .filter(|tool| {
             caller
                 .scope

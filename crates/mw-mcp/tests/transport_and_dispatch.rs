@@ -444,6 +444,10 @@ async fn tools_list_declares_untrusted_output_for_exactly_the_content_tools() {
             "notes.list",
             "keys.list",
             "keys.public_list",
+            "contacts.export",
+            "templates.personal_list",
+            "mailbox.settings_list",
+            "mail.smart_archive_preview",
         ]
     );
     // Each of those also says so in the description an agent reads.
@@ -695,9 +699,127 @@ fn wire_names_round_trip_and_unknown_names_do_not_resolve() {
     for t in ALL_TOOLS {
         assert_eq!(McpTool::from_wire(t.wire_name()), Some(t));
     }
-    for bogus in ["", "mail", "mail.search ", "MAIL.SEARCH", "mail.delete"] {
+    for bogus in ["", "mail", "mail.search ", "MAIL.SEARCH", "mail.delete_all"] {
         assert_eq!(McpTool::from_wire(bogus), None, "{bogus} must not resolve");
     }
+}
+
+#[tokio::test]
+async fn sensitive_tools_enforce_grants_confirmation_and_release_policy() {
+    let delete = McpTool::from_wire("mail.delete").unwrap();
+    let schema = delete.schema();
+    assert_eq!(schema["annotations"]["destructiveHint"], true);
+    assert_eq!(
+        schema["inputSchema"]["properties"]["confirm"]["const"],
+        true
+    );
+    assert!(
+        schema["description"]
+            .as_str()
+            .unwrap()
+            .contains("Permanently deletes")
+    );
+    let required = delete.required_scope("acct1");
+    assert!(required.delete && !required.read && !required.send);
+
+    let mut scope = full_scope();
+    scope.delete = false;
+    let server = McpServer::new(
+        Arc::new(MockBackend::default()),
+        Arc::new(MockAuthorizer::new("acct1", scope)),
+    );
+    let denied = server
+        .handle_rpc(
+            &cred(),
+            call(
+                "mail.delete",
+                json!({
+                    "account":"acct1", "message_id":"message", "confirm":true,
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(denied["error"]["code"], -32001);
+
+    let backend = Arc::new(MockBackend::default());
+    for (enabled, approved, want_code) in [
+        (false, true, -32002),
+        (true, false, -32002),
+        (true, true, -32000),
+    ] {
+        let mut scope = full_scope();
+        scope.unattended_send = enabled;
+        let server = McpServer::new(
+            backend.clone(),
+            Arc::new(MockAuthorizer::new("acct1", scope).countersigned(approved)),
+        );
+        let response = server
+            .handle_rpc(
+                &cred(),
+                call(
+                    "outbox.release",
+                    json!({
+                        "account":"acct1", "submission_id":"held", "confirm":true,
+                    }),
+                ),
+            )
+            .await
+            .unwrap();
+        // The authorized branch reaches the mock's unimplemented workspace seam.
+        assert_eq!(response["error"]["code"], want_code);
+
+        let unconfirmed = server
+            .handle_rpc(
+                &cred(),
+                call(
+                    "trash.empty",
+                    json!({
+                        "account":"acct1", "message_ids":["message"],
+                    }),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unconfirmed["error"]["code"], -32602);
+        let duplicate = server
+            .handle_rpc(
+                &cred(),
+                call(
+                    "trash.empty",
+                    json!({
+                        "account":"acct1", "message_ids":["message", "message"], "confirm":true,
+                    }),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(duplicate["error"]["code"], -32602);
+    }
+
+    let tool = McpTool::from_wire("outbox.release").unwrap();
+    let caller = AuthorizedCall {
+        account_id: "acct1".into(),
+        scope: tool.required_api_scope("acct1"),
+        admin_countersigned: true,
+        caller: mw_mcp::Caller::api_key("test"),
+    };
+    let server = McpServer::new(
+        backend,
+        Arc::new(MockAuthorizer::new("acct1", full_scope())),
+    );
+    assert!(matches!(
+        server
+            .call_api(
+                tool,
+                &caller,
+                &json!({
+                    "submission_id":"held", "confirm":true,
+                })
+            )
+            .await,
+        Err(mw_mcp::McpError::ScopeDenied)
+    ));
 }
 
 #[test]
