@@ -11,6 +11,7 @@ import {Icon} from './Icon.tsx';
 import {t} from '../i18n';
 import {formatDateWith} from '../i18n/format.ts';
 import {fetchRelatedMessages,type RelatedMessageKind} from './messageRelations.ts';
+import {hasFileAttachments} from './attachmentMetadata.ts';
 import './conversation.css.ts';
 import './sweepDialog.css.ts';
 
@@ -25,25 +26,33 @@ function ConversationRows(props:{messages:readonly Email[];current?:string|undef
  return <div class="conversation__scroll">
   <table class="conversation__members">
    <thead><tr><th scope="col">{t('mail-subject')}</th><th scope="col">{t(props.outgoing?'mail-compose-to':'mail-from')}</th><th scope="col">{t('mail-date')}</th></tr></thead>
-   <tbody><For each={props.messages}>{message=>
-    <tr classList={{'conversation__current':message.id===props.current}}>
+   <tbody><For each={props.messages}>{message=>{
+    const markers = () => [
+     { show: hasFileAttachments(message), icon: 'attachment', label: 'mail-has-attachment' },
+     { show: message.keywords?.['$answered'] === true, icon: 'reply', label: 'mail-answered' },
+     { show: message.keywords?.['$forwarded'] === true, icon: 'forward', label: 'mail-forwarded' },
+    ] as const;
+    return <tr classList={{'conversation__current':message.id===props.current}}>
      <td>
       <button type="button" class="btn btn--ghost conversation__subject"
        aria-current={message.id===props.current?'true':undefined} onClick={()=>props.onOpen(message.id)}>
        <bdi>{message.subject||t('mail-no-subject')}</bdi>
       </button>
-      <small class="conversation__folders">
-       <For each={Object.keys(message.mailboxIds??{})}>{id=>
-        <bdi>{app.mailboxes().find(box=>box.id===id)?.name??t('mail-conversation-other-folder')}</bdi>
+      <div class="conversation__metadata">
+       <For each={markers().filter(marker=>marker.show)}>{marker=>
+        <span class="conversation__marker"><Icon name={marker.icon}/>{t(marker.label)}</span>
        }</For>
-      </small>
+       <For each={Object.keys(message.mailboxIds??{}).filter(id=>message.mailboxIds[id])}>{id=>
+        <bdi class="conversation__folder">{app.mailboxes().find(box=>box.id===id)?.name??t('mail-conversation-other-folder')}</bdi>
+       }</For>
+      </div>
      </td>
      <td><bdi>{(props.outgoing?message.to:message.from)?.map(address=>address.name||address.email).join(', ')}</bdi></td>
      <td><Show when={props.outgoing?(message.sentAt??message.receivedAt):message.receivedAt}>{date=>
       <time dateTime={date()}>{formatDateWith(date(),{dateStyle:'medium',timeStyle:'short'})}</time>
      }</Show></td>
     </tr>
-   }</For></tbody>
+   }}</For></tbody>
   </table>
  </div>;
 }

@@ -6,8 +6,8 @@ import type {Client} from '../api/client.ts';
 import type {AttachmentPart} from '../viewers/attachments.ts';
 /** What the list row does not carry: the attachment parts and, for answered or forwarded mail, its thread members. */
 export interface MessageExtras {attachments:AttachmentPart[];replies:Email[];forwards:Email[]}
-const RELATED=['id','threadId','messageId','inReplyTo','references','subject','to','receivedAt','sentAt','mailboxIds','keywords'];
-const SENT_COLUMNS=['id','subject','to','receivedAt','sentAt','mailboxIds','keywords'];
+const RELATED=['id','threadId','messageId','inReplyTo','references','subject','to','receivedAt','sentAt','mailboxIds','keywords','hasAttachment'];
+const SENT_COLUMNS=['id','subject','to','receivedAt','sentAt','mailboxIds','keywords','hasAttachment'];
 const byDate=(a:Email,b:Email)=>(b.sentAt??b.receivedAt).localeCompare(a.sentAt??a.receivedAt);
 export type RelatedMessageKind='replies'|'forwards';
 const FORWARD_PREFIX=/^\s*(fwd?|enc|tr|wg|rv|vs|doorst|vl|i)\s*:/i;

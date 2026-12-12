@@ -1,5 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest';
-import {render,screen,fireEvent,waitFor} from '@solidjs/testing-library';
+import {render,screen,fireEvent,waitFor,within} from '@solidjs/testing-library';
 import {Show,createSignal} from 'solid-js';
 import {createConversation} from './Conversation.tsx';
 /** The trigger now lives in the reader action row (ReaderToolbar.tsx); this harness stands in for it. */
@@ -21,6 +21,19 @@ describe('reader conversation',()=>{
   activateAccountPreferences('a');state.jmap.mockResolvedValueOnce({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t',emailIds:['x','current']}]},'thread']]}).mockResolvedValueOnce({methodResponses:[['Email/get',{accountId:'a',list:[{id:'x',threadId:'t',subject:'Archived message',mailboxIds:{archive:true}}]},'members']]});
   render(()=><Conversation threadId="t" messageId="current" active/>);fireEvent.click(await screen.findByRole('button',{name:'View conversation'}));expect(state.jmap).toHaveBeenCalledTimes(2);
   const member=await screen.findByRole('button',{name:/Archived message/});expect(screen.getByText('Archive')).toBeInTheDocument();fireEvent.click(member);expect(state.open).toHaveBeenCalledWith('x');
+ });
+ it('labels attachments, answered mail and forwarded mail on the specific conversation row',async()=>{
+  activateAccountPreferences('a');
+  state.jmap.mockResolvedValueOnce({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t',emailIds:['one','two']}]},'thread']]})
+   .mockResolvedValueOnce({methodResponses:[['Email/get',{accountId:'a',list:[
+    {id:'one',threadId:'t',receivedAt:'2026-01-03T00:00:00Z',subject:'Report',mailboxIds:{archive:true},keywords:{$answered:true,$forwarded:true},hasAttachment:true},
+    {id:'two',threadId:'t',receivedAt:'2026-01-04T00:00:00Z',subject:'Acknowledgment',mailboxIds:{archive:true},keywords:{}},
+   ]},'members']]});
+  render(()=><Conversation threadId="t" messageId="one" active/>);
+  fireEvent.click(await screen.findByRole('button',{name:'View conversation'}));
+  const report=within(await screen.findByRole('row',{name:/Report/}));
+  for(const label of ['Has attachment','Answered','Forwarded'])expect(report.getByText(label)).toBeVisible();
+  expect(within(screen.getByRole('row',{name:/Acknowledgment/})).queryByText('Answered')).toBeNull();
  });
  it('drops a late thread size after replacing the authentication generation',async()=>{
   activateAccountPreferences('a');let finish:(result:unknown)=>void=()=>undefined;state.jmap.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));

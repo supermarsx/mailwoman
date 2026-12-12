@@ -19,7 +19,7 @@ export async function conversationSnapshot(client:Transport,accountId:string,thr
 export async function conversationPage(client:Transport,snapshot:ConversationSnapshot,offset:number,signal:AbortSignal):Promise<{messages:Email[];next:number;missing:number}>{
  if(!Number.isInteger(offset)||offset<0||offset>snapshot.ids.length)throw new Error('Invalid conversation position');
  const ids=snapshot.ids.slice(offset,offset+CONVERSATION_PAGE);if(!ids.length)return {messages:[],next:offset,missing:0};
- const response=await client.jmap({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:snapshot.accountId,ids,properties:['id','threadId','subject','from','receivedAt','mailboxIds','keywords']},'members']]},{signal});
+ const response=await client.jmap({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:snapshot.accountId,ids,properties:['id','threadId','subject','from','receivedAt','mailboxIds','keywords','hasAttachment']},'members']]},{signal});
  const result=responseFor<EmailGetResponse>(response,'members');
  if(result.accountId!==snapshot.accountId||!Array.isArray(result.list)||result.list.length>ids.length||result.list.some(message=>!ids.includes(message.id)||message.threadId!==snapshot.threadId)||new Set(result.list.map(message=>message.id)).size!==result.list.length)throw new Error('Invalid conversation messages');
  const byId=new Map(result.list.map(message=>[message.id,message]));

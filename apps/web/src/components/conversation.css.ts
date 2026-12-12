@@ -12,6 +12,7 @@ globalStyle('.conversation__members th, .conversation__members td',{
   paddingInline:vars.space[3],
   textAlign:'start',
   verticalAlign:'top',
+  overflowWrap:'anywhere',
   borderBlockEnd:`${vars.border.hair} solid ${vars.color.border}`,
 });
 globalStyle('.conversation__members th',{position:'sticky',insetBlockStart:0,zIndex:1,background:vars.color.bgAlt});
@@ -24,13 +25,21 @@ globalStyle('.conversation__members .conversation__subject',{
   whiteSpace:'normal',
   overflowWrap:'anywhere',
 });
-globalStyle('.conversation__folders',{
+globalStyle('.conversation__metadata',{
   display:'flex',
   flexWrap:'wrap',
-  gap:vars.space[2],
-  color:vars.color.textDim,
-  paddingInline:vars.space[2],
+  alignItems:'center',
+  gap:vars.space[1],
+  fontSize:'.75rem',
+  marginInline:vars.space[2],
 });
+globalStyle('.conversation__folder',{color:vars.color.textDim,paddingInline:vars.space[1]});
+globalStyle('.conversation__marker',{
+  display:'inline-flex',alignItems:'center',gap:vars.space[1],
+  border:`1px solid ${vars.color.border}`,borderRadius:vars.radius.md,background:vars.color.bg,
+  paddingBlock:'2px',paddingInline:vars.space[1],color:vars.color.text,
+});
+globalStyle('.conversation__marker svg',{inlineSize:'.875rem',blockSize:'.875rem',flexShrink:0});
 globalStyle('.conversation__members .conversation__current td',{background:vars.color.bgAlt});
 globalStyle('.conversation__members [aria-current="true"]',{borderColor:vars.color.signal});
 globalStyle('.conversation__members time',{color:vars.color.textDim});
