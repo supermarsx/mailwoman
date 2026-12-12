@@ -56,6 +56,8 @@ foreach ($name in 'MW_SHELL_SERVER_URL', 'MW_SHELL_UPDATER_URL', 'MW_SHELL_UPDAT
 $env:MW_SHELL_NO_SERVER_URL = '1'
 $env:MW_SELF_CONTAINED = '0'
 $configPath = 'apps/desktop/src-tauri/tauri.conf.json'
+$windowsConfigPath = 'apps/desktop/src-tauri/tauri.windows.conf.json'
+$windowsConfig = Get-Content -LiteralPath $windowsConfigPath -Raw | ConvertFrom-Json -AsHashtable
 $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable
 if ($config.identifier -ne 'com.mailwoman.desktop' -or $config.productName -ne 'Mailwoman') {
     throw 'Unexpected desktop package identity.'
@@ -96,13 +98,21 @@ if ($stagedEngines.Count -gt 0) {
 # Temporary build config in this throwaway checkout only. Keep the committed
 # production signing config unchanged and never call a publishing action here.
 $originalConfig = [IO.File]::ReadAllBytes((Resolve-Path $configPath).Path)
+$originalWindowsConfig = [IO.File]::ReadAllBytes((Resolve-Path $windowsConfigPath).Path)
 try {
     $config.bundle.targets = @('nsis')
     $config.bundle.resources = @()
+    # Tauri merges the Windows resource map after the common configuration.
+    # Preserve the policy files and shell integration in the platform overlay.
+    if ($windowsConfig.bundle.resources -isnot [System.Collections.IDictionary]) {
+        throw 'Unexpected Windows Tauri resource configuration.'
+    }
+    $windowsConfig.bundle.resources.Remove('resources/mw-server*')
     $config.bundle.createUpdaterArtifacts = $false
     $config.bundle.windows.Remove('certificateThumbprint')
     $config.bundle.windows.Remove('timestampUrl')
     $config | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $configPath -Encoding utf8
+    $windowsConfig | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $windowsConfigPath -Encoding utf8
     Push-Location apps/desktop
     try {
         # The existing desktop package has no committed pnpm lockfile.
@@ -111,7 +121,11 @@ try {
         Assert-Exit 'NSIS preview bundle'
     } finally { Pop-Location }
 } finally {
-    [IO.File]::WriteAllBytes((Resolve-Path $configPath).Path, $originalConfig)
+    try {
+        [IO.File]::WriteAllBytes((Resolve-Path $windowsConfigPath).Path, $originalWindowsConfig)
+    } finally {
+        [IO.File]::WriteAllBytes((Resolve-Path $configPath).Path, $originalConfig)
+    }
 }
 
 $bundleDir = Join-Path $metadata.target_directory "$Target/release/bundle/nsis"
@@ -128,8 +142,9 @@ try {
     if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-ExpectedNsisPayloadHash $builtExe)) {
         throw 'Installed executable does not match the compiled NSIS payload.'
     }
-    if (Get-ChildItem -LiteralPath $installDir -Filter 'mw-server*' -Recurse -File) {
-        throw 'The thin installer unexpectedly packaged a server.'
+    $installedServerFiles = @(Get-ChildItem -LiteralPath $installDir -Filter 'mw-server*' -Recurse -File)
+    if ($installedServerFiles.Count -gt 0) {
+        throw "The thin installer packaged server resources: $($installedServerFiles.FullName -join ', ')"
     }
 
     $preview = Start-Process -FilePath $exe -PassThru

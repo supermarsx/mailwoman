@@ -1,7 +1,7 @@
 name: Windows installer preview
 on:
   push:
-    branches: [master]
+    branches: [master, maintenance/windows-thin-preview]
     paths:
       - '.github/workflows/windows-installer-preview.yml'
       - 'scripts/windows-installer-preview.ps1'
