@@ -21,6 +21,9 @@ export function FolderArrangeCard(props:{layout:FolderLayout;prefs:()=>AccountUi
  const serverOff=()=>!props.layout.layout().allowServerMove;
  return <SettingsCard id={`${id}-card`} title={t('folder-dnd-arrange-title')} description={t('folder-dnd-arrange-help')} testId="folder-arrange-card">
   <Show when={adminLocked()}><p class={css.meta} role="note" data-testid="folder-order-locked"><span aria-hidden="true">🔒 </span>{t('folder-dnd-locked-hint')}</p></Show>
+  <ControlRow controlId={`${id}-order-lock`} label={t('folder-dnd-lock-order')} help={t('folder-dnd-order-help')}>{describedBy=>
+   <input id={`${id}-order-lock`} type="checkbox" checked={props.layout.orderLocked()} disabled={props.disabled||adminLocked()} aria-describedby={describedBy()} onChange={event=>props.layout.setOrderLocked(event.currentTarget.checked)}/>
+  }</ControlRow>
   <ControlRow controlId={`${id}-enabled`} label={t('folder-dnd-reorder-enable')} note={<LockNote locked={enabled.locked()} id={`${id}-enabled-lock`}/>}>{()=>
    <input id={`${id}-enabled`} type="checkbox" checked={enabled.value()} disabled={props.disabled||!enabled.entry()||enabled.locked()||adminLocked()||enabled.saving()} aria-describedby={`${id}-enabled-lock`} onChange={event=>void enabled.set(event.currentTarget.checked)}/>
   }</ControlRow>
@@ -43,6 +46,6 @@ export function FolderArrangeCard(props:{layout:FolderLayout;prefs:()=>AccountUi
     <option value="always">{t('folder-dnd-handles-always')}</option>
    </select>
   }</ControlRow>
-  <div class={css.actions}><button type="button" class={css.ghost} disabled={props.disabled||adminLocked()} onClick={()=>{props.layout.arranger.reset();toast.success(t('folder-dnd-reset-done'));}}>{t('folder-dnd-reset')}</button></div>
+  <div class={css.actions}><button type="button" class={css.ghost} disabled={props.disabled||props.layout.policy().locked||props.layout.positionLocks().size>0} onClick={()=>{props.layout.arranger.reset();toast.success(t('folder-dnd-reset-done'));}}>{t('folder-dnd-reset')}</button></div>
  </SettingsCard>;
 }

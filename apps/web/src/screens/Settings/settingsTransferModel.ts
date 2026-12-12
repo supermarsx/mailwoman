@@ -11,7 +11,7 @@ export interface SettingsBackup {format:'mailwoman-user-settings';version:1;crea
 export type ReviewStatus='ready'|'unchanged'|'locked'|'unknown'|'invalid'|'account';
 export interface TransferReview extends TransferItem {id:string;group:TransferGroup;current:unknown;status:ReviewStatus}
 const portable=['keyboardPreset','direction','markRead','markReadDelayMs','offlineBudgetMb','offlineRetentionDays','eviction','folderSidebarMode','folderSidebarWidth','messageListWidth','messageListHeight','readingPane','messageListCollapsed','readerCollapsed','workspaceSplitRatio','userFoldersCollapsed','folderNestMode','folderGrabHandles'] as const;
-const accountSpecific=['workspaceLayout','folderPinned','folderOrder','folderHidden','folderIcons','tags','folderLabels','folderSort','folderCollapsed','folderParent','folderStarred','folderProps'] as const;
+const accountSpecific=['workspaceLayout','folderPinned','folderOrder','folderOrderLocked','folderPositionLocks','folderHidden','folderIcons','tags','folderLabels','folderSort','folderCollapsed','folderParent','folderStarred','folderProps'] as const;
 const uiKeys=new Set<string>([...portable,...accountSpecific]);
 const dedicated=new Set(['appearance.theme','appearance.accent','appearance.badgeColor','appearance.density','appearance.font','mail.readReceipts','notifications.enabled']);
 // These existing registry definitions are global/domain/account administrator
@@ -59,9 +59,14 @@ export function parseBackup(text:string):SettingsBackup {
 function validUi(key:string,value:unknown):boolean {
  const enums:Record<string,readonly string[]>={keyboardPreset:['default','gmail','outlook','vim','off'],direction:['auto','ltr','rtl'],markRead:['on-open','never'],eviction:['lru','oldest','manual'],folderSidebarMode:['expanded','compact','hidden'],readingPane:['right','bottom','off'],folderNestMode:['ask','server','local'],folderGrabHandles:['hover','always']};
  if(enums[key])return typeof value==='string'&&enums[key]!.includes(value);
- if(['messageListCollapsed','readerCollapsed','userFoldersCollapsed'].includes(key))return typeof value==='boolean';
+ if(['messageListCollapsed','readerCollapsed','userFoldersCollapsed','folderOrderLocked'].includes(key))return typeof value==='boolean';
  if(['folderSidebarWidth','messageListWidth','messageListHeight','offlineBudgetMb','offlineRetentionDays','markReadDelayMs','workspaceSplitRatio'].includes(key))return typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1000000;
- if(['folderPinned','folderOrder','folderHidden','folderCollapsed','folderStarred'].includes(key))return Array.isArray(value)&&value.length<=1000&&value.every(x=>typeof x==='string'&&x.length<=512);
+ if(['folderPinned','folderOrder','folderHidden','folderCollapsed','folderStarred'].includes(key))return Array.isArray(value)&&value.length<=(key==='folderOrder'?5000:1000)&&value.every(x=>typeof x==='string'&&x.length<=512);
+ if(key==='folderPositionLocks'){
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const positions=Object.entries(value);
+  return positions.length<=500&&positions.every(([id,index])=>id.length>0&&id.length<=256&&Number.isInteger(index)&&index>=0&&index<5000);
+ }
  return accountSpecific.includes(key as typeof accountSpecific[number])&&!!value&&typeof value==='object'&&!Array.isArray(value)&&JSON.stringify(value).length<=60000;
 }
 export function reviewBackup(backup:SettingsBackup,map:SettingsMap,ui:AccountUiPreferences,appearance:AppearancePrefs,source:SettingsBackup['source']):TransferReview[] {

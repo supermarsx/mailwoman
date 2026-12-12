@@ -8,8 +8,9 @@ import {cleanupCutoff,cleanupMessages,previewCleanup,type AgeUnit,type CleanupOu
 import {expectedOutcome} from '../api/emptyFolder.ts';
 import {useRenameContext} from './RenameFolder.tsx';
 import {ConfirmDialog} from '../screens/Admin/shell/ConfirmDialog.tsx';
-import {createContextMenu} from './ContextMenu.tsx';
-import {folderSortAction} from './folderSortAction.ts';
+import {createContextMenu,type ContextAction} from './ContextMenu.tsx';
+import {folderOrderLockAction,folderSortAction} from './folderSortAction.ts';
+import type {FolderLayout} from './folderLayout.ts';
 import {loadFolderActivity} from './folderActivity.ts';
 import {keepNewFolderVisible} from './folderVisibility.ts';
 import {loadCatalog,t} from '../i18n';
@@ -50,10 +51,18 @@ export function CleanupFolderDialog(props:{box:Mailbox;onClose:()=>void}):JSX.El
  </ConfirmDialog>;
 }
 /** Folder creation stays in the sidebar background context menu. */
-export function FolderCreationControl(props:{children?:JSX.Element}):JSX.Element {
+export function FolderCreationControl(props:{children?:JSX.Element;layout?:FolderLayout}):JSX.Element {
  const app=useApp(),ability=useRenameContext();const [open,setOpen]=createSignal(false);void loadCatalog('mail');
  onMount(()=>{createEffect(()=>{ability();});});
- const context=createContextMenu({preferenceKey:'folder-list',label:()=>t('mail-nav-mailboxes'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}`,actions:()=>ability()?.manages?[{id:'create-folder',label:t('folder-create'),icon:'folderPlus',run:()=>{setOpen(true);}},folderSortAction(null,t('folder-ops-sort-folders'),()=>{const owner=preferenceAccount(),accountId=app.accountId();if(!owner||!accountId)return;void loadFolderActivity(createConfiguredClient(),accountId,app.mailboxes().filter(value=>!value.role&&value.mailwomanSearchQuery===undefined).map(value=>value.id),()=>preferenceAccountIsCurrent(owner)&&app.accountId()===accountId);})]:[]});
+ const context=createContextMenu({preferenceKey:'folder-list',label:()=>t('mail-nav-mailboxes'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}`,actions:()=>{
+  const owner=preferenceAccount(),accountId=app.accountId();
+  if(!owner||owner.id!==accountId||!app.folderTreeVerified())return [];
+  const actions:ContextAction[]=[];
+  if(ability()?.manages)actions.push({id:'create-folder',label:t('folder-create'),icon:'folderPlus',run:()=>{setOpen(true);}});
+  actions.push(folderSortAction(null,t('folder-ops-sort-folders'),()=>{void loadFolderActivity(createConfiguredClient(),accountId,app.mailboxes().filter(value=>!value.role&&value.mailwomanSearchQuery===undefined).map(value=>value.id),()=>preferenceAccountIsCurrent(owner)&&app.accountId()===accountId);}));
+  if(props.layout)actions.push(folderOrderLockAction(props.layout));
+  return actions;
+ }});
  onCleanup(observePreferenceAccount(()=>{context.close(false);setOpen(false);}));
  return <div onContextMenu={event=>context.open(event)} onKeyDown={context.keydown}>{props.children}{context.menu()}<Show when={open()}><CreateFolderDialog onClose={()=>setOpen(false)}/></Show></div>;
 }

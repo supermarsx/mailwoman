@@ -16,7 +16,10 @@ import {createConfiguredClient} from '../api/transport.ts';
 import {orderedFolders} from '../screens/Settings/folderPreferenceModel.ts';
 import {descendantsOf,isSystemFolder,moveWithinSiblings,rolledUnread,siblingsOf,sortKey} from './folderTree.ts';
 import {folderActivity,loadFolderActivity} from './folderActivity.ts';
-import {folderSortAction} from './folderSortAction.ts';
+import {folderOrderLockAction,folderPositionLockAction,folderSortAction} from './folderSortAction.ts';
+import type {FolderLayout} from './folderLayout.ts';
+import {placementForKey} from './folderDnd.ts';
+import {folderLayoutPolicy} from './folderPolicy.ts';
 import {runMarkAllRead} from './folderOps.ts';
 import {DeleteTreeDialog,TransferDialog} from './FolderBulkDialogs.tsx';
 import {useActions} from '../keymap/index.ts';
@@ -28,7 +31,7 @@ import {isPropertiesShortcut,openFolderProperties} from './properties/host.tsx';
 import {folderDialogEnabled} from './properties/policy.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('folder-dnd'); void loadCatalog('properties');
-export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes for the row (role, level, selected, expanded, roving tabindex), spread on the row element. */treeItem?:Record<string,string|number|boolean|undefined>;children:JSX.Element;onOpen:()=>void;onOpenTab?:()=>void;onHidden?:()=>void;onSettings:()=>void;/** Opens Settings > Retention with a rule started for this folder. */onRetention?:()=>void;onShare:()=>void;canShare:()=>boolean;onProbe:()=>void;/** Nesting level in the folder tree (0: top). */depth?:number;/** Folders picked with the marquee; a menu opened on one of several offers bulk actions. */selection?:()=>ReadonlySet<string>;/** Drag-and-drop binding of the row (the shared folder arrangement). */dnd?:{rowProps:(id:string)=>Record<string,unknown>;dropVars:(id:string)=>Record<string,string>};/** Why the folder cannot be dragged, shown as a tooltip on the row. */lockHint?:()=>string|undefined;/** Opens the Move-to dialog of the folder arrangement; absent when arranging is off. */onArrange?:()=>void}):JSX.Element {
+export function FolderContextMenu(props:{box:Mailbox;layout?:FolderLayout;/** ARIA tree attributes for the row (role, level, selected, expanded, roving tabindex), spread on the row element. */treeItem?:Record<string,string|number|boolean|undefined>;children:JSX.Element;onOpen:()=>void;onOpenTab?:()=>void;onHidden?:()=>void;onSettings:()=>void;/** Opens Settings > Retention with a rule started for this folder. */onRetention?:()=>void;onShare:()=>void;canShare:()=>boolean;onProbe:()=>void;/** Nesting level in the folder tree (0: top). */depth?:number;/** Folders picked with the marquee; a menu opened on one of several offers bulk actions. */selection?:()=>ReadonlySet<string>;/** Drag-and-drop binding of the row (the shared folder arrangement). */dnd?:{rowProps:(id:string)=>Record<string,unknown>;dropVars:(id:string)=>Record<string,string>};/** Why the folder cannot be dragged, shown as a tooltip on the row. */lockHint?:()=>string|undefined;/** Opens the Move-to dialog of the folder arrangement; absent when arranging is off. */onArrange?:()=>void}):JSX.Element {
  const [creating,setCreating]=createSignal(false),[cleaning,setCleaning]=createSignal(false);
  const app=useApp();const [empty,setEmpty]=createSignal(false);const [deleting,setDeleting]=createSignal(false);const [deletingTree,setDeletingTree]=createSignal(false),[transfer,setTransfer]=createSignal<'copy'|'move'|null>(null);const ability=useEmptyAbility(),canEmpty=useCanEmpty();
  const snapshotOnly=()=>!app.folderTreeVerified();
@@ -51,6 +54,7 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
   if(snapshotOnly())return rows;
   const pinned=accountUiPreferences().folderPinned??[],starred=accountUiPreferences().folderStarred??[];
   const boxes=app.mailboxes(),subs=descendantsOf(boxes,box.id),system=isSystemFolder(box),ability=renameContext();
+  const canArrange=!!props.onArrange&&!system&&(!props.layout||props.layout.lockReason(box.id)===null);
   // Several folders picked with the marquee: mark all of them read at once.
   {const picked=props.selection?.()??new Set<string>();
    if(picked.size>1&&picked.has(box.id)){
@@ -66,7 +70,7 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
   rows.push({id:'pin',label:t(pinned.includes(box.id)?'mail-unpin':'mail-pin'),icon:'pin',run:()=>{const current=accountUiPreferences().folderPinned??[];setAccountUiPreferences({folderPinned:current.includes(box.id)?current.filter(id=>id!==box.id):[...current,box.id]});}},
    {id:'star',label:t(starred.includes(box.id)?'folder-star-remove':'folder-star-add'),icon:starred.includes(box.id)?ACTION_ICONS.folderUnstar:ACTION_ICONS.folderStar,run:()=>{const current=accountUiPreferences().folderStarred??[];setAccountUiPreferences({folderStarred:current.includes(box.id)?current.filter(id=>id!==box.id):[...current,box.id]});}},
    {id:'layout',label:t('folder-dnd-layout-link'),icon:'preferences',run:props.onSettings},
-   ...(props.onArrange&&!system?[{id:'arrange',label:t('folder-dnd-arrange-menu'),icon:ACTION_ICONS.arrangeFolders,run:props.onArrange}]:[]),
+   ...(canArrange?[{id:'arrange',label:t('folder-dnd-arrange-menu'),icon:ACTION_ICONS.arrangeFolders,run:props.onArrange!}]:[]),
    {id:'refresh',label:t('mail-context-refresh'),icon:'refresh',run:()=>selectThen(()=>{void app.refreshCurrentMailbox({upstream:true});})});
   const manages=ability?.manages===true&&box.mailwomanSearchQuery===undefined;
   if(manages&&box.myRights?.mayCreateChild===true)rows.push({id:'create-folder',label:t('folder-ops-new-subfolder'),icon:'folderPlus',separatorBefore:true,run:()=>{setCreating(true);}});
@@ -75,7 +79,7 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
   if(canEmpty(box))rows.push({id:'cleanup',label:t('folder-cleanup'),icon:ACTION_ICONS.cleanupFolder,separatorBefore:true,run:()=>{setCleaning(true);}});
   // Any real folder (t45): ordinary folders move to Trash, Trash and Junk empty for good.
   if(canEmpty(box))rows.push({id:'empty',label:t('empty-folder-action'),icon:ACTION_ICONS.emptyFolder,run:()=>{if(app.mailboxes().some(value=>value.id===box.id)&&canEmpty(box))setEmpty(true);}});
-  if(folderDialogEnabled())rows.push({id:'properties',label:t('props-menu-properties'),icon:'info',separatorBefore:true,run:()=>{openFolderProperties(box,{...(canEmpty(box)?{onEmpty:()=>setEmpty(true)}:{}),...(canRename(box)?{onRename:startRename}:{}),...(props.onRetention&&box.mailwomanSearchQuery===undefined?{onRetention:props.onRetention}:{}),onRefresh:()=>void selectThen(()=>{void app.refreshCurrentMailbox({upstream:true});}),...(props.onArrange&&!system?{onMove:props.onArrange}:{}),...(box.myRights?.maySetSeen!==false&&box.mailwomanSearchQuery===undefined&&box.unreadEmails>0?{onMarkRead:()=>{const account=preferenceAccount(),accountId=app.accountId();if(!account||!accountId||account.id!==accountId)return;void runMarkAllRead({app,client,accountId,current:()=>preferenceAccountIsCurrent(account)&&app.accountId()===accountId},box.name,[box.id]);}}:{})});}});
+  if(folderDialogEnabled())rows.push({id:'properties',label:t('props-menu-properties'),icon:'info',separatorBefore:true,run:()=>{openFolderProperties(box,{...(canEmpty(box)?{onEmpty:()=>setEmpty(true)}:{}),...(canRename(box)?{onRename:startRename}:{}),...(props.onRetention&&box.mailwomanSearchQuery===undefined?{onRetention:props.onRetention}:{}),onRefresh:()=>void selectThen(()=>{void app.refreshCurrentMailbox({upstream:true});}),...(canArrange?{onMove:props.onArrange!}:{}),...(box.myRights?.maySetSeen!==false&&box.mailwomanSearchQuery===undefined&&box.unreadEmails>0?{onMarkRead:()=>{const account=preferenceAccount(),accountId=app.accountId();if(!account||!accountId||account.id!==accountId)return;void runMarkAllRead({app,client,accountId,current:()=>preferenceAccountIsCurrent(account)&&app.accountId()===accountId},box.name,[box.id]);}}:{})});}});
   rows.push({id:'settings',label:t('mail-context-folder-settings'),icon:'settings',separatorBefore:true,run:props.onSettings});
   if(props.onRetention&&box.mailwomanSearchQuery===undefined)rows.push({id:'retention',label:t('retention-context-action'),icon:'archive',run:props.onRetention});
   if(box.role!=='inbox')rows.push({id:'hide',label:t('mail-context-hide-folder'),icon:ACTION_ICONS.hideFolder,run:()=>{
@@ -87,11 +91,20 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
   // The second-level menu: structural and whole-folder actions.
   if(box.mailwomanSearchQuery===undefined){
    const sysTitle=t('folder-ops-system-folder');
-   const siblings=siblingsOf(orderedFolders(boxes,accountUiPreferences()).filter(value=>value.mailwomanSearchQuery===undefined),box,{sorts:accountUiPreferences().folderSort,...(folderActivity(app.accountId())?{activity:folderActivity(app.accountId())!}:{})});
+   const folderOrder=props.layout?.arranger.visual()??orderedFolders(boxes,accountUiPreferences());
+   const arranged=folderOrder.find(value=>value.id===box.id)??box;
+   const siblings=siblingsOf(folderOrder.filter(value=>value.mailwomanSearchQuery===undefined),arranged,props.layout?.anchored()?{}:{sorts:accountUiPreferences().folderSort,activity:folderActivity(app.accountId())});
    const at=siblings.findIndex(value=>value.id===box.id);
+   const shiftBlocked=(direction:'up'|'down')=>{
+    if(system||accountUiPreferences().folderOrderLocked===true||folderLayoutPolicy().locked)return true;
+    if(direction==='up'?at<=0:at<0||at>=siblings.length-1)return true;
+    const policy=props.layout?.policy();
+    return !!policy?.positionLocked?.size&&!placementForKey(folderOrder,box.id,direction,policy).ok;
+   };
    const shift=(direction:'up'|'down')=>()=>{
+    if(shiftBlocked(direction))return;
     const next=moveWithinSiblings(accountUiPreferences().folderOrder??[],siblings.map(value=>value.id),box.id,direction);if(!next)return;
-    const parent=box.parentId&&boxes.some(value=>value.id===box.parentId)?box.parentId:null;
+    const parent=arranged.parentId??null;
     setAccountUiPreferences({folderOrder:next,folderSort:{...accountUiPreferences().folderSort,[sortKey(parent)]:{by:'custom',dir:'asc'}}});
    };
    const more:ContextAction[]=[];
@@ -100,8 +113,9 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
    const readable=box.myRights?.mayReadItems!==false;
    more.push({id:'copy-all',label:t('folder-ops-copy-all-menu'),icon:ACTION_ICONS.copyAllMessages,separatorBefore:true,disabled:!readable,...(readable?{}:{title:t('folder-ops-read-unavailable')}),run:()=>{setTransfer('copy');}},
     {id:'move-all',label:t('folder-ops-move-all-menu'),icon:ACTION_ICONS.moveAllMessages,disabled:!readable||box.myRights?.mayRemoveItems===false,...(box.myRights?.mayRemoveItems===false?{title:t('folder-ops-move-unavailable')}:{}),run:()=>{setTransfer('move');}});
-   more.push({id:'move-up',label:t('folder-ops-move-up'),icon:'chevronUp',disabled:system||at<=0,...(system?{title:sysTitle}:{}),run:shift('up')},
-    {id:'move-down',label:t('folder-ops-move-down'),icon:'chevronDown',disabled:system||at<0||at>=siblings.length-1,...(system?{title:sysTitle}:{}),run:shift('down')});
+   more.push({id:'move-up',label:t('folder-ops-move-up'),icon:'chevronUp',disabled:shiftBlocked('up'),...(system?{title:sysTitle}:{}),run:shift('up')},
+    {id:'move-down',label:t('folder-ops-move-down'),icon:'chevronDown',disabled:shiftBlocked('down'),...(system?{title:sysTitle}:{}),run:shift('down')});
+   if(props.layout&&!system)more.push(folderPositionLockAction(props.layout,box.id),folderOrderLockAction(props.layout));
    rows.push({id:'more',label:t('folder-ops-more'),icon:'more',separatorBefore:true,children:more,run:()=>{}});
   }
   return rows;

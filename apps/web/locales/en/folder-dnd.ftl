@@ -70,6 +70,16 @@ folder-dnd-outdent = Move { $name } up one level
 folder-dnd-more-actions = Arrange
 folder-dnd-selected-move = Move selected to…
 folder-dnd-locked-row = Locked
+folder-dnd-lock-order = Lock user folder order
+folder-dnd-unlock-order = Unlock user folder order
+folder-dnd-order-help = Keep the current folder arrangement. Unlock it to move or sort folders. New folders appear after their siblings.
+folder-dnd-order-locked-hint = Your folder order is locked. Unlock it to rearrange folders.
+folder-dnd-lock-position = Lock folder position
+folder-dnd-unlock-position = Unlock folder position
+folder-dnd-position-heading = Position
+folder-dnd-position-help = Keep this folder in its current place among its siblings when you sort or rearrange other folders.
+folder-dnd-position-locked-hint = This folder’s position is locked.
+folder-dnd-problem-position-locked = This move would change a locked folder’s position.
 folder-dnd-problem-pin = Pinned folders stay above the others. Unpin it first to move it there.
 
 folder-dnd-handle-hint = Drag to move this folder

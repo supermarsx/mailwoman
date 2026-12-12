@@ -8,7 +8,7 @@ import {RealtimeContext} from '../realtime/context.ts';
 import {createRealtimeController} from '../realtime/controller.ts';
 import {clearSettings,loadSettings} from '../api/settings.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
-import {accountUiPreferences} from '../api/accountPreferences.ts';
+import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
 import type {Mailbox} from '../api/jmap-types.ts';
 
@@ -84,11 +84,41 @@ describe('nested folder tree in the sidebar',()=>{
  });
  it('orders user folders by the saved per-parent choice',async()=>{
   const app=await mount();void app;
-  const {setAccountUiPreferences}=await import('../api/accountPreferences.ts');
   setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'desc'}}});
   await waitFor(()=>{const list=names();expect(list.indexOf('Work')).toBeLessThan(list.indexOf('Home'));});
   setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'asc'}}});
   await waitFor(()=>{const list=names();expect(list.indexOf('Home')).toBeLessThan(list.indexOf('Work'));});
+ });
+ it('locks the current sort from the User folders context menu and lets the user unlock it',async()=>{
+  await mount();
+  setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'asc'}}});
+  await waitFor(()=>expect(names().indexOf('Home')).toBeLessThan(names().indexOf('Work')));
+  const heading=screen.getByRole('treeitem',{name:'User folders'});
+  fireEvent.contextMenu(heading);
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Lock user folder order'}));
+  expect(accountUiPreferences().folderOrderLocked).toBe(true);
+  expect(accountUiPreferences().folderOrder?.indexOf('home')).toBeLessThan(accountUiPreferences().folderOrder!.indexOf('work'));
+  setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'desc'}}});
+  expect(names().indexOf('Home')).toBeLessThan(names().indexOf('Work'));
+  fireEvent.contextMenu(heading);
+  expect(await screen.findByRole('menuitem',{name:'Sort folders by'})).toHaveAttribute('aria-disabled','true');
+  fireEvent.click(screen.getByRole('menuitem',{name:'Unlock user folder order'}));
+  await waitFor(()=>expect(names().indexOf('Work')).toBeLessThan(names().indexOf('Home')));
+ });
+ it('keeps a folder in the position locked in Properties while its siblings sort',async()=>{
+  await mount({},[...TREE,{id:'alpha',name:'Alpha',parentId:null,role:null,sortOrder:12,totalEmails:1,unreadEmails:1}]);
+  fireEvent.contextMenu(screen.getByRole('button',{name:'Work'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:/^Properties/}));
+  const position=await screen.findByRole('checkbox',{name:'Lock folder position'});
+  fireEvent.click(position);
+  expect(accountUiPreferences().folderPositionLocks).toEqual({work:0});
+  fireEvent.click(screen.getByRole('button',{name:'Done'}));
+  setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'asc'}}});
+  await waitFor(()=>expect(names().indexOf('Work')).toBeLessThan(names().indexOf('Alpha')));
+  expect(names().indexOf('Alpha')).toBeLessThan(names().indexOf('Home'));
+  fireEvent.contextMenu(screen.getByRole('button',{name:'Alpha'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'More'}));
+  expect(await screen.findByRole('menuitem',{name:'Move up'})).toHaveAttribute('aria-disabled','true');
  });
 });
 void vi;

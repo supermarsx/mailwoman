@@ -51,8 +51,27 @@ export function sortSiblings<T extends TreeFolder>(siblings:readonly T[],choice:
   return (order*sign)||a.index-b.index;
  }).map(row=>row.box);
 }
+/** Reserve the saved slots, then fill the remaining slots in the active sort order. */
+export function fixedSiblingSlots<T extends TreeFolder>(siblings:T[],positions?:Readonly<Record<string,number>>):T[] {
+ if(!positions)return siblings;
+ const locked=siblings.filter(box=>{
+  const index=positions[box.id];
+  return box.mailwomanSearchQuery===undefined&&index!==undefined&&Number.isInteger(index)&&index>=0&&index<5000;
+ });
+ if(!locked.length)return siblings;
+ const ids=new Set(locked.map(box=>box.id)),slots=new Map<number,T>();
+ let minimum=0;
+ for(const [index,box] of locked.sort((a,b)=>positions[a.id]!-positions[b.id]!).entries()){
+  const slot=Math.max(minimum,Math.min(positions[box.id]!,siblings.length-locked.length+index));
+  slots.set(slot,box);
+  minimum=slot+1;
+ }
+ const remaining=siblings.filter(box=>!ids.has(box.id)).values();
+ return siblings.map((_,index)=>slots.get(index)??remaining.next().value!);
+}
+interface OrderOptions {sorts?:Record<string,FolderSort>|undefined;activity?:ReadonlyMap<string,number>|undefined;positions?:Readonly<Record<string,number>>|undefined}
 /** The rows of one section of the sidebar, depth-first. `isRoot` picks the roots among the system folders and the custom folders with no visible parent; a collapsed folder lists no children. System folders keep their fixed order: only non-system folders are sorted. */
-export function treeRows<T extends TreeFolder>(boxes:readonly T[],isRoot:(box:T)=>boolean,options:{sorts?:Record<string,FolderSort>|undefined;collapsed?:ReadonlySet<string>;activity?:ReadonlyMap<string,number>|undefined}={}):TreeRow<T>[] {
+export function treeRows<T extends TreeFolder>(boxes:readonly T[],isRoot:(box:T)=>boolean,options:OrderOptions&{collapsed?:ReadonlySet<string>}={}):TreeRow<T>[] {
  const byId=new Map(boxes.map(box=>[box.id,box])),rows:TreeRow<T>[]=[],seen=new Set<string>();
  // The non-system children of each parent id in list order, built once instead of one scan of the list per folder.
  const byParent=new Map<string,T[]>();
@@ -60,7 +79,7 @@ export function treeRows<T extends TreeFolder>(boxes:readonly T[],isRoot:(box:T)
   if(box.parentId===null||box.parentId===undefined||box.id===box.parentId||box.role)continue;
   const list=byParent.get(box.parentId);if(list)list.push(box);else byParent.set(box.parentId,[box]);
  }
- const kids=(parent:string):T[]=>sortSiblings(byParent.get(parent)??[],sortFor(options.sorts,parent),options.activity);
+ const kids=(parent:string):T[]=>fixedSiblingSlots(sortSiblings(byParent.get(parent)??[],sortFor(options.sorts,parent),options.activity),options.positions);
  const walk=(box:T,depth:number):void=>{
   if(seen.has(box.id))return;seen.add(box.id);
   const children=kids(box.id).filter(child=>!seen.has(child.id)),expanded=!options.collapsed?.has(box.id);
@@ -68,7 +87,7 @@ export function treeRows<T extends TreeFolder>(boxes:readonly T[],isRoot:(box:T)
   if(expanded)for(const child of children)walk(child,depth+1);
  };
  const roots=boxes.filter(box=>isRoot(box)&&(box.role||!box.parentId||!byId.has(box.parentId)));
- const system=roots.filter(box=>box.role),custom=sortSiblings(roots.filter(box=>!box.role),sortFor(options.sorts,null),options.activity);
+ const system=roots.filter(box=>box.role),custom=fixedSiblingSlots(sortSiblings(roots.filter(box=>!box.role),sortFor(options.sorts,null),options.activity),options.positions);
  for(const box of [...system,...custom])walk(box,0);
  return rows;
 }
@@ -84,9 +103,9 @@ export function moveWithinSiblings(order:readonly string[],siblings:readonly str
 /** Whether a folder is one of the fixed system folders (no rename, delete or move). */
 export function isSystemFolder(box:Pick<Mailbox,'role'>):boolean {return box.role!==null&&box.role!==undefined;}
 /** `box`'s siblings in the order the sidebar shows them (system folders never move; their siblings are the other system folders). `ordered` is the folder list in custom order. */
-export function siblingsOf<T extends TreeFolder>(ordered:readonly T[],box:T,options:{sorts?:Record<string,FolderSort>|undefined;activity?:ReadonlyMap<string,number>|undefined}={}):T[] {
+export function siblingsOf<T extends TreeFolder>(ordered:readonly T[],box:T,options:OrderOptions={}):T[] {
  if(box.role)return ordered.filter(other=>!!other.role);
  const byId=new Map(ordered.map(other=>[other.id,other])),parent=parentOf(box,byId);
  const list=ordered.filter(other=>!other.role&&parentOf(other,byId)===parent);
- return sortSiblings(list,sortFor(options.sorts,parent),options.activity);
+ return fixedSiblingSlots(sortSiblings(list,sortFor(options.sorts,parent),options.activity),options.positions);
 }

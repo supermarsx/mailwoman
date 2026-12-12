@@ -22,9 +22,10 @@ export interface DndPolicy {
  forcePinned?:ReadonlySet<string>;
  /** Every pinned folder: a pinned folder stays above the unpinned ones among its siblings. */
  pinned?:ReadonlySet<string>;
+ positionLocked?:ReadonlySet<string>;
 }
 export const DEFAULT_POLICY:DndPolicy={enabled:true,allowNesting:true,allowSystemFolders:false,maxDepth:10,locked:false};
-export type DropProblem='disabled'|'locked'|'self'|'descendant'|'system'|'no-children'|'nesting-off'|'depth'|'forced'|'pin'|'unknown'|'noop';
+export type DropProblem='disabled'|'locked'|'position-locked'|'self'|'descendant'|'system'|'no-children'|'nesting-off'|'depth'|'forced'|'pin'|'unknown'|'noop';
 export type DropResult={ok:true;placement:Placement}|{ok:false;problem:DropProblem};
 /** The row zones: the top quarter is "before", the bottom quarter "after", the middle "inside". */
 export function zoneOf(y:number,top:number,height:number):DropZone {
@@ -81,6 +82,7 @@ export function validatePlacement(folders:readonly DndFolder[],moving:readonly s
   if(!f||f.mailwomanSearchQuery!==undefined)return {ok:false,problem:'unknown'};
   if(f.role&&!policy.allowSystemFolders)return {ok:false,problem:'system'};
   if(policy.forcePinned?.has(id))return {ok:false,problem:'forced'};
+  if(policy.positionLocked?.has(id))return {ok:false,problem:'position-locked'};
  }
  const parent=placement.parentId?by.get(placement.parentId):null;
  if(placement.parentId&&!parent)return {ok:false,problem:'unknown'};
@@ -100,6 +102,19 @@ export function validatePlacement(folders:readonly DndFolder[],moving:readonly s
   if(parent&&parent.myRights?.mayCreateChild===false)return {ok:false,problem:'no-children'};
   const base=parent?depthOf(by,parent.id)+1:0;
   if(moving.some(id=>base+heightOf(folders,id)+1>policy.maxDepth))return {ok:false,problem:'depth'};
+ }
+ if(policy.positionLocked?.size){
+  const movingIds=new Set(moving);
+  const affected=new Set([placement.parentId,...moving.map(id=>by.get(id)?.parentId??null)]);
+  for(const group of affected){
+   const siblings=folders.filter(folder=>!folder.role&&(folder.parentId??null)===group).map(folder=>folder.id);
+   const next=siblings.filter(id=>!movingIds.has(id));
+   if(group===placement.parentId){
+    const before=placement.beforeId===null?-1:next.indexOf(placement.beforeId);
+    next.splice(before<0?next.length:before,0,...moving);
+   }
+   if(siblings.some((id,index)=>policy.positionLocked!.has(id)&&next[index]!==id))return {ok:false,problem:'position-locked'};
+  }
  }
  return {ok:true,placement};
 }

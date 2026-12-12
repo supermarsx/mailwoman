@@ -39,6 +39,18 @@ describe('folder arranger',()=>{
    dispose();
   });
  });
+ it('keeps a locked folder in its slot and permits moves that preserve it',()=>{
+  createRoot(dispose=>{
+   const s=setup({policy:{positionLocked:new Set(['b'])}});
+   expect(s.arranger.place(['b'],{parentId:'a',beforeId:null})).toBe('invalid');
+   expect(s.arranger.place(['c'],{parentId:null,beforeId:'b'})).toBe('invalid');
+   expect(s.arranger.place(['d'],{parentId:null,beforeId:null})).toBe('asked');
+   s.arranger.choose('local',false);
+   expect(s.arranger.visual().filter(folder=>!folder.role&&!folder.parentId).map(folder=>folder.id)).toEqual(['a','b','c','d']);
+   expect(s.failures).toEqual(['position-locked','position-locked']);
+   dispose();
+  });
+ });
  it('asks before changing the hierarchy and applies the choice, remembering it',async()=>{
   await createRoot(async dispose=>{
    const s=setup();

@@ -21,6 +21,8 @@ import {useRenameContext} from '../../components/RenameFolder.tsx';
 import {createContextMenu, type ContextAction} from '../../components/ContextMenu.tsx';
 import {createFolderLayout, serverFolderMover} from '../../components/folderLayout.ts';
 import {arrangedOnly, placementForKey, type DndFolder, type KeyMove} from '../../components/folderDnd.ts';
+import {folderPositionLockAction} from '../../components/folderSortAction.ts';
+import {folderActivity} from '../../components/folderActivity.ts';
 import {treeRows} from '../../components/folderTree.ts';
 import {FolderNestDialog} from '../../components/FolderNestDialog.tsx';
 import {FolderMoveToDialog} from '../../components/FolderMoveToDialog.tsx';
@@ -113,7 +115,7 @@ export function FolderPreferences(props:FolderPreferencesProps):JSX.Element {
  const update=(patch:AccountUiPreferences):void=>{if(current())(props.onChange??setAccountUiPreferences)(patch);};
  // One arrangement model for the sidebar and this list (components/folderLayout.ts): order, visual parents, pins, admin policy.
  const layout=createFolderLayout({
-  folders:()=>props.folders() as unknown as readonly DndFolder[],prefs,update,accountId:()=>owner?.id??null,
+  folders:()=>props.folders() as unknown as readonly DndFolder[],prefs,update,accountId:()=>owner?.id??null,activity:()=>folderActivity(owner?.id),
   ...(!props.onChange&&app?{moveOnServer:serverFolderMover(app as never,ability,createConfiguredClient()),serverAvailable:()=>ability()?.manages===true}:{}),
  });
  const folders=createMemo(()=>layout.arranger.visual() as unknown as PreferenceFolder[]);
@@ -132,7 +134,7 @@ export function FolderPreferences(props:FolderPreferencesProps):JSX.Element {
  const visible=createMemo(()=>{const search=query().trim().toLocaleLowerCase();return folders().filter(folder=>!search||[folderPathLabel(folder),parentPath(folder),folder.name].some(value=>value.toLocaleLowerCase().includes(search)));});
  const selectedFolders=()=>folders().filter(folder=>selected().has(folder.id));
  const filtering=()=>query().trim()!=='';
- const rowsAll=createMemo(()=>treeRows(folders() as unknown as DndFolder[],()=>true,{sorts:prefs().folderSort,collapsed:new Set(prefs().folderCollapsed??[])}));
+ const rowsAll=createMemo(()=>treeRows(folders() as unknown as DndFolder[],()=>true,{...(layout.anchored()?{}:layout.sortOptions()),collapsed:new Set(prefs().folderCollapsed??[])}));
  const tableRows=createMemo(()=>filtering()?visible().map(box=>({box:box as unknown as DndFolder,depth:0,hasChildren:false,expanded:false})):rowsAll());
  function setExpanded(id:string,expanded:boolean):void {const next=new Set(prefs().folderCollapsed??[]);if(expanded)next.delete(id);else next.add(id);update({folderCollapsed:[...next]});}
  const dnd=layout.dnd({rows:()=>rowsAll().map(row=>({id:row.box.id,depth:row.depth,hasChildren:row.hasChildren,expanded:row.expanded})),selected,scroller:()=>wrapEl,indent:()=>20,canDrag:()=>!filtering()&&current(),onExpand:id=>setExpanded(id,true)});
@@ -141,7 +143,8 @@ export function FolderPreferences(props:FolderPreferencesProps):JSX.Element {
  const arranged=createMemo(()=>new Set(arrangedOnly(props.folders() as unknown as DndFolder[],prefs().folderParent)));
  const starred=(id:string)=>prefs().folderStarred?.includes(id)??false;
  function star(id:string):void {const ids=(prefs().folderStarred??[]).filter(value=>value!==id);update({folderStarred:starred(id)?ids:[...ids,id]});}
- const lockedReason=(id:string)=>{const reason=layout.lockReason(id);return reason==='locked'||reason==='forced'?reason:null;};
+ const lockedReason=(id:string)=>{const reason=layout.lockReason(id);return reason==='locked'||reason==='order-locked'||reason==='position-locked'||reason==='forced'?reason:null;};
+ const lockHint=(id:string)=>{const reason=lockedReason(id);return reason?t(`folder-dnd-${reason}-hint`):undefined;};
  const lockReason=layout.lockReason;
  function pin(id:string):void {if(layout.forced().has(id))return;const ids=(prefs().folderPinned??[]).filter(value=>value!==id);update({folderPinned:pinned(id)?ids:[...ids,id]});}
  function toggle(id:string):void {if(!current())return;setSelected(value=>{const next=new Set(value);if(next.has(id))next.delete(id);else next.add(id);return next;});}
@@ -204,6 +207,7 @@ export function FolderPreferences(props:FolderPreferencesProps):JSX.Element {
    {id:'pin',label:t('settings-folders-pin',{name:folder.name}),icon:'pin',checked:pinned(folder.id)||layout.forced().has(folder.id),disabled:layout.forced().has(folder.id),run:()=>pin(folder.id)},
    {id:'visibility',label:t(folderIsHidden(folder,props.folders(),prefs())?'settings-folders-show':'settings-folders-hide',{name:folder.name}),icon:folderIsHidden(folder,props.folders(),prefs())?'eyeOff':'eye',disabled:folder.role==='inbox',run:()=>setVisibility([folder],folderIsHidden(folder,props.folders(),prefs()))},
   ];
+  if(!folder.role&&folder.mailwomanSearchQuery===undefined)actions.push(folderPositionLockAction(layout,folder.id));
   {const live=app?.mailboxes().find(box=>box.id===folder.id);if(live&&folderDialogEnabled())actions.push({id:'properties',label:t('props-menu-properties'),icon:'info',separatorBefore:true,run:()=>{openFolderProperties(live,lockReason(folder.id)===null?{onMove:()=>setMoveTo([folder.id])}:undefined);}});}
   if(ability()?.manages&&app?.mailboxes().find(box=>box.id===folder.id)?.myRights?.mayCreateChild===true)actions.push({id:'create',label:t('folder-create'),icon:'folder',separatorBefore:true,run:()=>{setCreating({parentId:folder.id});}});
   return actions;
@@ -238,7 +242,7 @@ export function FolderPreferences(props:FolderPreferencesProps):JSX.Element {
     <td class={folderCss.selectCell}><input type="checkbox" aria-label={t('settings-folders-select',{name:folder.name})} disabled={!current()} checked={selected().has(folder.id)} onClick={event=>pick(folder.id,event)} onChange={()=>undefined}/></td>
     <td><div class={folderCss.name} style={{'padding-inline-start':`${row.depth*1.25}rem`}}>
      <Show when={row.hasChildren} fallback={<span class={folderCss.twistySpacer}/>}><button type="button" class={`btn btn--ghost ${folderCss.twisty}`} aria-expanded={row.expanded} aria-label={t(row.expanded?'folder-ops-collapse':'folder-ops-expand',{name:folder.name})} onClick={()=>setExpanded(folder.id,!row.expanded)}><Icon name={row.expanded?'chevronDown':'chevron'}/></button></Show>
-     <button type="button" class={`btn btn--ghost ${folderCss.drag}`} disabled={!current()||!!lockReason(folder.id)||filtering()} title={lockedReason(folder.id)==='locked'?t('folder-dnd-locked-hint'):lockedReason(folder.id)==='forced'?t('folder-dnd-forced-hint'):t('settings-folders-drag',{name:folder.name})} aria-label={t('settings-folders-drag',{name:folder.name})}><Icon name="sort"/></button><Icon name={folderIcon(folder,prefs())} style={{color:folderColour(folder.id,prefs().folderProps)}}/><span class={folderCss.folderName} style={{color:folderColour(folder.id,prefs().folderProps)}} title={folderPathLabel(folder)}>{folder.name}</span><Show when={pinned(folder.id)||layout.forced().has(folder.id)}><Icon name="pin"/></Show><Show when={starred(folder.id)}><span class="sidebar__box-star" aria-hidden="true"><Icon name="star"/></span><span class={folderCss.srOnly}>{t('folder-star-starred')}</span></Show><Show when={lockedReason(folder.id)}><span class={dndCss.lockIcon} data-testid="folder-lock" title={lockedReason(folder.id)==='locked'?t('folder-dnd-locked-hint'):t('folder-dnd-forced-hint')}><Icon name="lock"/><span class={folderCss.srOnly}>{t('folder-dnd-locked-row')}</span></span></Show></div>
+     <button type="button" class={`btn btn--ghost ${folderCss.drag}`} disabled={!current()||!!lockReason(folder.id)||filtering()} title={lockHint(folder.id)??t('settings-folders-drag',{name:folder.name})} aria-label={t('settings-folders-drag',{name:folder.name})}><Icon name="sort"/></button><Icon name={folderIcon(folder,prefs())} style={{color:folderColour(folder.id,prefs().folderProps)}}/><span class={folderCss.folderName} style={{color:folderColour(folder.id,prefs().folderProps)}} title={folderPathLabel(folder)}>{folder.name}</span><Show when={pinned(folder.id)||layout.forced().has(folder.id)}><Icon name="pin"/></Show><Show when={starred(folder.id)}><span class="sidebar__box-star" aria-hidden="true"><Icon name="star"/></span><span class={folderCss.srOnly}>{t('folder-star-starred')}</span></Show><Show when={lockedReason(folder.id)}><span class={dndCss.lockIcon} data-testid="folder-lock" title={lockHint(folder.id)}><Icon name="lock"/><span class={folderCss.srOnly}>{t('folder-dnd-locked-row')}</span></span></Show></div>
      <div class={folderCss.metadata}><Show when={locationLabel(folder)}><span class={folderCss.mobileLocation}>{locationLabel(folder)}</span></Show><span>{t(hidden()?'settings-folders-hidden':'settings-folders-visible')}</span><Show when={rowCounts(folder)}><span>{rowCounts(folder)}</span></Show><Show when={prefs().folderLabels?.[folder.id]?.length}><span>{prefs().folderLabels?.[folder.id]?.map(id=>props.tags?.().find(tag=>tag.id===id)?.name??id).join(', ')}</span></Show><Show when={arranged().has(folder.id)}><span class={folderCss.badge} data-testid="arranged-only" title={t('folder-dnd-arranged-only-help',{path:folderPathLabel(folder)})}>{t('folder-dnd-arranged-only')}</span><Show when={!props.onChange&&ability()?.manages}><button type="button" class="btn btn--ghost" disabled={!current()} onClick={()=>void layout.arranger.applyToServer(folder.id)}>{t('folder-dnd-apply-server')}</button></Show></Show></div></td>
     <td class={folderCss.location}><span title={locationLabel(folder)}>{locationLabel(folder)||t('settings-folders-root')}</span></td>
     <td><div class={folderCss.actions}>

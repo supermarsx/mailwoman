@@ -103,6 +103,7 @@ const KEPT_PREFERENCES = [
   'direction', 'workspaceLayout', 'folderSidebarMode', 'folderSidebarWidth', 'messageListWidth', 'messageListHeight', 'readingPane',
   'messageListCollapsed', 'readerCollapsed', 'workspaceSplitRatio', 'folderPinned', 'folderOrder', 'userFoldersCollapsed', 'folderHidden',
   'folderIcons', 'tags', 'folderLabels', 'folderSort', 'folderCollapsed', 'folderParent', 'folderStarred', 'folderGrabHandles',
+  'folderOrderLocked', 'folderPositionLocks',
 ] as const satisfies readonly (keyof AccountUiPreferences)[];
 const KEPT_FOLDER_PROPS = ['view', 'hideWhenEmpty', 'counters', 'badgeColour', 'folderColour', 'compactBadge', 'sort', 'threading', 'previewLines'] as const;
 

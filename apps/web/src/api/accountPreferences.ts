@@ -50,6 +50,9 @@ export interface AccountUiPreferences {
   workspaceSplitRatio?: number;
   folderPinned?: string[];
   folderOrder?: string[];
+  folderOrderLocked?: boolean;
+  /** Fixed positions among a folder’s siblings, keyed by folder ID. */
+  folderPositionLocks?: Record<string,number>;
   userFoldersCollapsed?: boolean;
   folderHidden?: string[];
   pinnedAttachments?: {emailId:string;blobId:string}[];

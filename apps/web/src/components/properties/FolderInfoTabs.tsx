@@ -3,10 +3,13 @@ void loadCatalog('color-picker');
 import {For,Show,createMemo,type JSX} from 'solid-js';
 import {useApp} from '../../state/context.ts';
 import {accountUiPreferences,setAccountUiPreferences,type FolderIcon} from '../../api/accountPreferences.ts';
+import {preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
 import type {Mailbox} from '../../api/jmap-types.ts';
 import {isolate,loadCatalog,t} from '../../i18n';
 import {Icon} from '../Icon.tsx';
 import {FolderCountBadge} from '../FolderCountBadge.tsx';
+import {createFolderLayout} from '../folderLayout.ts';
+import {folderActivity} from '../folderActivity.ts';
 import {FolderIconPicker} from '../../screens/Settings/FolderIconPicker.tsx';
 import {folderIcon,type PreferenceFolder} from '../../screens/Settings/folderPreferenceModel.ts';
 import {ColorField} from '../color/ColorPicker.tsx';
@@ -24,6 +27,12 @@ const yesNo=(value:boolean|undefined)=>value===undefined?t('props-unknown'):t(va
 
 export function General(props:{box:Mailbox}):JSX.Element {
  const app=useApp();
+ const owner=preferenceAccount();
+ const canChangePosition=()=>!!owner&&preferenceAccountIsCurrent(owner)&&app.accountId()===owner.id&&app.folderTreeVerified();
+ const layout=createFolderLayout({
+  folders:app.mailboxes,prefs:accountUiPreferences,activity:()=>folderActivity(app.accountId()),
+  update:patch=>{if(canChangePosition())setAccountUiPreferences(patch);},
+ });
  const chain=createMemo(()=>pathOf(app.mailboxes(),props.box));
  const parent=()=>chain().length>1?chain()[chain().length-2]:undefined;
  return <section class={css.card} aria-labelledby="props-general-title" data-testid="props-general">
@@ -35,6 +44,13 @@ export function General(props:{box:Mailbox}):JSX.Element {
    <Pair label={t('props-depth')}>{chain().length-1}</Pair>
    <Pair label={t('props-folder-id')}><span class={css.mono}>{props.box.id}</span><Copy text={props.box.id} label={t('props-folder-id')}/></Pair>
    <Pair label={t('props-account')}><span class={css.mono}>{app.accountId()??''}</span><Copy text={app.accountId()??''} label={t('props-account')}/></Pair>
+   <Show when={!props.box.role&&props.box.mailwomanSearchQuery===undefined}>
+    <Pair label={t('folder-dnd-position-heading')}>
+     <label><input type="checkbox" checked={layout.positionLocks().has(props.box.id)} disabled={!canChangePosition()||layout.layout().locked}
+      onChange={event=>layout.setPositionLocked(props.box.id,event.currentTarget.checked)}/> {t('folder-dnd-lock-position')}</label>
+     <p class={css.cardHelp}>{t(layout.layout().locked?'folder-dnd-locked-hint':'folder-dnd-position-help')}</p>
+    </Pair>
+   </Show>
   </dl>
  </section>;
 }

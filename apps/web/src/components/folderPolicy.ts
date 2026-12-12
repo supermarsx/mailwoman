@@ -66,6 +66,6 @@ function slotNew(folders:readonly Matchable[],known:readonly string[],placement:
 }
 /** The effective starting preferences for the arrangement: stored order, or the admin template, merged. */
 export function effectiveOrder(folders:readonly Matchable[],prefs:AccountUiPreferences,policy:FolderLayoutPolicy):string[] {
- return mergeOrder(folders,prefs.folderOrder,policy.orderEntries,policy.placement);
+ return mergeOrder(folders,prefs.folderOrder,policy.orderEntries,prefs.folderOrderLocked?'end':policy.placement);
 }
 export {DEFAULT_POLICY};

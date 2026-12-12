@@ -406,6 +406,10 @@ pub(super) struct Preferences {
     #[serde(skip_serializing_if = "Option::is_none")]
     folder_order: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    folder_order_locked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder_position_locks: Option<BTreeMap<String, u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     folder_icons: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tags: Option<BTreeMap<String, Tag>>,
@@ -462,8 +466,11 @@ fn choices(value: &Option<String>, allowed: &[&str]) -> bool {
     value.as_ref().is_none_or(|v| allowed.contains(&v.as_str()))
 }
 fn valid_ids(value: &Option<Vec<String>>) -> bool {
+    valid_id_list(value, 500)
+}
+fn valid_id_list(value: &Option<Vec<String>>, limit: usize) -> bool {
     value.as_ref().is_none_or(|ids| {
-        ids.len() <= 500
+        ids.len() <= limit
             && ids.iter().all(|id| valid_id(id))
             && ids.iter().collect::<HashSet<_>>().len() == ids.len()
     })
@@ -506,7 +513,13 @@ fn valid(document: &Document) -> bool {
         && p.offline_retention_days.is_none_or(|v| v <= 36_500)
         && valid_ids(&p.folder_pinned)
         && valid_ids(&p.folder_hidden)
-        && valid_ids(&p.folder_order)
+        && valid_id_list(&p.folder_order, 5000)
+        && p.folder_position_locks.as_ref().is_none_or(|positions| {
+            positions.len() <= 500
+                && positions
+                    .iter()
+                    .all(|(id, index)| valid_id(id) && *index < 5000)
+        })
         && valid_ids(&p.folder_collapsed)
         && valid_ids(&p.folder_starred)
         && choices(&p.folder_nest_mode, &["ask", "server", "local"])
@@ -821,6 +834,8 @@ mod tests {
         for prefs in [
             json!({"markReadDelayMs":60001}),
             json!({"folderOrder":["a","a"]}),
+            json!({"folderPositionLocks":{"":0}}),
+            json!({"folderPositionLocks":{"a":5000}}),
             json!({"folderCollapsed":["a","a"]}),
             json!({"folderSort":{"a":{"by":"size","dir":"asc"}}}),
             json!({"folderParent":{"a":"a"}}),
@@ -846,6 +861,10 @@ mod tests {
             )
             .unwrap()
         ));
+        let locks = json!({"version":1,"preferences":{"folderOrderLocked":true,"folderPositionLocks":{"a":1}}});
+        let document: Document = serde_json::from_value(locks.clone()).unwrap();
+        assert!(valid(&document));
+        assert_eq!(serde_json::to_value(document).unwrap(), locks);
         assert!(valid(
             &serde_json::from_value(json!({"version":1,"preferences":{"folderParent":{"a":"_top","b":"c"},"folderStarred":["a"],"folderNestMode":"local","folderReorderEnabled":false,"folderGrabHandles":"always","folderNewPlacement":"alphabetical"}})).unwrap()
         ));
