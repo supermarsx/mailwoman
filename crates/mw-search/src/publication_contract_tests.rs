@@ -278,7 +278,11 @@ fn membership_verification_requires_distinct_owned_ids_with_search_metadata() {
     let mut two = document("two", "other");
     two.address_version = 1;
     index.publish_batch(&[upsert(two.clone())]).unwrap();
-    assert!(!index.account_membership_matches("other", &["two".into()]).unwrap());
+    assert!(
+        !index
+            .account_membership_matches("other", &["two".into()])
+            .unwrap()
+    );
     two.mime_search = Some(Vec::new());
     index.publish_batch(&[upsert(one), upsert(two)]).unwrap();
     assert!(index.account_membership_matches("empty", &[]).unwrap());

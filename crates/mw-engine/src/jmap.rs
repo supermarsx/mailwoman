@@ -5215,7 +5215,9 @@ impl Engine {
         let rows = if include_in_flight {
             self.store().list_inflight_submission_ids(account_id).await
         } else {
-            self.store().list_submission_ids(account_id, pending_only).await
+            self.store()
+                .list_submission_ids(account_id, pending_only)
+                .await
         };
         let rows = match rows {
             Ok(v) => v,
@@ -5670,7 +5672,9 @@ impl Engine {
         if let Some(reference) = metadata
             .as_ref()
             .and_then(|v| v.get("accountDraft").filter(|v| !v.is_null()))
-            && let Err(kept) = self.cleanup_account_draft_after_send(account_id, reference).await
+            && let Err(kept) = self
+                .cleanup_account_draft_after_send(account_id, reference)
+                .await
         {
             let note = kept.note();
             problem = Some(match problem {

@@ -1924,7 +1924,11 @@ async fn recovery_regenerate_route(State(state): State<AppState>, headers: Heade
     let account_id = &session.account_id;
     let codes = recovery::generate_codes(recovery::DEFAULT_RECOVERY_CODES);
     let hashes: Vec<String> = codes.iter().map(|c| recovery::hash_code(c)).collect();
-    if let Err(e) = state.store.replace_recovery_codes(account_id, &hashes).await {
+    if let Err(e) = state
+        .store
+        .replace_recovery_codes(account_id, &hashes)
+        .await
+    {
         return server_error("rotate recovery", e);
     }
     factor_changed(&state, account_id, "recoveryCodesRegenerated").await;

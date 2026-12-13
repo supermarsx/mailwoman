@@ -1,7 +1,7 @@
 import { createSignal, useContext } from 'solid-js';
 import { settings, settingsConfirmed, settingsLoadStatus } from '../../api/settings.ts';
 import { preferenceAccount } from '../../api/accountPreferenceLifecycle.ts';
-import { t } from '../../i18n';
+import { loadCatalog, t } from '../../i18n';
 import { useSetting } from '../../screens/Settings/useSetting.ts';
 import { AppContext } from '../../state/context.ts';
 import { isComposeBackground, type ComposeBackground } from '../../theme/appearance.ts';
@@ -29,6 +29,7 @@ export function writingBackground(legacy: ComposeBackground = 'theme'): ComposeB
 /** Both editors save through the same account setting as the settings page. */
 export function useWritingBackground() {
   const app = useContext(AppContext);
+  void loadCatalog('settings-policy');
   const [local, setLocal] = createSignal<ComposeBackground>('theme');
   const setting = app ? useSetting<ComposeBackground>(WRITING_BACKGROUND_KEY, 'theme', isComposeBackground) : undefined;
   const value = () => app ? writingBackground(app.appearancePrefs().composeBackground) : local();
