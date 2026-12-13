@@ -103,10 +103,12 @@ describe('message context menu: Mark as submenu',()=>{
   await apply({'mail.showSpam':false});fireEvent.contextMenu(screen.getByText('Quarterly report').closest('button')!);
   expect(within(markMenu()).queryByRole('menuitem',{name:'Mark as spam'})).toBeNull();
  });
- it('moves a junk message back to Inbox through the existing Not spam command',async()=>{
-  const app=await open({}, {mailboxes:[...MAILBOXES,junk],message:{mailboxIds:{junk:true}}}),move=vi.spyOn(app,'moveMessage').mockResolvedValue();
+ it('routes a junk message to the Not spam command, not the generic move action',async()=>{
+  const app=await open({}, {mailboxes:[...MAILBOXES,junk],message:{mailboxIds:{junk:true}}});
+  const notSpam=vi.spyOn(app,'markNotSpam').mockResolvedValue(),move=vi.spyOn(app,'moveMessage').mockResolvedValue();
   const marks=markMenu();expect(within(marks).queryByRole('menuitem',{name:'Mark as spam'})).toBeNull();
-  fireEvent.click(within(marks).getByRole('menuitem',{name:'Not spam'}));expect(move).toHaveBeenCalledWith('m1',MAILBOXES.find(box=>box.role==='inbox')!.id);
+  fireEvent.click(within(marks).getByRole('menuitem',{name:'Not spam'}));
+  expect(notSpam).toHaveBeenCalledExactlyOnceWith('m1');expect(move).not.toHaveBeenCalled();
  });
  it('disables the submenu while message actions are busy',async()=>{
   const app=await open();fireEvent.keyDown(screen.getByRole('menu',{name:'More actions'}),{key:'Escape'});app.listLoading=()=>true;
