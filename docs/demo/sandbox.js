@@ -157,7 +157,7 @@
         data={ accountId,queryState:current,canCalculateChanges:false,position,ids:rows.slice(position,position+Number(args.limit??100)).map(m=>m.id),total:rows.length };
       } else if(name==='Email/get') data={ ...common,list:[...messages.values()].filter((m)=>!ids||ids.includes(m.id)) };
       else if(name==='Thread/get') data={ ...common,list:[...messages.values()].filter((m)=>!ids||ids.includes(m.threadId)).map((m)=>({id:m.threadId,emailIds:[m.id]})) };
-      else if(name==='Identity/get') data={...common,list:[{id:'demo-identity',name:displayName,email:identity.username,replyTo:[],bcc:[],textSignature:'',htmlSignature:'',mayDelete:false}]};
+      else if(name==='Identity/get') data={...common,list:[{id:'demo-identity',name:displayName,email:identity.username,replyTo:null,bcc:[],textSignature:'',htmlSignature:'',mayDelete:false}]};
       else if(name==='Email/set') {
         const updated={},notUpdated={};
         for(const [id,changes] of Object.entries(args.update??{})){
