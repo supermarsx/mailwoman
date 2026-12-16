@@ -1,0 +1,34 @@
+.attached-message,
+.attached-message__reader,
+.attached-message__child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.attached-message { overflow: auto; }
+.attached-message__reader[hidden] { display: none; }
+.attached-message__header,
+.attached-message__files,
+.attached-message__navigation {
+  padding: .75rem 1rem;
+  border-block-end: var(--border-hair) solid var(--border);
+}
+.attached-message__header h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.attached-message__headers { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .75rem; margin: .5rem 0 0; }
+.attached-message__headers dt, .attached-message__filename small { color: var(--text-dim); }
+.attached-message__headers dd { margin: 0; overflow-wrap: anywhere; }
+.attached-message__header .btn { margin-block-start: .5rem; }
+.attached-message__files { background: var(--bg-alt); }
+.attached-message__files h3 { margin: 0 0 .4rem; font-size: .9rem; }
+.attached-message__files ul { margin: 0; padding: 0; list-style: none; max-block-size: 12rem; overflow: auto; }
+.attached-message__files li { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; }
+.attached-message__files li + li { border-block-start: var(--border-hair) solid var(--border); }
+.attached-message__filename { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.attached-message__filename small { display: block; }
+.attached-message__body { flex: 1; min-block-size: 16rem; inline-size: 100%; border: 0; }
+.attached-message__notice { padding: .5rem 1rem; margin: 0; }
+.attached-message__navigation { display: flex; align-items: center; gap: .5rem; }
+.attached-message__navigation > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.attached-message__child-view { flex: 1; min-block-size: 16rem; min-inline-size: 0; }

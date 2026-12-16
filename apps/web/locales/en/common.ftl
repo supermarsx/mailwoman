@@ -174,6 +174,15 @@ common-message-preview-too-large = Message attachment previews are limited to 4 
 common-message-preview-failed = This message attachment could not be previewed. The file may be unsupported, damaged, or the preview worker unavailable. You can still download the original.
 common-message-preview-attachments = Files inside this message
 common-message-preview-download = Download file
+common-message-preview-from = From
+common-message-preview-to = To
+common-message-preview-date = Date
+common-message-preview-open-file = Open { $name }
+common-message-preview-save-file = Download { $name }
+common-message-preview-back = Back to message
+common-message-preview-show-text = Plain text
+common-message-preview-show-formatted = Formatted message
+common-message-preview-file-failed = This file could not be opened in the preview.
 common-message-preview-size-bytes = { $count } bytes
 common-attach-cat-message = Email messages
 
