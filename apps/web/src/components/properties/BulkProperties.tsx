@@ -8,6 +8,8 @@ import {useApp} from '../../state/context.ts';
 import {createConfiguredClient} from '../../api/transport.ts';
 import type {Email} from '../../api/jmap-types.ts';
 import {destroyEmails,responseFor} from '../../api/jmap.ts';
+import {preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
+import {messageMotion} from '../../state/moveEvents.ts';
 import {apiFetch} from '../../api/http.ts';
 import {withBase} from '../../api/basePath.ts';
 import {ACTION_ICONS} from '../../actionIcons.ts';
@@ -57,11 +59,13 @@ export function BulkPropertiesDialog(props:{emails:readonly Email[];onClose:()=>
 
  async function destroy():Promise<void> {
   const account=app.accountId();if(!account)return;
+  const owner=preferenceAccount();
   const ids=props.emails.map(email=>email.id);
   const response=await client.jmap(destroyEmails(account,ids,true));
   const result=responseFor<{destroyed?:string[];notDestroyed?:Record<string,{type?:string;description?:string}>}>(response,'set');
   const failed=ids.filter(id=>!result.destroyed?.includes(id));
   if(failed.length===ids.length)throw new Error(result.notDestroyed?.[failed[0]!]?.description??result.notDestroyed?.[failed[0]!]?.type??'refused');
+  if(app.accountId()===account&&(!owner||preferenceAccountIsCurrent(owner)))messageMotion({kind:'deleting',accountId:account,ids:ids.filter(id=>!failed.includes(id))});
   setStep(0);props.onClose();void app.refreshCurrentMailbox();
   toast.success(failed.length?t('props-bulk-delete-partial',{done:ids.length-failed.length,failed:failed.length}):t('props-bulk-delete-done',{count:ids.length}));
  }

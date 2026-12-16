@@ -11,7 +11,7 @@ import {captureQuery,queryIdentity,reconcileQuery,queryResponse,type QuerySnapsh
 import {setUnifiedStartup} from '../unifiedMailbox.ts';
 import {accountUiPreferences,type AccountUiPreferences} from '../../api/accountPreferences.ts';
 import {appliedOverride} from '../../components/properties/folderOverrides.ts';
-import {afterMoveMode,messagesMoved,moveNeighbour,type MovedMessages} from '../moveEvents.ts';
+import {afterMoveMode,messageMotion,messagesMoved,moveNeighbour,type MovedMessages} from '../moveEvents.ts';
 import {messagesTrashed} from '../trashEvents.ts';
 import {resolveSender} from '../../api/senderResolution.ts';
 import {newIdempotencyKey} from '../../api/recovery.ts';
@@ -1061,7 +1061,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   /** Remove messages from the current list, returning each with its index for undo. */
-  function takeFromList(ids: readonly Id[], keepOpen=false): Taken[] {
+  function takeFromList(ids: readonly Id[], keepOpen=false, trash=false): Taken[] {
     const want = new Set(ids);
     const msgs = messages();
     const taken: Taken[] = [];
@@ -1069,6 +1069,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (want.has(email.id)) taken.push({ email, index });
     });
     if (taken.length === 0) return taken;
+    const account=accountId();
+    if(trash&&account!==null)messageMotion({kind:'deleting',accountId:account,ids:taken.map(item=>item.email.id)});
     setMessages(msgs.filter((m) => !want.has(m.id)));
     const open = openEmail();
     if (!keepOpen && open !== null && want.has(open.id)) closeMessage();
@@ -1687,10 +1689,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       toast.info(t('mail-toast-already-in-folder',{count:alreadyThere,folder}),{testId:'mail-move-already-in-folder'});
     }
     if(!toMove.length)return;
+    const role=mailboxes().find(box=>box.id===targetMailboxId)?.role;
     // The message open in the reader, when the list does not hold it (opened from search, a thread, a link, or
     // while the list reloads) is still moved: it joins the move as an off-list
     // item (index -1) that undo gives back to the server but not to the list.
-    let taken = takeFromList(toMove,keepOpen);
+    let taken = takeFromList(toMove,keepOpen,role==='trash');
     const offList = toMove.filter((id) => !taken.some((item) => item.email.id === id));
     if (offList.length > 0) {
       const open = openEmail();
@@ -1720,7 +1723,6 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     };
     const total=taken.length;
     const noticeKey=JSON.stringify([acct,preferenceAccount()?.generation,origin,targetMailboxId,label(1)]);
-    const role=mailboxes().find(box=>box.id===targetMailboxId)?.role;
     const noticeGroup=undoReplaying()?undefined:beginMoveNotice(noticeKey,total,count=>t(offlineNoticeKey(),{count,folder}));
     function offlineNoticeKey():string {
       if(isOffline()&&ctx.enqueueOffline)return 'mail-toast-move-queueing';
@@ -1805,6 +1807,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
     if (!current()) return;
     const moved = taken;
+    if(!offline&&moved.length&&!undoReplaying())messageMotion({kind:'arrived',accountId:acct,folderId:targetMailboxId,trash:role==='trash'});
     if (classification) {
       for (const { email } of moved) patchMessage(email.id, { mailboxIds: destination, keywords: movedKeywords(email) });
       if (source?.kind==='mailbox' && source.mailboxId===targetMailboxId) {

@@ -19,6 +19,7 @@ import {createInitialSync} from './initialSync.ts';
 import * as loadingCss from './asyncState.css.ts';
 import * as listLoadingCss from './messageListLoading.css.ts';
 import {createMessageListMotion} from './messageListMotion.ts';
+import {onMessageMotion} from '../state/moveEvents.ts';
 import {observePreferenceAccount,preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {createMessageContextMenu} from './MessageContextMenu.tsx';
 import {PersonAvatar} from './PersonAvatar.tsx';
@@ -1071,12 +1072,15 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const motionIds=createMemo(()=>rows().map(rowId));
   const listMotion=createMessageListMotion();
   const stopMotionAuthority=observePreferenceAccount(()=>listMotion.clear());
-  onCleanup(()=>{stopMotionAuthority();listMotion.dispose();});
+  const stopMotionEvents=onMessageMotion(event=>{
+    if(event.kind==='deleting'&&app.accountId()===event.accountId)listMotion.markDeleting(event.ids);
+  });
+  onCleanup(()=>{stopMotionAuthority();stopMotionEvents();listMotion.dispose();});
   createEffect(()=>{
     // The window/scroll reads refresh only the bounded visible geometry. The
     // complete immutable ID list is rebuilt only when the visual query changes.
     slice();scrollTop();
-    listMotion.update({host:scroller,ids:motionIds(),busy:app.listLoading()||app.loadingMore(),scope:JSON.stringify([
+    listMotion.update({host:scroller,surface:listHost,ids:motionIds(),busy:app.listLoading()||app.loadingMore(),scope:JSON.stringify([
       app.accountId(),preferenceAccount()?.generation,app.selectedMailboxId(),app.searchActive(),app.search?.(),
       rowHeight(),settings()['mail.messageListOrder']?.value,order.group(),[...expanded()].sort(),
     ])});

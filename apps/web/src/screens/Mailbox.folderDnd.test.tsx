@@ -1,4 +1,4 @@
-import {afterEach,beforeEach,describe,expect,it} from 'vitest';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,createEvent,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
 import {AppContext} from '../state/context.ts';
 import {createAppState} from '../state/store.ts';
@@ -12,7 +12,7 @@ import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPrefer
 import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
 import {FOLDER_DRAG_TYPE} from '../components/useFolderDnd.ts';
 import {clearSelectedFolders} from '../components/folderSelection.ts';
-import type {Mailbox} from '../api/jmap-types.ts';
+import type {JmapResponse,Mailbox} from '../api/jmap-types.ts';
 
 // Sidebar drag and drop of folders (reorder, nest, locks) and the starred marker.
 const TREE:Mailbox[]=[...MAILBOXES,
@@ -24,11 +24,12 @@ const TREE:Mailbox[]=[...MAILBOXES,
 const apply=(values:Record<string,unknown>)=>loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{value,source:'user',locked:false}]))}),{headers:{'content-type':'application/json'}})});
 beforeEach(async()=>{suspendAccountPreferences();clearSettings();localStorage.removeItem(WORKSPACE_STORAGE_KEY);history.replaceState(null,'','#/mail');await new Promise(resolve=>setTimeout(resolve,0));});
 afterEach(()=>{cleanup();clearSettings();setAccountUiPreferences({folderStarred:[],folderOrder:[],folderParent:{},folderNestMode:'ask'});});
-async function mount(values:Record<string,unknown>={}){
- const app=createAppState(makeClient({emails:[mkEmail('a')],mailboxes:TREE}));const realtime=createRealtimeController();
+async function mount(values:Record<string,unknown>={},client=makeClient({emails:[mkEmail('a')],mailboxes:TREE})){
+ const app=createAppState(client);const realtime=createRealtimeController();
  await apply(values);await app.login({username:'me@example.org',password:'p'});
  render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><MailboxScreen/></RealtimeContext.Provider></AppContext.Provider>);
  await screen.findByText('Subject a',{selector:'.list__subject'});
+ return app;
 }
 const sidebar=()=>document.querySelector('aside.sidebar') as HTMLElement;
 const rowOf=(id:string)=>sidebar().querySelector<HTMLElement>(`[data-folder-id="${id}"]`)!.closest<HTMLElement>('[style*="--folder-depth"]')!;
@@ -43,6 +44,28 @@ function drag(source:string,target:string,zone:'before'|'inside'|'after'):void{
  fireEvent(row,over);
  fireEvent(row,createEvent.drop(row,{dataTransfer:transfer()}));
 }
+
+describe('message arrival animation',()=>{
+ it.each(['accepted','refused'] as const)('handles a %s move from the inbox',async result=>{
+  const client=makeClient({emails:[mkEmail('a')],mailboxes:TREE});
+  const jmap=vi.mocked(client.jmap),original=jmap.getMockImplementation()!;
+  let finish!:(response:JmapResponse)=>void;
+  jmap.mockImplementation((request,options)=>request.methodCalls.some(([method,args])=>method==='Email/set'&&args['update'])
+   ?new Promise<JmapResponse>(resolve=>{finish=resolve;})
+   :original(request,options));
+  const app=await mount({},client);
+  const move=app.moveMessage('a','home');
+  await waitFor(()=>expect(finish).toBeTypeOf('function'));
+  expect(sidebar().querySelector('[data-message-arrival]')).toBeNull();
+  const reply=result==='accepted'?{updated:{a:null}}:{notUpdated:{a:{type:'forbidden'}}};
+  finish({methodResponses:[['Email/set',{accountId:'acct1',...reply},'set']],sessionState:'s'});
+  await move;
+  if(result==='accepted'){
+   expect(rowOf('home').querySelector('[data-message-arrival="move"]')).toHaveAttribute('aria-hidden','true');
+   expect(rowOf('work').querySelector('[data-message-arrival]')).toBeNull();
+  }else expect(sidebar().querySelector('[data-message-arrival]')).toBeNull();
+ });
+});
 
 describe('starred folders',()=>{
  it('show a decorative star and "Starred" in the description, only on starred rows',async()=>{

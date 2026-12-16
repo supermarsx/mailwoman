@@ -11,7 +11,7 @@ import {HEADER_PROPERTIES,responseFor} from '../api/jmap.ts';
 import {CAP_CORE,CAP_MAIL,type Email} from '../api/jmap-types.ts';
 import {downloadZip,describe} from '../components/messageAttachmentDownload.ts';
 import type {AttachmentItem} from '../viewers/attachments.ts';
-import {onMessagesMoved,messagesMoved,afterMoveMode,moveNeighbour,type MovedMessages} from '../state/moveEvents.ts';
+import {onMessageMotion,onMessagesMoved,messagesMoved,afterMoveMode,moveNeighbour,type MovedMessages} from '../state/moveEvents.ts';
 import type {UnifiedRow} from '../api/workspaceMail.ts';
 import {notificationViewEnabled,notificationViewInSidebar} from '../state/notificationVisibility.ts';
 import {DraftPreview} from '../components/DraftPreview.tsx';
@@ -86,7 +86,7 @@ import {clearSelectedFolders,clickFolder,extendFolderSelection,selectAllFolders,
 import {FolderSelectionBar} from '../components/FolderSelectionBar.tsx';
 import * as folderBulkCss from '../components/selectionBar.css.ts';
 import {peekMessageDrag,takeMessageDrag} from '../components/messageDrag.ts';
-import {folderDropTarget} from '../components/messageDrag.css.ts';
+import {arrivalAnchor,arrivalIcon,folderArrival,folderDropTarget} from '../components/messageDrag.css.ts';
 import { ResizeHandle } from '../components/ResizeHandle.tsx';
 import { accountUiPreferences, accountUiPreferenceStatus, accountUiPreferencesShown, setAccountUiPreferences } from '../api/accountPreferences.ts';
 import { SETTINGS_SURFACE } from '../boot/settingsPrefetch.ts';
@@ -1247,7 +1247,7 @@ export function MailboxScreen(): JSX.Element {
                 type="button" ref={button}
                 {...prefetch}
                 tabindex={-1} class={`sidebar__box ${a11y.focusable}`} {...(pinned?{'data-pinned-folder-id':id}:{'data-marquee-item':'','data-folder-id':id,'data-selected':folderPicked(id)?'true':undefined})}
-                classList={{ 'sidebar__box--active': isActiveFolder(id),[folderDropTarget]:isDropFolder(id) }}
+                classList={{ 'sidebar__box--active': isActiveFolder(id),[folderDropTarget]:isDropFolder(id),[arrivalAnchor]:arrival()?.key===treeKey(id,pinned) }}
                 onDragOver={event=>{if(acceptsMessageDrop(event,box().id)){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';setDropFolder(box().id);}}}
                 onDragLeave={()=>setDropFolder(null)} onDrop={event=>dropMessages(event,box().id)}
                 onKeyDown={event=>onFolderKey(event,id)} aria-expanded={row()?.hasChildren?row()!.expanded:undefined} aria-pressed={!pinned&&foldersPicked()?folderPicked(id):undefined}
@@ -1266,6 +1266,7 @@ export function MailboxScreen(): JSX.Element {
                 <Show when={!pinned&&folderLayout.positionLocks().has(id)}><span class={dndCss.lockIcon} title={t('folder-dnd-position-locked-hint')}><Icon name="lock"/></span></Show>
                 <Show when={isStarred(id)}><span class="sidebar__box-star" aria-hidden="true" data-testid="folder-star"><Icon name="star"/></span></Show>
                 <FolderCountBadge folder={counts()}/>
+                {arrivalIndicator(treeKey(id,pinned))}
               </button>
               <Show when={row()?.hasChildren}><button type="button" tabindex={-1} class={`sidebar__twisty ${a11y.focusable}`} data-folder-twisty="" aria-label={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} title={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} aria-expanded={row()!.expanded} onClick={()=>toggleFolder(id,!row()!.expanded)}><Icon name={row()!.expanded?'chevronDown':'chevron'}/></button></Show>
               </FolderContextMenu>
@@ -1304,6 +1305,39 @@ export function MailboxScreen(): JSX.Element {
     if(!userFoldersCollapsed())for(const row of sectionRows(true))keys.add(row.box.id);
     return keys;
   });
+  const [arrival,setArrival]=createSignal<{key:string;trash:boolean}>();
+  let arrivalTimer:ReturnType<typeof setTimeout>|undefined;
+  const clearArrival=()=>{clearTimeout(arrivalTimer);setArrival(undefined);};
+  const stopArrival=onMessageMotion(event=>{
+    if(event.kind!=='arrived'||event.accountId!==app.accountId()||switchingAway()||unifiedMailboxActive()||(narrow()&&!navOpen()))return;
+    if(document.documentElement.hasAttribute('data-reduced-motion')||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    const keys=treeKeys();
+    const pinned=treeKey(event.folderId,true);
+    let key=keys.has(event.folderId)?event.folderId:keys.has(pinned)?pinned:undefined;
+    if(!key){
+      const byId=indexById(folderLayout.arranger.visual());
+      const seen=new Set<string>();
+      let parent=byId.get(event.folderId)?.parentId;
+      while(parent&&!seen.has(parent)){
+        if(keys.has(parent)){key=parent;break;}
+        if(keys.has(treeKey(parent,true))){key=treeKey(parent,true);break;}
+        seen.add(parent);
+        parent=byId.get(parent)?.parentId;
+      }
+      if(!key&&userFoldersCollapsed()&&keys.size&&navigationFolders().some(folder=>folder.id===event.folderId)&&sectionRows(true).length)key=USER_FOLDERS_ID;
+    }
+    if(!key)return;
+    clearTimeout(arrivalTimer);
+    setArrival({key,trash:event.trash});
+    arrivalTimer=setTimeout(clearArrival,550);
+  });
+  const stopArrivalAccount=observePreferenceAccount(clearArrival);
+  onCleanup(()=>{stopArrival();stopArrivalAccount();clearTimeout(arrivalTimer);});
+  function arrivalIndicator(key:string):JSX.Element {
+    return <Show keyed when={arrival()?.key===key?arrival():undefined}>{value=>
+      <span class={folderArrival} aria-hidden="true" data-message-arrival={value.trash?'trash':'move'}><span class={arrivalIcon}><Icon name={value.trash?'delete':'mail'}/></span></span>
+    }</Show>;
+  }
   // The row holding the tree's tab stop: the row last focused while it is on screen, else the open folder, else the first row.
   const currentTreeKey=createMemo(():string=>{
     const focused=treeFocus();if(focused!==null&&treeKeys().has(focused))return focused;
@@ -1664,7 +1698,18 @@ export function MailboxScreen(): JSX.Element {
             </div>
           </Show>
           <For each={[false,true]}>{custom=><>
-          <Show when={custom&&sectionRows(true).length>0}><div role="treeitem" data-treeitem-id={USER_FOLDERS_ID} aria-level={1} aria-label={t('mail-user-folders')} aria-expanded={!userFoldersCollapsed()} aria-controls="sidebar-user-folders" aria-selected={false} tabindex={treeTab(USER_FOLDERS_ID)} onClick={event=>{if(userFoldersCollapsible()&&event.target===event.currentTarget)setAccountUiPreferences({userFoldersCollapsed:!userFoldersCollapsed()});}}><Show when={userFoldersCollapsible()} fallback={<span class="sidebar__box"><Icon name="folder"/><span class="sidebar__box-name">{t('mail-user-folders')}</span></span>}><button type="button" tabindex={-1} class={`sidebar__box ${a11y.focusable}`} data-folder-disclosure="" aria-label={t('mail-user-folders')} title={t('mail-user-folders')} aria-expanded={!userFoldersCollapsed()} aria-controls="sidebar-user-folders" onClick={()=>setAccountUiPreferences({userFoldersCollapsed:!userFoldersCollapsed()})}><Icon name={userFoldersCollapsed()?'chevron':'chevronDown'}/><span class="sidebar__box-name">{t('mail-user-folders')}</span></button></Show></div></Show>
+          <Show when={custom&&sectionRows(true).length>0}>
+            <div role="treeitem" data-treeitem-id={USER_FOLDERS_ID} aria-level={1} aria-label={t('mail-user-folders')} aria-expanded={!userFoldersCollapsed()} aria-controls="sidebar-user-folders" aria-selected={false} tabindex={treeTab(USER_FOLDERS_ID)}
+              onClick={event=>{if(userFoldersCollapsible()&&event.target===event.currentTarget)setAccountUiPreferences({userFoldersCollapsed:!userFoldersCollapsed()});}}>
+              <Show when={userFoldersCollapsible()} fallback={<span class="sidebar__box"><Icon name="folder"/><span class="sidebar__box-name">{t('mail-user-folders')}</span></span>}>
+                <button type="button" tabindex={-1} class={`sidebar__box ${a11y.focusable}`} classList={{[arrivalAnchor]:arrival()?.key===USER_FOLDERS_ID}} data-folder-disclosure="" aria-label={t('mail-user-folders')} title={t('mail-user-folders')}
+                  aria-expanded={!userFoldersCollapsed()} aria-controls="sidebar-user-folders" onClick={()=>setAccountUiPreferences({userFoldersCollapsed:!userFoldersCollapsed()})}>
+                  <Icon name={userFoldersCollapsed()?'chevron':'chevronDown'}/><span class="sidebar__box-name">{t('mail-user-folders')}</span>
+                  {arrivalIndicator(USER_FOLDERS_ID)}
+                </button>
+              </Show>
+            </div>
+          </Show>
           <div class="sidebar__folder-rows" id={custom?'sidebar-user-folders':undefined} role={custom?'group':undefined} hidden={sectionRows(custom).length===0||(custom&&!!userFoldersCollapsed())}>
           <Show when={!custom||!userFoldersCollapsed()}>
           <For each={sectionRows(custom).map(row=>row.box.id)}>

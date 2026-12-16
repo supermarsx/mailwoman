@@ -7,6 +7,19 @@ export interface MovedMessages{accountId:string;mailboxId:string|null;sort:unkno
 const listeners=new Set<(event:MovedMessages)=>void>();
 export function onMessagesMoved(listener:(event:MovedMessages)=>void):()=>void{listeners.add(listener);return ()=>listeners.delete(listener);}
 export function messagesMoved(event:MovedMessages):void{for(const listener of listeners)listener(event);}
+
+export type MessageMotionEvent =
+ | {kind:'deleting';accountId:string;ids:readonly string[]}
+ | {kind:'arrived';accountId:string;folderId:string;trash:boolean};
+const motionListeners=new Set<(event:MessageMotionEvent)=>void>();
+export function onMessageMotion(listener:(event:MessageMotionEvent)=>void):()=>void {
+ motionListeners.add(listener);
+ return ()=>motionListeners.delete(listener);
+}
+export function messageMotion(event:MessageMotionEvent):void {
+ for(const listener of motionListeners)listener(event);
+}
+
 /** Use the pre-move display order and skip every successfully moved or unavailable row. */
 export function moveNeighbour(id:string,event:MovedMessages,available:ReadonlySet<string>):string|undefined{
  if(event.mode!=='next'&&event.mode!=='previous')return;

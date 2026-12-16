@@ -13,6 +13,8 @@ import {CAP_CORE,CAP_MAIL,type Email} from '../../api/jmap-types.ts';
 import {CAP_CRYPTO,CAP_SECURITY} from '../../api/crypto-types.ts';
 import type {SecurityVerdict} from '../../api/security-types.ts';
 import {destroyEmails,responseFor} from '../../api/jmap.ts';
+import {preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
+import {messageMotion} from '../../state/moveEvents.ts';
 import {fetchMailHeaders} from '../../api/mailHeaders.ts';
 import {apiFetch} from '../../api/http.ts';
 import {withBase} from '../../api/basePath.ts';
@@ -240,9 +242,11 @@ function MessageActionsPane(props:{email:Email;url:string|null;raw:string|null;a
  function saveText(blob:Blob,name:string):void {const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10_000);}
  async function destroy():Promise<void> {
   const account=app.accountId();if(!account)return;
+  const owner=preferenceAccount();
   const response=await client.jmap(destroyEmails(account,[props.email.id],true));
   const result=responseFor<{destroyed?:string[];notDestroyed?:Record<string,{type?:string;description?:string}>}>(response,'set');
   if(!result.destroyed?.includes(props.email.id))throw new Error(result.notDestroyed?.[props.email.id]?.description??result.notDestroyed?.[props.email.id]?.type??'refused');
+  if(app.accountId()===account&&(!owner||preferenceAccountIsCurrent(owner)))messageMotion({kind:'deleting',accountId:account,ids:[props.email.id]});
   setStep(0);props.onClose();void app.refreshCurrentMailbox();toast.success(t('props-delete-done'));
  }
  const downloads=()=>messageDownloadEnabled();

@@ -1,12 +1,18 @@
 import {interfacePixels} from '../theme/interfaceScale.ts';
+import * as loadingCss from './asyncState.css.ts';
+import * as listLoadingCss from './messageListLoading.css.ts';
 import * as css from './messageListMotion.css.ts';
 
-const DURATION=160;
+const HOLD=160;
+const COLLAPSE=190;
+const DURATION=HOLD+COLLAPSE;
+const EASING='cubic-bezier(.2,.7,.3,1)';
 const MAX_GHOSTS=8;
 const MAX_MOVING_ROWS=48;
 
 export interface MessageListMotionFrame {
   host:HTMLElement|undefined;
+  surface:HTMLElement|undefined;
   /** Account authority, folder/search, ordering, density and thread expansion. */
   scope:string;
   /** The complete visual query, not just the virtual window. */
@@ -14,16 +20,27 @@ export interface MessageListMotionFrame {
   busy:boolean;
 }
 interface PaintedRow {element:HTMLElement;top:number;height:number}
-interface Snapshot {
+interface Viewport {
   host:HTMLElement;
+  bounds:DOMRect;
+  scrollTop:number;
+}
+interface Snapshot {
+  viewport:Viewport;
+  surface:HTMLElement;
   scope:string;
   ids:Set<string>;
   rows:Map<string,PaintedRow>;
-  top:number;
-  left:number;
-  width:number;
-  height:number;
-  scrollTop:number;
+}
+
+function viewportFor(host:HTMLElement|undefined):Viewport|undefined {
+  if(host?.isConnected)return {host,bounds:host.getBoundingClientRect(),scrollTop:host.scrollTop};
+}
+
+function sameViewport(before:Viewport|undefined,after:Viewport|undefined):boolean {
+  if(!before||!after)return before===after;
+  return before.host===after.host&&before.scrollTop===after.scrollTop&&
+    (['top','left','width','height'] as const).every(edge=>Math.abs(before.bounds[edge]-after.bounds[edge])<=1);
 }
 
 /** Animate optimistic list changes without retaining messages in live state or
@@ -31,6 +48,7 @@ interface Snapshot {
  * Individual `translate` composes with the virtualizer's existing `transform`. */
 export function createMessageListMotion():{
   update(frame:MessageListMotionFrame):void;
+  markDeleting(ids:readonly string[]):void;
   clear():void;
   dispose():void;
 } {
@@ -41,11 +59,13 @@ export function createMessageListMotion():{
   let sourceIds:readonly string[]|undefined;
   let sourceSet=new Set<string>();
   let latest:MessageListMotionFrame|undefined;
+  let painted:{frame:MessageListMotionFrame;viewport:Viewport|undefined}|undefined;
   const running=new Set<()=>void>();
+  const deleting=new Map<string,number>();
   const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
   const reduced=():boolean=>document.documentElement.hasAttribute('data-reduced-motion')||media?.matches===true;
-  const cancelPaint=():void=>{for(const stop of [...running])stop();};
-  const clear=():void=>{generation++;previous=undefined;cancelPaint();};
+  const cancelPaint=():void=>{painted=undefined;for(const stop of [...running])stop();};
+  const clear=():void=>{generation++;previous=undefined;deleting.clear();cancelPaint();};
   const onScroll=():void=>{
     clear();
     const mine=generation;
@@ -59,10 +79,9 @@ export function createMessageListMotion():{
   const observer=typeof MutationObserver==='undefined'?undefined:new MutationObserver(onMotion);
   observer?.observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced-motion']});
 
-  function snapshot(frame:MessageListMotionFrame):Snapshot|undefined {
-    const host=frame.host;
-    if(!host?.isConnected)return;
-    const bounds=host.getBoundingClientRect();
+  function snapshot(frame:MessageListMotionFrame,viewport=viewportFor(frame.host)):Snapshot|undefined {
+    if(!viewport||!frame.surface?.isConnected)return;
+    const {host,bounds}=viewport;
     const rows=new Map<string,PaintedRow>();
     for(const element of host.querySelectorAll<HTMLElement>('[data-motion-row]')){
       const key=element.dataset.motionRow;
@@ -70,12 +89,12 @@ export function createMessageListMotion():{
       if(key&&rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.height>0)rows.set(key,{element,top:rect.top,height:rect.height});
     }
     if(sourceIds!==frame.ids){sourceIds=frame.ids;sourceSet=new Set(frame.ids);}
-    return {host,scope:frame.scope,ids:sourceSet,rows,top:bounds.top,left:bounds.left,width:bounds.width,height:bounds.height,scrollTop:host.scrollTop};
+    return {viewport,surface:frame.surface,scope:frame.scope,ids:sourceSet,rows};
   }
 
-  function animate(element:HTMLElement,keyframes:Keyframe[],after?:()=>void):void {
+  function animate(element:HTMLElement,keyframes:Keyframe[],options:KeyframeAnimationOptions,after?:()=>void):void {
     if(typeof element.animate!=='function'){after?.();return;}
-    const animation=element.animate(keyframes,{duration:DURATION,easing:'cubic-bezier(.2,.7,.3,1)'});
+    const animation=element.animate(keyframes,options);
     let stopped=false;
     const stop=():void=>{
       if(stopped)return;
@@ -93,27 +112,70 @@ export function createMessageListMotion():{
     animation.addEventListener('cancel',stop,{once:true});
   }
 
-  function ghost(row:PaintedRow,host:HTMLElement):void {
-    const list=host.querySelector<HTMLElement>('.list__items');
-    if(!list)return;
-    const clone=row.element.cloneNode(true) as HTMLElement;
-    clone.classList.add(css.departure);
-    clone.setAttribute('data-list-exit-ghost','');
-    clone.setAttribute('aria-hidden','true');
-    clone.setAttribute('inert','');
-    clone.setAttribute('role','presentation');
-    clone.removeAttribute('aria-posinset');
-    clone.removeAttribute('aria-setsize');
-    clone.querySelectorAll('.msg-more').forEach(element=>element.remove());
-    for(const element of [clone,...clone.querySelectorAll<HTMLElement>('*')]){
-      for(const attribute of ['id','data-motion-row','data-email-id','data-context-open','aria-current'])element.removeAttribute(attribute);
-      if(element.matches('a,button,input,select,textarea,[tabindex]'))element.tabIndex=-1;
+  function makeOverlay(before:Snapshot):HTMLElement {
+    const {surface,viewport:{host,bounds}}=before;
+    const doc=surface.ownerDocument;
+    const area=surface.getBoundingClientRect();
+    const overlay=doc.createElement('div');
+    overlay.className=css.departures;
+    overlay.setAttribute('aria-hidden','true');
+    overlay.setAttribute('inert','');
+    overlay.style.top=`${interfacePixels(bounds.top-area.top,doc)-surface.clientTop}px`;
+    overlay.style.left=`${interfacePixels(bounds.left-area.left,doc)-surface.clientLeft}px`;
+    overlay.style.width=`${host.clientWidth||interfacePixels(bounds.width,doc)}px`;
+    overlay.style.height=`${interfacePixels(bounds.height,doc)}px`;
+    surface.append(overlay);
+    return overlay;
+  }
+
+  function depart(row:PaintedRow,overlay:HTMLElement,before:Snapshot,trash:boolean):void {
+    const doc=overlay.ownerDocument;
+    const skeleton=doc.createElement('div');
+    skeleton.className=css.departure;
+    skeleton.dataset.listExitGhost=trash?'trash':'';
+    skeleton.dataset.skeleton='message-row';
+    skeleton.style.top=`${interfacePixels(row.top-before.viewport.bounds.top,doc)}px`;
+    skeleton.style.height=`${interfacePixels(row.height,doc)}px`;
+
+    const table=before.surface.dataset.listStyle==='table';
+    const contents=doc.createElement('div');
+    contents.className=`${table?listLoadingCss.table:loadingCss.messageSkeleton} ${listLoadingCss.row}`;
+    const shape=(className:string):HTMLElement=>{
+      const span=doc.createElement('span');
+      span.className=className;
+      return span;
+    };
+    const date=shape(loadingCss.messageSkeletonDate);
+    const subject=shape(`${loadingCss.skeletonLine} ${listLoadingCss.subject}`);
+    if(table){
+      contents.append(subject,shape(`${loadingCss.skeletonLine} ${listLoadingCss.subjectWithoutPreview}`),date);
+    }else{
+      const head=doc.createElement('div');
+      head.className=loadingCss.messageSkeletonHead;
+      head.append(shape(loadingCss.messageSkeletonAvatar),shape(`${loadingCss.skeletonLine} ${listLoadingCss.sender}`),date);
+      contents.append(head,subject);
     }
-    list.append(clone);
-    animate(clone,[{opacity:0.8,translate:'0 0'},{opacity:0,translate:'-10px 0'}],()=>clone.remove());
+    skeleton.append(contents);
+    overlay.append(skeleton);
+    animate(skeleton,[
+      {opacity:1,translate:'0 0',scale:'1',offset:0},
+      {opacity:1,translate:'0 0',scale:'1',offset:HOLD/DURATION,easing:EASING},
+      {opacity:0,translate:trash?'0 4px':'0 0',scale:'1 .08',offset:1},
+    ],{duration:DURATION},()=>{
+      skeleton.remove();
+      if(!overlay.childElementCount)overlay.remove();
+    });
   }
 
   return {
+    markDeleting(ids):void {
+      if(!previous||reduced())return;
+      const selected=new Set(ids);
+      for(const [key,row] of previous.rows){
+        const id=row.element.querySelector<HTMLElement>('[data-email-id]')?.dataset.emailId;
+        if(id&&selected.has(id))deleting.set(key,Date.now()+5000);
+      }
+    },
     update(frame):void {
       if(disposed)return;
       latest=frame;
@@ -123,25 +185,44 @@ export function createMessageListMotion():{
       const mine=++generation;
       queueMicrotask(()=>{
         if(disposed||mine!==generation)return;
+        const viewport=viewportFor(frame.host);
+        const active=painted?.frame;
+        if(running.size&&active?.scope===frame.scope&&active.surface===frame.surface&&sameViewport(painted?.viewport,viewport)&&
+          (active.ids===frame.ids||active.ids.length===frame.ids.length&&active.ids.every((id,index)=>id===frame.ids[index])))return;
         // Cancel old paint before reading geometry: WAAPI translations must
         // never become the next animation's baseline.
         cancelPaint();
-        const next=snapshot(frame),before=previous;
+        const before=previous,next=snapshot(frame,viewport);
         previous=next;
-        if(!before||!next||before.host!==next.host||before.scope!==next.scope||reduced())return;
-        if(before.scrollTop!==next.scrollTop||Math.abs(before.top-next.top)>1||Math.abs(before.left-next.left)>1||Math.abs(before.width-next.width)>1||Math.abs(before.height-next.height)>1)return;
-        if(before.ids===next.ids)return;
-        const removed=[...before.ids].filter(id=>!next.ids.has(id));
-        if(removed.length===0)return;
-        let ghosts=0,moving=0;
-        for(const id of removed){const row=before.rows.get(id);if(row&&ghosts++<MAX_GHOSTS)ghost(row,next.host);}
+        if(!before||before.surface!==frame.surface||!before.surface.isConnected||before.scope!==frame.scope||reduced())return;
+        // The last row can unmount the scroller and reveal the empty state.
+        // Its skeleton still has the same viewport on the persistent surface.
+        if(viewport?!sameViewport(before.viewport,viewport):frame.ids.length!==0)return;
+        if(before.ids===next?.ids)return;
+        let overlay:HTMLElement|undefined;
+        let ghosts=0,moving=0,removed=false;
+        for(const id of before.ids){
+          if(next?.ids.has(id))continue;
+          removed=true;
+          const row=before.rows.get(id),trash=(deleting.get(id)??0)>Date.now();
+          deleting.delete(id);
+          if(!row||ghosts>=MAX_GHOSTS||typeof row.element.animate!=='function')continue;
+          ghosts++;
+          overlay??=makeOverlay(before);
+          depart(row,overlay,before,trash);
+        }
+        if(!removed)return;
+        painted={frame,viewport};
+        if(!next)return;
         for(const [id,row] of next.rows){
           const old=before.rows.get(id);
           if(!old||old.element!==row.element||moving>=MAX_MOVING_ROWS)continue;
           const delta=old.top-row.top;
-          if(Math.abs(delta)<1||Math.abs(delta)>next.height)continue;
+          if(Math.abs(delta)<1||Math.abs(delta)>next.viewport.bounds.height)continue;
           moving++;
-          animate(row.element,[{translate:`0 ${interfacePixels(delta,row.element.ownerDocument)}px`},{translate:'0 0'}]);
+          animate(row.element,[{translate:`0 ${interfacePixels(delta,row.element.ownerDocument)}px`},{translate:'0 0'}],{
+            duration:COLLAPSE,delay:overlay?HOLD:0,fill:'backwards',easing:EASING,
+          });
         }
       });
     },
