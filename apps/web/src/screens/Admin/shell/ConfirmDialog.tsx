@@ -20,6 +20,7 @@ import { Portal } from 'solid-js/web';
 import { loadCatalog, isolate, rawT, t } from '../../../i18n';
 import { createFocusTrap } from '../../../components/a11y';
 import { Icon, type IconName } from '../../../components/Icon.tsx';
+import { Spinner } from '../../../components/spinner/Spinner.tsx';
 import { Feedback, describeAdminError } from './Feedback.tsx';
 import * as css from './shell.css.ts';
 
@@ -147,8 +148,11 @@ function ConfirmDialogOpen(props: ConfirmDialogProps): JSX.Element {
             type="submit"
             class={props.danger === false ? 'btn btn--primary' : 'btn btn--danger'}
             disabled={!matches() || busy()}
+            aria-busy={busy()}
           >
-            <Show when={props.confirmIcon}>{icon => <Icon name={icon()} />}</Show>
+            <Show when={busy()} fallback={<Show when={props.confirmIcon}>{icon => <Icon name={icon()} />}</Show>}>
+              <Spinner />
+            </Show>
             {props.confirmLabel}
           </button>
         </div>

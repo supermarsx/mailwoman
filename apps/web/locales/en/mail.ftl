@@ -1724,6 +1724,7 @@ mail-smart-archive-message-number = Message { $number }
 mail-smart-archive-scan-limited = The history scan reached its limit in { $count } folders. More matching history may exist. Review this choice before archiving.
 mail-smart-archive-scan-unavailable = History could not be verified in { $count } folders. No complete no-match conclusion can be drawn; choose a destination or keep these messages.
 mail-smart-archive-scan-days = This search considered the last { $days } days of history.
+mail-smart-archive-planning = Checking filing history for Smart Archive…
 mail-smart-archive-rule-body-unavailable = A saved body-content rule could not be evaluated because the complete message body was unavailable. Choose a destination explicitly or keep this message.
 mail-smart-archive-rule-destination-unavailable = A saved rule's destination is no longer eligible. Choose another destination explicitly or keep this message.
 

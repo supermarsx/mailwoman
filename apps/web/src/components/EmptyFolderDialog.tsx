@@ -56,9 +56,11 @@ export function EmptyFolderDialog(props:{box:Mailbox;ability:EmptyAbility;onClos
  const app=useApp(),owner=preferenceAccount(),accountId=app.accountId(),client=createConfiguredClient(),controller=new AbortController();
  const current=()=>!!owner&&preferenceAccountIsCurrent(owner)&&app.accountId()===accountId;
  const [preview,setPreview]=createSignal<EmptyPreview>();
+ let progressId:string|undefined;
+ const clearProgress=()=>{if(progressId!==undefined){toast.dismiss(progressId);progressId=undefined;}};
  let closed=false;
  const close=()=>{if(closed)return;closed=true;controller.abort();props.onClose();};
- onCleanup(()=>controller.abort());
+ onCleanup(()=>{controller.abort();clearProgress();});
  onCleanup(observePreferenceAccount(()=>{if(!current())close();}));
  onMount(()=>{
   if(!accountId||!current()){close();return;}
@@ -71,7 +73,9 @@ export function EmptyFolderDialog(props:{box:Mailbox;ability:EmptyAbility;onClos
     if(value.total===0){toast.info(t('empty-folder-already-empty',{name}));close();return;}
     setPreview(value);
    })
-   .catch((error:unknown)=>{if(current()&&!controller.signal.aborted){if(error instanceof FolderSyncingError)toast.info(t('empty-folder-syncing',{name}));else toast.error(t('empty-folder-prepare-failed',{name}));close();}});
+   .catch((error:unknown)=>{if(current()&&!controller.signal.aborted){if(error instanceof FolderSyncingError)toast.info(t('empty-folder-syncing',{name}));else toast.error(t('empty-folder-prepare-failed',{name}));close();}})
+   .finally(clearProgress);
+  progressId=toast.info(t('empty-folder-preparing',{name}),{busy:true,persistent:true,duration:Infinity});
  });
  function confirm():void {
   const value=preview();if(!value||!current())return;

@@ -69,6 +69,22 @@ describe('ConfirmDialog', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
+  it('shows a spinner and prevents duplicate submission while awaiting confirmation', async () => {
+    let finish!: () => void;
+    const confirm = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    render(() => <Harness onConfirm={confirm} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    const button = await screen.findByRole('button', { name: 'Revoke sessions' });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button.querySelector('[data-mw-spinner]')).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    fireEvent.submit(button.closest('form')!);
+    expect(confirm).toHaveBeenCalledOnce();
+    finish();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
   it('a failed action keeps the dialog open and says what failed', async () => {
     render(() => <Harness onConfirm={async () => Promise.reject(new AdminApiError(403, 'no'))} />);
     fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));

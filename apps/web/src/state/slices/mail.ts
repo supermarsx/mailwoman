@@ -1926,6 +1926,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(!policy.enabled){showToast('info',t('mail-smart-archive-disabled'));return;}
     if(!current()||!account||!owner)return;
     const targets=asIds(ids);if(!targets.length)return;
+    const planning=toast.info(t('mail-smart-archive-planning'),{busy:true,persistent:true,duration:Infinity});
+    const stopObserving=observePreferenceAccount(()=>{if(!current())toast.dismiss(planning);});
     try{
       const known=targets.map(findEmail).filter((email):email is Email=>email!==null);
       const missing=targets.filter(id=>!known.some(email=>email.id===id));
@@ -1946,6 +1948,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         if(!current()||body.accountId!==account)return null;
         return body.list.find(value=>value.id===message.id)??null;
       }}:undefined);
+      toast.dismiss(planning);
       if(!current())return;
       if(!groups.length){showToast('info',t('mail-smart-archive-no-destination'));return;}
       const originalGroups=groups;
@@ -1970,6 +1973,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const skipped=targets.length-groups.reduce((total,group)=>total+group.ids.length,0);
       if(skipped&&current())showToast('info',t('mail-smart-archive-skipped',{count:skipped}));
     }catch{if(current())showToast('error',t((strategy??policy.strategy)==='ai-context'?'mail-smart-archive-ai-failed':'mail-context-failed'));}
+    finally{stopObserving();toast.dismiss(planning);}
   }
   async function archiveMessage(ids: Id | readonly Id[],options?:{standard?:boolean}): Promise<void> {
     if(!options?.standard&&replacesArchive()){await smartArchiveMessage(ids);return;}

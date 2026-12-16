@@ -8,6 +8,7 @@ import type {Mailbox} from '../api/jmap-types.ts';
 import type {RenameContext} from './RenameFolder.tsx';
 import {isolate,loadCatalog,t} from '../i18n';
 import {createFocusTrap} from './a11y';
+import {Spinner} from './spinner/Spinner.tsx';
 import * as shell from '../screens/Admin/shell/shell.css.ts';
 
 export function DeleteFolderDialog(props:{box:Mailbox;context:RenameContext;onClose:()=>void}):JSX.Element {
@@ -38,6 +39,6 @@ export function DeleteFolderDialog(props:{box:Mailbox;context:RenameContext;onCl
   <p id={`${id}-description`}>{t('delete-folder-description')}</p>
   <Show when={hasEmails()}><label><input type="checkbox" checked={consent()} disabled={busy()} onChange={event=>setConsent(event.currentTarget.checked)}/>{t('delete-folder-consent')}</label></Show>
   <Show when={error()}>{problem=><p role="alert">{t(`delete-folder-error-${problem()}`)}</p>}</Show>
-  <div class={shell.dialogActions}><button ref={cancelButton} type="button" class="btn btn--ghost" disabled={busy()} onClick={cancel}>{t('rename-folder-cancel')}</button><button type="submit" class="btn btn--primary" disabled={busy()||(hasEmails()&&!consent())}>{t(busy()?'delete-folder-deleting':'delete-folder-action')}</button></div>
+  <div class={shell.dialogActions}><button ref={cancelButton} type="button" class="btn btn--ghost" disabled={busy()} onClick={cancel}>{t('rename-folder-cancel')}</button><button type="submit" class="btn btn--primary" aria-busy={busy()} disabled={busy()||(hasEmails()&&!consent())}><Show when={busy()}><Spinner/></Show>{t(busy()?'delete-folder-deleting':'delete-folder-action')}</button></div>
  </form></Portal>;
 }
