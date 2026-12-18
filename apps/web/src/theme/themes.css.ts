@@ -83,10 +83,11 @@ globalStyle(':root', {
   }
   globalStyle(`:root[data-theme="${name}"]`, { vars: palette });
 });
+const knownTheme = `:is(${Object.keys(ACCENT_SHADES).map((name) => `[data-theme="${name}"]`).join(',')})`;
 for (const id of ACCENT_IDS) {
   const accent = `var(--mw-named-${id})`;
   const accentText = `var(--mw-named-${id}-text)`;
-  globalStyle(`:root[data-theme][data-accent="${id}"]`, {
+  globalStyle(`:root${knownTheme}[data-accent="${id}"]`, {
     vars: {
       [vars.color.accent]: accent,
       [vars.color.accentText]: accentText,
@@ -94,7 +95,7 @@ for (const id of ACCENT_IDS) {
       [LEGACY_COLOR_PROPERTIES.accentText]: accentText,
     },
   });
-  globalStyle(`:root[data-theme][data-badge="${id}"]`, {
+  globalStyle(`:root${knownTheme}[data-badge="${id}"]`, {
     vars: { '--mw-badge': accent, '--mw-badge-text': accentText },
   });
 }
