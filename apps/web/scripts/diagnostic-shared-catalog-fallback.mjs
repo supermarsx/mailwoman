@@ -13,7 +13,7 @@ const entries = Object.fromEntries(Object.entries(english).map(([namespace, sour
 const digest = value => createHash('sha256').update(value).digest('hex');
 const sizes = value => [
   Buffer.byteLength(value),
-  brotliCompressSync(value, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length,
+  brotliCompressSync(value, { params: { [constants.BROTLI_PARAM_QUALITY]: 7, [constants.BROTLI_PARAM_LGWIN]: 22 } }).length,
   gzipSync(value, { level: 9 }).length,
 ];
 // Store the unchanged local prefix and a bit set selecting entries from the
@@ -63,4 +63,4 @@ for (const pack of extras) {
     withinBoth: b[1] <= cap.maxBrBytes && b[2] <= cap.maxGzBytes, sha256: digest(recovered) }));
 }
 console.log(JSON.stringify({ localeCount: extras.length, exactNamespaces: exact, current, factored,
-  sharedEnglishBytes: sizes(JSON.stringify(english)), columns: ['raw','brotli11','gzip9'] }));
+  sharedEnglishBytes: sizes(JSON.stringify(english)), columns: ['raw','brotli7/lgwin22','gzip9'] }));
