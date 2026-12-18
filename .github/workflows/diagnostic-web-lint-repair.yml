@@ -23,6 +23,10 @@ jobs:
         run: pnpm -C apps/web lint
       - name: typecheck
         run: pnpm -C apps/web typecheck
+      - name: generated accent parity and contrast
+        run: |
+          node scripts/theme/accents.mjs --check
+          pnpm -C apps/web exec vitest run src/theme/accents.test.ts
 
   bundle-size:
     runs-on: ubuntu-latest
