@@ -1,0 +1,53 @@
+name: Diagnostic web lint and bundle checks
+on:
+  push:
+    branches: [diagnostics/web-lint-repair]
+permissions:
+  contents: read
+jobs:
+  web-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: install
+        run: pnpm -C apps/web install --frozen-lockfile
+      - name: lint
+        run: pnpm -C apps/web lint
+      - name: typecheck
+        run: pnpm -C apps/web typecheck
+
+  bundle-size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: install
+        run: pnpm -C apps/web install --frozen-lockfile
+      # Unit tests of the chunk plan and the budget checker (fixture graphs with
+      # one negative control per rule); plain node, before the build.
+      - name: load budget unit tests
+        run: pnpm -C apps/web run size:test
+      - name: build
+        run: pnpm -C apps/web build
+      - name: bundle-size gate (pre-route critical path gzip budget; pdfjs lazy) and load budget
+        run: pnpm -C apps/web run size
+      # Manual runs only: rebuild once per probe with one appended line and
+      # compare hashed file names with the static invalidation numbers.
+      - name: one-line-change confirmation (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm -C apps/web run size:touch
