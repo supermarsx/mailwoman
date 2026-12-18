@@ -44,6 +44,27 @@ jobs:
         run: pnpm -C apps/web run size:test
       - name: build
         run: pnpm -C apps/web build
+      - name: Print largest pre-route application modules
+        working-directory: apps/web
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const {chunks}=JSON.parse(fs.readFileSync('node_modules/.cache/mailwoman-build/bundle-graph.json','utf8'));
+          const visited=new Set(),pending=Object.keys(chunks).filter(name=>chunks[name].entry);
+          const modules=[];
+          while(pending.length){
+            const name=pending.pop();
+            if(visited.has(name))continue;
+            visited.add(name);
+            const chunk=chunks[name];
+            if(!chunk)continue;
+            pending.push(...chunk.imports);
+            for(const [key,bytes] of Object.entries(chunk.modules)){
+              if(/^src\/[A-Za-z0-9._/-]+$/.test(key))modules.push({name,key,bytes});
+            }
+          }
+          console.log(JSON.stringify(modules.sort((a,b)=>b.bytes-a.bytes).slice(0,40),null,2));
+          JS
       - name: bundle-size gate (pre-route critical path gzip budget; pdfjs lazy) and load budget
         run: pnpm -C apps/web run size
       # Manual runs only: rebuild once per probe with one appended line and
