@@ -34,11 +34,23 @@ export interface ViewerDetails {
 /** The viewer variants `<AttachmentViewer>` dispatches to (plan §2.4). */
 export type ViewerKind = 'image' | 'pdf' | 'text' | 'audio' | 'video' | 'message' | 'calendar' | 'html' | 'code' | 'office' | 'unsupported';
 
+export function attachedMessageFormat(mime: string, name: string): 'eml' | 'tnef' | 'msg' | undefined {
+  const type = mime.split(';')[0]!.trim().toLowerCase();
+  if (type === 'message/rfc822' || type === 'message/global') return 'eml';
+  if (['application/ms-tnef', 'application/vnd.ms-tnef', 'application/x-tnef', 'application/x-ms-tnef'].includes(type)) return 'tnef';
+  if (type === 'application/vnd.ms-outlook') return 'msg';
+  if (type && type !== 'application/octet-stream' && type !== 'binary/octet-stream') return;
+  const filename = name.trim().toLowerCase();
+  if (filename === 'winmail.dat' || filename.endsWith('.tnef')) return 'tnef';
+  if (filename.endsWith('.eml')) return 'eml';
+  if (filename.endsWith('.msg')) return 'msg';
+}
+
 /** Frozen mime→viewer routing helper so dispatch is identical everywhere. */
 export function viewerKindFor(mime: string, name = ''): ViewerKind {
   mime = mime.toLowerCase().split(';')[0]!.trim();
   if (officeFormatFor(mime, name)) return 'office';
-  if (['message/rfc822', 'message/global', 'application/ms-tnef', 'application/vnd.ms-tnef', 'application/vnd.ms-outlook'].includes(mime) || ((!mime || mime === 'application/octet-stream') && /(?:\.(?:eml|msg)|winmail\.dat)$/i.test(name))) return 'message';
+  if (attachedMessageFormat(mime, name)) return 'message';
   // t53: calendar data renders as the event card (with the raw text as its fallback).
   if (['text/calendar', 'application/ics', 'text/x-vcalendar'].includes(mime) || ((!mime || mime === 'application/octet-stream' || mime === 'text/plain') && /\.(?:ics|ical|ifb)$/i.test(name))) return 'calendar';
   const generic=!mime||mime==='application/octet-stream'||mime==='binary/octet-stream';

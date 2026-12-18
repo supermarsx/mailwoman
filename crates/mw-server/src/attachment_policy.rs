@@ -86,6 +86,12 @@ impl Policy {
             .unwrap_or("")
             .trim()
             .to_ascii_lowercase();
+        let name = filename
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("")
+            .trim_end_matches([' ', '.'])
+            .to_ascii_lowercase();
         self.restricts_content()
             && (matches!(
                 mime.as_str(),
@@ -93,7 +99,11 @@ impl Policy {
                     | "message/global"
                     | "application/ms-tnef"
                     | "application/vnd.ms-tnef"
-            ) || filename.to_ascii_lowercase().ends_with(".eml"))
+                    | "application/x-tnef"
+                    | "application/x-ms-tnef"
+            ) || name.ends_with(".eml")
+                || name.ends_with(".tnef")
+                || name == "winmail.dat")
     }
 
     /// The rule lists a file matches, as `list` names (`blockedExtensions`, ...).
@@ -820,11 +830,19 @@ mod tests {
         assert_eq!(blocked["matched"][0], "blockedExtensions");
         let warn = simulate_decision(&p, "a.zip", "application/zip", 5);
         assert_eq!(warn["decision"]["warning"], true);
-        let container = simulate_decision(&p, "m.eml", "message/rfc822", 5);
-        assert_eq!(
-            container["decision"]["reason"],
-            "attachmentContainerRestricted"
-        );
+        for (name, mime) in [
+            ("m.eml", "message/rfc822"),
+            ("WINMAIL.DAT", "binary/octet-stream"),
+            ("message.tnef", "application/octet-stream"),
+            ("message.dat", "application/x-tnef"),
+            ("message.dat", "application/x-ms-tnef"),
+        ] {
+            let container = simulate_decision(&p, name, mime, 5);
+            assert_eq!(
+                container["decision"]["reason"],
+                "attachmentContainerRestricted"
+            );
+        }
     }
 
     #[test]

@@ -20,6 +20,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  useContext,
   type JSX,
   type Resource,
 } from 'solid-js';
@@ -130,6 +131,7 @@ import { createRemoteImageLoad } from './remoteImageToast.ts';
 import {mailSelectAllPolicy,registerMailSelectAllTarget,requestMailSelectAll} from '../state/mailSelectAll.ts';
 import { DirectReaderFrame,type ReaderImageProgress } from './DirectReaderFrame.tsx';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
+import {ReaderZoom} from './ReaderZoom.tsx';
 import {offlinePlainBody,offlinePlainText} from './readerZoom.css.ts';
 import {featureOn,featuresLoaded} from '../state/features.ts';
 import type {OriginalHtml} from '../viewers/originalHtml.ts';
@@ -783,7 +785,93 @@ interface ReaderProps {
 }
 const InlineCompose=lazy(async()=>({default:(await import('./Compose.tsx')).Compose}));
 
-export function Reader(props: ReaderProps): JSX.Element {
+interface AttachedReaderProps {
+  attachment: {subject?: string; from?: string; to?: string; date?: string; text?: string; html?: string};
+  filename: string;
+  hidden?: boolean;
+  attachments?: JSX.Element;
+  notices?: JSX.Element;
+}
+
+function ReaderSubject(props: {subject: string; headingRef?: (element: HTMLHeadingElement) => void; children?: JSX.Element}): JSX.Element {
+  return <div class="reader__subject-row">
+    <h2 ref={element => props.headingRef?.(element)} tabIndex={-1} class="reader__subject" dir="auto">{displayText(props.subject)}</h2>
+    {props.children}
+  </div>;
+}
+
+function savedReaderColor(): ReaderColorChoice {
+  const value = settings()['reader.colorMode']?.value;
+  return isReaderColorChoice(value) ? value : 'auto';
+}
+
+function readerBodyAppearance(choice: ReaderColorChoice, appearance: string): ReaderAppearance {
+  const values = settings();
+  const width = values['reader.contentWidth']?.value;
+  return {
+    colorMode: resolveReaderColorMode(choice, appearance),
+    fontSize: Number(values['reader.fontSize']?.value ?? 14),
+    lineHeight: Number(values['reader.lineHeight']?.value ?? 1.6),
+    contentWidth: width === 'comfortable' || width === 'wide' ? width : 'full',
+  };
+}
+
+function AttachedReader(props: AttachedReaderProps): JSX.Element {
+  const app = useContext(AppContext);
+  const [plain, setPlain] = createSignal(false);
+  const [frameFailed, setFrameFailed] = createSignal(false);
+  let root: HTMLElement | undefined;
+  useReaderZoom({ root: () => root, active: () => !props.hidden });
+  const subject = () => props.attachment.subject || props.filename;
+  const bodyBlocked = () => props.attachment.html?.startsWith('<pre data-mw-body-blocked="true">') === true;
+  const mode = () => !plain() && !!props.attachment.html ? 'sanitized-no-media' : 'plain-text';
+  const plainFont = () => decodeFont(settings()[COMPOSE_FONT_PROFILES.plain]?.value);
+  const bodyDoc = () => {
+    const appearance = readerBodyAppearance(savedReaderColor(), app?.appearance?.() ?? 'light');
+    const html = props.attachment.html;
+    return bodyFrameDoc(mode(), {
+      html: html && leetspeakEnabled() ? leetspeakHtml(html) : html ?? '',
+      text: displayText(props.attachment.text ?? ''),
+    }, {
+      appearance,
+      themeVars: appearance.colorMode === 'adaptive' && app ? themeCssVars(app.theme(), { density: app.density() }) : '',
+      plainFont: plainFont(),
+    });
+  };
+  const date = () => props.attachment.date ? formatDateTime(props.attachment.date) : undefined;
+  const attachmentsAtEnd = () => settings()['reader.attachmentsAtEnd']?.value === true;
+  return <section ref={root} class="reader reader--open" data-reader-source="attachment" hidden={props.hidden} aria-label={t('mail-reader-label')}>
+    <header class="reader__header">
+      <ReaderSubject subject={subject()}/>
+      <div class="reader__meta">
+        <Show when={props.attachment.from}>{from => <div class="reader__address-line"><span class="reader__address-label">{t('common-message-preview-from')}</span><bdi class="contact-addresses">{from()}</bdi></div>}</Show>
+        <Show when={props.attachment.to}>{to => <div class="reader__address-line"><span class="reader__address-label">{t('common-message-preview-to')}</span><bdi class="contact-addresses">{to()}</bdi></div>}</Show>
+        <Show when={date()}>{value => <div class="reader__address-line"><span class="reader__address-label">{t('common-message-preview-date')}</span><bdi>{value()}</bdi></div>}</Show>
+      </div>
+      <div class="reader__toolbar">
+        <ReaderZoom/>
+        <Show when={props.attachment.html && props.attachment.text && !bodyBlocked()}>
+          <button type="button" class="btn btn--ghost" onClick={() => setPlain(value => !value)}>
+            {t(plain() ? 'common-message-preview-show-formatted' : 'common-message-preview-show-text')}
+          </button>
+        </Show>
+      </div>
+    </header>
+    <Show when={bodyBlocked()}><p class="attached-message__notice" role="status">{t('privacy-body-blocked')}</p></Show>
+    {props.notices}
+    <Show when={!attachmentsAtEnd()}>{props.attachments}</Show>
+    <Show when={app?.online() && !frameFailed()} fallback={<ReaderZoomBox>
+      <iframe class="reader__frame" title={displayText(subject())} sandbox="" referrerPolicy="no-referrer" srcdoc={bodyDoc()}/>
+    </ReaderZoomBox>}>
+      <DirectReaderFrame html={bodyDoc()} title={displayText(subject())} onFailed={() => setFrameFailed(true)}
+        bundledPlainFont={mode() === 'plain-text' && plainFont().family === NOTO_SANS_LIGHT_STACK}/>
+    </Show>
+    <Show when={attachmentsAtEnd()}>{props.attachments}</Show>
+  </section>;
+}
+
+export function Reader(props: ReaderProps | AttachedReaderProps): JSX.Element {
+  if ('attachment' in props) return <AttachedReader {...props}/>;
   const app=useApp();
   const scoped={...app,
     openEmail:()=>props.view ? props.view.openEmail() : app.openEmail(),
@@ -1158,7 +1246,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   // Only unresolved quarantine suppresses the normal image and link controls.
   const bodyAllowsContent=():boolean=>{const body=currentBody();return !!body&&(body.original||!body.blocked||body.restored);};
   // The saved setting, and the choice made for this message alone (ignored while an administrator locks the setting).
-  const colorSetting = (): ReaderColorChoice => { const value = settings()['reader.colorMode']?.value; return isReaderColorChoice(value) ? value : 'auto'; };
+  const colorSetting = savedReaderColor;
   const colorLocked = (): boolean => settings()['reader.colorMode']?.locked === true;
   const colorKey = (): string => readerColorKey((app.accountId() ?? ''), emailId() ?? '');
   const colorChoice = (): ReaderColorChoice => (colorLocked() ? undefined : messageColorOverride(colorKey())) ?? colorSetting();
@@ -1169,12 +1257,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     if (!yes) return;
     try { await writeSetting('reader.colorMode', choice); setMessageColorOverride(colorKey(), null); } catch { app.showToast('error', t('mail-color-default-failed')); }
   }
-  const readerAppearance = (): ReaderAppearance => {
-    const values = settings();
-    const colorMode = resolveReaderColorMode(colorChoice(), app.appearance());
-    const width = values['reader.contentWidth']?.value;
-    return { colorMode, fontSize: Number(values['reader.fontSize']?.value ?? 14), lineHeight: Number(values['reader.lineHeight']?.value ?? 1.6), contentWidth: width === 'comfortable' || width === 'wide' ? width : 'full' };
-  };
+  const readerAppearance = () => readerBodyAppearance(colorChoice(), app.appearance());
   const frameOptions = () => ({
     appearance: readerAppearance(),
     themeVars: readerAppearance().colorMode === 'adaptive' ? themeCssVars(app.theme(), { density: app.density() }) : '',
@@ -1720,10 +1803,9 @@ function ReaderBody(props: ReaderProps): JSX.Element {
           <>
             <Show when={props.view}>{(view) => <RemoteChangeNotice view={view()} />}</Show>
             <header class="reader__header" inert={switching()}>
-              <div class="reader__subject-row">
-                <h2 ref={subjectHeading} tabIndex={-1} class="reader__subject">{displayText((switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject'))}</h2>
+              <ReaderSubject headingRef={element => { subjectHeading = element; }} subject={(switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject')}>
                 <Show when={headerToggle()}><button type="button" class={`btn btn--ghost reader__header-toggle ${a11y.focusable}`} aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderState(headerCollapsed()?'expanded':'collapsed')}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
-              </div>
+              </ReaderSubject>
               <div id={headerDetailsId} ref={headerDetails} hidden={headerCollapsed()} data-testid="reader-header-details"
                 onFocusIn={()=>setHeaderFocused(true)} onFocusOut={event=>setHeaderFocused(!!event.relatedTarget && 'nodeType' in event.relatedTarget && event.currentTarget.contains(event.relatedTarget as Node))}>
               <div class="reader__meta">

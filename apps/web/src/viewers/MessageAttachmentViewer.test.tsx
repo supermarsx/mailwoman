@@ -1,19 +1,60 @@
+import { Blob as NodeBlob } from 'node:buffer';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { MessageAttachmentViewer } from './MessageAttachmentViewer.tsx';
 import { viewerKindFor } from '../contracts/viewer.ts';
 import { apiFetch } from '../api/http.ts';
+import { AttachmentTab } from './AttachmentTab.tsx';
+import { AppContext } from '../state/context.ts';
+import type { AppState } from '../state/store.ts';
 
-vi.mock('../api/http.ts', () => ({ apiFetch: vi.fn() }));
-vi.mock('../api/transport.ts', () => ({ transportBase: () => '/webmail' }));
+vi.mock('../api/http.ts', async original => ({ ...await original<typeof import('../api/http.ts')>(), apiFetch: vi.fn() }));
+vi.mock('../api/transport.ts', async original => ({ ...await original<typeof import('../api/transport.ts')>(), transportBase: () => '/webmail' }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 const props = { part: { partId: '2', blobId: 'b1', size: 3, type: 'message/rfc822' }, blobUrl: 'blob:message', mime: 'message/rfc822', name: 'message.eml' };
 
 it('recognizes RFC822 and Outlook formats including generic download MIME', () => {
   for (const mime of ['message/rfc822', 'MESSAGE/GLOBAL; charset=UTF-8', 'application/ms-tnef', 'application/vnd.ms-tnef']) expect(viewerKindFor(mime)).toBe('message');
   expect(viewerKindFor('application/octet-stream', 'winmail.dat')).toBe('message');
+  expect(viewerKindFor('binary/octet-stream', 'ATTACHMENT.TNEF')).toBe('message');
+  expect(viewerKindFor('application/x-tnef')).toBe('message');
+  expect(viewerKindFor('application/x-ms-tnef')).toBe('message');
   expect(viewerKindFor('', 'forwarded.EML')).toBe('message');
   expect(viewerKindFor('application/octet-stream', 'forwarded.MSG')).toBe('message');
+});
+it('opens a winmail.dat from a file tab using the native online Reader frame', async () => {
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL() { return 'blob:winmail'; }
+    static override revokeObjectURL = vi.fn();
+  });
+  const download = new Response('abc');
+  // jsdom's Blob does not implement arrayBuffer(), which the file tab needs.
+  vi.spyOn(download, 'blob').mockResolvedValue(new NodeBlob(['abc']) as Blob);
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path === '/webmail/api/attachments/policy') return Response.json({
+      previewAllowed:true, downloadAllowed:true, maxBytes:0, allowedExtensions:[], blockedExtensions:[],
+      warnExtensions:[], allowedMimeTypes:[], blockedMimeTypes:[], warnMimeTypes:[],
+    });
+    if (path === '/webmail/api/attachments/preview') return Response.json({
+      preview:{format:'tnef',subject:'Attached Outlook message',text:'Winmail body',warnings:[],attachments:[]},
+    });
+    if (String(path).includes('/download/winmail')) return download;
+    return new Response('abc');
+  });
+  const app = {online:()=>true,appearance:()=> 'light'} as AppState;
+  const item = {blobId:'winmail',downloadUrl:'/download/winmail',name:'winmail.dat',size:3,mime:'binary/octet-stream'};
+  const {container} = render(() => <AppContext.Provider value={app}><AttachmentTab item={item}/></AppContext.Provider>);
+  const subject = await screen.findByRole('heading', {name:'Attached Outlook message'}, {timeout:3000});
+  const reader = subject.closest('.reader');
+  expect(reader).toHaveAttribute('data-reader-source','attachment');
+  expect(reader?.querySelector('[data-testid="reader-zoom"]')).toBeInTheDocument();
+  const frame = container.querySelector<HTMLIFrameElement>('.reader__frame')!;
+  expect(frame.src).toContain('/api/rc/frame');
+  expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+  expect(apiFetch).toHaveBeenLastCalledWith('/webmail/api/attachments/preview', expect.objectContaining({
+    method:'POST', body:JSON.stringify({format:'tnef',bytesBase64:'YWJj'}),
+  }));
+  expect(reader?.querySelector('[data-reader-actions]')).toBeNull();
 });
 it('previews Outlook messages through the compound-file sandbox', async () => {
   vi.mocked(apiFetch)
@@ -77,7 +118,9 @@ it('opens an extracted file in its usual viewer and a nested email in its own re
   expect(notes).toHaveFocus();
   expect(revoke).toHaveBeenCalledWith('blob:nested-1');
   fireEvent.click(screen.getByRole('button', {name:/^Open .*inner\.eml/}));
-  expect(await screen.findByRole('heading', {name:'Inner message'})).toBeVisible();
+  const inner = await screen.findByRole('heading', {name:'Inner message'});
+  expect(inner).toBeVisible();
+  expect(inner.closest('.reader')).toHaveAttribute('data-reader-source','attachment');
   expect(screen.getByTitle('Inner message')).toHaveAttribute('sandbox','');
   expect(screen.queryByRole('heading', {name:'Outer message'})).toBeNull();
   cleanup();
