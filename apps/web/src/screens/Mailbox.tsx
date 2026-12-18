@@ -1,3 +1,4 @@
+import {uuidv7} from '../platform/uuid.ts';
 import {markSidebarTreeShown,markFolderClicked,markSettingsOpened,settingsControlShown} from '../perf/sidebarTiming.ts';
 import {assistPolicy} from '../modules/assist/policy.ts';
 import {folderViewValue,folderViewLocked,setFolderView,activeFolderViewId} from '../components/folderViewPreferences.ts';
@@ -563,7 +564,7 @@ export function MailboxScreen(): JSX.Element {
       if (share.failedFiles) toast.error(t('mail-native-file-read-failed'));
       if (share.kind === 'open') {
         for (const file of files) {
-          openAttachmentTab({ localFile: file, blobId: `native:${crypto.randomUUID()}`, name: file.name, size: file.size, mime: file.type });
+          openAttachmentTab({ localFile: file, blobId: `native:${uuidv7()}`, name: file.name, size: file.size, mime: file.type });
         }
         continue;
       }

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createEffect, createMemo, createUniqueId, For, on, Show, type JSX } from 'solid-js';
 import { Icon } from '../../components/Icon.tsx';
 import { t } from '../../i18n';
 import { createSettingsSearch, type SettingsSearchHit } from './layout/registry.ts';
@@ -19,11 +19,10 @@ export function SettingsSearchResults(props: Props): JSX.Element {
   const hits = createMemo(() => search(props.query, props.supported));
   let pane: HTMLElement | undefined;
 
-  createEffect(() => {
-    // A changed query should start at its highest-ranked result.
-    props.query;
+  // A changed query should start at its highest-ranked result.
+  createEffect(on(() => props.query, () => {
     if (pane) pane.scrollTop = 0;
-  });
+  }));
 
   function moveFocus(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
