@@ -192,7 +192,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/theme\/notoSansLightAssets\.ts$/, 'font-preview'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],
   [/^src\/screens\/Settings\.tsx$/, 'settings'],
-  [/^src\/screens\/Settings\/(?:MailFeaturePreferences|Packages)\.tsx$/, 'settings-lazy'],
+  [/^src\/screens\/Settings\/(?:MailFeaturePreferences|MailTransfer|Packages)\.tsx$/, 'settings-lazy'],
   [/^src\/screens\/Settings\/(?:AssistantPreferences|MailingListPreferences|SmartArchivePreferences)\.tsx$/, 'rare'],
   [/^src\/screens\/Settings\/Signatures\.tsx$/, 'settings'],
   [/^src\/screens\/Admin\/(?:index\.tsx$|shell\/|Dashboard\/)/, 'admin'],

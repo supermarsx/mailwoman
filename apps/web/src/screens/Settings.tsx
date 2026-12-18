@@ -13,7 +13,6 @@ import {RetainedSettingsSection} from './Settings/RetainedSettingsSection.tsx';
 import * as customizationCss from './Settings/styles.css.ts';
 import { AppearanceCustomization } from '../components/AppearanceCustomization.tsx';
 import { NextcloudAccounts } from './Settings/NextcloudAccounts.tsx';
-import { MailTransfer } from './Settings/MailTransfer.tsx';
 import { Receipts } from './Settings/Receipts.tsx';
 import { FolderPreferences } from './Settings/FolderPreferences.tsx';
 import { RetentionRules } from './Settings/RetentionRules.tsx';
@@ -130,6 +129,8 @@ export function preloadSettingsSections():Promise<unknown>{return Promise.allSet
 const AssistantPreferences=lazy(()=>loadAssistantPreferences().then(module=>({default:module.AssistantPreferences})));
 const MailingListPreferences=lazy(()=>loadMailingListPreferences().then(module=>({default:module.MailingListPreferences})));
 const MailFeaturePreferences=lazy(()=>loadMailFeaturePreferences().then(module=>({default:module.MailFeaturePreferences})));
+// Import/export UI is only used after selecting the retained Mail Transfer section.
+const MailTransfer=lazy(()=>import('./Settings/MailTransfer.tsx').then(module=>({default:module.MailTransfer})));
 const Packages=lazy(()=>loadPackages().then(module=>({default:module.Packages})));
 // The About page's security section (the `about` chunk, which the console's Compliance tab loads too): on
 // first open, not with Settings (t138).

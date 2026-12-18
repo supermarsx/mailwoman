@@ -63,6 +63,7 @@ test('representative dynamic import targets map to their chunks, each by exactly
     'src/screens/Settings/AssistantPreferences.tsx': 'rare',
     'src/screens/Settings/MailFeaturePreferences.tsx': 'settings-lazy',
     'src/screens/Settings/Packages.tsx': 'settings-lazy',
+    'src/screens/Settings/MailTransfer.tsx': 'settings-lazy',
     'src/screens/Settings/MailingListPreferences.tsx': 'rare',
     'src/screens/Settings/SmartArchivePreferences.tsx': 'rare',
     'src/modules/keys/index.tsx': 'pim',

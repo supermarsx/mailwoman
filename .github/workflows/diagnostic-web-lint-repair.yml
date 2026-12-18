@@ -26,7 +26,7 @@ jobs:
       - name: generated accent parity and contrast
         run: |
           node scripts/theme/accents.mjs --check
-          pnpm -C apps/web exec vitest run src/theme/accents.test.ts
+          pnpm -C apps/web exec vitest run src/theme/accents.test.ts src/screens/Settings.open.test.tsx src/screens/Settings.nav.test.tsx src/api/mailTransfer.test.ts
 
   bundle-size:
     runs-on: ubuntu-latest
