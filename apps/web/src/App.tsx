@@ -10,7 +10,7 @@ import {requestMessageOpen} from './state/messageOpenRequest.ts';
 import {startNotificationCenter} from './state/notificationCenter.ts';
 import {toast} from './components/toast/toast.ts';
 import {createIncomingDelivery} from './realtime/incomingDelivery.ts';
-import {readWorkspaceNotifications,type WorkspaceMailbox} from './api/workspaceMail.ts';
+import type {WorkspaceMailbox} from './api/workspaceMail.ts';
 import type {IncomingMail} from './realtime/incomingMail.ts';
 import {useInterfacePreferences} from './theme/interfacePreferences.ts';
 import { onMount, onCleanup, createEffect, createSignal, Show, Switch, Match, type JSX } from 'solid-js';
@@ -40,7 +40,6 @@ import { startAnalytics } from './api/startAnalytics.ts';
 import { preferenceAccount, observePreferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './api/accountPreferenceLifecycle.ts';
 import { showStoredSettings, startKeptSettings } from './offline/keptSettings.ts';
 import { configureWarm, resetWarm } from './boot/warm/registry.ts';
-import { SettingsService } from './screens/Settings/service.ts';
 import { shouldNotify } from './api/notificationPolicy.ts';
 import { releaseBootSplash, rememberBootGeometry, rememberBootSession } from './shell/bootSplash.ts';
 import { bootReconnecting } from './state/bootRetry.ts';
@@ -256,7 +255,19 @@ export function App(): JSX.Element {
   });
 
   const [notificationAccount, setNotificationAccount] = createSignal<PreferenceAccount | null>(null);
-  createEffect(()=>{if(notificationAccount()&&inMail())void new SettingsService().notifications().catch(()=>undefined);});
+  // Notification preferences are needed only after entering the authenticated mailbox.
+  createEffect(() => {
+    const owner = notificationAccount();
+    if (owner && inMail()) void readPrimaryNotifications(owner).catch(() => undefined);
+  });
+
+  async function readPrimaryNotifications(owner: PreferenceAccount) {
+    const {SettingsService} = await import('./screens/Settings/service.ts');
+    if (!disposed && inMail() && preferenceAccountIsCurrent(owner)) {
+      return new SettingsService().notifications();
+    }
+    return undefined;
+  }
   // Loaded after the first paint (t138): the summary is a background request.
   createEffect(()=>{const owner=notificationAccount();if(owner&&inMail()){let live=true,stop:(()=>void)|undefined;void import('./realtime/loginMailSummary.ts').then(module=>{if(live)stop=module.startLoginMailSummary(owner);},()=>undefined);onCleanup(()=>{live=false;stop?.();});}});
   const notificationTargets=new Map<string,{owner:PreferenceAccount;messageId:string;target?:WorkspaceMailbox}>();
@@ -277,8 +288,15 @@ export function App(): JSX.Element {
   async function incoming(batch:IncomingMail):Promise<void>{
     if(!preferenceAccountIsCurrent(batch.owner)||!inMail())return;
       const target=batch.target;
-      const config=await (target?readWorkspaceNotifications(target):new SettingsService().notifications());
-      if(disposed||!preferenceAccountIsCurrent(batch.owner)||!inMail())return;
+      let config;
+      if (target) {
+        const {readWorkspaceNotifications} = await import('./api/workspaceMail.ts');
+        if (disposed || !preferenceAccountIsCurrent(batch.owner) || !inMail()) return;
+        config = await readWorkspaceNotifications(target);
+      } else {
+        config = await readPrimaryNotifications(batch.owner);
+      }
+      if (!config || disposed || !preferenceAccountIsCurrent(batch.owner) || !inMail()) return;
       const allowed=batch.messages.filter(message=>folderAlertAllowed(config.presentation,batch.mailboxes??app.mailboxes(),message.mailboxIds)&&shouldNotify(config,{...message,mailboxNames:(batch.mailboxes??app.mailboxes()).filter(box=>message.mailboxIds?.[box.id]).map(box=>box.name)}));
       const first=allowed[0];if(!first)return;
       newMailAttention(batch.target?[]:allowed.map(message=>message.id),t('common-notify-new-count',{count:allowed.length}),config.presentation);
