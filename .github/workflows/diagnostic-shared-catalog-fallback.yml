@@ -1,0 +1,17 @@
+name: Diagnostic shared catalog fallback
+on:
+  push:
+    branches: [diagnostics/shared-catalog-fallback]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --version
+          node apps/web/scripts/diagnostic-shared-catalog-fallback.mjs
