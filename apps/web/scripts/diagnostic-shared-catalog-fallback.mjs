@@ -64,3 +64,49 @@ for (const pack of extras) {
 }
 console.log(JSON.stringify({ localeCount: extras.length, exactNamespaces: exact, current, factored,
   sharedEnglishBytes: sizes(JSON.stringify(english)), columns: ['raw','brotli7/lgwin22','gzip9'] }));
+
+// Separate experiment: reordering top-level namespace keys needs no loader
+// change; namespace lookups are by key, and the Fluent source bytes stay exact.
+const keys = Object.keys(english);
+function words(s) { return new Set(s.toLowerCase().match(/[\p{L}\d][\p{L}\d_-]{2,}/gu) ?? []); }
+const vocabulary = new Map(keys.map(k => [k, words(english[k])]));
+const proximity = (a,b) => {
+  const x = vocabulary.get(a), y = vocabulary.get(b);
+  let overlap = 0;
+  for (const word of x) if (y.has(word)) overlap++;
+  return overlap / Math.max(1, x.size + y.size - overlap);
+};
+const shortest = [...keys].sort((a,b) => english[a].length - english[b].length || (a < b ? -1 : 1));
+const orders = [keys, [...keys].reverse(), shortest, [...shortest].reverse()];
+for (const start of keys) {
+  const pending = new Set(keys);
+  pending.delete(start);
+  const order = [start];
+  while (pending.size) {
+    const last = order.at(-1);
+    const next = [...pending].sort((a,b) => proximity(last,b) - proximity(last,a) || (a < b ? -1 : 1))[0];
+    pending.delete(next);
+    order.push(next);
+  }
+  orders.push(order);
+}
+const evaluated = orders.map((order,index) => {
+  let capCount = 0, raw = 0, br = 0, gz = 0, en, coldExtraUp = 0;
+  for (const {locale,files} of extras) {
+    const reordered = Object.fromEntries([...order, ...Object.keys(files).filter(k => !order.includes(k))]
+      .filter(k => Object.hasOwn(files,k)).map(k => [k,files[k]]));
+    const prior = sizes(JSON.stringify(files));
+    const payload = JSON.stringify(reordered);
+    assert.deepEqual(JSON.parse(payload), files);
+    const bytes = sizes(payload), cap = limits[locale].extra;
+    if (bytes[1] <= cap.maxBrBytes && bytes[2] <= cap.maxGzBytes) capCount++;
+    coldExtraUp = Math.max(coldExtraUp, bytes[1]-prior[1], bytes[2]-prior[2]);
+    raw += bytes[0]; br += bytes[1]; gz += bytes[2];
+    if (locale === 'en') en = bytes;
+  }
+  return {index, capCount, raw, br, gz, en, coldExtraUp};
+});
+console.log(JSON.stringify({ kind: 'namespace-order', candidates: evaluated.length, baseline: evaluated[0],
+  bestGzip: [...evaluated].sort((a,b)=>a.gz-b.gz)[0], bestBrotli: [...evaluated].sort((a,b)=>a.br-b.br)[0],
+  bestEnglishGzip: [...evaluated].sort((a,b)=>a.en[2]-b.en[2])[0],
+  bestCapCount: Math.max(...evaluated.map(x=>x.capCount)) }));
