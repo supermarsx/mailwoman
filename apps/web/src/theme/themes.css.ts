@@ -72,43 +72,35 @@ globalStyle(':root', {
   globalStyle(selector, { vars: legacyVars(THEMES[name].color) });
 });
 
-// ── Named accents (t32 V) ────────────────────────────────────────────────────
-// One rule per theme × accent, from the generated `accents.ts`: the slice sets
-// `data-accent="<id>"` on :root and this rule swaps in that theme's shade of
-// the accent and its ink. Shared focus/selection tokens reference the live
-// accent, including custom accents, instead of retaining a pack's fixed colour.
-// The legacy bridge names are set too for the plain-CSS components.
-// An attribute rule, not an inline property, so the shade can differ per theme
-// and a theme switch needs no script.
+// A theme supplies each contrast-checked shade once. Accent and badge select
+// their shades independently, with the same specificity as their old rules.
 (Object.keys(ACCENT_SHADES) as ThemeName[]).forEach((name) => {
+  const palette: Record<string, string> = {};
   for (const id of ACCENT_IDS) {
     const { accent, accentText } = ACCENT_SHADES[name][id];
-    globalStyle(`:root[data-theme="${name}"][data-accent="${id}"]`, {
-      vars: {
-        [vars.color.accent]: accent,
-        [vars.color.accentText]: accentText,
-        [LEGACY_COLOR_PROPERTIES.accent]: accent,
-        [LEGACY_COLOR_PROPERTIES.accentText]: accentText,
-      },
-    });
+    palette[`--mw-named-${id}`] = accent;
+    palette[`--mw-named-${id}-text`] = accentText;
   }
+  globalStyle(`:root[data-theme="${name}"]`, { vars: palette });
 });
-
-// ── Unread badge colour (t40) ────────────────────────────────────────────────
-// `data-badge="<id>"` on :root, the same plumbing as `data-accent`: one rule per
-// theme × named accent from the generated table, whose ink clears 4.5:1 on its
-// shade in every pack (accents.test.ts checks every cell). `accent` follows the
-// live accent (named, custom or the pack's own), whose ink has the same
-// guarantee. Without the attribute the badges keep the pack's signal colour.
-// `app.css` reads `--mw-badge` / `--mw-badge-text` with the signal fallback.
-(Object.keys(ACCENT_SHADES) as ThemeName[]).forEach((name) => {
-  for (const id of ACCENT_IDS) {
-    const { accent, accentText } = ACCENT_SHADES[name][id];
-    globalStyle(`:root[data-theme="${name}"][data-badge="${id}"]`, {
-      vars: { '--mw-badge': accent, '--mw-badge-text': accentText },
-    });
-  }
-});
+const knownTheme = `:is(${Object.keys(ACCENT_SHADES).map((name) => `[data-theme="${name}"]`).join(',')})`;
+for (const id of ACCENT_IDS) {
+  const accent = `var(--mw-named-${id})`;
+  const accentText = `var(--mw-named-${id}-text)`;
+  globalStyle(`:root${knownTheme}[data-accent="${id}"]`, {
+    vars: {
+      [vars.color.accent]: accent,
+      [vars.color.accentText]: accentText,
+      [LEGACY_COLOR_PROPERTIES.accent]: accent,
+      [LEGACY_COLOR_PROPERTIES.accentText]: accentText,
+    },
+  });
+  globalStyle(`:root${knownTheme}[data-badge="${id}"]`, {
+    vars: { '--mw-badge': accent, '--mw-badge-text': accentText },
+  });
+}
+// Badge "accent" follows the live accent; without a badge attribute, the
+// existing --mw-signal fallback still determines its color.
 globalStyle(':root[data-badge="accent"]', {
   vars: {
     '--mw-badge': `var(${LEGACY_COLOR_PROPERTIES.accent})`,
