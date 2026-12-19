@@ -545,11 +545,8 @@ mod tests {
 
     #[tokio::test]
     async fn tls_to_the_origin_prefers_hybrid_key_exchange() {
-        let (addr, roots) = tls_origin(
-            ONLY_TLS13,
-            rustls::crypto::aws_lc_rs::default_provider(),
-        )
-        .await;
+        let (addr, roots) =
+            tls_origin(ONLY_TLS13, rustls::crypto::aws_lc_rs::default_provider()).await;
         let tcp = TcpStream::connect(addr).await.unwrap();
         let connector = TlsConnector::from(build_config(roots, MinTls::V13));
         let stream = handshake(connector, MinTls::V13, tcp.into(), "localhost")

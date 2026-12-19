@@ -47,7 +47,7 @@ source "$work/repository.sh"
 source "$work/digest.sh"
 image_id=sha256:$(printf '1%.0s' {1..64})
 digest=sha256:$(printf '2%.0s' {1..64})
-# shellcheck disable=SC2317 # called by the sourced image selection code
+# shellcheck disable=SC2317,SC2329 # called by the sourced image selection code
 docker(){
     { printf 'docker'; printf ' <%s>' "$@"; printf '\n'; } >> "$work/trace"
     case "$1 $2" in

@@ -2,7 +2,7 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "6b6092ed5100d199029bbaa1b701bcb381bcefc4f5f81a3cabae028326e3f884",
+    "cargoLock": "656473a81e55e62741ee5bdf26f50fbd82a27408291776a0c1fbb742e493193a",
     "mediaWasmLock": "cf0d3b5a90c5cda8130b3592ef65c466dfe32f8cf63a93b9c64ffb08cf5616d3",
     "pnpmLock": "4696c098cca1e40e38e5864c3251ee28d7bac1c5d8f8bfa127c96a8a54f00e5b"
   },
@@ -3263,7 +3263,7 @@
     {
       "kind": "crate",
       "name": "ecdsa",
-      "version": "0.17.0",
+      "version": "0.17.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/signatures",
       "homepage": "https://github.com/RustCrypto/signatures/tree/master/ecdsa",
@@ -3403,7 +3403,7 @@
     {
       "kind": "crate",
       "name": "elliptic-curve",
-      "version": "0.14.1",
+      "version": "0.14.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/traits",
       "texts": [
@@ -4505,7 +4505,7 @@
       "texts": [
         {
           "file": "LICENSE",
-          "id": "1e881ecf2862d01e"
+          "id": "6c6afce6c44e0449"
         }
       ],
       "artifacts": [
@@ -4521,7 +4521,7 @@
       "texts": [
         {
           "file": "LICENSE",
-          "id": "1e881ecf2862d01e"
+          "id": "6c6afce6c44e0449"
         }
       ],
       "artifacts": [
@@ -5950,6 +5950,23 @@
         "server",
         "desktop",
         "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "libloading",
+      "version": "0.7.4",
+      "licence": "ISC",
+      "repository": "https://github.com/nagisa/rust_libloading",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "bbf1ea3140c4d068"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop"
       ]
     },
     {
@@ -14997,22 +15014,6 @@
         {
           "file": "LICENSE-MIT",
           "id": "de3911c2d98c8bd2"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "libloading",
-      "version": "0.7.4",
-      "licence": "ISC",
-      "repository": "https://github.com/nagisa/rust_libloading",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "bbf1ea3140c4d068"
         }
       ],
       "artifacts": [

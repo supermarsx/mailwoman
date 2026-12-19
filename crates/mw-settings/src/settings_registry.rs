@@ -12163,13 +12163,8 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                             def.key,
                             "security.signin.accountGeoAllowIps"
                                 | "security.signin.accountGeoGlobalAllowIps"
-                        ) {
-                            !b.is_ascii_control()
-                        } else if def.key == "links.trustedSenders" {
-                            !b.is_ascii_control()
-                        } else if matches!(
-                            def.key,
-                            "mail.cache.excludedFolders"
+                                | "links.trustedSenders"
+                                | "mail.cache.excludedFolders"
                                 | "mail.smartArchive.excludedFolders"
                                 | "retention.user.mandatory"
                                 | "retention.user.protectedFolders"

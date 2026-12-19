@@ -109,6 +109,10 @@ impl History {
         self.samples.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+
     /// Append a sample, dropping the oldest at capacity. A sample not newer than
     /// the last one is ignored (a clock step back must not reorder the series).
     pub fn push(&mut self, s: Sample) {
@@ -219,14 +223,19 @@ impl History {
             for (name, ..) in &b.classes {
                 let entry = class_cols.entry(name).or_default();
                 let find = |s: &Sample| s.classes.iter().find(|c| c.0 == *name).copied();
-                let (pa, pb) = (find(a), find(b));
-                let picks: [fn((&'static str, u64, u64, u64)) -> u64; 3] =
-                    [|c| c.1, |c| c.2, |c| c.3];
-                for (slot, pick) in picks.into_iter().enumerate() {
-                    entry[slot].push(match (pa, pb) {
-                        (Some(x), Some(y)) => delta(pick(x), pick(y)),
-                        _ => None,
-                    });
+                let deltas = match (find(a), find(b)) {
+                    (
+                        Some((_, allowed_a, refused_a, failed_a)),
+                        Some((_, allowed_b, refused_b, failed_b)),
+                    ) => [
+                        delta(allowed_a, allowed_b),
+                        delta(refused_a, refused_b),
+                        delta(failed_a, failed_b),
+                    ],
+                    _ => [None; 3],
+                };
+                for (column, value) in entry.iter_mut().zip(deltas) {
+                    column.push(value);
                 }
             }
         }

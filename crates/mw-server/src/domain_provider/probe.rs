@@ -305,10 +305,10 @@ pub(super) async fn authenticate(
                 .transport_failure
                 .lock()
                 .expect("provider transport result");
-                observed.map_or_else(
-                    || LoginFailure::from_backend(error, None),
-                    LoginFailure::new,
-                )
+            observed.map_or_else(
+                || LoginFailure::from_backend(error, None),
+                LoginFailure::new,
+            )
         })?;
         if mailboxes.len() > 4096 {
             return Err(LoginFailure::new(LoginFailureReason::Protocol));

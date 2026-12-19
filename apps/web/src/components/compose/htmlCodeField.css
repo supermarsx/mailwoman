@@ -7,7 +7,7 @@
   min-inline-size: 0;
   min-block-size: 12rem;
   border: var(--border-hair, 1px) solid var(--border-strong, var(--border));
-  border-radius: .375rem;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -89,11 +89,11 @@
 .html-code-field__entry--plain textarea.html-code-field__input,
 :root[data-appearance] .html-code-field__entry--plain textarea.html-code-field__input { color: var(--text); }
 
-.html-code-field__tag { color: light-dark(#07677f, #8bddeb); }
-.html-code-field__attribute { color: light-dark(#663598, #ceb5fa); }
-.html-code-field__value { color: light-dark(#236324, #b3e39f); }
+.html-code-field__tag { color: var(--syntax-tag); }
+.html-code-field__attribute { color: var(--syntax-attribute); }
+.html-code-field__value { color: var(--syntax-value); }
 .html-code-field__comment { color: var(--text-dim); }
-.html-code-field__entity { color: light-dark(#945011, #ffcb94); }
+.html-code-field__entity { color: var(--syntax-entity); }
 
 @media (forced-colors: active) {
   .html-code-field__mirror { visibility: hidden; }

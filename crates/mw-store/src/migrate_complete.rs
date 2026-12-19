@@ -25,6 +25,10 @@ fn identifier(value: &str) -> Result<String, StoreError> {
     Ok(format!("\"{value}\""))
 }
 
+/// PostgreSQL-only worker coordination state. SQLite has no cross-process
+/// watch lease to migrate; the fresh offline destination must have no holder.
+const POSTGRES_WATCH_LEASE: &str = "account_watch_lease";
+
 /// Tables a complete move does not copy: the destination's own triggers rebuild
 /// them from the copied tables, as in `migrate-store`'s default mode (the reason
 /// for each sits at its entry in `NOT_MIGRATED_DELIBERATELY` in
@@ -190,7 +194,12 @@ impl Store {
         names.sort_by_key(|name| (name == "settings_revision", name.clone()));
         let target_names: BTreeSet<String> = q("SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_sqlx_migrations'")
             .fetch_all(&self.backend).await?.iter().map(|r| r.get_string("name")).collect();
-        if names.iter().cloned().collect::<BTreeSet<_>>() != target_names {
+        let mut expected = names.iter().map(String::as_str).collect::<BTreeSet<_>>();
+        let destination = target_names
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        if !expected.insert(POSTGRES_WATCH_LEASE) || expected != destination {
             return Err(StoreError::Invalid(
                 "source and destination schemas differ; upgrade the offline source copy first",
             ));
@@ -201,7 +210,9 @@ impl Store {
             .await?;
         let locks = names
             .iter()
-            .map(|n| identifier(n))
+            .map(String::as_str)
+            .chain(std::iter::once(POSTGRES_WATCH_LEASE))
+            .map(identifier)
             .collect::<Result<Vec<_>, _>>()?
             .join(",");
         let Tx::Postgres(ref mut pg) = tx else {
@@ -210,6 +221,19 @@ impl Store {
         sqlx::query(&format!("LOCK TABLE {locks} IN ACCESS EXCLUSIVE MODE"))
             .execute(&mut **pg)
             .await?;
+        // Check the backend-local lease under the same exclusive lock. Never
+        // seed or copy owner, readiness, or a fence from another installation.
+        if !pg_rows(
+            &mut tx,
+            "SELECT 1 AS present FROM account_watch_lease LIMIT 1",
+        )
+        .await?
+        .is_empty()
+        {
+            return Err(StoreError::Invalid(
+                "complete migration requires an empty destination",
+            ));
+        }
         // Check every table before writing. Migration-seeded rows (SEEDED) are
         // allowed and removed; destination-maintained tables (REGENERATED) are
         // not copied; every other application table must be empty.

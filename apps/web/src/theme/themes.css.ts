@@ -38,6 +38,17 @@ function legacyVars(c: ThemeTokens['color']): Record<string, string> {
 createGlobalTheme(':root', vars, emittedThemeTokens(THEMES.dark));
 globalStyle(':root', { vars: legacyVars(THEMES.dark.color) });
 
+// Message surfaces can be forced light or dark independently of the app theme.
+globalStyle(':root', { vars: {
+  '--writing-dark-bg': '#1e1f22', '--writing-dark-text': '#e8e8ea',
+  '--writing-light-bg': '#fff', '--writing-light-text': '#1f1f1f',
+  '--reader-original-text': '#1c1e21',
+  '--syntax-tag': 'light-dark(#07677f, #8bddeb)',
+  '--syntax-attribute': 'light-dark(#663598, #ceb5fa)',
+  '--syntax-value': 'light-dark(#236324, #b3e39f)',
+  '--syntax-entity': 'light-dark(#945011, #ffcb94)',
+} });
+
 // Structural tokens for plain-CSS files (`app.css` and the other `.css` files
 // cannot read the hashed vanilla-extract names). Each one points at the
 // contract variable, so it follows the active pack and the density overrides.

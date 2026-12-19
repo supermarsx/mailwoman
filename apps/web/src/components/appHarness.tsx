@@ -68,6 +68,17 @@ export function makeClient(opts: HarnessOpts = {}): Client {
     if (names.includes('Identity/get')) {
       return { methodResponses: [['Identity/get', { accountId: 'acct1', state: 's', list: identities, notFound: [] }, 'i']], sessionState: 's' };
     }
+    if (names.includes('Note/query')) {
+      return {
+        methodResponses: body.methodCalls.map(([name, args, id]): JmapResponse['methodResponses'][number] => [
+          name, name === 'Note/get'
+            ? { accountId: args.accountId, state: 's', list: [], notFound: [] }
+            : { accountId: args.accountId, queryState: 's', position: 0, ids: [], total: 0 },
+          id,
+        ]),
+        sessionState: 's',
+      };
+    }
     if (names.includes('EmailSubmission/query')) {
       return {
         methodResponses: [

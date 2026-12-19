@@ -172,7 +172,11 @@ async fn mailbox(base: &str, (user, pass): (&str, &str)) -> Mailbox {
         .as_str()
         .expect("login names the account")
         .to_string();
-    Mailbox { client, account_id, password: pass.into() }
+    Mailbox {
+        client,
+        account_id,
+        password: pass.into(),
+    }
 }
 
 /// A send-capable MCP scope, with the unattended-send box as given.

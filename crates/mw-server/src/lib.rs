@@ -3404,7 +3404,9 @@ async fn engine_login(
             Ok(None) => {
                 engine_mode::engine_login(engine, server_url, &body.username, &body.password).await
             }
-            Err(_) => Err(domain_provider::policy_failed("upstream-provider-selection")),
+            Err(_) => Err(domain_provider::policy_failed(
+                "upstream-provider-selection",
+            )),
         }
     })
     .await;
@@ -4073,7 +4075,11 @@ async fn jmap_api(
             .await;
         if !headless_key {
             prefs_routes::proxy_identity_profiles::project_native_compose_response(
-                &state, &session, &headers, &request, &mut response,
+                &state,
+                &session,
+                &headers,
+                &request,
+                &mut response,
             )
             .await;
         }

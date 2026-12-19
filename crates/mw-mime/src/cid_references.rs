@@ -59,7 +59,10 @@ pub fn html_link_targets(html: &str) -> Vec<String> {
     while let Some(node) = nodes.pop() {
         if let NodeData::Element { name, attrs, .. } = &node.data
             && name.local.as_ref() == "a"
-            && let Some(href) = attrs.borrow().iter().find(|attr| attr.name.local.as_ref() == "href")
+            && let Some(href) = attrs
+                .borrow()
+                .iter()
+                .find(|attr| attr.name.local.as_ref() == "href")
             && href.value.len() <= 2048
         {
             links.push(href.value.to_string());

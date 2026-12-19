@@ -2,6 +2,20 @@
   "_comment": "check-loaded.mjs (t112): files whose t() calls run only on behalf of a part that loads the catalog itself. Each entry adds `catalogs` to what `file` may rely on; `reason` names who loads them. Keep this short: prefer loadCatalog() where the id is shown.",
   "entries": [
     {
+      "file": "apps/web/src/screens/Settings/layout/mailFeatureSpecs.ts",
+      "catalogs": [
+        "context-menus"
+      ],
+      "reason": "Card metadata only; Settings search loads context-menus through layout/registry.ts and skips labels that are not loaded, and ContextMenuPreferences loads it directly."
+    },
+    {
+      "file": "apps/web/src/screens/Settings/layout/searchAliases.ts",
+      "catalogs": [
+        "bars"
+      ],
+      "reason": "The id is a lookup key for matching search terms, never rendered. Settings search loads bars through layout/registry.ts and renders translated labels."
+    },
+    {
       "file": "apps/web/src/modules/assist/types.ts",
       "catalogs": [
         "assist"

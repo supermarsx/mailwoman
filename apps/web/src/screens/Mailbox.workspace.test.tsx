@@ -266,8 +266,8 @@ describe('retained mailbox workspace',()=>{
     const notice=within(screen.getByTestId('reader-draft-notice'));
     const edit=notice.getByRole('button',{name:'Continue editing'});
     const remove=notice.getByRole('button',{name:'Delete draft'});
-    expect(edit).toHaveTextContent(/^Edit$/);
-    expect(remove).toHaveTextContent(/^Delete$/);
+    expect(edit).toHaveTextContent(/^This is a draft$/);
+    expect(remove).toHaveAttribute('title', 'Delete draft');
     expect(edit.parentElement).toBe(remove.parentElement);
     expect(adopted).not.toHaveBeenCalled();
     fireEvent.click(control);

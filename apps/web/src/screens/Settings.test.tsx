@@ -111,7 +111,7 @@ describe('Settings', () => {
     const { app } = renderSettings();
     await vi.waitFor(() => expect(app.uiFont()).toBe('inter'));
     const group = screen.getByRole('group', {name:'Interface font'});
-    expect(group.querySelectorAll('button')).toHaveLength(9); // default, system, serif, mono, Inter, Roboto, Open Sans, Jost, Manrope
+    expect(group.querySelectorAll('button')).toHaveLength(10); // includes Noto Sans Light
     for (const button of group.querySelectorAll('button')) expect(button).toBeDisabled();
     expect(group).toHaveAttribute('aria-describedby','settings-font-lock');
   });

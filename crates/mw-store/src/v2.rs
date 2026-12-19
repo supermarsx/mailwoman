@@ -674,12 +674,14 @@ impl Store {
         &self,
         account_id: &str,
     ) -> Result<Vec<(String, String)>, StoreError> {
-        let rows = q("SELECT id, undo_status FROM submissions WHERE account_id = ?1
+        let rows = q(
+            "SELECT id, undo_status FROM submissions WHERE account_id = ?1
             AND (undo_status IN ('pending', 'uncertain') OR undo_status LIKE 'sending:%')
-            ORDER BY created_at DESC, id DESC")
-            .bind(account_id)
-            .fetch_all(&self.backend)
-            .await?;
+            ORDER BY created_at DESC, id DESC",
+        )
+        .bind(account_id)
+        .fetch_all(&self.backend)
+        .await?;
         Ok(rows
             .iter()
             .map(|r| (r.get_string("id"), r.get_string("undo_status")))

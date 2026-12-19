@@ -104,6 +104,14 @@ async fn complete_installation_preserves_configuration_and_verifies_before_commi
         Some("kept verbatim")
     );
     let pg = sqlx::PgPool::connect(&target(&database)).await.unwrap();
+    let lease_count: i64 = sqlx::query_scalar("SELECT count(*) FROM account_watch_lease")
+        .fetch_one(&pg)
+        .await
+        .unwrap();
+    assert_eq!(
+        lease_count, 0,
+        "offline migration must not establish a watch lease"
+    );
     let row = sqlx::query("SELECT username,password_hash FROM admin_users WHERE id='admin1'")
         .fetch_one(&pg)
         .await
@@ -155,21 +163,37 @@ async fn complete_installation_preserves_configuration_and_verifies_before_commi
             .is_err(),
         "nonempty destination refused"
     );
+    let rejected = Store::open(&target(&reject_database), key()).await.unwrap();
+    let reject_pg = sqlx::PgPool::connect(&target(&reject_database))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE unexpected_destination_table (id integer primary key)")
+        .execute(&reject_pg)
+        .await
+        .unwrap();
+    let unexpected = rejected
+        .migrate_complete_from_sqlite(path.to_str().unwrap())
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        unexpected,
+        mw_store::StoreError::Invalid(message) if message.starts_with("source and destination schemas differ")
+    ));
+    sqlx::query("DROP TABLE unexpected_destination_table")
+        .execute(&reject_pg)
+        .await
+        .unwrap();
     // A late column mismatch must roll back the earlier admin table inserts.
     sqlx::query("ALTER TABLE settings ADD COLUMN unexpected_column TEXT")
         .execute(&sqlite)
         .await
         .unwrap();
-    let rejected = Store::open(&target(&reject_database), key()).await.unwrap();
     assert!(
         rejected
             .migrate_complete_from_sqlite(path.to_str().unwrap())
             .await
             .is_err()
     );
-    let reject_pg = sqlx::PgPool::connect(&target(&reject_database))
-        .await
-        .unwrap();
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_users")
         .fetch_one(&reject_pg)
         .await
