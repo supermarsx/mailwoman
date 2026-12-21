@@ -1,5 +1,6 @@
 import {defineConfig} from 'vitepress';
 import {buildSidebar,pageNavigation} from './sidebar.mjs';
+import {renderSearchPage} from './search.mjs';
 
 const base=process.env.DOCS_BASE??'/';
 const repo='https://github.com/supermarsx/mailwoman';
@@ -55,8 +56,12 @@ export default defineConfig({
    ]},
   ],
   sidebar,
-  search:{provider:'local',options:{detailedView:true,
-   _render:(src,env,md)=>{const html=md.render(src,env);return env.frontmatter?.search===false||env.frontmatter?.redirect?'':html;},translations:{button:{buttonText:'Search the manual',buttonAriaLabel:'Search the manual'}}}},
+  search:{provider:'local',options:{
+   detailedView:true,
+   _render:renderSearchPage,
+   miniSearch:{searchOptions:{boost:{title:4,text:3,titles:1},prefix:true,fuzzy:0.15}},
+   translations:{button:{buttonText:'Search the manual',buttonAriaLabel:'Search the manual'}},
+  }},
   outline:{level:[2,3],label:'On this page'},
   socialLinks:[{icon:'github',link:repo,ariaLabel:'Mailwoman on GitHub'}],
   editLink:{pattern:`${repo}/edit/master/docs/:path`,text:'Edit this page on GitHub'},

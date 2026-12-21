@@ -307,3 +307,28 @@ body.mw-lightbox-open {overflow:hidden;}
 .vp-doc ol.mw-callouts > li > p {margin:0;}
 .vp-doc ol.mw-callouts > li > :not(:first-child) {margin-block-start:.4rem;}
 @media (forced-colors:active) {.vp-doc ol.mw-callouts > li::before {forced-color-adjust:none;border:2px solid CanvasText;}}
+
+/* Search previews retain the section breadcrumb and expose its exact link. */
+.VPLocalSearchBox a.result {flex-direction:column;align-items:stretch;gap:0;padding:12px 16px;}
+.VPLocalSearchBox .result > div {margin:0;}
+.VPLocalSearchBox .result::after {
+ content:attr(href);display:block;overflow-wrap:anywhere;margin-top:8px;
+ font:500 .75rem/1.45 var(--vp-font-family-mono);color:var(--mw-text-dim);
+}
+.VPLocalSearchBox .result .title.main {font-weight:700;color:var(--mw-link);}
+.VPLocalSearchBox .result .excerpt {opacity:1;max-height:7rem;}
+.VPLocalSearchBox .result .excerpt :is(img,video,iframe,.copy) {display:none;}
+.VPLocalSearchBox .result .excerpt .vp-doc :is(p,li,td,th,code) {font-size:.92rem!important;line-height:1.45!important;}
+.VPLocalSearchBox .result .excerpt .vp-doc :is(p,ul,ol,table,pre) {margin-block:.35rem;}
+.VPLocalSearchBox .result .excerpt .vp-doc :is(table,tbody,tr) {display:block;white-space:normal;overflow:visible;}
+.VPLocalSearchBox .result .excerpt .vp-doc tr {padding:.45rem 0;}
+.VPLocalSearchBox .result .excerpt .vp-doc thead {display:none;}
+.VPLocalSearchBox .result .excerpt .vp-doc td {display:inline;overflow-wrap:anywhere;border:none;padding:0;}
+.VPLocalSearchBox .result .excerpt .vp-doc td:not(:first-child):not(:empty)::before {content:' · ';}
+.VPLocalSearchBox .result mark {font-weight:700;}
+::highlight(mw-manual-hit) {background-color:var(--mw-selection);color:var(--mw-text);text-decoration:underline;}
+.VPDoc .vp-doc [data-search-hit] {box-shadow:-5px 0 var(--mw-accent);padding-inline-start:12px;}
+@media(max-width:600px){
+ .VPLocalSearchBox a.result {padding:10px 12px;}
+ .VPLocalSearchBox .result::after {font-size:.7rem;}
+}

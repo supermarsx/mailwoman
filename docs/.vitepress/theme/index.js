@@ -1,7 +1,8 @@
 // The default theme without its bundled Inter font: the manual uses the app's
 // own self-hosted faces (Jost, JetBrains Mono), declared in style.css.
 import DefaultTheme from 'vitepress/theme-without-fonts';
-import {h,nextTick,onMounted,watch} from 'vue';
+import {h,nextTick,onMounted,onUnmounted,watch} from 'vue';
+import {installSearchHighlights} from './searchHighlights.js';
 import {useData,useRoute,withBase} from 'vitepress';
 import './style.css';
 
@@ -54,7 +55,18 @@ const Zoom={
  },
 };
 
+const SearchHighlights={
+ setup(){
+  const route=useRoute();
+  let highlights;
+  onMounted(()=>{highlights=installSearchHighlights(()=>route.path);});
+  watch(()=>route.path,()=>highlights?.navigate(),{flush:'post'});
+  onUnmounted(()=>highlights?.dispose());
+  return ()=>null;
+ },
+};
+
 export default {
  extends:DefaultTheme,
- Layout:()=>h(DefaultTheme.Layout,null,{'layout-bottom':()=>[h(Redirect),h(Zoom)]}),
+ Layout:()=>h(DefaultTheme.Layout,null,{'layout-bottom':()=>[h(Redirect),h(Zoom),h(SearchHighlights)]}),
 };
