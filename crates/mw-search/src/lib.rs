@@ -53,6 +53,8 @@ use tantivy::query::{
     AllQuery, BooleanQuery, EmptyQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, RangeQuery,
     RegexQuery, TermQuery,
 };
+use tantivy::schema::OwnedValue;
+use tantivy::schema::document::{DeserializeError, DocumentDeserialize, DocumentDeserializer};
 use tantivy::schema::{
     FAST, Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TEXT, TantivyDocument, Value,
 };
@@ -343,6 +345,62 @@ impl From<std::io::Error> for SearchError {
 }
 
 pub type Result<T> = std::result::Result<T, SearchError>;
+
+/// We store the stable ID first. Stop there for ID-only reads, leaving the
+/// potentially large JSON snapshot (including body and attachments) untouched.
+struct FirstStoredField(Option<(Field, OwnedValue)>);
+
+impl DocumentDeserialize for FirstStoredField {
+    fn deserialize<'de, D: DocumentDeserializer<'de>>(
+        mut deserializer: D,
+    ) -> std::result::Result<Self, DeserializeError> {
+        Ok(Self(deserializer.next_field()?))
+    }
+}
+
+fn stored_id(
+    searcher: &tantivy::Searcher,
+    addr: tantivy::DocAddress,
+    stable_id: Field,
+) -> Result<Option<String>> {
+    let FirstStoredField(first) = searcher.doc(addr)?;
+    if let Some((field, OwnedValue::Str(id))) = first
+        && field == stable_id
+    {
+        return Ok(Some(id));
+    }
+    // Handle a different field order or missing ID just as a full read would.
+    let td: TantivyDocument = searcher.doc(addr)?;
+    Ok(td
+        .get_first(stable_id)
+        .and_then(|v| v.as_str())
+        .map(str::to_owned))
+}
+
+fn ordered_ids(
+    searcher: &tantivy::Searcher,
+    addrs: &[tantivy::DocAddress],
+    stable_id: Field,
+) -> Result<Vec<String>> {
+    // A shuffled scan can decompress the same store block once per hit.
+    // Skip the permutation for short pages and already-local scans.
+    if addrs.len() < 128 || addrs.is_sorted() || addrs.iter().rev().is_sorted() {
+        let mut ids = Vec::with_capacity(addrs.len());
+        for &addr in addrs {
+            if let Some(id) = stored_id(searcher, addr, stable_id)? {
+                ids.push(id);
+            }
+        }
+        return Ok(ids);
+    }
+    let mut ranks: Vec<_> = (0..addrs.len()).collect();
+    ranks.sort_unstable_by_key(|&rank| addrs[rank]);
+    let mut ids = vec![None; addrs.len()];
+    for rank in ranks {
+        ids[rank] = stored_id(searcher, addrs[rank], stable_id)?;
+    }
+    Ok(ids.into_iter().flatten().collect())
+}
 
 /// Resolved schema field handles (built once at open).
 struct Fields {
@@ -1214,14 +1272,9 @@ impl Index {
     pub fn account_stable_ids(&self, account_id: &str) -> Result<Vec<String>> {
         let searcher = self.reader.searcher();
         let addrs = searcher.search(&self.account_query(account_id), &DocSetCollector)?;
-        let mut ids = Vec::with_capacity(addrs.len());
-        for addr in addrs {
-            let td: TantivyDocument = searcher.doc(addr)?;
-            if let Some(id) = td.get_first(self.fields.stable_id).and_then(|v| v.as_str()) {
-                ids.push(id.to_string());
-            }
-        }
-        Ok(ids)
+        let mut addrs: Vec<_> = addrs.into_iter().collect();
+        addrs.sort_unstable();
+        ordered_ids(&searcher, &addrs, self.fields.stable_id)
     }
 
     /// Certify each owned message ID and its search projections against one
@@ -1407,7 +1460,7 @@ impl Index {
             Order::Desc
         };
 
-        let addrs: Vec<tantivy::DocAddress> = match query.sort.field {
+        let mut addrs: Vec<tantivy::DocAddress> = match query.sort.field {
             SortField::ReceivedAt | SortField::GroupReceived => searcher
                 .search(
                     &compiled,
@@ -1459,58 +1512,59 @@ impl Index {
         };
 
         let truncated = addrs.len() > cap;
-        HITS_MATERIALISED.fetch_add(
-            addrs.len().min(if !compound { cap } else { probe }) as u64,
-            Ordering::Relaxed,
-        );
-        let mut ids = Vec::with_capacity(addrs.len().min(cap));
-        let mut keyed = Vec::new();
+        if !compound {
+            addrs.truncate(cap);
+        }
+        let loaded = addrs.len() as u64;
+        HITS_MATERIALISED.fetch_add(loaded, Ordering::Relaxed);
+        let load_timer = timing::read_timer(timing::Read::HitDocLoad);
+        if !compound {
+            let ids = ordered_ids(&searcher, &addrs, self.fields.stable_id)?;
+            load_timer.finish(true, loaded);
+            search_timer.finish(true, loaded);
+            return Ok(SearchHits { ids, truncated });
+        }
+        // Compound ordering is fully determined below, including ID ties.
+        // Read in store order to reuse decompressed blocks.
+        addrs.sort_unstable();
+        let mut keyed = Vec::with_capacity(addrs.len());
         let sorts: Vec<_> = std::iter::once(query.sort)
             .chain(then.iter().copied())
             .collect();
-        let load_timer = timing::read_timer(timing::Read::HitDocLoad);
-        let mut loaded = 0u64;
-        for addr in addrs.into_iter().take(if !compound { cap } else { probe }) {
+        for addr in addrs {
             let td: TantivyDocument = searcher.doc(addr)?;
-            loaded += 1;
             if let Some(id) = td.get_first(self.fields.stable_id).and_then(|v| v.as_str()) {
-                if !compound {
-                    ids.push(id.to_string());
-                } else {
-                    let raw = td
-                        .get_first(self.fields.doc_json)
-                        .and_then(|value| value.as_str())
-                        .ok_or_else(|| SearchError::Io("missing sort document".into()))?;
-                    let doc: IndexDoc = serde_json::from_str(raw)
-                        .map_err(|error| SearchError::Io(format!("sort document: {error}")))?;
-                    keyed.push((
-                        id.to_string(),
-                        sorts
-                            .iter()
-                            .map(|sort| sort_value(&doc, *sort))
-                            .collect::<Vec<_>>(),
-                    ));
-                }
+                let raw = td
+                    .get_first(self.fields.doc_json)
+                    .and_then(|value| value.as_str())
+                    .ok_or_else(|| SearchError::Io("missing sort document".into()))?;
+                let doc: IndexDoc = serde_json::from_str(raw)
+                    .map_err(|error| SearchError::Io(format!("sort document: {error}")))?;
+                keyed.push((
+                    id.to_string(),
+                    sorts
+                        .iter()
+                        .map(|sort| sort_value(&doc, *sort))
+                        .collect::<Vec<_>>(),
+                ));
             }
         }
         load_timer.finish(true, loaded);
-        if compound {
-            keyed.sort_by(|a, b| {
-                for (index, sort) in sorts.iter().enumerate() {
-                    let order = a.1[index].cmp(&b.1[index]);
-                    let order = if sort.ascending {
-                        order
-                    } else {
-                        order.reverse()
-                    };
-                    if !order.is_eq() {
-                        return order;
-                    }
+        keyed.sort_by(|a, b| {
+            for (index, sort) in sorts.iter().enumerate() {
+                let order = a.1[index].cmp(&b.1[index]);
+                let order = if sort.ascending {
+                    order
+                } else {
+                    order.reverse()
+                };
+                if !order.is_eq() {
+                    return order;
                 }
-                a.0.cmp(&b.0)
-            });
-            ids = keyed.into_iter().take(cap).map(|(id, _)| id).collect();
-        }
+            }
+            a.0.cmp(&b.0)
+        });
+        let ids = keyed.into_iter().take(cap).map(|(id, _)| id).collect();
         search_timer.finish(true, loaded);
         Ok(SearchHits { ids, truncated })
     }
@@ -1961,6 +2015,106 @@ fn u64_term(field: Field, value: u64) -> Box<dyn Query> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_order_reads_preserve_rank_cap_and_compound_ties() {
+        let make_doc = |i: i64| {
+            let date = i * 59 % 257;
+            let mut item = doc(&format!("id-{date:03}"), "Report", "alice@example.com");
+            item.date = date;
+            item.size = (date % 3) as u64;
+            item
+        };
+        let index = Index::open_in_ram_from_documents((0..130).map(make_doc)).unwrap();
+        index
+            .upsert_batch(&(130..257).map(make_doc).collect::<Vec<_>>())
+            .unwrap();
+        for limit in [1, 127, 128, 200, 257, 300] {
+            let hits = index.search_hits(&SearchQuery::all(), limit).unwrap();
+            let expected: Vec<_> = (0..257)
+                .rev()
+                .take(limit)
+                .map(|d| format!("id-{d:03}"))
+                .collect();
+            assert_eq!(hits.ids, expected);
+            assert_eq!(hits.truncated, limit < 257);
+        }
+        let query = SearchQuery::all().with_sort(Sort {
+            field: SortField::Size,
+            ..Sort::default()
+        });
+        let hits = index
+            .search_hits_ordered(&query, 123, &[Sort::received_desc()])
+            .unwrap();
+        let mut dates: Vec<_> = (0..257).collect();
+        dates.sort_by_key(|d| std::cmp::Reverse((d % 3, *d)));
+        let expected: Vec<_> = dates
+            .into_iter()
+            .take(123)
+            .map(|d| format!("id-{d:03}"))
+            .collect();
+        assert_eq!(hits.ids, expected);
+        assert!(hits.truncated);
+    }
+
+    #[test]
+    fn id_only_reads_never_treat_another_stored_field_as_an_id() {
+        let index = Index::open_in_ram().unwrap();
+        {
+            let mut writer = index.lock_writer().unwrap();
+            for id in [None, Some("actual-id")] {
+                let mut td = TantivyDocument::default();
+                td.add_text(index.fields.doc_json, "not-an-id");
+                if let Some(id) = id {
+                    td.add_text(index.fields.stable_id, id);
+                }
+                writer.add_document(td).unwrap();
+            }
+            index.commit_writer(&mut writer).unwrap();
+        }
+        index.reload_reader().unwrap();
+        assert_eq!(
+            index.search_hits(&SearchQuery::all(), 2).unwrap().ids,
+            ["actual-id"]
+        );
+    }
+
+    #[test]
+    #[ignore = "cargo test -p mw-search --lib benchmark_hit_locality -- --ignored --nocapture"]
+    fn benchmark_hit_locality() {
+        let index = Index::open_in_ram_from_documents((0..4096).map(|i| {
+            let mut item = doc(&i.to_string(), "Report", "alice@example.com");
+            item.date = i * 1597 % 4096;
+            item.size = i as u64;
+            item.body = format!("Quarterly sales report for division {i}. ").repeat(48);
+            item
+        }))
+        .unwrap();
+        let searcher = index.reader.searcher();
+        for field in [SortField::ReceivedAt, SortField::Size] {
+            let query = SearchQuery::all().with_sort(Sort {
+                field,
+                ..Sort::received_desc()
+            });
+            let expected = index.search_hits(&query, 4096).unwrap().ids;
+            assert_eq!(expected.len(), 4096);
+            let before = searcher.doc_store_cache_stats();
+            let mut times = Vec::new();
+            for _ in 0..7 {
+                let start = std::time::Instant::now();
+                let hits = index.search_hits(&query, 4096).unwrap();
+                times.push(start.elapsed());
+                assert_eq!(hits.ids, expected);
+            }
+            times.sort();
+            let misses = searcher.doc_store_cache_stats().cache_misses - before.cache_misses;
+            eprintln!(
+                "{field:?} median {:?}, {} misses/search",
+                times[3],
+                misses / 7
+            );
+        }
+    }
 
     #[test]
     fn encrypted_index_migrates_reopens_and_rejects_tampering() {
