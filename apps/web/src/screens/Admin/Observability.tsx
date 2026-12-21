@@ -8,7 +8,7 @@ import * as auditCss from './shell/audit.css.ts';
 // Telemetry has a dedicated editor under /observability/telemetry. Its typed
 // configuration is applied at server startup, with explicit environment pins.
 //
-import { createSignal, For, Show, onMount, useContext, lazy, type JSX } from 'solid-js';
+import { createSignal, For, Show, createEffect, on, useContext, lazy, type JSX } from 'solid-js';
 import { ShellContext } from './shell/context.ts';
 import { sectionPath } from './shell/router.ts';
 import { useAdmin } from './context.ts';
@@ -57,20 +57,29 @@ function ObservabilityAudit(): JSX.Element {
     setFailure(message);
   }
 
+  const selectedId = () => shell?.router.route().query?.auditId || undefined;
+  let generation = 0;
   async function reload(): Promise<void> {
+    const id = selectedId();
+    const current = ++generation;
+    setAudit([]);
+    setError(null);
     setLoading(true);
     try {
-      setAudit(await api.listAudit(100));
+      const rows = id ? await api.listAudit(1, id) : await api.listAudit(100);
+      if (current !== generation) return;
+      setAudit(id ? rows.filter(row => row.id === id) : rows);
       setError(null);
     } catch {
-      setError(t('admin-obs-load-error'));
-    } finally { setLoading(false); }
+      if (current === generation) setError(t('admin-obs-load-error'));
+    } finally { if (current === generation) setLoading(false); }
   }
-  onMount(() => void reload());
+  createEffect(on(selectedId, () => void reload()));
 
   async function onExport(): Promise<void> {
     try {
-      const jsonl = await api.exportAudit(1000);
+      const id = selectedId();
+      const jsonl = id ? await api.exportAudit(1, id) : await api.exportAudit(1000);
       const blob = new Blob([jsonl], { type: 'application/x-ndjson' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -106,6 +115,10 @@ function ObservabilityAudit(): JSX.Element {
             {t('admin-obs-export')}
           </button>
         </div>
+        <Show when={selectedId()}>{id => <div class={css.headingRow}>
+          <code dir="ltr">{id()}</code>
+          <button type="button" class="btn btn--ghost" onClick={() => void shell?.router.navigate(sectionPath('observability', ['audit']))}>{t('admin-config-clear')}</button>
+        </div>}</Show>
         <Show when={audit().length > 0} fallback={<Show when={loading()} fallback={<Show when={!error()}><p class={css.note}>{t('admin-obs-audit-empty')}</p></Show>}><InlineLoading /></Show>}>
           <div class={css.tableWrap}>
             <table class={`${css.table} ${auditCss.auditTable}`}>
@@ -125,7 +138,11 @@ function ObservabilityAudit(): JSX.Element {
                       <td data-label={t('admin-obs-col-actor')}>
                         <div><AuditActor {...a} /><span class={css.badge}>{a.actorKind}</span></div>
                       </td>
-                      <td data-label={t('admin-obs-col-action')} dir="auto">{a.action}</td>
+                      <td data-label={t('admin-obs-col-action')} dir="auto">{a.action}
+                        <Show when={selectedId() && a.detailJson && a.detailJson !== '{}'}>
+                          <details><summary>{t('admin-app-logs-details')}</summary><code dir="auto">{a.detailJson}</code></details>
+                        </Show>
+                      </td>
                       <td data-label={t('admin-obs-col-target')} dir="auto"><span class={auditCss.identifier} title={a.target ?? undefined}>{a.target ?? '—'}</span></td>
                     </tr>
                   )}

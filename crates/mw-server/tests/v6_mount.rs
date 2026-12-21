@@ -566,6 +566,32 @@ async fn admin_panel_is_wired_and_audits() {
         "provisioning wrote an audit entry"
     );
 
+    let event = audit
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["action"] == "user-provisioned")
+        .unwrap();
+    let exact: Value = a
+        .get(format!("{server}/admin/audit"))
+        .query(&[("id", event["id"].as_str().unwrap())])
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(exact, json!([event]));
+    let absent: Value = a
+        .get(format!("{server}/admin/audit?id=missing"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(absent, json!([]));
+
     // A domain round-trips.
     let save = a
         .put(format!("{server}/admin/domains/example.com"))

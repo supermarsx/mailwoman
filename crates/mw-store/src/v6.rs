@@ -645,6 +645,31 @@ impl Store {
         Ok(row.and_then(|r| r.get_opt_string("category")))
     }
 
+    fn audit_from_row(r: &crate::backend::Row) -> AuditRow {
+        AuditRow {
+            id: r.get_string("id"),
+            ts: r.get_string("ts"),
+            actor: r.get_string("actor"),
+            actor_kind: r.get_string("actor_kind"),
+            action: r.get_string("action"),
+            target: r.get_opt_string("target"),
+            detail_json: r.get_string("detail_json"),
+            ip: r.get_opt_string("ip"),
+        }
+    }
+
+    pub async fn audit_by_id(&self, id: &str) -> Result<Option<AuditRow>, StoreError> {
+        Ok(q(
+            "SELECT id, ts, actor, actor_kind, action, target, detail_json, ip
+              FROM audit_log WHERE id=?1",
+        )
+        .bind(id)
+        .fetch_optional(&self.backend)
+        .await?
+        .as_ref()
+        .map(Self::audit_from_row))
+    }
+
     pub async fn list_audit(&self, limit: i64) -> Result<Vec<AuditRow>, StoreError> {
         let rows = q(
             "SELECT id, ts, actor, actor_kind, action, target, detail_json, ip
@@ -653,19 +678,7 @@ impl Store {
         .bind(limit)
         .fetch_all(&self.backend)
         .await?;
-        Ok(rows
-            .iter()
-            .map(|r| AuditRow {
-                id: r.get_string("id"),
-                ts: r.get_string("ts"),
-                actor: r.get_string("actor"),
-                actor_kind: r.get_string("actor_kind"),
-                action: r.get_string("action"),
-                target: r.get_opt_string("target"),
-                detail_json: r.get_string("detail_json"),
-                ip: r.get_opt_string("ip"),
-            })
-            .collect())
+        Ok(rows.iter().map(Self::audit_from_row).collect())
     }
 
     // ── domains ──────────────────────────────────────────────────────────────

@@ -31,15 +31,24 @@ const AUDIT: AuditLogEntry = {
 
 
 describe('Admin › Observability', () => {
-  function openSection(rest:string[]=[],capabilities:Capability[]=['observability.read','audit.read','dashboard.read']){
+  function openSection(rest:string[]=[],capabilities:Capability[]=['observability.read','audit.read','dashboard.read'], query?: Record<string,string>){
     const api=mockAdminApi({listAudit:vi.fn(async()=>[AUDIT])});
     const admin=createAdminSlice(api);
     const dashboard=dashboardReturning({kind:'ok',data:engineDashboard()});
-    const [route,setRoute]=createSignal({section:'observability',rest});
+    const [route,setRoute]=createSignal({section:'observability',rest,...(query ? {query} : {})});
     const Ready=()=>{const shell=useShell();return <Show when={shell.can.grants().kind==='listed'}><AdminContext.Provider value={admin}><Observability/></AdminContext.Provider></Show>;};
     const rendered=renderInShell(()=><Ready/>,{loadMe:holding(capabilities),loadDashboard:dashboard,route,navigate:path=>setRoute({section:'observability',rest:path.split('#/observability')[1]?.split('/').filter(Boolean)??[]})});
     return {...rendered,api,dashboard};
   }
+
+  it('opens an exact incident event and clears the filter without leaving Audit', async () => {
+    const {api}=openSection(['audit'],['audit.read'],{auditId:AUDIT.id});
+    await screen.findByText(AUDIT.action);
+    expect(api.listAudit).toHaveBeenCalledWith(1,AUDIT.id);
+    fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+    await screen.findByText(AUDIT.action);
+    expect(api.listAudit).toHaveBeenLastCalledWith(100);
+  });
 
   it('opens on Overview with key figures before charts and tables, then navigates to Audit without leaving the section',async()=>{
     const {api,navigate}=openSection();

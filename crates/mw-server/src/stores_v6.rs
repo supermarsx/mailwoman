@@ -335,6 +335,19 @@ fn actor_kind_from_str(s: &str) -> ActorKind {
     }
 }
 
+pub(crate) fn audit_entry(row: AuditRow) -> AuditLogEntry {
+    AuditLogEntry {
+        id: row.id,
+        ts: row.ts,
+        actor: row.actor,
+        actor_kind: actor_kind_from_str(&row.actor_kind),
+        action: row.action,
+        target: row.target,
+        detail_json: row.detail_json,
+        ip: row.ip,
+    }
+}
+
 #[async_trait]
 impl AdminBackend for AdminBackendAdapter {
     async fn append_audit(&self, entry: AuditLogEntry) -> Result<(), AdminError> {
@@ -359,19 +372,7 @@ impl AdminBackend for AdminBackendAdapter {
             .list_audit(limit as i64)
             .await
             .map_err(admin_err)?;
-        Ok(rows
-            .into_iter()
-            .map(|r| AuditLogEntry {
-                id: r.id,
-                ts: r.ts,
-                actor: r.actor,
-                actor_kind: actor_kind_from_str(&r.actor_kind),
-                action: r.action,
-                target: r.target,
-                detail_json: r.detail_json,
-                ip: r.ip,
-            })
-            .collect())
+        Ok(rows.into_iter().map(audit_entry).collect())
     }
 
     async fn upsert_domain(&self, domain: Domain) -> Result<(), AdminError> {

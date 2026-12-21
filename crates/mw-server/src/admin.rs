@@ -634,6 +634,7 @@ async fn set_obs(
 #[derive(Deserialize)]
 struct LimitQuery {
     limit: Option<usize>,
+    id: Option<String>,
 }
 
 async fn audit_rows(
@@ -641,15 +642,37 @@ async fn audit_rows(
     ctx: &AdminCtx,
     cap: Capability,
     limit: usize,
+    id: Option<&str>,
     export: bool,
 ) -> Result<Vec<Value>, crate::admin_ctx::AdminApiError> {
     let work = async {
-        let rows = state
-            .v6
-            .admin
-            .list_audit(limit)
-            .await
-            .map_err(crate::admin_ctx::AdminApiError::internal)?;
+        // A linked incident can predate the latest page. Use the same
+        // capability projection and redaction as an ordinary audit read.
+        let rows = if let Some(id) = id {
+            if id.is_empty() || id.len() > 256 || id.chars().any(char::is_control) {
+                return Err(crate::admin_ctx::AdminApiError::invalid(
+                    "invalid_filter",
+                    "Invalid audit event ID.",
+                    "/id",
+                ));
+            }
+            state
+                .store
+                .audit_by_id(id)
+                .await
+                .map_err(crate::admin_ctx::AdminApiError::internal)?
+                .into_iter()
+                .take(limit)
+                .map(crate::stores_v6::audit_entry)
+                .collect()
+        } else {
+            state
+                .v6
+                .admin
+                .list_audit(limit)
+                .await
+                .map_err(crate::admin_ctx::AdminApiError::internal)?
+        };
         let mut projection = crate::audit_projection::Projection::new(&state.store, ctx, cap);
         let mut values = Vec::new();
         for row in rows {
@@ -685,6 +708,7 @@ async fn list_audit(
         &ctx,
         Capability::AuditRead,
         q.limit.unwrap_or(50).min(1000),
+        q.id.as_deref(),
         false,
     )
     .await
@@ -704,6 +728,7 @@ async fn export_audit(
         &ctx,
         Capability::AuditExport,
         q.limit.unwrap_or(1000).min(10000),
+        q.id.as_deref(),
         true,
     )
     .await

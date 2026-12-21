@@ -262,9 +262,9 @@ export interface AdminApi {
   /** `PUT /admin/observability`. No screen calls this. */
   setObservability(cfg: ObservabilityConfig): Promise<void>;
   /** `GET /admin/audit?limit=`. */
-  listAudit(limit: number): Promise<AuditLogEntry[]>;
+  listAudit(limit: number, id?: string): Promise<AuditLogEntry[]>;
   /** `GET /admin/audit/export?limit=` → JSONL text. */
-  exportAudit(limit: number): Promise<string>;
+  exportAudit(limit: number, id?: string): Promise<string>;
   /** `GET /admin/bans`. */
   listBans(): Promise<BanEntry[]>;
   /** `POST /admin/bans`. */
@@ -407,9 +407,9 @@ export function createHttpAdminApi(base = basePath()): AdminApi {
     async setObservability(cfg) {
       await send('/observability', 'PUT', cfg);
     },
-    listAudit: (limit) => getJson<AuditLogEntry[]>(`/audit?limit=${limit}`),
-    async exportAudit(limit) {
-      const res = await raw(`/audit/export?limit=${limit}`);
+    listAudit: (limit, id) => getJson<AuditLogEntry[]>(`/audit?limit=${limit}` + (id ? `&id=${encodeURIComponent(id)}` : '')),
+    async exportAudit(limit, id) {
+      const res = await raw(`/audit/export?limit=${limit}` + (id ? `&id=${encodeURIComponent(id)}` : ''));
       if (!res.ok) throw new AdminApiError(res.status, `export audit failed (${res.status})`);
       return res.text();
     },
