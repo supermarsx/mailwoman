@@ -7,6 +7,31 @@ use crate::{Store, StoreError, q};
 use serde::Serialize;
 use serde_json::Value;
 
+/// Internal trace input. Never serialize the raw alert detail or address.
+pub struct OperationalAuditEvent {
+    pub id: String,
+    pub ts: String,
+    pub actor: String,
+    pub actor_kind: String,
+    pub action: String,
+    pub request_id: Option<String>,
+    pub ip: Option<String>,
+    pub alert_json: Option<String>,
+}
+
+fn audit_event(row: &crate::backend::Row) -> OperationalAuditEvent {
+    OperationalAuditEvent {
+        id: row.get_string("id"),
+        ts: row.get_string("ts"),
+        actor: row.get_string("actor"),
+        actor_kind: row.get_string("actor_kind"),
+        action: row.get_string("action"),
+        request_id: row.get_opt_string("request_id"),
+        ip: row.get_opt_string("ip"),
+        alert_json: row.get_opt_string("alert_json"),
+    }
+}
+
 /// One incident as stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +99,66 @@ fn row_of(r: &crate::backend::Row) -> BreachRow {
 }
 
 impl Store {
+    /// Resolve a retained alert by its primary key, independent of the scan cursor.
+    pub async fn operational_alert(
+        &self,
+        id: &str,
+    ) -> Result<Option<OperationalAuditEvent>, StoreError> {
+        Ok(q(
+            "SELECT id,ts,actor,actor_kind,action,request_id,ip,detail_json AS alert_json
+              FROM audit_log WHERE id=?1 AND action='session-security-alert'
+              AND actor_kind IN ('user','admin') AND actor<>''",
+        )
+        .bind(id)
+        .fetch_optional(&self.backend)
+        .await?
+        .as_ref()
+        .map(audit_event))
+    }
+
+    /// Nearest rows on both sides, ordered chronologically. Separate limits
+    /// preserve context before an alert even during a burst of later activity.
+    pub async fn operational_audit_neighbors(
+        &self,
+        source: &OperationalAuditEvent,
+        start: &str,
+        end_exclusive: &str,
+        per_side: usize,
+    ) -> Result<(Vec<OperationalAuditEvent>, bool), StoreError> {
+        let limit = per_side.clamp(1, 50);
+        let mut events = Vec::new();
+        let mut truncated = false;
+        static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+        let queries = SQL.get_or_init(|| {
+            [("<", "DESC"), (">", "ASC")].map(|(cmp, order)| {
+                format!(
+                    "SELECT id,ts,actor,actor_kind,action,request_id,ip,
+                        CASE WHEN action='session-security-alert' THEN detail_json END AS alert_json
+                 FROM audit_log WHERE actor=?1 AND actor_kind=?2 AND ts>=?3 AND ts<?4
+                 AND (ts,id) {cmp} (?5,?6) ORDER BY ts {order},id {order} LIMIT ?7"
+                )
+            })
+        });
+        for (index, sql) in queries.iter().enumerate() {
+            let rows = q(sql)
+                .bind(&source.actor)
+                .bind(&source.actor_kind)
+                .bind(start)
+                .bind(end_exclusive)
+                .bind(&source.ts)
+                .bind(&source.id)
+                .bind((limit + 1) as i64)
+                .fetch_all(&self.backend)
+                .await?;
+            truncated |= rows.len() > limit;
+            events.extend(rows.iter().take(limit).map(audit_event));
+            if index == 0 {
+                events.reverse();
+            }
+        }
+        Ok((events, truncated))
+    }
+
     pub async fn breach_insert(&self, row: &BreachRow) -> Result<(), StoreError> {
         q("INSERT INTO breach_incident(id,title,domain,status,severity,source,detected_at,aware_at,deadline_at,assignee,created_at,updated_at,rev,body_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)")
             .bind(&row.id).bind(&row.title).bind(&row.domain).bind(&row.status)

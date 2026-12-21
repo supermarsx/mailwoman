@@ -38,3 +38,20 @@ export const linkButton = style({
   ':focus-visible': { outline: `2px solid ${vars.color.text}`, outlineOffset: '2px' },
   ':hover': { textDecoration: 'none' },
 });
+export const trace = style({
+  display:'grid', gridTemplateColumns:'minmax(0, 1fr)', gap:vars.space[3], padding:vars.space[4],
+  borderRadius:vars.radius.md, background:vars.color.bgAlt, color:vars.color.text, overflowWrap:'anywhere',
+});
+globalStyle(`${trace} h4, ${trace} p`, { margin:0 });
+export const traceActor = style({fontSize:'1.2rem'});
+export const traceId = style({display:'flex', alignItems:'baseline', gap:vars.space[2], flexWrap:'wrap', fontSize:'0.875rem'});
+globalStyle(`${traceId} code`, {userSelect:'all'});
+export const traceList = style({
+  display:'grid', gridTemplateColumns:'minmax(0, 1fr)', gap:vars.space[2], listStyle:'none',
+  padding:0, margin:0, maxBlockSize:'30rem', overflow:'auto',
+});
+export const traceEvent = style({
+  display:'grid',gridTemplateColumns:'minmax(0, 1fr)',gap:vars.space[2],padding:vars.space[3],
+  background:vars.color.bg, borderInlineStart:`3px solid ${vars.color.border}`,borderRadius:vars.radius.sm,
+  selectors:{'&[data-source="true"]':{borderInlineStartColor:vars.color.text}},
+});

@@ -1185,6 +1185,23 @@ async fn security_signal_cursor_survives_equal_timestamp_pages_and_monitoring_ga
     assert_eq!(security[0]["incident"]["significance"], "unassessed");
     assert!(!list.to_string().contains("private-account@example.org"));
     assert!(!list.to_string().contains("192.0.2.1"));
+    let id = security[0]["id"].as_str().unwrap();
+    let trace = get_json(&c, format!("{base}/admin/incidents/{id}/trace"), &cookie).await;
+    assert_eq!(trace["source"]["id"], "signal-200");
+    assert_eq!(trace["source"]["maskedIp"], "192.0.2.0/24");
+    assert_eq!(trace["truncated"], true);
+    assert_eq!(trace["events"].as_array().unwrap().len(), 25);
+    assert_eq!(trace["events"][0]["id"], "signal-175");
+    assert_eq!(trace["events"][24]["id"], "signal-199");
+    assert!(!trace.to_string().contains("private evidence"));
+    let export = get_json(&c, format!("{base}/admin/incidents/{id}/export"), &cookie).await;
+    for private in [
+        "private-account@example.org",
+        "192.0.2.",
+        "private evidence",
+    ] {
+        assert!(!export.to_string().contains(private));
+    }
     let gaps: Vec<_> = items
         .iter()
         .filter(|r| r["incident"]["source"] == "monitoring-gap")
@@ -1196,6 +1213,90 @@ async fn security_signal_cursor_survives_equal_timestamp_pages_and_monitoring_ga
             .unwrap()
             .contains("unknown")
     );
+}
+
+#[tokio::test]
+async fn historical_incident_trace_is_bounded_and_filters_source_metadata() {
+    let (base, store) = spawn_state(&[]).await;
+    let c = client();
+    let cookie = admin(&c, &base).await;
+    const AT: i64 = 1_700_000_000;
+    let detail = json!({
+        "kind":"impossibleTravel","reason":"country-changed-in-31s","action":"step-up",
+        "fromCountry":"PT","toCountry":"GB","session":"0123456789abcdef","surface":"webmail",
+        "context":{"ip":"198.51.100.27","userAgent":"private data","fingerprint":"private data"}
+    });
+    for (id, offset, actor, actor_kind) in [
+        ("source", 0, "account-a", "user"),
+        ("before", -1800, "account-a", "user"),
+        ("after", 1800, "account-a", "user"),
+        ("expired", -1801, "account-a", "user"),
+        ("late", 1801, "account-a", "user"),
+        ("wrong-kind", 1, "account-a", "admin"),
+        ("unrelated", 1, "account-b", "user"),
+    ] {
+        let row = mw_store::AuditRow {
+            id: id.into(),
+            ts: chrono::DateTime::from_timestamp(AT + offset, 0)
+                .unwrap()
+                .to_rfc3339(),
+            actor: actor.into(),
+            actor_kind: actor_kind.into(),
+            action: if id == "source" {
+                "session-security-alert"
+            } else {
+                "signin"
+            }
+            .into(),
+            target: Some("private data".into()),
+            detail_json: detail.to_string(),
+            ip: None,
+        };
+        store
+            .append_categorized_audit(&row, "security", Some("request-42"))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        store.audit_by_id("source").await.unwrap().unwrap().actor,
+        "account-a"
+    );
+    assert!(store.audit_by_id("missing").await.unwrap().is_none());
+    for reference in ["source", "missing", "before"] {
+        let id = format!("operational-security:{reference}");
+        store.put_compliance_record(&mw_store::compliance::ComplianceRecord {
+            id:id.clone(),kind:"operational-incident".into(),name:"Historical alert".into(),
+            body_json:json!({"source":"security-audit","auditReference":reference,"status":"closed","detectedAt":AT}).to_string(),
+            updated_by:"system".into(),updated_at:AT,
+        }).await.unwrap();
+        let response = c
+            .get(format!("{base}/admin/incidents/{id}/trace"))
+            .header("Cookie", &cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let trace: Value = response.json().await.unwrap();
+        if reference != "source" {
+            assert!(trace["source"].is_null());
+            assert_eq!(trace["events"], json!([]));
+            continue;
+        }
+        assert_eq!(trace["source"]["actor"], "account-a");
+        assert_eq!(trace["source"]["requestId"], "request-42");
+        assert_eq!(trace["source"]["maskedIp"], "198.51.100.0/24");
+        assert_eq!(trace["source"]["reason"], "country-changed-in-31s");
+        assert_eq!(trace["source"]["session"], "0123456789abcdef");
+        assert_eq!(trace["source"]["disposition"], "step-up");
+        assert_eq!(trace["events"].as_array().unwrap().len(), 2);
+        assert_eq!(trace["events"][0]["id"], "before");
+        assert_eq!(trace["events"][1]["id"], "after");
+        assert!(trace["events"][0]["kind"].is_null());
+        assert_eq!(trace["truncated"], false);
+        assert!(!trace.to_string().contains("private data"));
+        assert!(!trace.to_string().contains("198.51.100.27"));
+    }
 }
 
 #[tokio::test]

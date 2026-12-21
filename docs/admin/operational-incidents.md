@@ -11,6 +11,16 @@ The **Operational incidents** tab of **Compliance** records outages, service dis
 
 Reading the tab needs `privacy.read`, changing it `privacy.write`, both on all domains. Creating, editing, recording a report and exporting are recorded in the audit log.
 
+## Investigate a suspected account compromise
+
+1. Expand an automatically detected account alert and select **Investigate alert**. You need both `privacy.read` and `audit.read` across all domains. Opening a trace creates an audit entry. The incident export excludes this additional account activity.
+2. Check the account and the **Source alert**. The account link opens the user or administrator record when you have permission to view it. If the account name cannot be resolved, use the recorded actor ID. Check the time, the signal and the action the server took. A change of country can result from a VPN or mobile connection.
+3. Review the timeline for the same account and actor type. It shows up to 25 audit events in the preceding 30 minutes and 25 in the following 30 minutes. Use the short session handle, request ID or masked network address when available to distinguish activity. Nearby events can come from different sessions.
+4. Open **Audit log** on a row to inspect that exact event. **Clear filters** returns to the recent audit history. Copy the audit event reference and incident ID into your investigation notes.
+5. With global `logs.read`, open [Application logs](logs.md#read-the-application-logs) to search for the source audit ID. The search accepts the copied ID directly. In collected server logs, look for the `audit_id` field with colons in place of the ID’s hyphens. When several servers share the audit database, check the process that handled the alert.
+
+Existing incidents can be traced while the source audit event is retained. Application logs are local to the running process and can expire sooner. An empty log search can also mean that the warning predates audit ID correlation. If the source event is gone, the incident keeps its reference and the trace reports that the source is unavailable.
+
 ## Record an incident
 
 1. Open **Compliance** and select **Operational incidents**, then **Add incident**.

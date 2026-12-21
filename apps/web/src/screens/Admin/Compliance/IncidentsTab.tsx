@@ -1,3 +1,4 @@
+import {IncidentTrace} from './IncidentTrace.tsx';
 import {SearchInput} from '../../../components/SearchInput.tsx';
 import {For,Show,createResource,createSignal,useContext,type JSX} from 'solid-js';
 import {formatDateTime,loadCatalog,t} from '../../../i18n';
@@ -46,6 +47,7 @@ export default function IncidentsTab():JSX.Element{
  <div class={ccss.row}><label>{t('res-search')}<SearchInput class={ccss.field}  value={query()} onInput={e=>setQuery(e.currentTarget.value)}/></label><button class="btn" disabled={!write()||data.loading} onClick={()=>setEditing({row:null})}>{t('res-add')}</button><button class="btn btn--ghost" disabled={!write()||busy()} onClick={()=>void run(()=>adminRequest('/incidents/scan',{method:'POST',body:{}}))}>{t('res-scan')}</button><button class="btn btn--ghost" disabled={busy()} onClick={()=>void refetch()}>{t('res-refresh')}</button></div>
  <Show when={failure()||data.error}><p role="alert">{describeAdminError(failure()||data.error)}</p></Show>
  <For each={rows()}>{row=><details class={ccss.sectionBox}><summary><strong>{row.incident.title}</strong> · {t(`res-${row.incident.status}`)} · {time(row.incident.detectedAt)}</summary>
+ <Show when={row.incident.source==='security-audit'||row.incident.category==='account-compromise'}><IncidentTrace id={row.id}/></Show>
  <dl><dt>{t('res-category')}</dt><dd>{t(`res-${row.incident.category}`)}</dd><dt>{t('res-significance')}</dt><dd>{t(`res-${row.incident.significance}`)}</dd><dt>{t('res-awareness')}</dt><dd>{time(row.incident.awareAt)}</dd><dt>{t('res-recovery-observed')}</dt><dd>{time(row.incident.firstHealthyAt)}</dd><dt>{t('res-recovery-verified')}</dt><dd>{time(row.incident.verifiedAt)}</dd><dt>{t('res-owner')}</dt><dd>{row.incident.owner||'—'}</dd><dt>{t('res-impact')}</dt><dd>{row.incident.impact||'—'}</dd></dl>
  <Show when={row.incident.auditReference}><p>{t('res-audit')}: <code>{row.incident.auditReference}</code></p></Show>
  <h3>{t('res-reporting')}</h3><p class={css.note}>{t('res-reporting-help')}</p><ul><For each={PHASES.filter(p=>row.deadlines[p])}>{p=><li>{t(`res-${p}`)}: {time(row.deadlines[p])}<Show when={row.deadlines[p]!<Date.now()/1000&&!row.incident.reports.some(r=>r.phase===p)}><span class={css.badge}>{t('res-overdue')}</span></Show></li>}</For></ul>

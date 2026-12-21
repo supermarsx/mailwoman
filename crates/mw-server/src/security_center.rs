@@ -900,6 +900,7 @@ async fn revoke_remembered(
 /// The Overview's mini dashboard (t97).
 #[path = "security_dashboard.rs"]
 mod dashboard;
+pub(crate) use dashboard::mask_ip;
 
 pub(crate) fn register_admin(r: &mut impl crate::admin_router::AdminRegistrar) {
     use crate::capabilities::Capability;

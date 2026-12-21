@@ -13,6 +13,7 @@ use axum::{
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use mw_store::breach::OperationalAuditEvent;
 use mw_store::compliance::ComplianceRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -209,6 +210,7 @@ fn enabled(cfg: &BTreeMap<String, Value>, key: &str) -> bool {
 }
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::GET, "/incidents", C::PrivacyRead, list);
+    r.admin_endpoint(Method::GET, "/incidents/{id}/trace", C::PrivacyRead, trace);
     r.admin_endpoint(Method::POST, "/incidents", C::PrivacyWrite, create);
     r.admin_endpoint(Method::PUT, "/incidents/{id}", C::PrivacyWrite, edit);
     r.admin_endpoint(
@@ -481,6 +483,155 @@ async fn report(
     audit_admin(&state, &ctx, &id, "operational-report-recorded").await;
     Ok(Json(json!({"ok":true})).into_response())
 }
+const TRACE_SECONDS: i64 = 1800;
+const TRACE_PER_SIDE: usize = 25;
+
+fn require_trace(ctx: &AdminCtx) -> Result<(), AdminApiError> {
+    ctx.require_unscoped(C::PrivacyRead)?;
+    ctx.require_unscoped(C::AuditRead)
+}
+
+fn compromise_signal(kind: Option<&str>) -> bool {
+    matches!(
+        kind,
+        Some("impossibleTravel" | "concurrentUse" | "rotationReuse")
+    )
+}
+
+// Only reasons produced by session_watch. Never forward arbitrary strings from
+// historic audit detail, even if they happen to have a familiar field name.
+fn trace_reason<'a>(kind: &str, reason: &'a str) -> Option<&'a str> {
+    let number = |s: &str| !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit());
+    let safe = match kind {
+        "countryChange" => reason == "country-changed",
+        "concurrentUse" => matches!(reason, "alternating-countries" | "alternating-networks"),
+        "rotationReuse" => reason
+            .strip_prefix("retired-session-id-presented;sessions-ended=")
+            .is_some_and(number),
+        "impossibleTravel" => reason
+            .strip_prefix("country-changed-in-")
+            .and_then(|s| s.strip_suffix('s'))
+            .is_some_and(number),
+        _ => false,
+    };
+    safe.then_some(reason)
+}
+
+fn trace_event(row: &OperationalAuditEvent) -> Option<Value> {
+    let at = chrono::DateTime::parse_from_rfc3339(&row.ts)
+        .ok()?
+        .timestamp();
+    let detail = row
+        .alert_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Value>(s).ok())
+        .unwrap_or_default();
+    let kind = detail["kind"].as_str().filter(|k| {
+        compromise_signal(Some(k))
+            || matches!(
+                *k,
+                "countryChange" | "countryUnavailable" | "fingerprintMismatch"
+            )
+    });
+    let reason = kind.and_then(|k| trace_reason(k, detail["reason"].as_str()?));
+    let country = |key: &str| {
+        detail[key]
+            .as_str()
+            .filter(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_uppercase()))
+    };
+    let disposition = detail["action"]
+        .as_str()
+        .filter(|s| matches!(*s, "alerted" | "step-up" | "revoked"));
+    let session = detail["session"]
+        .as_str()
+        .filter(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let masked = row
+        .ip
+        .as_deref()
+        .or_else(|| detail["context"]["ip"].as_str())
+        .map(crate::security_center::mask_ip)
+        .filter(|s| !s.is_empty());
+    let request_id = row.request_id.as_deref().filter(|s| {
+        !s.is_empty()
+            && s.len() <= 128
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+    });
+    Some(json!({
+        "id":row.id,"at":at,"actor":row.actor,"actorKind":row.actor_kind,"action":row.action,
+        "kind":kind,"fromCountry":country("fromCountry"),"toCountry":country("toCountry"),
+        "disposition":disposition,"session":session,"reason":reason,
+        "maskedIp":masked,"requestId":request_id,
+    }))
+}
+
+async fn incident_trace(
+    store: &mw_store::Store,
+    ctx: &AdminCtx,
+    id: &str,
+    body: &Incident,
+) -> Result<Option<Value>, AdminApiError> {
+    if body.source != "security-audit"
+        || body.audit_reference.is_empty()
+        || id.strip_prefix("operational-security:") != Some(body.audit_reference.as_str())
+    {
+        return Ok(None);
+    }
+    let Some(row) = store
+        .operational_alert(&body.audit_reference)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(None);
+    };
+    let Some(mut source) = trace_event(&row).filter(|v| compromise_signal(v["kind"].as_str()))
+    else {
+        return Ok(None);
+    };
+    crate::audit_projection::Projection::new(store, ctx, C::AuditRead)
+        .label_actor(&row.actor_kind, &row.actor, &mut source)
+        .await?;
+    // Audit timestamps are RFC3339 UTC text with varying fractional precision.
+    // Prefix bounds include the whole first and last second of the window.
+    let at = source["at"]
+        .as_i64()
+        .expect("trace_event emits epoch seconds");
+    let bound = |t| {
+        chrono::DateTime::from_timestamp(t, 0)
+            .map(|ts| ts.format("%Y-%m-%dT%H:%M:%S").to_string())
+            .ok_or_else(|| internal("Invalid alert timestamp"))
+    };
+    let (nearby, truncated) = store
+        .operational_audit_neighbors(
+            &row,
+            &bound(at - TRACE_SECONDS)?,
+            &bound(at + TRACE_SECONDS + 1)?,
+            TRACE_PER_SIDE,
+        )
+        .await
+        .map_err(internal)?;
+    let events = nearby.iter().filter_map(trace_event).collect::<Vec<_>>();
+    Ok(Some(
+        json!({"source":source,"events":events,"windowSeconds":TRACE_SECONDS,"truncated":truncated}),
+    ))
+}
+
+async fn trace(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+) -> Result<Response, AdminApiError> {
+    require_trace(&ctx)?;
+    let (_, body) = load(&state, &id).await?;
+    let output = incident_trace(&state.store, &ctx, &id, &body)
+        .await?
+        .unwrap_or_else(
+            || json!({"source":null,"events":[],"windowSeconds":TRACE_SECONDS,"truncated":false}),
+        );
+    audit_admin(&state, &ctx, &id, "operational-incident-traced").await;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(output)).into_response())
+}
+
 async fn export(
     State(state): State<AppState>,
     ctx: AdminCtx,
@@ -828,10 +979,7 @@ async fn pass(state: &AppState) -> Result<(), AdminApiError> {
             for row in &rows {
                 let detail: Value = serde_json::from_str(&row.detail_json).unwrap_or(Value::Null);
                 let suspected = row.action == "session-security-alert"
-                    && matches!(
-                        detail["kind"].as_str(),
-                        Some("impossibleTravel" | "concurrentUse" | "rotationReuse")
-                    );
+                    && compromise_signal(detail["kind"].as_str());
                 if !suspected {
                     continue;
                 }
@@ -1001,6 +1149,37 @@ pub(crate) fn start(state: AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trace_requires_both_global_grants() {
+        use crate::admin_ctx::DomainScope::{All, Domains};
+        for (required, other) in [
+            (C::PrivacyRead, C::AuditRead),
+            (C::AuditRead, C::PrivacyRead),
+        ] {
+            let mut grants = BTreeMap::from([(other, All)]);
+            assert!(require_trace(&AdminCtx::with_grants("admin", grants.clone())).is_err());
+            grants.insert(required, Domains(["example.org".to_owned()].into()));
+            assert!(require_trace(&AdminCtx::with_grants("admin", grants.clone())).is_err());
+            grants.insert(required, All);
+            assert!(require_trace(&AdminCtx::with_grants("admin", grants)).is_ok());
+        }
+    }
+
+    #[test]
+    fn trace_rejects_unrecognized_metadata() {
+        let event = OperationalAuditEvent {
+            id:"alert".into(), ts:"2026-03-01T00:00:00Z".into(), actor:"account".into(),
+            actor_kind:"user".into(), action:"session-security-alert".into(),
+            ip:None, request_id:Some("Bearer sensitive".into()),
+            alert_json:Some(json!({"kind":"rotationReuse","reason":"retired-session-id-presented;sessions-ended=sensitive",
+                "session":"sensitive","fromCountry":"sensitive","toCountry":"sensitive","action":"sensitive",
+                "context":{"ip":"2001:db8:abcd:ab::5","userAgent":"sensitive"}}).to_string()),
+        };
+        let output = trace_event(&event).unwrap();
+        assert_eq!(output["maskedIp"], "2001:db8:abcd::/48");
+        assert!(!output.to_string().contains("sensitive"));
+    }
+
     #[test]
     fn final_uses_calendar_month_after_notification() {
         let mut b = Incident {
