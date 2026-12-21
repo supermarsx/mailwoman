@@ -50,7 +50,17 @@ export function AdminSecurityCenter(props: TwoFactorPolicyProps): JSX.Element {
         <Match when={selected()==='deployment'}><DeploymentSecurity/></Match>
         <Match when={selected()==='console'}><ConsolePath readOnly={!!shell && !shell.can.can('security_policy.write')}/></Match>
         <Match when={selected()==='client-access'}><ClientAccess readOnly={!!shell && !shell.can.can('settings.write')}/></Match>
-        <Match when={selected()==='sessions'}><Sessions/></Match>
+        <Match when={selected()==='sessions'}>
+          <Show keyed when={shell?.router.route().query?.accountId} fallback={<Sessions/>}>
+            {id => <>
+              <div class={css.actions}>
+                <strong>{t('admin-session-account')} · <bdi>{id}</bdi></strong>
+                <button type="button" class="btn btn--ghost" onClick={()=>void shell?.router.navigate(sectionPath('security',['sessions']))}>{t('admin-config-clear')}</button>
+              </div>
+              <Sessions accountId={id}/>
+            </>}
+          </Show>
+        </Match>
       </Switch>
     </Show></AdminSubtabPanel>
   </div>;

@@ -1,4 +1,5 @@
-import { render, screen, within } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadCatalog } from '../../i18n';
 import { AdminSecurityCenter } from './SecurityCenter.tsx';
@@ -9,6 +10,24 @@ vi.mock('./shell/adminApi.ts', () => ({ adminRequest: vi.fn() }));
 vi.mock('./TwoFactorPolicy.tsx', () => ({ TwoFactorPolicy: () => <p>require-2fa-panel</p> }));
 beforeAll(async () => { await loadCatalog('admin'); await loadCatalog('admin-security'); });
 beforeEach(() => { vi.mocked(adminRequest).mockReset(); });
+
+it('opens an incident account directly and drops the fixed filter only on clear', async () => {
+  vi.mocked(adminRequest).mockResolvedValue({status:200,etag:null,data:{sessions:[],truncated:false}});
+  const [id,setId]=createSignal('acct+42');
+  renderInShell(()=><AdminSecurityCenter/>,{
+    route:()=>({section:'security',rest:['sessions'],query:{accountId:id()}}),
+    navigate:()=>setId(''),
+    loadMe:holding(['sessions.read']),
+  });
+  await waitFor(()=>expect(adminRequest).toHaveBeenCalledWith('/sessions?accountId=acct%2B42'));
+  expect(adminRequest).not.toHaveBeenCalledWith('/sessions');
+  expect(screen.queryByLabelText('Account ID filter')).toBeNull();
+  setId('another');
+  await waitFor(()=>expect(adminRequest).toHaveBeenCalledWith('/sessions?accountId=another'));
+  fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+  await waitFor(()=>expect(adminRequest).toHaveBeenCalledWith('/sessions'));
+  expect(vi.mocked(adminRequest).mock.calls.every(([url])=>!url.includes('revoke'))).toBe(true);
+});
 
 const full: SecurityDashboard = {
   generatedAt: 1_800_000_000,
