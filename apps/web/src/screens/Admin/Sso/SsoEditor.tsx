@@ -179,6 +179,63 @@ export function ssoValues(row: SsoBackendRow | null): Record<string, unknown> {
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** Authentik's per-provider issuer includes the app slug and trailing slash. */
+export function authentikEndpoint(address: string, slug: string, saml: boolean): string | undefined {
+  const base = address.trim();
+  if (!/^https:\/\/[^/]/i.test(base) || /[?#@\\\s]/.test(base) || !/^[a-zA-Z0-9_-]+$/.test(slug)) return;
+  try {
+    const url = new URL(base);
+    if (/\/application\/(o|saml)(\/|$)/.test(url.pathname)) return;
+    if (saml) return url.href.replace(/\/+$/, '') + '/application/saml/' + slug + '/metadata/';
+    return url.href.replace(/\/+$/, '') + '/application/o/' + slug + '/';
+  } catch { return; }
+}
+
+function AuthentikSetup(ctx: FieldRenderContext): JSX.Element {
+  const [address, setAddress] = createSignal('');
+  const [slug, setSlug] = createSignal('mailwoman');
+  const saml = () => ctx.values.kind === 'saml';
+  const endpoint = () => authentikEndpoint(address(), slug().trim(), saml());
+  const id = () => str(ctx.values.id) || 'authentik';
+  const callback = () => str(ctx.values.redirectUrl) || ownAddress(id(), 'callback');
+  const apply = () => {
+    const url = endpoint();
+    if (!url || ctx.disabled || (!saml() && ctx.values.oidcSecret)) return;
+    ctx.setValues({
+      id: id(), displayName: str(ctx.values.displayName) || 'Authentik',
+      ...(saml()
+        ? { idpMetadataUrl: url, wantAssertionsSigned: true }
+        : { issuerUrl: url, oidcScopes: ['openid', 'email', 'profile'], requireVerifiedEmail: true }),
+    });
+  };
+  return <details>
+    <summary id={ctx.id} aria-describedby={ctx.describedBy}>Authentik</summary>
+    <div class={ux.fieldBlock}>
+      <Show when={saml()} fallback={<><p>{t('admin-sso-authentik-help')}</p><p>{t('admin-sso-authentik-guide')}</p></>}>
+        <p>{t('admin-sso-authentik-saml')}</p>
+        <div>{t('admin-sso-acs-url')} <code dir="ltr">{str(ctx.values.acsUrl) || ownAddress(id(), 'acs')}</code></div>
+        <div>{t('admin-sso-sp-entity-id')} <code dir="ltr">{str(ctx.values.spEntityId) || ownAddress(id(), 'metadata')}</code></div>
+      </Show>
+      <label>{t('admin-sso-authentik-address')}
+        <input type="text" inputmode="url" class={ux.control} dir="ltr" disabled={ctx.disabled}
+          placeholder="https://auth.example.org" value={address()} onInput={e=>setAddress(e.currentTarget.value)}/>
+      </label>
+      <label>{t('admin-sso-authentik-slug')}
+        <input class={ux.control} dir="ltr" disabled={ctx.disabled} value={slug()} onInput={e=>setSlug(e.currentTarget.value)}/>
+      </label>
+      <Show when={address() && !endpoint()}><p role="alert">{t('admin-sso-authentik-invalid')}</p></Show>
+      <Show when={endpoint()}>{value=><div>{saml() ? t('admin-sso-idp-metadata-url') : t('admin-sso-issuer')} <code dir="ltr">{value()}</code></div>}</Show>
+      <Show when={!saml()}>
+        <div>{t('admin-sso-redirect')} <code dir="ltr">{callback()}</code></div>
+        <p>{t('admin-sso-authentik-email')}</p>
+      </Show>
+      <button type="button" class="btn" disabled={ctx.disabled || !endpoint() || (!saml() && !!ctx.values.oidcSecret)} onClick={apply}>
+        {t('admin-sso-authentik-apply')}
+      </button>
+    </div>
+  </details>;
+}
 const orNull = (v: unknown): string | null => (str(v) === '' ? null : str(v));
 
 /** The `POST /admin/sso` body from the form values. */
@@ -302,6 +359,14 @@ export function SsoEditor(props: SsoEditorProps): JSX.Element {
             { value: 'oidc', label: t('admin-sso-kind-oidc') },
             { value: 'saml', label: t('admin-sso-kind-saml') },
           ],
+        },
+        {
+          id: 'authentikPreset',
+          label: 'OIDC / SAML 2.0',
+          help: t('admin-sso-authentik-apply'),
+          kind: 'text',
+          when: () => isNew(),
+          render: ctx => AuthentikSetup(ctx),
         },
         {
           id: 'scopeKind',

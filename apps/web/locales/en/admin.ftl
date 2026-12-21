@@ -342,6 +342,14 @@ admin-sso-domain-invalid = Enter a domain name such as example.org.
 admin-sso-first-login-help = What happens when someone signs in for the first time: refused unless their account exists, or an account is made for them.
 admin-sso-enabled-help = Off keeps the settings but takes the button off the sign-in page.
 
+admin-sso-authentik-saml = In Authentik, set the ACS URL, use the SP entity ID as Audience, select POST and sign assertions. Download the IdP metadata below and import the XML here. The URL is saved for reference only.
+admin-sso-authentik-help = Apply before entering the client secret. This sets the issuer, standard scopes and verified email requirement.
+admin-sso-authentik-guide = Create a confidential OAuth2/OIDC provider in Authentik. Select a signing key and per-provider issuer mode. Register the redirect URL below as a strict match.
+admin-sso-authentik-address = Authentik base URL
+admin-sso-authentik-slug = Application slug
+admin-sso-authentik-invalid = Enter the HTTPS base URL and a slug containing only letters, digits, hyphens or underscores.
+admin-sso-authentik-email = Authentik 2025.10 and later defaults email_verified to false. Map this claim to the user’s actual verification status.
+admin-sso-authentik-apply = Use Authentik
 admin-sso-group-oidc = OpenID Connect
 admin-sso-issuer-help = The provider's issuer address; this server reads its discovery document from there.
 admin-sso-client-id-help = The client id this server was registered with at the provider.

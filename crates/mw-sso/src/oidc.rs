@@ -621,10 +621,25 @@ mod tests {
             let userinfo = self.userinfo.clone();
             Box::pin(async move {
                 let body: String = match path.as_str() {
+                    "/application/o/mailwoman/.well-known/openid-configuration" => json!({
+                        "issuer": AUTHENTIK_ISSUER,
+                        "authorization_endpoint": "https://idp.test/application/o/authorize/",
+                        "token_endpoint": "https://idp.test/application/o/token/",
+                        "userinfo_endpoint": "https://idp.test/application/o/userinfo/",
+                        "jwks_uri": "https://idp.test/application/o/mailwoman/jwks/",
+                        "end_session_endpoint": "https://idp.test/application/o/mailwoman/end-session/",
+                        "response_types_supported": ["code"],
+                        "subject_types_supported": ["public"],
+                        "id_token_signing_alg_values_supported": ["RS256"],
+                        "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"]
+                    }).to_string(),
+                    "/application/o/mailwoman/jwks/" => json!({
+                        "keys": [crate::issuer::public_jwk(TEST_PEM, "test-key").unwrap()]
+                    }).to_string(),
                     "/.well-known/openid-configuration" => DISCOVERY.to_string(),
                     "/jwks" => JWKS.to_string(),
-                    "/userinfo" => userinfo,
-                    "/token" => json!({
+                    "/userinfo" | "/application/o/userinfo/" => userinfo,
+                    "/token" | "/application/o/token/" => json!({
                         "access_token": "the-access-token",
                         "token_type": "Bearer",
                         "expires_in": 3600,
@@ -815,6 +830,73 @@ mod tests {
             Some("user-abc-123")
         );
         assert!(!id.claims.values().any(|v| v.contains("the-access-token")));
+    }
+
+    // Authentik's recommended per-provider issuer has a trailing slash. Discovery
+    // and keys are application-specific, while the code exchange is instance-wide.
+    const AUTHENTIK_ISSUER: &str = "https://idp.test/application/o/mailwoman/";
+    const TEST_PEM: &str = include_str!("../tests/fixtures/test_rsa_2048.pem");
+
+    #[test]
+    fn authentik_per_application_issuer_round_trip() {
+        let mut backend = oidc_backend(AUTHENTIK_ISSUER);
+        backend.id = "authentik".into();
+        let SsoConfig::Oidc(config) = &mut backend.config else {
+            unreachable!()
+        };
+        config.redirect_url = "https://mail.example/api/sso/authentik/callback".into();
+        config.scopes = OidcConfig::default().scopes;
+        let provider = OidcProvider::new(backend).unwrap();
+        let mut http = FixtureClient {
+            id_token: String::new(),
+            userinfo: USERINFO.into(),
+        };
+        let begin = block_on(provider.begin_impl(None, &http)).unwrap();
+        assert!(
+            begin
+                .url
+                .starts_with("https://idp.test/application/o/authorize/?")
+        );
+        assert!(begin.url.contains("code_challenge_method=S256"));
+        assert!(!begin.url.contains("client-secret"));
+        let PendingState::Oidc { nonce, .. } = &begin.pending else {
+            unreachable!()
+        };
+        let now = chrono::Utc::now().timestamp();
+        http.id_token = crate::issuer::sign_id_token(
+            TEST_PEM,
+            "test-key",
+            json!({
+                "iss": AUTHENTIK_ISSUER, "sub": "user-abc-123", "aud": "mailwoman",
+                "iat": now, "exp": now + 300, "nonce": nonce, "sid": "fixture",
+            }),
+            "the-access-token",
+        )
+        .unwrap();
+        let identity = block_on(
+            provider.complete_impl(
+                SsoCallback {
+                    params: [
+                        ("code".into(), "fixture-code".into()),
+                        ("state".into(), begin.state_token),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    pending: begin.pending,
+                },
+                &http,
+            ),
+        )
+        .unwrap();
+        assert_eq!(identity.email.as_deref(), Some("ada@corp.test"));
+        assert_eq!(identity.groups, ["admins", "staff"]);
+        assert!(
+            provider
+                .logout(&identity.subject)
+                .unwrap()
+                .url
+                .starts_with("https://idp.test/application/o/mailwoman/end-session/?")
+        );
     }
 
     #[test]

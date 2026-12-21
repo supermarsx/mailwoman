@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { AdminSso, worstCert } from './index.tsx';
-import { ssoInput, ssoValues, ownAddress } from './SsoEditor.tsx';
+import { authentikEndpoint, ssoInput, ssoValues, ownAddress } from './SsoEditor.tsx';
 import { certInfo, certState, parseIdpMetadata, splitPem } from './saml.ts';
 import { SsoAdminError, createHttpSsoAdminApi, type SsoAdminApi, type SsoBackendInput, type SsoBackendRow } from '../../../modules/sso';
 import { sectionPath, type AdminRoute } from '../shell/router.ts';
@@ -248,6 +248,60 @@ describe('Admin › SSO detail', () => {
       config: { kind: 'oidc', issuerUrl: 'https://idp.test', clientId: 'mw', redirectUrl: ownAddress('new-oidc', 'callback'), scopes: ['openid', 'email', 'profile'] },
     });
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(sectionPath('sso')));
+  });
+
+  it('builds the per-app Authentik issuer and rejects invalid preset inputs', () => {
+    expect(authentikEndpoint('https://id.test:8443/auth/', 'mail-v2', false)).toBe('https://id.test:8443/auth/application/o/mail-v2/');
+    for (const address of ['http://id.test', 'https://u:p@id.test', 'https://id.test/?q=1', 'https://id.test/#x', 'https://id.test/application/o/mail/']) {
+      expect(authentikEndpoint(address, 'mail', false)).toBeUndefined();
+    }
+    for (const slug of ['', '..', 'a/b', 'test?foo', 'foo%2Fbar']) expect(authentikEndpoint('https://id.test', slug, false)).toBeUndefined();
+  });
+
+  it('configures Authentik as OIDC with a live callback and no preset fields on the wire', async () => {
+    const {api} = setup([], {rest:['new']});
+    const form = within(await screen.findByTestId('sso-editor-page'));
+    fireEvent.click(await form.findByText('Authentik', {selector:'summary'}));
+    const apply = form.getByRole('button',{name:'Use Authentik'});
+    expect(apply).toBeDisabled();
+    fireEvent.input(form.getByPlaceholderText('https://auth.example.org'),{target:{value:'https://auth.test/'}});
+    fireEvent.input(form.getByLabelText('Application slug'),{target:{value:'my-mail'}});
+    fireEvent.click(apply);
+    expect(form.getByRole('textbox',{name:'Backend ID'})).toHaveValue('authentik');
+    expect(form.getByRole('textbox',{name:'Display name'})).toHaveValue('Authentik');
+    fireEvent.input(form.getByRole('textbox',{name:'Backend ID'}),{target:{value:'staff'}});
+    expect(form.getByText(ownAddress('staff','callback'))).toBeInTheDocument();
+    fireEvent.input(form.getByRole('textbox',{name:'Client ID'}),{target:{value:'my-client'}});
+    fireEvent.input(form.getByLabelText('Client secret',{selector:'input'}),{target:{value:'example'}});
+    expect(apply).toBeDisabled();
+    fireEvent.click(form.getByRole('button',{name:'Add backend'}));
+    await waitFor(()=>expect(api.save).toHaveBeenCalledTimes(1));
+    const body = (api.save as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(body).not.toHaveProperty('authentikPreset');
+    expect(body.config).toEqual({kind:'oidc',issuerUrl:'https://auth.test/application/o/my-mail/',clientId:'my-client',
+      redirectUrl:ownAddress('staff','callback'),scopes:['openid','email','profile'],firstLoginPolicy:'allowlist',requireVerifiedEmail:true});
+  });
+
+  it('sets up Authentik SAML with signed assertions and imports metadata explicitly', async () => {
+    const { api } = setup([], { rest: ['new'], now: NOW });
+    const form = within(await screen.findByTestId('sso-editor-page'));
+    fireEvent.change(await form.findByRole('combobox', { name: 'Protocol' }), { target: { value: 'saml' } });
+    fireEvent.click(form.getByText('Authentik', { selector: 'summary' }));
+    fireEvent.input(form.getByPlaceholderText('https://auth.example.org'), { target: { value: 'https://auth.test' } });
+    fireEvent.click(form.getByRole('button', { name: 'Use Authentik' }));
+    expect(form.getByText(ownAddress('authentik', 'acs'))).toBeInTheDocument();
+    expect(form.getByText(ownAddress('authentik', 'metadata'))).toBeInTheDocument();
+    const idpMetadataUrl = 'https://auth.test/application/saml/mailwoman/metadata/';
+    expect(form.getByRole('textbox', { name: 'IdP metadata URL' })).toHaveValue(idpMetadataUrl);
+    const meta = within(form.getByTestId('sso-metadata'));
+    fireEvent.input(meta.getByRole('textbox', { name: 'Or paste the metadata' }), { target: { value: METADATA } });
+    fireEvent.click(await meta.findByRole('button', { name: 'Use these values' }));
+    fireEvent.click(form.getByRole('button', { name: 'Add backend' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect((api.save as ReturnType<typeof vi.fn>).mock.calls[0]![0].config).toMatchObject({
+      kind: 'saml', idpMetadataUrl, wantAssertionsSigned: true, firstLoginPolicy: 'allowlist',
+      idpMetadataXml: METADATA.trim(), acsUrl: ownAddress('authentik', 'acs'), spEntityId: ownAddress('authentik', 'metadata'),
+    });
   });
 
   it('a new provider may not reuse an id', async () => {

@@ -336,6 +336,14 @@ admin-sso-domain-invalid = Introduza um nome de domínio como example.org.
 admin-sso-first-login-help = O que acontece quando alguém inicia sessão pela primeira vez: é recusado, a menos que a sua conta exista, ou é criada uma conta para essa pessoa.
 admin-sso-enabled-help = Desativado mantém as definições, mas retira o botão da página de início de sessão.
 
+admin-sso-authentik-saml = No Authentik, defina o URL do ACS, use o ID da entidade SP como Audience, selecione POST e assine as asserções. Transfira os metadados do IdP a partir do URL abaixo e importe o XML aqui. O URL é guardado apenas para referência.
+admin-sso-authentik-help = Aplique antes de introduzir o segredo do cliente. Define o emissor, os âmbitos padrão e a exigência de e-mail verificado.
+admin-sso-authentik-guide = Crie um fornecedor OAuth2/OIDC confidencial no Authentik. Selecione uma chave de assinatura e o modo de emissor por fornecedor. Registe o URL de redirecionamento abaixo com correspondência exata.
+admin-sso-authentik-address = URL base do Authentik
+admin-sso-authentik-slug = Identificador da aplicação (slug)
+admin-sso-authentik-invalid = Introduza o URL base HTTPS e um identificador apenas com letras, números, hífenes ou sublinhados.
+admin-sso-authentik-email = A partir do Authentik 2025.10, email_verified é false por predefinição. Associe este atributo ao estado real de verificação do utilizador.
+admin-sso-authentik-apply = Usar Authentik
 admin-sso-group-oidc = Acesso OpenID
 admin-sso-issuer-help = O endereço do emissor do fornecedor; este servidor lê daí o documento de descoberta.
 admin-sso-client-id-help = O id de cliente com que este servidor foi registado no fornecedor.

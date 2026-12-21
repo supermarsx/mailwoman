@@ -5,6 +5,8 @@ screen: true
 
 The **Single sign-on** page lists the OpenID Connect (OIDC) and SAML 2.0 providers people can use to sign in to their mailbox. Each enabled provider appears as a button on the mailbox sign-in page, either for everyone or only for addresses in one domain.
 
+For an Authentik deployment, follow [Set up Authentik sign-in](./authentik.md) for either protocol.
+
 ![The Single sign-on page with two OpenID Connect providers: Staff sign-in for the whole deployment, enabled, and Partner sign-in for example.org, disabled.](/screenshots/admin-access/sso-list.webp){.mw-shot}
 
 1. **Add a login backend** opens an empty editor.
