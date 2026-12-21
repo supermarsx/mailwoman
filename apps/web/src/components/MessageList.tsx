@@ -51,6 +51,7 @@ import {rowExpired,visibleRows} from './listExpiry.ts';
 import * as bulk from './bulkBar.css.ts';
 import './messageFlash.css.ts';
 import {focusRequest,clearFocusRequest,focusMessageInFolder} from './messageFocus.ts';
+import { indexThreadSummaries, indexVisualRows, rowId } from './messageListIndexes.ts';
 import { threadKey, type ThreadVisualRow } from './threads.ts';
 import {conversationsEnabled} from './conversationPreference.ts';
 import {ReadingPaneControl} from './ReadingPaneControl.tsx';
@@ -476,12 +477,6 @@ export function rowRefCount(): number {
   return liveRowEls?.deref()?.size ?? -1;
 }
 
-/** A visual row's identity across list rebuilds: a conversation head by its
- *  thread key, any other row by its message. */
-function rowId(row: ThreadVisualRow): string {
-  return row.kind === 'head' ? `h:${row.key}` : `m:${row.email.id}`;
-}
-
 /**
  * `onOpenMessage`: a plain activation (click, tap, Enter, `next`/`previous`).
  * `onOpenMessageTab`: an explicit ask for a tab (double-click, the `openInTab`
@@ -506,11 +501,18 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   }
 
   const replyDrafts=createReplyDraftIndex(app.accountId);
-  const messageThreads=createMemo(()=>new Map(app.listMessages().map(email=>[email.id,threadKey(email)])));
+  // A sibling's draft also appears in the flat row's context menu. Avoid
+  // indexing every message until there are drafts, even in conversation mode.
+  const hasDrafts = createMemo(() => replyDrafts().size > 0);
+  const messageThreads = createMemo(() => {
+    const byId = new Map<string, string>();
+    if (hasDrafts()) for (const email of app.listMessages()) byId.set(email.id, threadKey(email));
+    return byId;
+  });
   const threadDrafts=createMemo(()=>{const result=new Map<string,ReplyDraft>();for(const draft of replyDrafts().values()){const key=messageThreads().get(draft.emailId);if(key&&(!result.has(key)||result.get(key)!.savedAt<draft.savedAt))result.set(key,draft);}return result;});
-  const answeredThreads=createMemo(()=>new Set(app.listMessages().filter(email=>email.keywords?.['$answered']===true).map(threadKey)));
-  const mentionedThreads=createMemo(()=>{const own=ownMentionAddresses(app);return new Set(app.listMessages().filter(email=>mentionsAny(email.mailwomanMentions,own)).map(threadKey));});
-  const forwardedThreads=createMemo(()=>new Set(app.listMessages().filter(email=>email.keywords?.['$forwarded']===true).map(threadKey)));
+  const summaries = createMemo(() => conversationsEnabled()
+    ? indexThreadSummaries(app.listMessages(), ownMentionAddresses(app))
+    : undefined);
   const [contextEmail,setContextEmail]=createSignal<Email>();
   const [contextThread,setContextThread]=createSignal(false);
   const contextMenu=createMessageContextMenu(contextEmail,{replyDraft:id=>replyDrafts().get(id)??(()=>{const key=messageThreads().get(id);return key?threadDrafts().get(key):undefined;})(),...(props.onOpenReplyDraft?{onOpenReplyDraft:props.onOpenReplyDraft}:{})},undefined,{threadMode:()=>contextThread()&&conversationsEnabled(),threadMembers:email=>app.listMessages().filter(member=>threadKey(member)===threadKey(email))},{onOpenMessage:id=>open(id),...(props.onOpenMessageTab?{onOpenMessageTab:(id:string)=>openTab(id)}:{})});
@@ -586,20 +588,8 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const split = createMemo(() => splitWindow({...win(),startIndex:Math.max(0,win().startIndex-rangeOffset()),endIndex:Math.max(0,win().endIndex-rangeOffset())}, rows().length));
 
   // ── selection over visual rows (t28-e16) ────────────────────────────────
-  // A conversation's messages, by thread key, so a head row (collapsed or not)
-  // stands for every message in it.
-  const membersByKey = createMemo(() => {
-    const out = new Map<string, Id[]>();
-    for (const m of app.listMessages()) {
-      const key = threadKey(m);
-      const ids = out.get(key);
-      if (ids === undefined) out.set(key, [m.id]);
-      else ids.push(m.id);
-    }
-    return out;
-  });
   function idsOf(row: ThreadVisualRow): Id[] {
-    return row.kind === 'head' ? (membersByKey().get(row.key) ?? [row.email.id]) : [row.email.id];
+    return row.kind === 'head' ? (summaries()?.get(row.key)?.ids ?? [row.email.id]) : [row.email.id];
   }
   function isSelected(row: ThreadVisualRow): boolean {
     const sel = app.selectedIds();
@@ -609,7 +599,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   /** Replace the previous Shift range while preserving independently picked rows. */
   function selectRange(from: SelectionAnchor, to: number): void {
     const all = rows();
-    const start=all.findIndex(row=>rowId(row)===from.rowId),target=all[to];
+    const start=positionOf(from.rowId),target=all[to];
     if(!target)return;
     const previousRange=new Set(rangeAdded);
     const base=new Set([...app.selectedIds()].filter(id=>!previousRange.has(id)));
@@ -719,7 +709,9 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // every list change (a mark-read, a sync, a flag), so the window below is keyed
   // by these ids, not by row objects: a keyed-by-object `<For>` remounted every
   // row on each change, focus fell to <body> and the arrow keys went dead.
-  const rowById = createMemo(() => new Map(rows().map((row) => [rowId(row), row] as const)));
+  const rowIndex = createMemo(() => indexVisualRows(rows()));
+  const positionOf = (id: string) => rowIndex().positions.get(id) ?? -1;
+  const rowById = (id: string) => rows()[positionOf(id)];
   // The id of the row that last held focus while focus is still in the list, so
   // a row removed under the focus (trashed, moved) hands it to its neighbour.
   let focusedRowId: string | null = null;
@@ -732,13 +724,13 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     const held = focusedRowEl();
     if (held !== undefined) {
       // Keep the roving cursor on the focused message when rows above it come or go.
-      const at = all.findIndex((row) => rowId(row) === held[0]);
+      const at = positionOf(held[0]);
       if (at >= 0 && at !== cursor()) setCursor(at);
       return;
     }
     const lost = focusedRowId;
     const active = document.activeElement;
-    if (lost === null || rowById().has(lost) || (active !== null && active !== document.body)) return;
+    if (lost === null || rowById(lost) || (active !== null && active !== document.body)) return;
     focusedRowId = null;
     if (all.length > 0) moveCursor(Math.min(cursor(), all.length - 1));
   }, { defer: true }));
@@ -817,7 +809,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       // Expanding a conversation above the viewport must not push the row
       // being read away. Do not undo a scroll gesture made during the fetch.
       if(!jump&&scroller&&scroller.scrollTop===heldScroll&&heldId){
-        const index=rows().findIndex(row=>rowId(row)===heldId);
+        const index=positionOf(heldId);
         if(index>=0){const delta=rowTop(index)-heldTop;if(delta){scroller.scrollTop+=delta;props.onScrollPositionRestored?.(scroller);setScrollTop(scroller.scrollTop);}}
       }
       // New messages can fold into the same collapsed conversation or remain
@@ -849,7 +841,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     if (scroller !== undefined) {
       setScrollLeft(scroller.scrollLeft);
       const focused=focusedRowEl();
-      if(focused){const index=rows().findIndex(row=>rowId(row)===focused[0]);const top=rowTop(index);if(top+rowHeight()<scroller.scrollTop||top>scroller.scrollTop+(scroller.clientHeight||viewportH())){focusedRowId=null;focused[1].blur();}}
+      if(focused){const index=positionOf(focused[0]);const top=rowTop(index);if(top+rowHeight()<scroller.scrollTop||top>scroller.scrollTop+(scroller.clientHeight||viewportH())){focusedRowId=null;focused[1].blur();}}
       setScrollTop(scroller.scrollTop);
       if (scroller.clientHeight > 0) setViewportH(scroller.clientHeight);
       reportAnchor();
@@ -1031,16 +1023,16 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     next: () => step(1), previous: () => step(-1),
     // Shift+Enter by default (t74): the focused row's message in its own tab.
     openInTab: () => {
-      const focused = document.activeElement;
-      const row = rows().find(item => rowEls.get(rowId(item)) === focused);
+      const focused = focusedRowEl();
+      const row = focused && rowById(focused[0]);
       if (!row) return false;
       if (app.listLoading()) return true;
       openTab(row.email.id);
       return true;
     },
     trash: () => {
-      const focused = document.activeElement;
-      const row = rows().find(item => rowEls.get(rowId(item)) === focused);
+      const focused = focusedRowEl();
+      const row = focused && rowById(focused[0]);
       if (!row) return false;
       if (app.listLoading()) return true;
       const selected = app.selectedIds();
@@ -1057,7 +1049,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // from `<For>`'s index accessor plus the window start.
   const slice = createMemo(() => {
     const s = split();
-    return rows().slice(s.loadedStart, s.loadedEnd).map(rowId);
+    return rowIndex().ids.slice(s.loadedStart, s.loadedEnd);
   });
   // Start at the viewport, ahead of overscan rows; scrolling cancels obsolete work.
   // The read cache owns idle delay, exclusions, deduplication and pacing.
@@ -1069,7 +1061,6 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       .map(row=>app.prefetchMessage?.(row.email.id,'idle'));
     onCleanup(()=>stops.forEach(stop=>stop?.()));
   });
-  const motionIds=createMemo(()=>rows().map(rowId));
   const listMotion=createMessageListMotion();
   const stopMotionAuthority=observePreferenceAccount(()=>listMotion.clear());
   const stopMotionEvents=onMessageMotion(event=>{
@@ -1080,7 +1071,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     // The window/scroll reads refresh only the bounded visible geometry. The
     // complete immutable ID list is rebuilt only when the visual query changes.
     slice();scrollTop();
-    listMotion.update({host:scroller,surface:listHost,ids:motionIds(),busy:app.listLoading()||app.loadingMore(),scope:JSON.stringify([
+    listMotion.update({host:scroller,surface:listHost,ids:rowIndex().ids,busy:app.listLoading()||app.loadingMore(),scope:JSON.stringify([
       app.accountId(),preferenceAccount()?.generation,app.selectedMailboxId(),app.searchActive(),app.search?.(),
       rowHeight(),settings()['mail.messageListOrder']?.value,order.group(),[...expanded()].sort(),
     ])});
@@ -1167,8 +1158,9 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
                   const index = (): number => split().loadedStart + i();
                   // The current row for this id. The last one is kept for the
                   // moment between the id leaving the list and this slot's disposal.
-                  let last = rowById().get(id)!;
-                  const row = (): ThreadVisualRow => (last = rowById().get(id) ?? last);
+                  let last = rowById(id)!;
+                  const row = (): ThreadVisualRow => (last = rowById(id) ?? last);
+                  const summary = () => summaries()?.get(row().key);
                   const setRef = (el: HTMLButtonElement | undefined): void => {
                     if (el) rowEls.set(id, el);
                     else rowEls.delete(id);
@@ -1198,8 +1190,8 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
                         />
                       }
                     >
-                      <ThreadHeadRow contextMenu={messageMenu} mentioned={mentionedThreads().has(row().key)}
-                        replyDraft={threadDrafts().get(row().key)} answered={answeredThreads().has(row().key)} forwarded={forwardedThreads().has(row().key)}
+                      <ThreadHeadRow contextMenu={messageMenu} mentioned={summary()?.mentioned === true}
+                        replyDraft={threadDrafts().get(row().key)} answered={summary()?.answered === true} forwarded={summary()?.forwarded === true}
                         row={row()}
                         top={rowTop(index())}
                         height={rowHeight()}
