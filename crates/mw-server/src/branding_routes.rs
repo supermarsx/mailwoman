@@ -98,6 +98,18 @@ async fn save(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::BrandingManage)?;
     let name = body.brand_name.trim();
+    if body
+        .images
+        .login_background_effect
+        .as_ref()
+        .is_some_and(|effect| !effect.valid())
+    {
+        return Err(AdminApiError::invalid(
+            "invalidBackgroundEffect",
+            "Use three #RRGGBB colors, an angle from 0 to 360 and opacity from 0 to 100",
+            "/images/loginBackgroundEffect",
+        ));
+    }
     for id in [
         &body.images.logo_id,
         &body.images.icon_master_id,

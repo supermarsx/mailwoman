@@ -90,16 +90,18 @@ describe('Admin sign-in gate — second step (TOTP)', () => {
     const faviconUrl = `/api/assets/${'b'.repeat(64)}`;
     const { api, verifyTotp } = totpServer(async () => ({ username: 'ops' }));
     clearPublicConfigCache();
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ brandName: 'Team Mail', logoUrl, faviconUrl })));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ brandName: 'Team Mail', loginBackgroundEffect:{style:'lights',colors:['#1245ab','#112233','#445566'],angle:110,opacity:65,animated:true}, logoUrl, faviconUrl })));
     try {
       const { container } = render(() => <AdminScreen api={api} {...offlineShell()} verifyTotp={verifyTotp} />);
       await screen.findByRole('heading', { name: 'Team Mail' });
       const mark = () => container.querySelector('[data-signin-brand-mark]')!;
+      expect(container.querySelector('[data-brand-effect=lights] [data-animated=true]')).toHaveStyle({opacity:'0.65'});
       expect(mark()).toHaveAttribute('src', logoUrl);
       fireEvent.error(mark());
       expect(mark()).toHaveAttribute('src', faviconUrl);
       await signInWithPassword();
       await screen.findByRole('form', { name: 'Admin sign in, second step' });
+      expect(container.querySelector('[data-brand-effect=lights] [data-animated=true]')).toHaveStyle({opacity:'0.65'});
       expect(mark()).toHaveAttribute('src', logoUrl);
       fireEvent.error(mark());
       expect(mark()).toHaveAttribute('src', faviconUrl);

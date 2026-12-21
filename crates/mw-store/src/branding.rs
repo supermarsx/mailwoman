@@ -5,12 +5,46 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BackgroundStyle {
+    Linear,
+    Radial,
+    Lights,
+    Aurora,
+}
+
+/// Only structured gradient parameters are published to unauthenticated clients.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackgroundEffect {
+    pub style: BackgroundStyle,
+    pub colors: [String; 3],
+    pub angle: u16,
+    pub opacity: u8,
+    pub animated: bool,
+}
+
+impl BackgroundEffect {
+    pub fn valid(&self) -> bool {
+        self.angle <= 360
+            && self.opacity <= 100
+            && self.colors.iter().all(|color| {
+                color.len() == 7
+                    && color.starts_with('#')
+                    && color.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+            })
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrandImages {
     pub logo_id: Option<String>,
     pub icon_master_id: Option<String>,
     pub login_background_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_background_effect: Option<BackgroundEffect>,
     pub pwa192_id: Option<String>,
     pub pwa512_id: Option<String>,
     pub pwa_maskable_id: Option<String>,
@@ -92,6 +126,13 @@ impl Store {
             actor,
             now,
         } = update;
+        if images
+            .login_background_effect
+            .as_ref()
+            .is_some_and(|effect| !effect.valid())
+        {
+            return Ok(false);
+        }
         let mut tx = self.backend.begin().await?;
         lock(&mut tx).await?;
         if &snapshot(&mut tx).await? != expected {

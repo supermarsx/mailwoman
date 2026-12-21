@@ -1,3 +1,4 @@
+import { BackgroundLayer } from './BackgroundLayer.tsx';
 import { createSignal, Show, type JSX } from 'solid-js';
 import type { PublicConfig } from '../api/publicConfig.ts';
 import { brandAssetUrl } from '../branding.ts';
@@ -20,7 +21,10 @@ export function SigninBrandMark(props: Props): JSX.Element {
 }
 
 export function SigninBrandBackground(props: Props): JSX.Element {
-  return <Show when={brandAssetUrl(props.config?.loginBackgroundUrl)}>{url =>
+  return <>
+  <Show when={brandAssetUrl(props.config?.loginBackgroundUrl)}>{url =>
     <img src={url()} alt="" aria-hidden="true" class={css.backdrop} />
-  }</Show>;
+  }</Show>
+  <Show when={props.config?.loginBackgroundEffect}>{effect => <BackgroundLayer effect={effect()}/>}</Show>
+  </>;
 }

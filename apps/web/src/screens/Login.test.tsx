@@ -249,7 +249,7 @@ describe('Login › 2FA', () => {
     const loginBackgroundUrl = `/api/assets/${'d'.repeat(64)}`;
     clearPublicConfigCache();
     vi.stubGlobal('fetch', vi.fn(async (path: string) => Response.json(
-      path.endsWith('/api/public-config') ? { brandName: 'Team Mail', faviconUrl, loginBackgroundUrl } : [],
+      path.endsWith('/api/public-config') ? { brandName: 'Team Mail', loginBackgroundEffect:{style:'lights',colors:['#1245ab','#112233','#445566'],angle:110,opacity:65,animated:true}, faviconUrl, loginBackgroundUrl } : [],
     )));
     try {
       const { container } = renderLogin(fakeClient({
@@ -257,10 +257,12 @@ describe('Login › 2FA', () => {
       }));
       const mark = () => container.querySelector('[data-signin-brand-mark]');
       await screen.findByRole('heading', { name: 'Team Mail' });
+      expect(container.querySelector('[data-brand-effect=lights] [data-animated=true]')).toHaveStyle({opacity:'0.65'});
       expect(mark()).toHaveAttribute('src', faviconUrl);
       submitCreds();
       await screen.findByTestId('twofa-challenge');
       expect(screen.getByRole('heading', { name: 'Team Mail' })).toBeVisible();
+      expect(container.querySelector('[data-brand-effect=lights] [data-animated=true]')).toHaveStyle({opacity:'0.65'});
       expect(mark()).toHaveAttribute('src', faviconUrl);
       expect(container.querySelector(`img[src="${loginBackgroundUrl}"]`)).toHaveAttribute('aria-hidden', 'true');
     } finally { clearPublicConfigCache(); }

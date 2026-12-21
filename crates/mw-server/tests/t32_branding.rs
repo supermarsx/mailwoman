@@ -97,6 +97,31 @@ async fn branding_publishes_only_committed_safe_assets_and_requires_cas() {
     );
     v["images"]["pwa192Id"] = json!(icon_id);
     v.as_object_mut().unwrap().remove("assets");
+    let effect = json!({"style":"lights","colors":["#101426","#1DB588","#aa78FF"],"angle":140,"opacity":85,"animated":true});
+    v["images"]["loginBackgroundEffect"] = effect.clone();
+    for (field, invalid) in [
+        (
+            "colors",
+            json!(["url(https://example.org)", "#000000", "#FFFFFF"]),
+        ),
+        ("angle", json!(361)),
+        ("opacity", json!(101)),
+    ] {
+        let mut bad = v.clone();
+        bad["images"]["loginBackgroundEffect"][field] = invalid;
+        let response = c
+            .put(format!("{base}/admin/branding"))
+            .header("If-Match", &tag)
+            .json(&bad)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 422);
+        assert_eq!(
+            response.json::<Value>().await.unwrap()["code"],
+            "invalidBackgroundEffect"
+        );
+    }
     let mut wrong_size = v.clone();
     wrong_size["images"]["pwa512Id"] = json!(icon_id);
     let refused = c
@@ -147,6 +172,7 @@ async fn branding_publishes_only_committed_safe_assets_and_requires_cas() {
         .await
         .unwrap();
     assert_eq!(public["brandName"], "Example Mail");
+    assert_eq!(public["loginBackgroundEffect"], effect);
     assert_eq!(public["logoUrl"], format!("/api/assets/{id}"));
     let manifest_response = reqwest::get(format!("{base}/manifest.webmanifest"))
         .await
@@ -180,6 +206,7 @@ async fn branding_publishes_only_committed_safe_assets_and_requires_cas() {
         .unwrap();
     let tag = r.headers()["etag"].to_str().unwrap().to_owned();
     v["images"]["logoId"] = Value::Null;
+    v["images"]["loginBackgroundEffect"] = Value::Null;
     assert_eq!(
         c.put(format!("{base}/admin/branding"))
             .header("If-Match", tag)
@@ -191,6 +218,15 @@ async fn branding_publishes_only_committed_safe_assets_and_requires_cas() {
         200
     );
     assert_eq!(c.get(url).send().await.unwrap().status(), 404);
+    let cleared: Value = c
+        .get(format!("{base}/api/public-config"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(cleared["loginBackgroundEffect"].is_null());
     let proof = c
         .post(format!("{base}/admin/step-up"))
         .json(&json!({"password":"hunter2"}))

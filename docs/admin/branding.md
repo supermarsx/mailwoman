@@ -5,7 +5,7 @@ screen: true
 
 # Branding
 
-**Branding** sets the product name, the sign-in notice and six images that Mailwoman shows to everyone on this server: a logo, a browser icon, a sign-in background and three icons for the installed app. The settings are global. They apply to every domain, and no domain can override them.
+**Branding** sets the product name, sign-in notice, background effects, logo, browser icon, sign-in background image and installed app icons. These settings apply to every domain on this server.
 
 Open **Branding** in the **Configuration** group of the console navigation.
 
@@ -30,6 +30,22 @@ Open **Branding** in the **Configuration** group of the console navigation.
 {.mw-callouts}
 
 Each field has a small information button that shows the value that is published now next to the unsaved one. Nothing changes for other people until you save.
+
+## Customize the sign-in background
+
+Under **Sign-in background effects**, choose an example. The preview combines the effect with the current background image, including an image you just uploaded. You can also use an effect by itself.
+
+| Example | What it does | Try this |
+|---|---|---|
+| Linear gradient | Blends three colors along a straight line | Use a 90° angle for a horizontal blend. |
+| Radial gradient | Blends outward from a focal point | Change the angle to move the warm center around the sign-in card. |
+| Soft lights | Places two pools of light over a dark base | Try 55% opacity over a photograph. |
+| Aurora | Layers a glow over a band of color | Turn on **Animate slowly** for a drifting ribbon. |
+
+1. Pick three colors and adjust **Angle** and **Opacity**. At 100% the effect hides the image. At 0% only the image or theme background is visible.
+2. Expand **CSS gradient** to inspect or copy the generated CSS. Mailwoman accepts the color and slider values only. It never needs a remote stylesheet.
+3. Use **Reset example** to restore the preset or **No effect** to remove the overlay while keeping the image.
+4. Choose **Save branding**. Both the mailbox and administrator sign-in screens use the saved effect, including the second sign-in step. Devices requesting reduced motion show a static background.
 
 ## Add an image
 

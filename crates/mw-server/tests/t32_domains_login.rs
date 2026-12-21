@@ -410,6 +410,8 @@ async fn host_mapping_expands_bare_name_and_untrusted_forwarded_host_is_ignored(
         "logoUrl",
         "faviconUrl",
         "loginBackgroundUrl",
+        "loginBackgroundEffect",
+        "webPerformance",
         "antiBot",
         "maintenance",
     ];
@@ -424,7 +426,12 @@ async fn host_mapping_expands_bare_name_and_untrusted_forwarded_host_is_ignored(
     );
     assert_eq!(public["retryCooldownSecs"], 0);
     assert!(public["brandName"].is_string());
-    for key in ["logoUrl", "faviconUrl", "loginBackgroundUrl"] {
+    for key in [
+        "logoUrl",
+        "faviconUrl",
+        "loginBackgroundUrl",
+        "loginBackgroundEffect",
+    ] {
         assert!(public[key].is_null());
     }
     store

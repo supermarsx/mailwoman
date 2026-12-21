@@ -11,6 +11,7 @@ export interface PublicConfig {
   showAccountHelpNotice?: boolean;
   logoUrl?: string | null;
   faviconUrl?: string | null;
+  loginBackgroundEffect?: import('../backgroundEffect.ts').BackgroundEffect | null;
   loginBackgroundUrl?: string | null;
   theme: string;
   accent: string;

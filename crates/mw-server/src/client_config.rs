@@ -110,6 +110,7 @@ pub(crate) async fn public_config(
         "showAccountHelpNotice":value("login.showAccountHelpNotice"),
         "logoUrl":branding["assets"]["logoUrl"], "faviconUrl":branding["assets"]["faviconUrl"],
         "loginBackgroundUrl":branding["assets"]["loginBackgroundUrl"],
+        "loginBackgroundEffect":branding["images"]["loginBackgroundEffect"],
     }))
     .into_response();
     response.headers_mut().insert(

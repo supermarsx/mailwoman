@@ -1,3 +1,4 @@
+import {backgroundGradient, type BackgroundEffect} from '../../../backgroundEffect.ts';
 import {expect,it,vi} from 'vitest';
 import {fireEvent,screen,waitFor} from '@solidjs/testing-library';
 import {BrandingSettings} from './index.tsx';
@@ -76,4 +77,32 @@ it('marks default and custom images and shows a private draft next to the publis
  expect(pending).toHaveAccessibleDescription(/Current.*New \(unsaved\).*Private draft/);
  fireEvent.click(screen.getAllByRole('button',{name:'Restore default'})[0]!);
  expect(await screen.findByRole('button',{name:'Current Logo: Custom, with an unsaved replacement'})).toHaveAccessibleDescription(/New \(unsaved\).*No image.*Built-in default.*Private draft/);
+});
+
+it('previews gradient examples, customizes a draft and saves or removes the effect explicitly',async()=>{
+ const a=api();
+ renderInShell(()=><BrandingSettings api={a}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Soft lights'}));
+ expect(screen.getByText('CSS gradient').parentElement).toHaveTextContent('radial-gradient');
+ fireEvent.input(screen.getByLabelText(/Color 1/),{target:{value:'#aabbcc'}});
+ fireEvent.input(screen.getByRole('slider',{name:/Angle/}),{target:{value:'220'}});
+ fireEvent.input(screen.getByRole('slider',{name:/Opacity/}),{target:{value:'62'}});
+ fireEvent.click(screen.getByRole('checkbox',{name:'Animate slowly'}));
+ expect(screen.getByText('CSS gradient').parentElement).toHaveTextContent('#aabbcc');
+ expect(a.save).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Save branding'}));
+ await waitFor(()=>expect(a.save).toHaveBeenCalledWith(expect.objectContaining({images:expect.objectContaining({
+   loginBackgroundEffect:{style:'lights',colors:['#aabbcc','#8765ee','#10182f'],angle:220,opacity:62,animated:true},
+ })}),'"one"'));
+ await waitFor(()=>expect(anyDirty()).toBe(false));
+ fireEvent.click(screen.getByRole('button',{name:'No effect'}));
+ fireEvent.click(screen.getByRole('button',{name:'Save branding'}));
+ await waitFor(()=>expect(a.save).toHaveBeenLastCalledWith(value(),'"two"'));
+});
+it('does not generate CSS from malformed public configuration',()=>{
+ const effect:BackgroundEffect={style:'linear',colors:['#333333','#22ffee','#445566'],angle:128,opacity:100,animated:false};
+ expect(backgroundGradient(effect)).toContain('linear-gradient(128deg');
+ for(const bad of [{colors:['url(https://example.test/a)','#333333','#222222']},{angle:'0deg'},{style:'image'},{opacity:110},{animated:1}]) {
+   expect(backgroundGradient({...effect,...bad} as BackgroundEffect)).toBeUndefined();
+ }
 });
