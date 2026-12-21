@@ -50,7 +50,6 @@ import {
   eventsViewCounts,
   EVENTS_VIEW_ID,
   mailboxGet,
-  moveEmail,
   parseRecipients,
   responseFor,
   searchEmails,
@@ -1036,17 +1035,51 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   let matchingHeaders:{account:Id;values:Map<Id,Email>}|undefined;
   const matchingBatches=new Set<string>();
   // ── message-list helpers ─────────────────────────────────────────────────
+  // Key by the immutable list snapshot, so a replacement or account switch
+  // cannot reuse the previous list's rows. Single lookups need no index.
+  const indexes = new WeakMap<Email[], Map<Id, Email>>();
+  function listIndex(): Map<Id,Email> {
+    const rows = messages();
+    let index = indexes.get(rows);
+    if (!index) {
+      index = new Map();
+      for (const row of rows) index.set(row.id, row);
+      indexes.set(rows, index);
+    }
+    return index;
+  }
+
+  function patchMessages(patches: ReadonlyMap<Id, Partial<Email>>): void {
+    if (!patches.size) return;
+    batch(() => {
+      const known = matchingHeaders?.account === accountId() ? matchingHeaders.values : undefined;
+      const open = legacyOpenEmail();
+      for (const [id, patch] of patches) {
+        const header = known?.get(id);
+        if (header) known?.set(id, {...header, ...patch});
+        if (open?.id === id) setOpenEmail({...open, ...patch});
+        for (const view of readerViews) view.patch(id, patch);
+      }
+      setMessages(rows => {
+        let next: Email[] | undefined;
+        for (let i=0; i<rows.length; i++) {
+          const row = rows[i]!;
+          const patch = patches.get(row.id);
+          if (!patch) continue;
+          next ??= rows.slice();
+          next[i] = {...row, ...patch};
+        }
+        return next ?? rows;
+      });
+    });
+  }
   function patchMessage(id: Id, patch: Partial<Email>): void {
-    const known=matchingHeaders?.account===accountId()?matchingHeaders.values.get(id):undefined;if(known)matchingHeaders!.values.set(id,{...known,...patch});
-    setMessages((msgs) => msgs.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-    const open = legacyOpenEmail();
-    if (open !== null && open.id === id) setOpenEmail({ ...open, ...patch });
-    for(const view of readerViews) view.patch(id,patch);
+    patchMessages(new Map([[id,patch]]));
   }
 
   /** The message with `id` as the list (or, failing that, the reader) holds it. */
-  function findEmail(id: Id): Email | null {
-    const listed = messages().find((m) => m.id === id);
+  function findEmail(id: Id, index?: ReadonlyMap<Id, Email>): Email | null {
+    const listed = index ? index.get(id) : messages().find((m) => m.id === id);
     if (listed !== undefined) return listed;
     for(const view of readerViews) {const email=view.openEmail();if(email?.id===id) return email;}
     const open = openEmail();
@@ -1084,10 +1117,18 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   function restoreToList(taken: readonly Taken[]): void {
     if (taken.length === 0) return;
     setMessages((msgs) => {
-      const out = [...msgs];
-      for (const item of [...taken].sort((a, b) => a.index - b.index)) {
-        if (!out.some(email => email.id === item.email.id)) out.splice(Math.min(item.index, out.length), 0, item.email);
+      // The caller supplies distinct original positions in increasing order.
+      // Merge rather than scanning and splicing the array once per message.
+      const present = new Set(msgs.map(row => row.id));
+      const out: Email[] = [];
+      let cursor = 0;
+      for (const {email,index} of taken) {
+        if (present.has(email.id)) continue;
+        while (cursor < msgs.length && out.length < index) out.push(msgs[cursor++]!);
+        out.push(email);
+        present.add(email.id);
       }
+      while (cursor < msgs.length) out.push(msgs[cursor++]!);
       return out;
     });
   }
@@ -1236,7 +1277,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   function shiftUnread(emails: readonly Email[], seen: boolean): void {
     const delta = new Map<Id, number>();
     for (const e of emails) {
-      if ((e.keywords?.['$seen'] === true) === seen) continue;
+      // The caller already excluded unchanged rows, including on rollback.
       for (const [box, inBox] of Object.entries(e.mailboxIds ?? {})) {
         if (inBox) delta.set(box, (delta.get(box) ?? 0) + (seen ? -1 : 1));
       }
@@ -1262,7 +1303,44 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if (found === undefined) return new Set();
     if (found[0] === 'error') return new Set(ids);
     const notUpdated = (found[1] as Partial<EmailSetResponse>).notUpdated;
-    return new Set(notUpdated != null ? Object.keys(notUpdated).filter((id) => ids.includes(id)) : []);
+    if (!notUpdated) return new Set();
+    const requested = new Set(ids);
+    return new Set(Object.keys(notUpdated).filter(id => requested.has(id)));
+  }
+
+  // Large selections still have one optimistic transition and one undo.
+  // Only the last batch's Mailbox/get represents the resulting counts.
+  async function sendUpdates(account:Id, patches:Record<Id,Record<string,unknown>>):Promise<JmapResponse> {
+    const ids=Object.keys(patches);
+    const limit=5000; // mw-engine jmap_core::MAX_OBJECTS
+    if(ids.length<=limit) return jmapCall(updateEmails(account,patches));
+    const current=captureMailAuthority();
+    const refused: Record<Id,unknown>=Object.create(null);
+    let last:JmapResponse|undefined;
+    for(let start=0; start<ids.length; start+=limit){
+      if(!current())throw new UndoUnavailable();
+      const chunk=ids.slice(start,start+limit);
+      try {
+        last=await jmapCall(updateEmails(account,Object.fromEntries(chunk.map(id=>[id,patches[id]!]))));
+        const response=last.methodResponses.find(row=>row[2]==='set');
+        if(!response) throw new Error(t('mail-toast-update-failed'));
+        if(response[0]==='error'){
+          for(const id of ids.slice(start))refused[id]=response[1];
+          break;
+        }
+        const failures=(response[1] as Partial<EmailSetResponse>).notUpdated;
+        if(failures) for(const id of chunk) if(Object.hasOwn(failures,id))refused[id]=failures[id];
+      } catch(error) {
+        if(!start||!current())throw error;
+        // Already accepted batches stay committed. Reconcile counts after a
+        // transport failure rather than publishing an earlier count snapshot.
+        for(const id of ids.slice(start))refused[id]={type:'serverFail'};
+        last=undefined;
+        break;
+      }
+    }
+    const counts=last?.methodResponses.filter(row=>row[2]===COUNTS_CALL_ID)??[];
+    return {sessionState:last?.sessionState??'',methodResponses:[['Email/set',{accountId:account,notUpdated:refused},'set'],...counts]};
   }
 
   /** Why the server refused a set: the first `notUpdated` type (and description), or the method error's type. Empty when it said nothing. */
@@ -1347,14 +1425,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function writeKeyword(
     keyword: string,
     changes: ReadonlyMap<Id, boolean>,
-    opts: { quiet?: boolean } = {},
+    opts: { quiet?: boolean; accepted?: Set<Id> } = {},
   ): Promise<number> {
     const acct = accountId();
     const current = captureMailAuthority();
     if (acct === null || !current()) return 0;
     const touched: { before: Email; on: boolean }[] = [];
+    const index = changes.size > 1 ? listIndex() : undefined;
     for (const [id, on] of changes) {
-      const before = findEmail(id);
+      const before = findEmail(id,index);
       if (before === null || (before.keywords?.[keyword] === true) === on) continue;
       touched.push({ before, on });
     }
@@ -1366,23 +1445,32 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       else delete keywords[keyword];
       return keywords;
     };
-    for (const { before, on } of touched) {
-      if (keyword === '$seen') shiftUnread([before], on);
-      patchMessage(before.id, { keywords: withKeyword(before, on) });
-    }
-    /** Undo the local change for `items` (refused or failed). */
-    const putBack = (items: readonly { before: Email; on: boolean }[]): void => {
-      for (const { before, on } of items) {
-        patchMessage(before.id, { keywords: before.keywords ?? {} });
-        if (keyword === '$seen') shiftUnread([{ ...before, keywords: withKeyword(before, on) }], !on);
+    function apply(items: readonly {before:Email; on:boolean}[], rollback:boolean): void {
+      const patches = new Map<Id,Partial<Email>>();
+      const read:Email[] = [], unread:Email[] = [];
+      const live = rollback && items.length > 1 ? listIndex() : undefined;
+      for (const {before,on} of items) {
+        const next = rollback ? !on : on;
+        // A later operation may have changed another keyword while we waited.
+        const row = rollback ? findEmail(before.id,live) ?? before : before;
+        patches.set(before.id,{keywords:withKeyword(row,next)});
+        if (keyword === '$seen') (next ? read : unread).push(before);
       }
-    };
+      batch(() => {
+        if (read.length) shiftUnread(read,true);
+        if (unread.length) shiftUnread(unread,false);
+        patchMessages(patches);
+      });
+    }
+    apply(touched,false);
+    const putBack = (items: typeof touched) => apply(items,true);
 
     if (isOffline() && ctx.enqueueOffline) {
       for (const { before, on } of touched) {
         if (!current()) return 0;
         await ctx.enqueueOffline('flag', { accountId: acct, emailId: before.id, keyword, value: on, previousValue:before.keywords?.[keyword]===true });
       }
+      if (opts.accepted && current()) for (const {before} of touched) opts.accepted.add(before.id);
       return current() ? touched.length : 0;
     }
 
@@ -1392,7 +1480,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const finishCounts = beginCountWrite();
     let res: JmapResponse;
     try {
-      res = await jmapCall(updateEmails(acct, patches));
+      res = await sendUpdates(acct, patches);
     } catch {
       if(!current())return 0;
       putBack(touched);
@@ -1410,14 +1498,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await finishCounts(res);
     if (!current()) return 0;
     ctx.broadcastChange?.();
+    if (opts.accepted) for (const id of ids) if (!refused.has(id)) opts.accepted.add(id);
     return touched.length - refused.size;
   }
 
   /** Each id's current state of `keyword`, for an undo to restore. */
   function keywordSnapshot(ids: readonly Id[], keyword: string): Map<Id, boolean> {
     const out = new Map<Id, boolean>();
+    const index = ids.length > 1 ? listIndex() : undefined;
     for (const id of ids) {
-      const email = findEmail(id);
+      const email = findEmail(id,index);
       if (email !== null) out.set(id, email.keywords?.[keyword] === true);
     }
     return out;
@@ -1432,14 +1522,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   ): Promise<void> {
     const current = captureMailAuthority();
     const prior = keywordSnapshot(ids, keyword);
-    const written = await writeKeyword(keyword, new Map(ids.map((id) => [id, on])));
+    const accepted = new Set<Id>();
+    const written = await writeKeyword(keyword, new Map(ids.map((id) => [id, on])), {accepted});
     if (written === 0 || !current()) return;
+    for (const id of prior.keys()) if (!accepted.has(id)) prior.delete(id);
     showUndo(label(written), async () => {
       if(!current())return;
       await writeKeywordById(keyword, prior);
     }, 10_000, t('mail-undo-action'), false, {}, async () => {
       if(!current())throw new UndoUnavailable();
-      await writeKeywordById(keyword, new Map(ids.map((id) => [id, on])));
+      await writeKeywordById(keyword, new Map([...accepted].map((id) => [id, on])));
     });
   }
 
@@ -1448,7 +1540,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const acct = accountId();
     if (acct === null) throw new UndoUnavailable();
     const loaded = new Map<Id, boolean>(), absent = new Map<Id, boolean>();
-    for (const [id, on] of changes) (findEmail(id) !== null ? loaded : absent).set(id, on);
+    const index = changes.size > 1 ? listIndex() : undefined;
+    for (const [id, on] of changes) (findEmail(id,index) !== null ? loaded : absent).set(id, on);
     if (loaded.size > 0) await writeKeyword(keyword, loaded);
     if (absent.size === 0) return;
     if (isOffline() && ctx.enqueueOffline) {
@@ -1459,7 +1552,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     for (const [id, on] of absent) patches[id] = { [`keywords/${keyword}`]: on ? true : null };
     const finishCounts = beginCountWrite();
     let res: JmapResponse;
-    try { res = await jmapCall(updateEmails(acct, patches)); } catch (error) { await finishCounts(); throw error; }
+    try { res = await sendUpdates(acct, patches); } catch (error) { await finishCounts(); throw error; }
     const refused = refusedUpdates(res, Object.keys(patches));
     await finishCounts(res);
     if (refused.size === absent.size && loaded.size === 0) throw new UndoUnavailable(t('undo-reason-gone'));
@@ -1478,7 +1571,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   async function flagMessage(ids: Id | readonly Id[], flagged: boolean): Promise<void> {
-    const list=asIds(ids),snapshots=list.map(id=>({id,email:findEmail(id)}));
+    const list=asIds(ids),index=list.length>1?listIndex():undefined;
+    const snapshots=flagged?list.map(id=>({id,email:findEmail(id,index)})):[];
     if(flagged&&snapshots.some(item=>item.email?.keywords?.['mw-followup-completed'])){
       const before=snapshots.filter((item):item is {id:Id;email:Email}=>item.email!=null);
       const authority=captureMailAuthority(),written:typeof before=[];let failed=0;
@@ -1489,7 +1583,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       showUndo(t('mail-toast-flagged',{count:written.length}),async()=>{for(const item of written){if(!authority())return;await writeFollowUp(item.id,item.email.followUpAt??null,item.email.keywords?.['mw-followup-completed']===true,item.email.keywords?.['$flagged']===true);}},10_000,t('mail-undo-action'),false,{},async()=>{for(const item of written){if(!authority())return;await writeFollowUp(item.id,item.email.followUpAt??null,false,true);}});
       return;
     }
-    await markWithUndo(asIds(ids), '$flagged', flagged, (count) =>
+    await markWithUndo(list, '$flagged', flagged, (count) =>
       flagged ? t('mail-toast-flagged', { count }) : t('mail-toast-unflagged', { count }),
     );
   }
@@ -1676,7 +1770,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const origin=sourceKey(source);
     if (acct === null || !current()) return;
     const folder=isolate(mailboxes().find(box=>box.id===targetMailboxId)?.name??t('mail-folder-fallback'));
-    const listed=new Map(messages().map(email=>[email.id,email]));
+    const listed=listIndex();
     const knownById=new Map(knownEmails.map(email=>[email.id,email]));
     const requested=[...new Set(ids)];
     const toMove=requested.filter(id=>{
@@ -1684,7 +1778,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // The reader can show the optimistic destination while a prior move
       // is still in flight. Only settled membership is a same-folder move.
       if(relocations.get(id)?.throughGeneration===null)return true;
-      const email=listed.get(id)??knownById.get(id)??findEmail(id);
+      const email=listed.get(id)??knownById.get(id)??findEmail(id,listed);
       return email?.mailboxIds?.[targetMailboxId]!==true;
     });
     const alreadyThere=requested.length-toMove.length;
@@ -1697,12 +1791,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     // while the list reloads) is still moved: it joins the move as an off-list
     // item (index -1) that undo gives back to the server but not to the list.
     let taken = takeFromList(toMove,keepOpen,role==='trash');
-    const offList = toMove.filter((id) => !taken.some((item) => item.email.id === id));
+    const offList = toMove.filter((id) => !listed.has(id));
     if (offList.length > 0) {
       const open = openEmail();
       for (const id of offList) {
-        const known = open !== null && open.id === id ? open : knownEmails.find(email=>email.id===id)??(keepOpen?findEmail(id):null);
-        if (known !== null) taken = [...taken, { email: known, index: -1 }];
+        const known = open !== null && open.id === id ? open : knownById.get(id)??(keepOpen?findEmail(id,listed):null);
+        if (known !== null) taken.push({ email: known, index: -1 });
         if (!keepOpen && known !== null && open !== null && open.id === id) closeMessage();
       }
     }
@@ -1778,7 +1872,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const finishCounts = beginCountWrite();
       let res: JmapResponse;
       try {
-        res = await jmapCall(updateEmails(acct, patches));
+        res = await sendUpdates(acct, patches);
       } catch (error) {
         if (!current()) return;
         const reason = reportMoveFailure(error, 'move', targetMailboxId);
@@ -1812,7 +1906,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const moved = taken;
     if(!offline&&moved.length&&!undoReplaying())messageMotion({kind:'arrived',accountId:acct,folderId:targetMailboxId,trash:role==='trash'});
     if (classification) {
-      for (const { email } of moved) patchMessage(email.id, { mailboxIds: destination, keywords: movedKeywords(email) });
+      patchMessages(new Map(moved.map(({email}) => [email.id, {mailboxIds:destination,keywords:movedKeywords(email)}])));
       if (source?.kind==='mailbox' && source.mailboxId===targetMailboxId) {
         restore(moved.map(item=>({...item,email:{...item.email,mailboxIds:destination,keywords:movedKeywords(item.email)}})));
       }
@@ -1844,10 +1938,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         } else {
           const patches: Record<Id, Record<string, unknown>> = {};
           for (const { email } of reverse) patches[email.id] = { mailboxIds: email.mailboxIds,...(markMovedRead?{'keywords/$seen':email.keywords?.['$seen']===true?true:null}:{}),...spamKeywordPatch(classification?spamClassification(email.keywords):undefined) };
-          for (const { email } of reverse) for (const view of readerViews) view.patch(email.id, { mailboxIds: email.mailboxIds,...(markMovedRead?{keywords:email.keywords}:{}) });
           const finishCounts = beginCountWrite();
           let response: JmapResponse;
-          try { response = await jmapCall(updateEmails(acct, patches)); }
+          try { response = await sendUpdates(acct, patches); }
           catch { await finishCounts(); throw new Error(t('mail-toast-move-failed')); }
           if (!current()) return;
           const refused = refusedUpdates(response, Object.keys(patches));
@@ -1860,9 +1953,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           ctx.broadcastChange?.();
         }
       }
+      if (!current()) return;
+      for (const { email } of [...back, ...reverse]) for (const view of readerViews) view.patch(email.id, { mailboxIds: email.mailboxIds,...(markMovedRead?{keywords:email.keywords}:{}) });
       clearProjection([...back,...reverse]);
       if (classification) {
-        for (const { email } of [...back,...reverse]) patchMessage(email.id, { mailboxIds: email.mailboxIds, keywords: email.keywords??{} });
+        patchMessages(new Map([...back,...reverse].map(({email}) => [email.id, {mailboxIds:email.mailboxIds,keywords:email.keywords??{}}])));
         if (selectedMailboxId()===targetMailboxId) {
           takeFromList([...back,...reverse].filter(({email})=>!email.mailboxIds[targetMailboxId]).map(({email})=>email.id),true);
         }
@@ -1894,23 +1989,27 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
   /** Repeat a move for the undo history's Redo: straight to the server (the messages may be in another folder's list now), leaving the rows of the current list. */
   async function moveIdsAgain(ids: readonly Id[], targetMailboxId: Id,markMovedRead=false,classification?:SpamClassification): Promise<void> {
+    const current = captureMailAuthority();
     const acct = accountId();
     if (acct === null) throw new UndoUnavailable();
     if (isOffline() && ctx.enqueueOffline) {
       for (const id of ids) {
-        const email = findEmail(id);
+        if (!current()) throw new UndoUnavailable();
+        const email = findEmail(id, listIndex());
         await ctx.enqueueOffline('move', { accountId: acct, emailId: id, previousMailboxIds:email?.mailboxIds,mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{seen:true}:{}),...(classification?{classification,previousClassification:spamClassification(email?.keywords)}:{}) });
       }
+      if (!current()) throw new UndoUnavailable();
       takeFromList(ids);
       return;
     }
     const patches: Record<Id, Record<string, unknown>> = {};
-    for (const id of ids) patches[id] = { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{'keywords/$seen':true}:{}),...(classification?spamKeywordPatch(classification,spamClassification(findEmail(id)?.keywords)):{}) };
+    for (const id of ids) patches[id] = { mailboxIds: { [targetMailboxId]: true },...(markMovedRead?{'keywords/$seen':true}:{}),...(classification?spamKeywordPatch(classification,spamClassification(findEmail(id, listIndex())?.keywords)):{}) };
     const finishCounts = beginCountWrite();
     let res: JmapResponse;
-    try { res = await jmapCall(updateEmails(acct, patches)); } catch (error) { await finishCounts(); throw error; }
+    try { res = await sendUpdates(acct, patches); } catch (error) { await finishCounts(); throw error; }
     const refused = refusedUpdates(res, ids);
     await finishCounts(res);
+    if (!current()) throw new UndoUnavailable();
     if (refused.size === ids.length) throw new UndoUnavailable(t('undo-reason-moved'));
     if (!classification || selectedMailboxId()!==targetMailboxId) takeFromList(ids.filter((id) => !refused.has(id)));
     if (classification) for (const id of ids) {
@@ -1935,8 +2034,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const planning=toast.info(t('mail-smart-archive-planning'),{busy:true,persistent:true,duration:Infinity});
     const stopObserving=observePreferenceAccount(()=>{if(!current())toast.dismiss(planning);});
     try{
-      const known=targets.map(findEmail).filter((email):email is Email=>email!==null);
-      const missing=targets.filter(id=>!known.some(email=>email.id===id));
+      const known=targets.map(id=>findEmail(id,listIndex())).filter((email):email is Email=>email!==null);
+      const knownIds=new Set(known.map(email=>email.id));
+      const missing=targets.filter(id=>!knownIds.has(id));
       if(missing.length){
         const result=responseFor<EmailGetResponse>(await jmapCall({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:account,ids:missing,properties:['id','from','subject','preview','threadId','receivedAt','mailboxIds','keywords'],fetchHTMLBodyValues:false,fetchTextBodyValues:false,mailwomanBodyUse:false},'smart-input']]}),'smart-input');
         if(!current()||result.accountId!==account)return;
@@ -2035,9 +2135,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     let moving=asIds(ids);
     if(account&&!options?.moveOnly){
       const known=new Map(knownEmails?.map(email=>[email.id,email]));
-      const listed=new Map(messages().map(email=>[email.id,email]));
+      const listed=listIndex();
       const permanent=moving.filter(id=>relocations.get(id)?.throughGeneration!==null&&
-        (listed.get(id)??findEmail(id)??known.get(id))?.mailboxIds?.[target]===true);
+        (findEmail(id,listed)??known.get(id))?.mailboxIds?.[target]===true);
       if(permanent.length){
         const current=captureMailAuthority(),ask=askTrashDelete;
         const policy=permanentDeletePolicy();
@@ -2078,7 +2178,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       showToast('error', t('mail-toast-no-spam-recovery-inbox'));
       return;
     }
-    const messages = asIds(ids).map(findEmail).filter((email): email is Email => email!==null && isSpamMessage(email, boxes));
+    const messages = asIds(ids).map(id=>findEmail(id,listIndex())).filter((email): email is Email => email!==null && isSpamMessage(email, boxes));
     await relocateWithUndo(messages.map(email=>email.id), inbox.id, count =>
       count === 1 ? t('mail-toast-marked-not-spam') : t('mail-toast-marked-not-spam-count', { count }),
     false, undefined, messages, true, NOT_SPAM);
@@ -2093,7 +2193,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       return count === 1 ? t('mail-toast-moved-to', { folder }) : t('mail-toast-moved-to-count', { folder, count });
     },true,moved=>{
       event.ids=moved;
-      for(const id of moved)patchMessage(id,{mailboxIds:{[mailboxId]:true}});
+      patchMessages(new Map(moved.map(id=>[id,{mailboxIds:{[mailboxId]:true}}])));
       if(event.mode!=='keep'&&legacyId&&moved.includes(legacyId)&&activeReader()===null&&legacyOpenEmail()?.id===legacyId){
         const sameFolder=event.mailboxId===selectedMailboxId()&&event.sort===(folderViewValue('sort',selectedMailboxId()??undefined));
         const next=sameFolder?moveNeighbour(legacyId,event,new Set(listMessages().map(email=>email.id))):undefined;
@@ -2139,16 +2239,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       showToast('info', t('mail-toast-sweep-nothing'));
       return;
     }
-    // Snapshot for undo, then move each victim to Trash.
-    const taken = victims
-      .map((v) => {
-        const idx = messages().findIndex((m) => m.id === v.id);
-        return idx < 0 ? null : { email: v, index: idx };
-      })
-      .filter((t): t is { email: Email; index: number } => t !== null);
-    const remaining = messages().filter((m) => !victims.some((v) => v.id === m.id));
-    setMessages(remaining);
-    for (const v of victims) await jmapCall(moveEmail(acct, v.id, { [trash]: true }));
+    // Use the ordinary move path for count reconciliation, partial failures
+    // and Undo. Keep each request within the engine's maxObjectsInSet.
+    const current = captureMailAuthority();
+    const ids = victims.filter(message=>!message.mailboxIds[trash]).map(message => message.id);
+    let moved = 0;
+    if (ids.length) {
+      await relocateWithUndo(ids,trash,count=>t('mail-toast-swept',{count}),true,accepted=>{ moved=accepted.length; });
+    }
+    if (!current() || (ids.length && !moved)) return;
     if (strategy === 'block') {
       const target = fromEmail.trim().toLowerCase();
       if (!blocked().includes(target)) {
@@ -2161,18 +2260,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         }
       }
     }
-    showUndo(t('mail-toast-swept', { count: victims.length }), async () => {
-      for (const t of taken) {
-        await jmapCall(moveEmail(acct, t.email.id, t.email.mailboxIds));
-      }
-      // Restore original ordering.
-      const restored = [...messages()];
-      for (const t of [...taken].sort((a, b) => a.index - b.index)) {
-        const at = Math.min(t.index, restored.length);
-        restored.splice(at, 0, t.email);
-      }
-      setMessages(restored);
-    });
+
   }
 
   // ── focused inbox (t94) ───────────────────────────────────────────────────

@@ -5,7 +5,7 @@ import { clearSanitizeCache } from '../../sanitize/index.ts';
 import {resolveSender} from '../../api/senderResolution.ts';
 import { suspendAccountPreferences } from '../../api/accountPreferenceLifecycle.ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createRoot } from 'solid-js';
+import { createRoot, createComputed } from 'solid-js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createMailSlice, extractHtmlBody, type MailSlice } from './mail.ts';
@@ -233,6 +233,43 @@ describe('mail slice — list + pins', () => {
     });
   });
 
+  it('publishes one list snapshot per bulk keyword change and one for refused rows',async()=>{
+    const seed=Array.from({length:200},(_,i)=>email('id'+i));
+    await withInbox(seed,async(mail,{jmap})=>{
+      const untouched=mail.messages()[199];
+      const updates:number[]=[];
+      const stop = createRoot(dispose => {
+        createComputed(()=>{updates.push(mail.messages().filter(row=>row.keywords?.['$seen']).length);});
+        return dispose;
+      });
+      jmap.mockResolvedValueOnce({methodResponses:[['Email/set',{notUpdated:{id1:{type:'forbidden'},id5:{type:'notFound'}}},'set']],sessionState:'s'});
+      try {
+        await mail.markRead(seed.slice(0,100).map(row=>row.id),true);
+      } finally {
+        stop();
+      }
+      expect(updates).toEqual([0,100,98]);
+      expect(mail.messages()[199]).toBe(untouched);
+      expect(mail.messages()[1]?.keywords?.['$seen']).toBeUndefined();
+      expect(mail.messages()[2]?.keywords?.['$seen']).toBe(true);
+    });
+  });
+  it('rolls back only the failed keyword when another write succeeded meanwhile',async()=>{
+    await withInbox([email('a'),email('b')],async(mail,{jmap})=>{
+      let release!:(r:JmapResponse)=>void;
+      jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(resolve=>{release=resolve;}));
+      const pending=mail.markRead(['a','b'],true);
+      await mail.flagMessage('a',true);
+      release({methodResponses:[['Email/set',{notUpdated:{a:{type:'forbidden'}}},'set']],sessionState:'s'});
+      await pending;
+      expect(mail.messages()[0]?.keywords).toEqual({$flagged:true});
+      expect(mail.messages()[1]?.keywords).toEqual({$seen:true});
+      jmap.mockClear();
+      await mail.undoNow();
+      const write=(jmap.mock.calls[0]?.[0] as JmapRequest).methodCalls.find(call=>call[0]==='Email/set');
+      expect(Object.keys(write![1]['update'] as object)).toEqual(['b']);
+    });
+  });
   it('loads the inbox on login', async () => {
     await withInbox([email('a'), email('b')], async (mail) => {
       expect(mail.messages().map((m) => m.id)).toEqual(['a', 'b']);
@@ -320,15 +357,34 @@ describe('mail slice — sweep', () => {
   });
 
   it('executes a sweep, removing the victims, and undo restores them', async () => {
-    await withInbox(bulk, async (mail) => {
+    await withInbox(bulk, async (mail,{jmap}) => {
+      const writes=()=>jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls.filter(call=>call[0]==='Email/set'));
       await mail.executeSweep('news@shop.example', 'all');
+      expect(writes()).toHaveLength(1);
+      expect(Object.keys(writes()[0]![1]['update'] as object)).toEqual(['m1','m2','m3']);
       expect(mail.messages().map((m) => m.id)).toEqual(['keep']);
       expect(mail.pendingUndo()?.label).toContain('Swept 3');
       await mail.undoNow();
+      expect(writes()).toHaveLength(2);
       expect(mail.messages().map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'keep']);
     });
   });
 
+  it('uses one undo across bounded sweep requests and preserves rows rejected by the server',async()=>{
+    const seed=Array.from({length:5002},(_,i)=>email('msg'+i,{from:[{name:null,email:'news@shop.example'}]}));
+    await withInbox(seed,async(mail,{jmap})=>{
+      jmap.mockClear();
+      const writes=()=>jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls.filter(call=>call[0]==='Email/set')
+        .map(call=>Object.keys(call[1]['update'] as object).length));
+      jmap.mockResolvedValueOnce({methodResponses:[['Email/set',{notUpdated:{msg2:{type:'forbidden'}}},'set']],sessionState:'s'});
+      await mail.executeSweep('news@shop.example','all');
+      expect(writes()).toEqual([5000,2]);
+      expect(mail.messages().map(row=>row.id)).toEqual(['msg2']);
+      await mail.undoNow();
+      expect(writes()).toEqual([5000,2,5000,1]);
+      expect(mail.messages().map(row=>row.id)).toEqual(seed.map(row=>row.id));
+    });
+  });
   it('block strategy records the sender in the blocklist', async () => {
     await withInbox(bulk, async (mail) => {
       await mail.executeSweep('news@shop.example', 'block');
