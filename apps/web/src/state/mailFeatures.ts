@@ -20,6 +20,7 @@ export const MAIL_FEATURE_DEFAULTS = {
   showGoToTop: false,
   // Opt-in: an icon-only Create folder button next to Compose in the sidebar.
   showCreateFolderButton: false,
+  showRibbonCompose: false,
 } as const;
 
 export type MailFeature = keyof typeof MAIL_FEATURE_DEFAULTS;

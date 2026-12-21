@@ -1,3 +1,4 @@
+import { mailFeature } from '../state/mailFeatures.ts';
 import type {RibbonReaderActions,RibbonPreview} from './CommandRibbonContext.tsx';
 import {RibbonSlot,type RibbonSlotTarget} from './compose/ribbonParts.tsx';
 import {READER_ACTIONS,readerActionPlacement} from './readerActionPlacement.ts';
@@ -109,14 +110,16 @@ export function Ribbon(props: RibbonProps): JSX.Element {
       <div id="ribbon-panel" role="tabpanel" aria-labelledby={`ribbon-tab-${active()}`} class={css.body}>
         <Show when={active() === 'home'}>
           <RibbonPanel label={t('mail-ribbon-tab-home')}>
-            <RibbonGroup label={t('mail-ribbon-group-new')} priority={30} icon="mail" testId="ribbon-group-new">
-              <RibbonItem size="large">
-                <button type="button" class={large} onClick={() => props.onCompose()}>
-                  <Icon name="mail" />
-                  <span class={css.label}>{t('mail-ribbon-compose')}</span>
-                </button>
-              </RibbonItem>
-            </RibbonGroup>
+            <Show when={mailFeature('showRibbonCompose')}>
+              <RibbonGroup label={t('mail-ribbon-group-new')} priority={30} icon="mail" testId="ribbon-group-new">
+                <RibbonItem size="large">
+                  <button type="button" class={large} onClick={() => props.onCompose()}>
+                    <Icon name="mail" />
+                    <span class={css.label}>{t('mail-ribbon-compose')}</span>
+                  </button>
+                </RibbonItem>
+              </RibbonGroup>
+            </Show>
             <Show when={props.email||props.readerActions}><For each={groups}>{group=><Show when={rows(group.ids).length}><RibbonGroup label={t(group.label)} icon={group.icon} priority={20} testId={`ribbon-message-${group.icon}`}><Index each={rows(group.ids)}>{row=><RibbonItem><RibbonCommand action={row()} scope={scope()}/></RibbonItem>}</Index></RibbonGroup></Show>}</For>
               <Show when={props.readerActions}><RibbonGroup label={t('mail-reader-actions')} icon="preferences" priority={15}><Index each={props.readerActions!.toolbar.filter(action=>!groups.some(group=>group.ids.includes(action.id)))}>{action=><RibbonItem><RibbonCommand action={action()} scope={scope()}/></RibbonItem>}</Index></RibbonGroup></Show>
               <RibbonGroup label={t('mail-more-actions')} icon="more" priority={5} testId="ribbon-message-more"><RibbonItem><button type="button" class={btn} aria-label={t('mail-more-actions')} aria-haspopup="menu" aria-expanded={props.readerActions?readerMore.isOpen():commands.isOpen()} onClick={event=>(props.readerActions?readerMore:commands).toggleBelow(event.currentTarget)}><Icon name="more"/><span class={css.label}>{t('mail-more-actions')}</span></button></RibbonItem></RibbonGroup>

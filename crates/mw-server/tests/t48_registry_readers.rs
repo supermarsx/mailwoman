@@ -101,6 +101,7 @@ const BUILT: &[Built] = &[
             "mail.closeOnDelete",
             "mail.showGoToTop",
             "mail.showCreateFolderButton",
+            "mail.showRibbonCompose",
         ]),
         evidence: "`mail.${feature}`",
     },

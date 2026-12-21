@@ -130,6 +130,7 @@ Below the switches, each action (Compose, Archive, Reply, Reply all, Forward, Ne
 | **Close a message when it is deleted** | Closes the open message, tab or window when that message is deleted or moved to Trash. | On | [`mail.closeOnDelete`](/admin/settings#mail.closeOnDelete) |
 | **Show a Go to top button in the message list** | Adds a button that scrolls the list back to the first message. | Off | [`mail.showGoToTop`](/admin/settings#mail.showGoToTop) |
 | **Show a Create folder button next to Compose** | Adds an icon-only button in the sidebar that creates a folder. | Off | [`mail.showCreateFolderButton`](/admin/settings#mail.showCreateFolderButton) |
+| **Show Compose on the ribbon** | Shows Compose on the Home tab in ribbon layout. | Off | [`mail.showRibbonCompose`](/admin/settings#mail.showRibbonCompose) |
 | **Enable undo and redo history** | Shows Undo and Redo buttons in the mailbox toolbar and answers Ctrl+Z and Ctrl+Shift+Z outside text fields. The history lasts until you sign out or switch account. | On | [`ui.undoHistorySize`](/admin/settings#ui.undoHistorySize) |
 | **Actions remembered** | How many recent mail actions Undo and Redo remember, 0 to 200; 0 turns them off. The administrator can set a ceiling. | 50 | [`ui.undoHistorySize`](/admin/settings#ui.undoHistorySize) |
 

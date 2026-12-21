@@ -392,6 +392,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.rowactionsmode"></a>`mail.rowActionsMode` | mail | global+domain+user | "open" | plain |  | yes | How the quick actions on message list rows are shown |
 | <a id="mail.showgototop"></a>`mail.showGoToTop` | mail | global+domain+user | false | plain |  | yes | Show a Go to top button in the message list |
 | <a id="mail.showcreatefolderbutton"></a>`mail.showCreateFolderButton` | mail | global+domain+user | false | plain |  | yes | Show a Create folder button next to Compose |
+| <a id="mail.showribboncompose"></a>`mail.showRibbonCompose` | mail | global+domain+user | false | plain |  | yes | Show Compose on the ribbon |
 | <a id="mail.cache.refreshonopen"></a>`mail.cache.refreshOnOpen` | mail | global+domain+user | true | plain |  | yes | Refresh cached mail in the background on opening |
 | <a id="mail.cache.enabled"></a>`mail.cache.enabled` | mail | global+domain+user | true | plain |  | yes | Browser session mail cache: enabled |
 | <a id="mail.cache.mailboxes"></a>`mail.cache.mailboxes` | mail | global+domain+user | true | plain |  | yes | Browser session mail cache: mailboxes |

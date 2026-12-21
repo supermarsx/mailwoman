@@ -548,6 +548,8 @@ settings-mail-feature-showGoToTop = Show a Go to top button in the message list
 settings-mail-feature-showGoToTop-help = Adds a button that scrolls the message list back to the first message. Off by default.
 settings-mail-feature-showCreateFolderButton = Show a Create folder button next to Compose
 settings-mail-feature-showCreateFolderButton-help = Adds an icon-only button in the sidebar that creates a folder. Off by default.
+settings-mail-feature-showRibbonCompose = Show Compose on the ribbon
+settings-mail-feature-showRibbonCompose-help = Adds a Compose button to the Home tab in ribbon layout.
 
 settings-draft-save = Account drafts
 settings-draft-save-help = Save to your account’s Drafts folder for access on another device. Saving is quiet; only failures show a notification. Unsupported accounts and protected decrypted content are never silently uploaded.

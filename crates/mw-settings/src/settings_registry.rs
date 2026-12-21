@@ -936,6 +936,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "Show a Create folder button next to Compose"
     ),
     def!(
+        "mail.showRibbonCompose",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Show Compose on the ribbon"
+    ),
+    def!(
         "mail.cache.refreshOnOpen",
         Kind::Bool,
         "true",

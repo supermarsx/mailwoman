@@ -9,6 +9,20 @@ async function load(locked:boolean):Promise<void>{
 }
 afterEach(()=>clearSettings());
 
+it('allows users to show Compose on the ribbon unless an administrator locks it',async()=>{
+ const loadCompose=(locked:boolean)=>loadSettings({refresh:true,fetcher:async()=>json({
+  settings:{'mail.showRibbonCompose':{value:locked,source:locked?'global':'default',locked}},
+ })});
+ await loadCompose(false);
+ render(()=><MailFeaturePreferences/>);
+ const checkbox=await screen.findByLabelText('Show Compose on the ribbon');
+ expect(checkbox).not.toBeChecked();
+ expect(checkbox).toBeEnabled();
+ await loadCompose(true);
+ expect(checkbox).toBeChecked();
+ expect(checkbox).toBeDisabled();
+});
+
 describe('row actions mode setting',()=>{
  it('offers the four modes and is editable by the user when not locked',async()=>{
   await load(false);

@@ -3752,6 +3752,9 @@ The remote-image menu keeps its per-sender and per-domain grants available after
 `mail.send.maxQueued` defaults 200 and accepts 1 to 5000. The number of messages one mailbox may have waiting (undo window or scheduled); a further send is refused with `overQuota` and is never dropped. Global/domain policy.
 <a id="mail.showGoToTop"></a>
 `mail.showGoToTop` defaults false. When true, the message list shows a Go to top button that scrolls the list back to its first message without reloading it; scrolling is instant when the user prefers reduced motion. When false the button is not shown. Global/domain/user policy; enforced in the web client only.
+<a id="mail.showRibbonCompose"></a>
+`mail.showRibbonCompose` defaults to false. Enable it to show Compose on the ribbon’s Home tab. Administrators can set or lock the value globally or by domain. Users can change an unlocked value under Mail features. The Compose shortcut and other layouts are unaffected.
+
 <a id="mail.showCreateFolderButton"></a>
 `mail.showCreateFolderButton` defaults false. When true, the sidebar shows an icon-only Create folder button next to Compose; it opens the same dialog as the Create folder menu item, with the parent set to the top level. When false the button is not shown (the folder context menu still offers New subfolder). Global/domain/user policy; enforced in the web client only.
 <a id="mail.afterDelete"></a>
@@ -4669,6 +4672,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.rowactionsmode"></a>[`mail.rowActionsMode`](#mail.rowActionsMode) | one of `open`, `hover`, `click`, `off` | `"open"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.showgototop"></a>[`mail.showGoToTop`](#mail.showGoToTop) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.showcreatefolderbutton"></a>[`mail.showCreateFolderButton`](#mail.showCreateFolderButton) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.showribboncompose"></a>[`mail.showRibbonCompose`](#mail.showRibbonCompose) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.refreshonopen"></a>[`mail.cache.refreshOnOpen`](#mail.cache.refreshOnOpen) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | [`mail.cache.enabled`](#mail.cache.enabled) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | [`mail.cache.mailboxes`](#mail.cache.mailboxes) | on or off | `true` | server, domain, user |  | Applied by the web app only. |

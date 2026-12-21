@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { screen, fireEvent } from '@solidjs/testing-library';
+import { clearSettings, loadSettings } from '../api/settings.ts';
 import { Ribbon } from './Ribbon.tsx';
 import { renderWithApp } from './appHarness.tsx';
 import { assertRibbonGeometry, type BarMode, type BarModeHandle } from './bars/index.ts';
@@ -9,6 +10,26 @@ import { assertRibbonGeometry, type BarMode, type BarModeHandle } from './bars/i
 // roving tabindex over Home / View / Folder, each controlling the panel.
 describe('Ribbon', () => {
   beforeEach(() => localStorage.clear());
+
+  afterEach(clearSettings);
+
+  async function setCompose(value: boolean, locked = false) {
+    await loadSettings({ refresh: true, fetcher: async () => Response.json({
+      settings: { 'mail.showRibbonCompose': { value, locked, source: locked ? 'global' : 'user' } },
+    }) });
+  }
+
+  it('hides the New group by default and follows user and administrator settings live', async () => {
+    const compose = vi.fn();
+    renderWithApp(() => <Ribbon onCompose={compose} onOpenSettings={() => undefined} />);
+    expect(screen.queryByTestId('ribbon-group-new')).toBeNull();
+    await setCompose(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Compose' }));
+    expect(compose).toHaveBeenCalledOnce();
+    await setCompose(false, true);
+    expect(screen.queryByRole('button', { name: 'Compose' })).toBeNull();
+    expect(screen.queryByTestId('ribbon-group-new')).toBeNull();
+  });
 
   it('exposes a tablist with the four ribbon tabs', () => {
     renderWithApp(() => <Ribbon onCompose={() => undefined} onOpenSettings={() => undefined} />);
@@ -75,6 +96,7 @@ describe('Ribbon', () => {
   });
 
   it('every group of every tab is a 3-row RibbonGroup that passes assertRibbonGeometry', async () => {
+    await setCompose(true, true);
     vi.stubGlobal('ResizeObserver', undefined);
     renderWithApp(() => <Ribbon onCompose={() => undefined} onOpenSettings={() => undefined} bar={fakeBar('pinned')} />);
     const tablist = screen.getByRole('tablist', { name: 'Ribbon' });

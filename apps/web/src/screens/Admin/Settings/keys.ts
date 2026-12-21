@@ -135,6 +135,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'ui.contextMenus',
   'mail.showGoToTop',
   'mail.showCreateFolderButton',
+  'mail.showRibbonCompose',
   'mail.openTracking',
   'mail.reader.allowOriginalHtml',
   'cap.reading.original_html',
