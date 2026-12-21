@@ -27,6 +27,7 @@ export interface ApplicationLogsApi {
 }
 export function ApplicationLogs(props: {
     api?: ApplicationLogsApi;
+    initialQuery?: string;
 }): JSX.Element {
     const [rows, setRows] = createSignal<ApplicationEvent[]>([]);
     const [cursor, setCursor] = createSignal<number | null>(null);
@@ -35,7 +36,7 @@ export function ApplicationLogs(props: {
     const [notice, setNotice] = createSignal<string>();
     const [copyFeedback, setCopyFeedback] = createSignal<'success' | 'error'>();
     const [discarded, setDiscarded] = createSignal(0);
-    const [query, setQuery] = createSignal('');
+    const [query, setQuery] = createSignal(props.initialQuery ?? '');
     const [target, setTarget] = createSignal('');
     const [level, setLevel] = createSignal('');
     let applied = new URLSearchParams();

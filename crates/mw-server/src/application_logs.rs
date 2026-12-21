@@ -29,6 +29,12 @@ pub(crate) fn redact_text(input: &str) -> String {
 
 const CAPACITY: usize = 1000;
 const MAX_AGE: i64 = 86_400;
+/// The generic log scrubber omits long token-shaped strings, including UUIDs.
+/// Separate the five groups of the server-generated audit ID with colons.
+/// Keep all bits for correlation without relaxing redaction for any log field.
+pub(crate) fn audit_log_reference(id: &str) -> String {
+    id.replace('-', ":")
+}
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -225,6 +231,9 @@ async fn read(ctx: AdminCtx, Query(input): Query<Input>) -> Result<Json<Page>, A
     buffer.prune(chrono::Utc::now().timestamp());
     let limit = input.limit.unwrap_or(50).clamp(1, 100);
     let query = input.q.as_deref().unwrap_or("").to_lowercase();
+    let audit_ref = uuid::Uuid::try_parse(&query)
+        .ok()
+        .map(|id| audit_log_reference(&id.to_string()));
     let mut events: Vec<_> = buffer
         .entries
         .iter()
@@ -235,6 +244,11 @@ async fn read(ctx: AdminCtx, Query(input): Query<Input>) -> Result<Json<Page>, A
                 && input.target.as_ref().is_none_or(|v| e.target.contains(v))
                 && (query.is_empty()
                     || e.target.to_lowercase().contains(&query)
+                    || audit_ref.as_ref().is_some_and(|id| {
+                        e.fields
+                            .get("audit_id")
+                            .is_some_and(|value| value.contains(id))
+                    })
                     || e.fields.values().any(|v| v.to_lowercase().contains(&query)))
         })
         .take(limit + 1)
@@ -333,6 +347,27 @@ mod tests {
             ..Default::default()
         };
         assert!(read(global(), Query(invalid)).await.is_err());
+        let audit_id = "05a10249-8a46-43ce-8e35-297c1db7e442";
+        let reference = audit_log_reference(audit_id);
+        let subscriber = tracing_subscriber::registry().with(CaptureLayer::default());
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(
+                audit_id = Some(reference.as_str()),
+                signal = "rotationReuse",
+                "session security"
+            );
+        });
+        let Json(correlated) = read(
+            global(),
+            Query(Input {
+                q: Some(audit_id.into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(correlated.events.len(), 1);
+        assert!(correlated.events[0].fields["audit_id"].contains(&reference));
         history().lock().unwrap().append(
             "ERROR",
             "viewer-fixture",

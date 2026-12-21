@@ -16,6 +16,8 @@ export function Logs(): JSX.Element {
                 { id: 'authentication', label: t('admin-auth-title'), path: sectionPath('logs') },
                 { id: 'application', label: t('admin-app-logs-title'), path: sectionPath('logs', ['application']) },
             ]} navigate={path => { void shell.router.navigate(path); }} />
-        <AdminSubtabPanel><Show when={application()} fallback={<AuthLogs />}><ApplicationLogs /></Show></AdminSubtabPanel>
+        <AdminSubtabPanel><Show keyed when={application() ? {q: shell.router.route().query?.q ?? ''} : undefined} fallback={<AuthLogs />}>
+            {filter => <ApplicationLogs initialQuery={filter.q}/>}
+        </Show></AdminSubtabPanel>
     </div>;
 }

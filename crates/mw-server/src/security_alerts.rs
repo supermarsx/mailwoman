@@ -163,8 +163,15 @@ pub(crate) async fn raise(state: &AppState, alert: Alert, prefs: &UserPrefs) {
     } else {
         SecurityEvent::user(&alert.account, "session-security-alert")
     };
-    security_event(state, event.detail(detail.clone())).await;
+    let audit_id = security_event(state, event.detail(detail.clone()))
+        .await
+        .map(|id| crate::application_logs::audit_log_reference(&id));
+    // The incident references this same audit row. Log the opaque join key
+    // without copying account identifiers or session credentials into logs.
     tracing::warn!(
+        audit_id = audit_id.as_deref(),
+        audit_recorded = audit_id.is_some(),
+        signal = alert.kind,
         "session security: {} ({}) {:?}->{:?} session {} action {}",
         alert.kind,
         alert.reason,

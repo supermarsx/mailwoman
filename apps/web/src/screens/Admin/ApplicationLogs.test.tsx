@@ -4,6 +4,15 @@ import { ApplicationLogs, type ApplicationLogsApi } from './ApplicationLogs.tsx'
 import { renderInShell } from './shell/testkit.tsx';
 import { expectNoAxeViolations } from './shell/uxTestkit.ts';
 describe('application logs', () => {
+    it('passes the incident reference on the first application log request', async () => {
+        const history = vi.fn<ApplicationLogsApi['history']>(async () => ({kind:'ok',etag:null,data:{
+            events:[],cursor:null,discarded:0,capacity:1000,retentionSeconds:86400,processLocal:true,
+        }}));
+        renderInShell(() => <ApplicationLogs api={{history}} initialQuery="audit-123"/>);
+        expect(await screen.findByDisplayValue('audit-123')).toBeVisible();
+        expect(history.mock.calls[0]?.[0].get('q')).toBe('audit-123');
+        expect(history).toHaveBeenCalledTimes(1);
+    });
     it('copies the visible rows without requesting the next page', async () => {
         const history = vi.fn<ApplicationLogsApi['history']>(async () => ({ kind: 'ok', etag: null, data: {
             events: [{ id: 9, firstSeen: 100, lastSeen: 102, repeatCount: 3, level: 'WARN', target: 'mw_test', fields: { message: 'Visible warning', account: '[redacted]' } }],
