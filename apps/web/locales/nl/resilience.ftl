@@ -86,3 +86,7 @@ res-trace-empty = Geen andere gebeurtenissen voor dit account in deze periode.
 res-trace-truncated = Alleen de gebeurtenissen rond de melding worden getoond.
 res-trace-source = Oorspronkelijke melding
 res-trace-copy-failed = Selecteer de ID en kopieer deze handmatig.
+res-trace-window = Tijdsinterval
+res-trace-earlier = Eerdere gebeurtenissen
+res-trace-later = Latere gebeurtenissen
+res-trace-return = Terug naar melding

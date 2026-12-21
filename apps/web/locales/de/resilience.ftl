@@ -86,3 +86,7 @@ res-trace-empty = Keine weiteren Ereignisse für dieses Konto in diesem Zeitraum
 res-trace-truncated = Nur die zeitlich nächsten Ereignisse werden angezeigt.
 res-trace-source = Ursprüngliche Warnung
 res-trace-copy-failed = Wählen Sie die ID aus und kopieren Sie sie manuell.
+res-trace-window = Zeitfenster
+res-trace-earlier = Frühere Ereignisse
+res-trace-later = Spätere Ereignisse
+res-trace-return = Zurück zur Warnung

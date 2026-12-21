@@ -86,3 +86,7 @@ res-trace-empty = Nessun altro evento per questo account nell’intervallo.
 res-trace-truncated = Sono visibili solo gli eventi più vicini all’avviso.
 res-trace-source = Avviso originale
 res-trace-copy-failed = Seleziona l’ID e copialo manualmente.
+res-trace-window = Intervallo di tempo
+res-trace-earlier = Eventi precedenti
+res-trace-later = Eventi successivi
+res-trace-return = Torna all’avviso

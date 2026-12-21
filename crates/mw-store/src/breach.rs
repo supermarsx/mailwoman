@@ -19,6 +19,19 @@ pub struct OperationalAuditEvent {
     pub alert_json: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+pub enum TraceCursor<'a> {
+    Earlier(&'a str),
+    Later(&'a str),
+}
+
+#[derive(Default)]
+pub struct TracePage {
+    pub events: Vec<OperationalAuditEvent>,
+    pub earlier: Option<String>,
+    pub later: Option<String>,
+}
+
 fn audit_event(row: &crate::backend::Row) -> OperationalAuditEvent {
     OperationalAuditEvent {
         id: row.get_string("id"),
@@ -116,47 +129,99 @@ impl Store {
         .map(audit_event))
     }
 
-    /// Nearest rows on both sides, ordered chronologically. Separate limits
-    /// preserve context before an alert even during a burst of later activity.
+    /// Each half uses an exclusive (timestamp, id) boundary. A cursor must
+    /// belong to this principal, this time window and the requested half.
     pub async fn operational_audit_neighbors(
         &self,
         source: &OperationalAuditEvent,
-        start: &str,
-        end_exclusive: &str,
+        window_seconds: i64,
+        cursor: Option<TraceCursor<'_>>,
         per_side: usize,
-    ) -> Result<(Vec<OperationalAuditEvent>, bool), StoreError> {
+    ) -> Result<Option<TracePage>, StoreError> {
         let limit = per_side.clamp(1, 50);
-        let mut events = Vec::new();
-        let mut truncated = false;
-        static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+        let at = chrono::DateTime::parse_from_rfc3339(&source.ts)
+            .map_err(|_| StoreError::Invalid("invalid trace source timestamp"))?;
+        let width = chrono::Duration::seconds(window_seconds.clamp(1, 86400));
+        let stamp = |t: chrono::DateTime<chrono::FixedOffset>| {
+            t.to_utc()
+                .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)
+        };
+        let start = stamp(at - width);
+        let end = stamp(at + width);
+        let next_second = (at.to_utc() + width + chrono::Duration::seconds(1))
+            .format("%Y-%m-%dT%H:%M:%S")
+            .to_string();
+        let source_key = stamp(at);
+        // Keep the indexable UTC second range. Normalize both +00:00 and Z
+        // and right-pad variable fractions to compare instants exactly, even
+        // on SQLite where the date functions would round to milliseconds.
+        static SQL: std::sync::OnceLock<[(String, String); 2]> = std::sync::OnceLock::new();
         let queries = SQL.get_or_init(|| {
+            let candidates = "WITH candidates AS (
+                SELECT id,ts,actor,actor_kind,action,request_id,ip,
+                    CASE WHEN action='session-security-alert' THEN detail_json END AS alert_json,
+                    substr(ts,1,19)||'.'||substr(substr(replace(replace(ts,'+00:00',''),'Z',''),21)||'000000000',1,9)||'Z' AS stamp
+                FROM audit_log WHERE actor=?1 AND actor_kind=?2
+                  AND ts>=substr(?3,1,19) AND ts<?8
+            )";
             [("<", "DESC"), (">", "ASC")].map(|(cmp, order)| {
-                format!(
-                    "SELECT id,ts,actor,actor_kind,action,request_id,ip,
-                        CASE WHEN action='session-security-alert' THEN detail_json END AS alert_json
-                 FROM audit_log WHERE actor=?1 AND actor_kind=?2 AND ts>=?3 AND ts<?4
-                 AND (ts,id) {cmp} (?5,?6) ORDER BY ts {order},id {order} LIMIT ?7"
+                let range = format!("FROM candidates WHERE stamp BETWEEN ?3 AND ?4 AND (stamp,id) {cmp} (?5,?6)");
+                (
+                    format!("{candidates} SELECT stamp {range} AND id=?7"),
+                    format!("{candidates} SELECT * {range} ORDER BY stamp {order},id {order} LIMIT ?7"),
                 )
             })
         });
-        for (index, sql) in queries.iter().enumerate() {
-            let rows = q(sql)
+        let mut page = TracePage::default();
+        for (index, (check, list)) in queries.iter().enumerate() {
+            let earlier = index == 0;
+            let (boundary, id) = match cursor {
+                None => (source_key.clone(), source.id.as_str()),
+                Some(TraceCursor::Earlier(_)) if !earlier => continue,
+                Some(TraceCursor::Later(_)) if earlier => continue,
+                Some(TraceCursor::Earlier(id) | TraceCursor::Later(id)) => {
+                    let Some(stamp) = q(check)
+                        .bind(&source.actor)
+                        .bind(&source.actor_kind)
+                        .bind(&start)
+                        .bind(&end)
+                        .bind(&source_key)
+                        .bind(&source.id)
+                        .bind(id)
+                        .bind(&next_second)
+                        .fetch_opt_scalar_string(&self.backend)
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    (stamp, id)
+                }
+            };
+            let rows = q(list)
                 .bind(&source.actor)
                 .bind(&source.actor_kind)
-                .bind(start)
-                .bind(end_exclusive)
-                .bind(&source.ts)
-                .bind(&source.id)
+                .bind(&start)
+                .bind(&end)
+                .bind(boundary)
+                .bind(id)
                 .bind((limit + 1) as i64)
+                .bind(&next_second)
                 .fetch_all(&self.backend)
                 .await?;
-            truncated |= rows.len() > limit;
-            events.extend(rows.iter().take(limit).map(audit_event));
-            if index == 0 {
-                events.reverse();
+            if rows.len() > limit {
+                let next = Some(rows[limit - 1].get_string("id"));
+                if earlier {
+                    page.earlier = next;
+                } else {
+                    page.later = next;
+                }
+            }
+            page.events.extend(rows.iter().take(limit).map(audit_event));
+            if earlier {
+                page.events.reverse();
             }
         }
-        Ok((events, truncated))
+        Ok(Some(page))
     }
 
     pub async fn breach_insert(&self, row: &BreachRow) -> Result<(), StoreError> {

@@ -86,3 +86,7 @@ res-trace-empty = لا توجد أحداث أخرى لهذا الحساب في �
 res-trace-truncated = تظهر فقط الأحداث الأقرب إلى التنبيه.
 res-trace-source = التنبيه الأصلي
 res-trace-copy-failed = حدّد المعرّف وانسخه يدويًا.
+res-trace-window = النطاق الزمني
+res-trace-earlier = أحداث سابقة
+res-trace-later = أحداث لاحقة
+res-trace-return = العودة إلى التنبيه

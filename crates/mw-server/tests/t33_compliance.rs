@@ -1193,6 +1193,18 @@ async fn security_signal_cursor_survives_equal_timestamp_pages_and_monitoring_ga
     assert_eq!(trace["events"].as_array().unwrap().len(), 25);
     assert_eq!(trace["events"][0]["id"], "signal-175");
     assert_eq!(trace["events"][24]["id"], "signal-199");
+    assert_eq!(trace["earlierCursor"], "signal-175");
+    assert!(trace["laterCursor"].is_null());
+    let older = get_json(
+        &c,
+        format!("{base}/admin/incidents/{id}/trace?earlier=signal-175"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(older["earlierCursor"], "signal-150");
+    assert_eq!(older["events"][0]["id"], "signal-150");
+    assert_eq!(older["events"][24]["id"], "signal-174");
+    assert_eq!(older["source"], trace["source"]);
     assert!(!trace.to_string().contains("private evidence"));
     let export = get_json(&c, format!("{base}/admin/incidents/{id}/export"), &cookie).await;
     for private in [
@@ -1297,6 +1309,64 @@ async fn historical_incident_trace_is_bounded_and_filters_source_metadata() {
         assert!(!trace.to_string().contains("private data"));
         assert!(!trace.to_string().contains("198.51.100.27"));
     }
+    let url = format!("{base}/admin/incidents/operational-security:source/trace");
+    for window in [1800, 3600, 21600, 86400] {
+        let trace = get_json(&c, format!("{url}?windowSeconds={window}"), &cookie).await;
+        assert_eq!(trace["windowSeconds"], window);
+        assert_eq!(
+            trace["events"].as_array().unwrap().len(),
+            if window == 1800 { 2 } else { 4 }
+        );
+    }
+    for query in [
+        "windowSeconds=0",
+        "windowSeconds=86401",
+        "earlier=before&later=after",
+        "later=wrong-kind",
+        "later=unrelated",
+        "earlier=expired",
+        "later=late",
+        "later=before",
+        "earlier=after",
+        "later=source",
+        "earlier=missing",
+        "earlier=",
+    ] {
+        let response = c
+            .get(format!("{url}?{query}"))
+            .header("Cookie", &cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 422, "{query}");
+    }
+    // At the last included second only the exact instant is within the window.
+    // The following events all use different fractional precision or UTC suffix.
+    for n in 1..=28 {
+        let (offset, nanos) = if n == 28 { (1800, 1) } else { (0, n) };
+        let instant = chrono::DateTime::from_timestamp(AT + offset, nanos).unwrap();
+        let mut row = store.audit_by_id("after").await.unwrap().unwrap();
+        row.id = format!("fraction-{n:02}");
+        row.ts = instant.to_rfc3339_opts(chrono::SecondsFormat::Nanos, n % 2 == 0);
+        store.append_audit(&row).await.unwrap();
+    }
+    let page = get_json(&c, url.clone(), &cookie).await;
+    assert_eq!(
+        page["source"]["timestamp"],
+        "2023-11-14T22:13:20.000000000Z"
+    );
+    assert_eq!(page["events"][0]["id"], "before");
+    assert_eq!(page["events"][1]["id"], "fraction-01");
+    assert_eq!(page["events"][25]["id"], "fraction-25");
+    assert_eq!(page["laterCursor"], "fraction-25");
+    assert!(page["earlierCursor"].is_null());
+    let next = get_json(&c, format!("{url}?later=fraction-25"), &cookie).await;
+    assert_eq!(next["events"].as_array().unwrap().len(), 3);
+    assert_eq!(next["events"][0]["id"], "fraction-26");
+    assert_eq!(next["events"][1]["id"], "fraction-27");
+    assert_eq!(next["events"][2]["id"], "after");
+    assert!(next["laterCursor"].is_null());
+    assert_eq!(next["truncated"], false);
 }
 
 #[tokio::test]

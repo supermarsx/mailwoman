@@ -86,3 +86,7 @@ res-trace-empty = Aucun autre événement pour ce compte dans cet intervalle.
 res-trace-truncated = Seuls les événements les plus proches de l’alerte sont affichés.
 res-trace-source = Alerte d’origine
 res-trace-copy-failed = Sélectionnez l’identifiant et copiez-le manuellement.
+res-trace-window = Plage horaire
+res-trace-earlier = Événements précédents
+res-trace-later = Événements suivants
+res-trace-return = Retour à l’alerte

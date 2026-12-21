@@ -9,11 +9,11 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use mw_store::breach::OperationalAuditEvent;
+use mw_store::breach::{OperationalAuditEvent, TraceCursor};
 use mw_store::compliance::ComplianceRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -486,6 +486,34 @@ async fn report(
 const TRACE_SECONDS: i64 = 1800;
 const TRACE_PER_SIDE: usize = 25;
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TraceQuery {
+    window_seconds: Option<i64>,
+    earlier: Option<String>,
+    later: Option<String>,
+}
+
+impl TraceQuery {
+    fn validate(&self) -> Result<(i64, Option<TraceCursor<'_>>), AdminApiError> {
+        let window = self.window_seconds.unwrap_or(TRACE_SECONDS);
+        if !matches!(window, 1800 | 3600 | 21600 | 86400) {
+            return Err(invalid(
+                "Choose an incident window of 1800, 3600, 21600 or 86400 seconds.",
+            ));
+        }
+        let valid =
+            |id: &str| !id.is_empty() && id.len() <= 128 && !id.chars().any(char::is_control);
+        let cursor = match (self.earlier.as_deref(), self.later.as_deref()) {
+            (None, None) => None,
+            (Some(id), None) if valid(id) => Some(TraceCursor::Earlier(id)),
+            (None, Some(id)) if valid(id) => Some(TraceCursor::Later(id)),
+            _ => return Err(invalid("Specify one valid trace cursor.")),
+        };
+        Ok((window, cursor))
+    }
+}
+
 fn require_trace(ctx: &AdminCtx) -> Result<(), AdminApiError> {
     ctx.require_unscoped(C::PrivacyRead)?;
     ctx.require_unscoped(C::AuditRead)
@@ -518,9 +546,7 @@ fn trace_reason<'a>(kind: &str, reason: &'a str) -> Option<&'a str> {
 }
 
 fn trace_event(row: &OperationalAuditEvent) -> Option<Value> {
-    let at = chrono::DateTime::parse_from_rfc3339(&row.ts)
-        .ok()?
-        .timestamp();
+    let instant = chrono::DateTime::parse_from_rfc3339(&row.ts).ok()?.to_utc();
     let detail = row
         .alert_json
         .as_deref()
@@ -558,7 +584,8 @@ fn trace_event(row: &OperationalAuditEvent) -> Option<Value> {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
     });
     Some(json!({
-        "id":row.id,"at":at,"actor":row.actor,"actorKind":row.actor_kind,"action":row.action,
+        "id":row.id,"at":instant.timestamp(),"timestamp":instant.to_rfc3339_opts(chrono::SecondsFormat::Nanos,true),
+        "actor":row.actor,"actorKind":row.actor_kind,"action":row.action,
         "kind":kind,"fromCountry":country("fromCountry"),"toCountry":country("toCountry"),
         "disposition":disposition,"session":session,"reason":reason,
         "maskedIp":masked,"requestId":request_id,
@@ -570,6 +597,8 @@ async fn incident_trace(
     ctx: &AdminCtx,
     id: &str,
     body: &Incident,
+    window: i64,
+    cursor: Option<TraceCursor<'_>>,
 ) -> Result<Option<Value>, AdminApiError> {
     if body.source != "security-audit"
         || body.audit_reference.is_empty()
@@ -591,43 +620,38 @@ async fn incident_trace(
     crate::audit_projection::Projection::new(store, ctx, C::AuditRead)
         .label_actor(&row.actor_kind, &row.actor, &mut source)
         .await?;
-    // Audit timestamps are RFC3339 UTC text with varying fractional precision.
-    // Prefix bounds include the whole first and last second of the window.
-    let at = source["at"]
-        .as_i64()
-        .expect("trace_event emits epoch seconds");
-    let bound = |t| {
-        chrono::DateTime::from_timestamp(t, 0)
-            .map(|ts| ts.format("%Y-%m-%dT%H:%M:%S").to_string())
-            .ok_or_else(|| internal("Invalid alert timestamp"))
-    };
-    let (nearby, truncated) = store
-        .operational_audit_neighbors(
-            &row,
-            &bound(at - TRACE_SECONDS)?,
-            &bound(at + TRACE_SECONDS + 1)?,
-            TRACE_PER_SIDE,
-        )
+    let page = store
+        .operational_audit_neighbors(&row, window, cursor, TRACE_PER_SIDE)
         .await
-        .map_err(internal)?;
-    let events = nearby.iter().filter_map(trace_event).collect::<Vec<_>>();
-    Ok(Some(
-        json!({"source":source,"events":events,"windowSeconds":TRACE_SECONDS,"truncated":truncated}),
-    ))
+        .map_err(internal)?
+        .ok_or_else(|| invalid("Trace cursor unavailable. Reload the incident."))?;
+    let events = page
+        .events
+        .iter()
+        .filter_map(trace_event)
+        .collect::<Vec<_>>();
+    Ok(Some(json!({
+        "source":source,"events":events,"windowSeconds":window,
+        "earlierCursor":page.earlier,"laterCursor":page.later,
+        "truncated":page.earlier.is_some() || page.later.is_some(),
+    })))
 }
 
 async fn trace(
     State(state): State<AppState>,
     ctx: AdminCtx,
     Path(id): Path<String>,
+    Query(query): Query<TraceQuery>,
 ) -> Result<Response, AdminApiError> {
     require_trace(&ctx)?;
+    let (window, cursor) = query.validate()?;
     let (_, body) = load(&state, &id).await?;
-    let output = incident_trace(&state.store, &ctx, &id, &body)
+    let output = incident_trace(&state.store, &ctx, &id, &body, window, cursor)
         .await?
-        .unwrap_or_else(
-            || json!({"source":null,"events":[],"windowSeconds":TRACE_SECONDS,"truncated":false}),
-        );
+        .unwrap_or_else(|| {
+            json!({"source":null,"events":[],"windowSeconds":window,"truncated":false,
+                "earlierCursor":null,"laterCursor":null})
+        });
     audit_admin(&state, &ctx, &id, "operational-incident-traced").await;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(output)).into_response())
 }

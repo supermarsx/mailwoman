@@ -86,3 +86,7 @@ res-trace-empty = この時間帯にこのアカウントの他のイベント�
 res-trace-truncated = アラートの時刻に近いイベントのみを表示しています。
 res-trace-source = 元のアラート
 res-trace-copy-failed = ID を選択して手動でコピーしてください。
+res-trace-window = 時間範囲
+res-trace-earlier = 前のイベント
+res-trace-later = 後のイベント
+res-trace-return = アラートに戻る

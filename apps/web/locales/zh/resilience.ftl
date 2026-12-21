@@ -86,3 +86,7 @@ res-trace-empty = 该时段内此账号没有其他事件。
 res-trace-truncated = 仅显示时间最接近警报的事件。
 res-trace-source = 源警报
 res-trace-copy-failed = 请选择 ID 并手动复制。
+res-trace-window = 时间范围
+res-trace-earlier = 较早事件
+res-trace-later = 较晚事件
+res-trace-return = 返回警报

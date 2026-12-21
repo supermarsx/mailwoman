@@ -86,3 +86,7 @@ res-trace-empty = Немає інших подій для цього облік�
 res-trace-truncated = Показано лише найближчі за часом події.
 res-trace-source = Початкове сповіщення
 res-trace-copy-failed = Виділіть ідентифікатор і скопіюйте його вручну.
+res-trace-window = Проміжок часу
+res-trace-earlier = Попередні події
+res-trace-later = Наступні події
+res-trace-return = До сповіщення

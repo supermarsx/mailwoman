@@ -79,6 +79,7 @@ it('allows a trace without offering application logs to a domain-scoped log read
  fireEvent.click(await screen.findByRole('button',{name:'Investigate alert'}));
  expect(await screen.findByText('acct-42')).toBeVisible();
  expect(screen.queryByRole('link',{name:'Application logs'})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Sessions'})).toBeNull();
 });
 it('explains unavailable source data and supports retrying a failed trace',async()=>{
  setupTrace({source:null,events:[],windowSeconds:1800,truncated:false});
@@ -88,4 +89,61 @@ it('explains unavailable source data and supports retrying a failed trace',async
  fireEvent.click(await screen.findByRole('button',{name:'Investigate alert'}));
  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
  expect(await screen.findByText(/No source audit event/)).toBeVisible();
+});
+it('navigates bounded trace pages with escaped cursors and resets on a window change',async()=>{
+ const initial={source,windowSeconds:1800,truncated:true,earlierCursor:'old+:/',laterCursor:'next',events:[]};
+ const older={...initial,earlierCursor:'before',laterCursor:null,events:[
+  {...source,id:'a',at:source.at-1,timestamp:'2027-01-15T07:59:59.200000000Z',action:'second'},
+  {...source,id:'z',at:source.at-1,timestamp:'2027-01-15T07:59:59.100000000Z',action:'first'},
+ ]};
+ service.request.mockImplementation(async(path:string)=>{
+  if(path==='/incidents')return {data:{items:[security],automatic:true}};
+  const params=new URL(path,'https://mail.test').searchParams;
+  if(params.get('earlier')==='old+:/')return {data:older};
+  if(params.has('earlier')||params.has('later'))return {data:{...initial,earlierCursor:null,laterCursor:null,events:[{...source,id:'edge-id',action:'edge'}]}};
+  return {data:{...initial,windowSeconds:Number(params.get('windowSeconds')||1800)}};
+ });
+ const navigate=vi.fn();
+ renderInShell(()=><IncidentsTab/>,{navigate});
+ fireEvent.click((await screen.findByText('Account alert')).closest('summary')!);
+ fireEvent.click(await screen.findByRole('button',{name:'Investigate alert'}));
+ fireEvent.click(await screen.findByRole('link',{name:'Sessions'}));
+ expect(navigate).toHaveBeenCalledWith(expect.stringContaining('security/sessions?accountId=acct-42'));
+ const earlier=()=>screen.findByRole('button',{name:'Earlier events'});
+ const later=()=>screen.findByRole('button',{name:'Later events'});
+ fireEvent.click(await earlier());
+ await screen.findByText('second');
+ expect(service.request.mock.calls.at(-1)?.[0]).toBe(tracePath+'?earlier=old%2B%3A%2F');
+ expect(within(screen.getByRole('region',{name:'Investigate alert'})).getAllByRole('listitem').map(li=>li.querySelector('strong')?.textContent)).toEqual(['first','second']);
+ fireEvent.click(await earlier());
+ expect(await screen.findByText('edge')).toBeVisible();
+ expect(await earlier()).toBeDisabled();
+ fireEvent.click(await later());
+ expect(await screen.findByText('second')).toBeVisible();
+ fireEvent.click(await later());
+ await screen.findByText('Source alert');
+ fireEvent.click(await later());
+ expect(await screen.findByText('edge')).toBeVisible();
+ expect(service.request.mock.calls.at(-1)?.[0]).toBe(tracePath+'?later=next');
+ expect(await later()).toBeDisabled();
+ const select=screen.getByRole('combobox',{name:'Time window'});
+ for(const seconds of ['3600','21600','86400']){
+  fireEvent.change(select,{target:{value:seconds}});
+  await screen.findByText('Source alert');
+  expect(service.request.mock.calls.at(-1)?.[0]).toBe(tracePath+'?windowSeconds='+seconds);
+ }
+ fireEvent.click(await earlier());
+ await screen.findByText('second');
+ expect(service.request.mock.calls.at(-1)?.[0]).toBe(tracePath+'?windowSeconds=86400&earlier=old%2B%3A%2F');
+ fireEvent.click(screen.getByRole('button',{name:'Back to alert'}));
+ await screen.findByText('Source alert');
+ expect(service.request.mock.calls.at(-1)?.[0]).toBe(tracePath+'?windowSeconds=86400');
+});
+it('does not link administrator alerts to mailbox sessions',async()=>{
+ setupTrace({source:{...source,actorKind:'admin',actorLink:{section:'admins',id:source.actor}},windowSeconds:1800,truncated:false,events:[]});
+ renderInShell(()=><IncidentsTab/>);
+ fireEvent.click((await screen.findByText('Account alert')).closest('summary')!);
+ fireEvent.click(await screen.findByRole('button',{name:'Investigate alert'}));
+ await screen.findByText('Source alert');
+ expect(screen.queryByRole('link',{name:'Sessions'})).toBeNull();
 });
