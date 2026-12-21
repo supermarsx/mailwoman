@@ -18,6 +18,7 @@ reader-action-archive = Arquivar
 reader-action-move = Mover
 reader-action-conversation = Ver conversa
 reader-action-links = Rever ligações
+reader-action-attachments = Ver anexos em tabela
 reader-action-read = Lida / não lida
 reader-action-flag = Sinalizar / remover sinalizador
 reader-action-pin = Fixar / desafixar

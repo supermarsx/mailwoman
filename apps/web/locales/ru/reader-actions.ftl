@@ -33,6 +33,7 @@ reader-action-forward = Вперед
 reader-action-headers = Необработанные заголовки
 
 reader-action-links = Обзор ссылок
+reader-action-attachments = Показать вложения в таблице
 
 reader-action-move = Переместить
 

@@ -46,6 +46,7 @@ import './readerMetadata.css';
 import { createNarrowViewport, focusIsLost } from './narrowViewport.ts';
 import { readingPane } from './readingPane.ts';
 import { accountUiPreferences } from '../api/accountPreferences.ts';
+import { AttachmentSearch, AttachmentTable, filterAttachments } from './AttachmentTable.tsx';
 import { ThumbnailStrip, type StripItem } from '../viewers/ThumbnailStrip.tsx';
 import {AttachmentPreviewActions} from '../viewers/AttachmentPreviewActions.tsx';
 import {inspectFile} from '../viewers/fileInfo.ts';
@@ -276,7 +277,7 @@ function announceOnce(key: string): boolean {
  *  collapsed), and previews load only in comfortable density after expansion. Each viewer keeps its own sandbox (§2.4). In a
  *  locked-down max-security mode attachments open ONLY through this re-encode
  *  preview jail (the AttachmentViewer sandbox), never as original bytes (§7.2). */
-export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item: StripItem,split?:boolean) => void; onForwardAttachment?: (item:StripItem)=>void|Promise<void>; encrypted?: boolean; inlineCount?: number }): JSX.Element {
+export function AttachmentsPane(props: { email: Email; active?:boolean; registerTable?:(open:(()=>void)|undefined)=>void; onOpenAttachment?: (item: StripItem,split?:boolean) => void; onForwardAttachment?: (item:StripItem)=>void|Promise<void>; encrypted?: boolean; inlineCount?: number }): JSX.Element {
   const app = useApp();
   const cloudAccount=app.accountId();
   const [cloudItem,setCloudItem]=createSignal<StripItem|null>(null);
@@ -374,6 +375,34 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   );
 
   onMount(() => void loadCatalog('reader'));
+  const [tableOpen,setTableOpen]=createSignal(false);
+  const [searchOpen,setSearchOpen]=createSignal(false);
+  const [query,setQuery]=createSignal('');
+  const showTools=()=>effectiveSettings()['attachments.bar.searchAndTable']?.value!==false;
+  const searching=()=>showTools()&&searchOpen()&&items().length>1;
+  const filtered=createMemo(()=>filterAttachments(items(),searching()?query():''));
+  const visibleFiles=createMemo(()=>filtered().filter(item=>!item.inline));
+  const visibleInline=createMemo(()=>filtered().filter(item=>item.inline));
+  function openTable(){setTableOpen(true);}
+  function selectItem(item:StripItem){
+    setAcknowledged(false);
+    if(props.onOpenAttachment)props.onOpenAttachment(item);
+    else setOpenItem(item);
+  }
+  function toggleSearch(){
+    if(searching()&&!collapsed()){setQuery('');setSearchOpen(false);return;}
+    setCollapsedLocal(false);
+    setSearchOpen(true);
+  }
+  createEffect(on(()=>[app.accountId(),props.email.id],()=>{
+    setTableOpen(false);setSearchOpen(false);setQuery('');
+  }));
+  createEffect(()=>{
+    const available=items().length>0&&props.active!==false;
+    if(!available)setTableOpen(false);
+    props.registerTable?.(available?openTable:undefined);
+  });
+  onCleanup(()=>props.registerTable?.(undefined));
   const collapseSetting = () => effectiveSettings()['reader.attachmentsCollapsed'];
   const [collapsedLocal, setCollapsedLocal] = createSignal<boolean | null>(null);
   const collapsed = (): boolean => collapsedLocal() ?? collapseSetting()?.value !== false;
@@ -451,7 +480,7 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
           selectedBlobId={openItem()?.blobId ?? ''}
           dragSource={{ accountId: app.accountId(), emailId: props.email.id }}
           onContextMenu={openAttachmentMenu}
-          onSelect={(it) => {setAcknowledged(false); if(props.onOpenAttachment)props.onOpenAttachment(it);else setOpenItem(it);}}
+          onSelect={selectItem}
           {...(attachmentThumbnailsEnabled()?{resolveThumb:(item:StripItem,signal?:AbortSignal)=>blobUrlFor(item,false,signal)}:{})}
           actionMode={downloadMode()==='never'?'always':downloadMode() as 'always'|'hover'}
           renderAction={item=><div class="reader-attachment-actions">
@@ -481,6 +510,15 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   return (
     <>
     {attachmentMenu.menu()}
+    <Show when={tableOpen()}>
+      <AttachmentTable items={items()} initialQuery={searching()?query():''} onClose={()=>setTableOpen(false)}
+        ready={attachmentPolicy.state==='ready'} failed={attachmentPolicy.state==='errored'} retry={()=>void retryPolicy()}
+        canOpen={item=>decision(item)?.allowed===true}
+        onOpen={item=>{setTableOpen(false);selectItem(item);}}
+        download={item=><Show when={downloadMode()!=='never'&&attachmentPolicy.state==='ready'}>
+          <AttachmentDownloadButton app={app} item={item} emailId={props.email.id} policy={attachmentPolicy()} allowDownload={allowDownload()}/>
+        </Show>}/>
+    </Show>
     <Show when={items().length === 0 && missingReason()}>{(reason) => (
       <ReaderNoticeBar
         label={t('mail-attachments')}
@@ -503,6 +541,10 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
         tooltip={tooltip()}
         {...(clickToToggle() ? { onToggle: toggle } : {})}
         actions={<>
+          <Show when={showTools()}>
+            <Show when={items().length>1}><NoticeButton icon="search" iconOnly label={t('common-attach-search')} expanded={searching()&&!collapsed()} controls={panelId} onClick={toggleSearch}/></Show>
+            <NoticeButton icon="table" iconOnly label={t('reader-action-attachments')} haspopup="dialog" onClick={openTable}/>
+          </Show>
           <Show when={downloadAllOn()}>
             <NoticeButton icon="downloadZip" spinner={zipping()} busy={zipping()} disabled={!allowDownload() || zipping()} label={t('reader-attachments-download-all')} ariaLabel={zipping() ? t('reader-attachments-download-all-busy') : t('reader-attachments-download-all-label')} tooltip={allowDownload() ? t('reader-attachments-download-all-label') : t('reader-attachments-download-off')} testid="reader-attachments-download-all" onClick={downloadAll} />
           </Show>
@@ -516,16 +558,20 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
         <Show when={cloudEnabled() && cloudItem()} keyed>{item=><div class={noticeCss.panel}><section aria-label={t('nextcloud-save-options')}><button type="button" class="btn" onClick={()=>setCloudItem(null)}>{t('nextcloud-save-close')}</button><SaveToNextcloud {...(cloudAccount?{accountId:cloudAccount}:{})} attachment={{emailId:props.email.id,blobId:item.blobId,name:item.name}} service={app.nextcloud.service} onSaved={()=>setCloudItem(null)}/></section></div>}</Show>
         <div id={panelId} class={noticeCss.panel} hidden={collapsed()}>
       <section class="reader__attachments" aria-label={t('mail-attachments')} data-testid="reader-attachments">
+        <Show when={searching()&&!collapsed()}>
+          <AttachmentSearch query={query()} onInput={setQuery} count={filtered().length} total={items().length} focus/>
+          <Show when={!filtered().length}><p role="status">{t('common-attach-empty')}</p></Show>
+        </Show>
         <Show when={everOpen()}>
         {/* File groups, inline disclosure and strip geometry are identical
             while policy is pending and after it authorizes the actions. */}
         <Show when={!attachmentPolicy.error} fallback={<AsyncError message={t('mail-attachment-policy-unavailable')} onRetry={()=>{void retryPolicy();}}/>}>
         <div data-policy={attachmentPolicy.state==='ready'?'ready':'pending'} data-testid={attachmentPolicy.state==='ready'?undefined:'async-pending'} role={attachmentPolicy.state==='ready'?undefined:'status'} aria-label={attachmentPolicy.state==='ready'?undefined:t('mail-attachment-policy-loading')} aria-busy={attachmentPolicy.state==='ready'?undefined:'true'} inert={attachmentPolicy.state!=='ready'}>
-        <Show when={fileItems().length > 0}><StagedAttachmentStrip items={fileItems()}/></Show>
-        <Show when={inlineItems().length > 0}>
-          <details class="reader__attachments-inline" data-testid="reader-attachments-inline" open={inlineOnly()}>
-            <summary>{t('reader-attachments-inline-group', { count: inlineItems().length })}</summary>
-            <StagedAttachmentStrip items={inlineItems()}/>
+        <Show when={visibleFiles().length > 0}><StagedAttachmentStrip items={visibleFiles()}/></Show>
+        <Show when={visibleInline().length > 0}>
+          <details class="reader__attachments-inline" data-testid="reader-attachments-inline" open={inlineOnly()||(searching()&&!!query().trim())}>
+            <summary>{t('reader-attachments-inline-group', { count: visibleInline().length })}</summary>
+            <StagedAttachmentStrip items={visibleInline()}/>
           </details>
         </Show>
         </div>
@@ -887,6 +933,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const ribbonBridge=useCommandRibbon();
   const readerRibbonMode=()=>ribbonBridge?.enabled()===true&&ribbonBridge.active();
   const app = useApp();
+  const [attachmentTable,setAttachmentTable]=createSignal<()=>void>();
+  const registerTable=(open:(()=>void)|undefined)=>setAttachmentTable(()=>open);
   const relatedMessages=createRelatedMessages({email:app.openEmail,active:()=>props.active!==false});
   const [browserOnline,setBrowserOnline]=createSignal(typeof navigator==='undefined'||navigator.onLine!==false);
   onMount(()=>{
@@ -1883,7 +1931,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
               {/* One action row (t57): reply group, View conversation (threads of more
                   than one message), Review links (with its count), the message
                   actions and the max-security switch; what does not fit folds into More. */}
-              <div data-reader-actions><ReaderToolbar {...(readerRibbonMode()&&effectiveSettings()['mail.quickReply']?.value === true && props.onCompose && mailFeature('allowReply') && !activeQuickReply() && !isDraftMessage(email(),app.mailboxes())?{onQuickReply:()=>void startReply('reply',true)}:{})} email={email()} colors={{get value(){return colorChoice();},get setting(){return colorSetting();},get locked(){return colorLocked();},onChange:(choice)=>setMessageColorOverride(colorKey(),choice),onMakeDefault:(choice)=>void makeColorDefault(choice)}} {...(props.onOpenReplyDraft?{onOpenReplyDraft:props.onOpenReplyDraft}:{})} {...(props.onEditDraft?{onEditDraft:props.onEditDraft}:{})} headersUrl={messageHeaderUrl()} headersScope={receiptDocumentKey()} {...(translationAvailable()?{onTranslate:()=>setTranslationScope(receiptDocumentKey())}:{})} onReply={(mode) => void startReply(mode)} preparing={preparing()||!linkAccountCurrent()} onPrint={() => printMessage(email(), displayedContent(email()).source)} active={props.active!==false} links={reviewedBody()?.links??[]} linksTruncated={reviewedBody()?.truncated??false} linkScope={receiptDocumentKey()} {...(props.onCompose?{onCompose:props.onCompose}:{})} security={{get value(){return maxsec.effectiveMode(sender());},get floor(){return maxsec.adminFloor();},onChange:(m)=>maxsec.setSenderMode(sender(),m)}} /></div>{colorConfirm.Dialog()}
+              <div data-reader-actions><ReaderToolbar onAttachmentTable={attachmentTable()} {...(readerRibbonMode()&&effectiveSettings()['mail.quickReply']?.value === true && props.onCompose && mailFeature('allowReply') && !activeQuickReply() && !isDraftMessage(email(),app.mailboxes())?{onQuickReply:()=>void startReply('reply',true)}:{})} email={email()} colors={{get value(){return colorChoice();},get setting(){return colorSetting();},get locked(){return colorLocked();},onChange:(choice)=>setMessageColorOverride(colorKey(),choice),onMakeDefault:(choice)=>void makeColorDefault(choice)}} {...(props.onOpenReplyDraft?{onOpenReplyDraft:props.onOpenReplyDraft}:{})} {...(props.onEditDraft?{onEditDraft:props.onEditDraft}:{})} headersUrl={messageHeaderUrl()} headersScope={receiptDocumentKey()} {...(translationAvailable()?{onTranslate:()=>setTranslationScope(receiptDocumentKey())}:{})} onReply={(mode) => void startReply(mode)} preparing={preparing()||!linkAccountCurrent()} onPrint={() => printMessage(email(), displayedContent(email()).source)} active={props.active!==false} links={reviewedBody()?.links??[]} linksTruncated={reviewedBody()?.truncated??false} linkScope={receiptDocumentKey()} {...(props.onCompose?{onCompose:props.onCompose}:{})} security={{get value(){return maxsec.effectiveMode(sender());},get floor(){return maxsec.adminFloor();},onChange:(m)=>maxsec.setSenderMode(sender(),m)}} /></div>{colorConfirm.Dialog()}
               <Show when={translationCurrent() ? translationScope() : undefined} keyed>
                 {scope => <Suspense><MessageTranslation source={translationSource} current={()=>translationCurrent()&&translationScope()===scope} service={app.assist.service}
                   onDisclosure={disclosure=>app.assist.recordDisclosure('assistant',disclosure)} onClose={()=>setTranslationScope(undefined)}/></Suspense>}
@@ -1931,7 +1979,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   ,domainTrusted:domainLinksTrusted(),domainTrustEditable:domainTrustEditable(),onTrustDomain:()=>setSenderLinkTrust(true,true),onRevokeDomain:()=>setSenderLinkTrust(false,true)
                 }:undefined}/>
                 <Show when={hostsOpen()&&showRemoteBar()}><ImageHostRules hosts={imageSourceHosts()} lists={hostLists()} disabled={!settingsConfirmed()||!!(settings()['images.trustedHosts']?.locked||settings()['images.blockedHosts']?.locked)} onChange={setImageHostRule}/></Show>
-                <Show when={settings()['reader.attachmentsAtEnd']?.value !== true}><AttachmentsPane email={email()} encrypted={showDecrypt()} inlineCount={currentBody()?.refs.cids.filter(cid => !!currentBody()?.cidParts[cid]).length ?? 0} {...(props.onOpenAttachment ? {onOpenAttachment:props.onOpenAttachment} : {})} {...(props.onForwardAttachment?{onForwardAttachment:props.onForwardAttachment}:{})} /></Show>
+                <Show when={settings()['reader.attachmentsAtEnd']?.value !== true}><AttachmentsPane active={props.active!==false} registerTable={registerTable} email={email()} encrypted={showDecrypt()} inlineCount={currentBody()?.refs.cids.filter(cid => !!currentBody()?.cidParts[cid]).length ?? 0} {...(props.onOpenAttachment ? {onOpenAttachment:props.onOpenAttachment} : {})} {...(props.onForwardAttachment?{onForwardAttachment:props.onForwardAttachment}:{})} /></Show>
               </div>
             </Show>
             <Show when={hasCalendarPart(email()) && app.accountId()}>{(accountId) => (
@@ -1980,7 +2028,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                 }}
               />
             </Show>
-            <Show when={settings()['reader.attachmentsAtEnd']?.value === true && stackMounted()}><div style={{display: noticesReady() ? 'contents' : 'none'}}><AttachmentsPane email={email()} encrypted={showDecrypt()} inlineCount={currentBody()?.refs.cids.filter(cid => !!currentBody()?.cidParts[cid]).length ?? 0} {...(props.onOpenAttachment ? {onOpenAttachment:props.onOpenAttachment} : {})} {...(props.onForwardAttachment?{onForwardAttachment:props.onForwardAttachment}:{})} /></div></Show>
+            <Show when={settings()['reader.attachmentsAtEnd']?.value === true && stackMounted()}><div style={{display: noticesReady() ? 'contents' : 'none'}}><AttachmentsPane active={props.active!==false} registerTable={registerTable} email={email()} encrypted={showDecrypt()} inlineCount={currentBody()?.refs.cids.filter(cid => !!currentBody()?.cidParts[cid]).length ?? 0} {...(props.onOpenAttachment ? {onOpenAttachment:props.onOpenAttachment} : {})} {...(props.onForwardAttachment?{onForwardAttachment:props.onForwardAttachment}:{})} /></div></Show>
               </div>
             </div>
           </>

@@ -1824,6 +1824,8 @@ admin-settings-help-ratelimit-trusted-multiplier = サインインが成功し�
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = リーダーの添付ファイル バーのどこかをクリックすると、展開されるか折りたたまれます。オフの場合、矢印ボタンのみが機能します。
+admin-settings-key-attachments-bar-search-and-table = 添付ファイルの検索と表のボタン
+admin-settings-help-attachments-bar-search-and-table = 添付ファイルバーで名前や種類を検索し、並べ替え可能な表を開きます。
 
 admin-settings-help-attachments-bar-download-all = 添付ファイル バーに、許可された添付ファイルを 1 つの ZIP ファイルとして保存する [すべてダウンロード] ボタンが表示されるかどうか。
 
@@ -2055,6 +2057,8 @@ admin-settings-help-reader-actions-forward = ツールバー、その他メニ�
 admin-settings-help-reader-actions-headers = ツールバー、その他メニュー、または非表示を選択します。機能制限、権限、メッセージ コンテキストは引き続き適用されます。これがロックされていない限り、ユーザーは選択できます。
 
 admin-settings-help-reader-actions-links = ツールバー、その他メニュー、または非表示を選択します。機能制限、権限、メッセージ コンテキストは引き続き適用されます。これがロックされていない限り、ユーザーは選択できます。
+admin-settings-key-reader-actions-attachments = 添付ファイルを表で表示
+admin-settings-help-reader-actions-attachments = ツールバー、その他メニュー、または非表示を選択します。機能制限、権限、メッセージ コンテキストは引き続き適用されます。これがロックされていない限り、ユーザーは選択できます。
 
 admin-settings-help-reader-actions-move = ツールバー、その他メニュー、または非表示を選択します。機能制限、権限、メッセージ コンテキストは引き続き適用されます。これがロックされていない限り、ユーザーは選択できます。
 

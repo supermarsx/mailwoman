@@ -96,6 +96,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = 单击该栏可展开或折叠
 
 reader-attachmentsBarClickToToggle-help = 单击附件栏上的任意位置可对其进行切换。关闭时，只有箭头按钮起作用。
+reader-attachmentsBarSearchAndTable = 附件搜索和表格按钮
+reader-attachmentsBarSearchAndTable-help = 在附件栏中按文件名或类型搜索，并打开可排序的表格。
 
 reader-attachmentsBarDownloadAll = 下载全部按钮
 

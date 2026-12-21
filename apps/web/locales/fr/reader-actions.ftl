@@ -33,6 +33,7 @@ reader-action-forward = En avant
 reader-action-headers = En-têtes bruts
 
 reader-action-links = Liens de révision
+reader-action-attachments = Afficher les pièces jointes en tableau
 
 reader-action-move = Déplacer
 

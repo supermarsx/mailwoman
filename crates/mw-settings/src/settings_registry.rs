@@ -4170,6 +4170,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "where the delete sender reader action appears; hidden by default and requires the administrator capability"
     ),
     def!(
+        "reader.actions.attachments",
+        Kind::Enum(&["toolbar", "menu", "hidden"]),
+        "\"menu\"",
+        GDU,
+        "reader",
+        "placement of the attachment table reader action"
+    ),
+    def!(
         "reader.actions.create-task",
         Kind::Enum(&["toolbar", "menu", "hidden"]),
         "\"menu\"",
@@ -4416,6 +4424,14 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "reader",
         "start the reader's attachments bar collapsed (t110)"
+    ),
+    def!(
+        "attachments.bar.searchAndTable",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "show search and table controls on the attachments bar"
     ),
     def!(
         "attachments.bar.clickToToggle",

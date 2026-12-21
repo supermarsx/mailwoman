@@ -108,6 +108,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Cliquez sur la barre pour agrandir ou réduire
 
 reader-attachmentsBarClickToToggle-help = Cliquer n’importe où sur la barre des pièces jointes la fait basculer. Lorsqu'il est désactivé, seul le bouton fléché le fait.
+reader-attachmentsBarSearchAndTable = Boutons de recherche et de tableau
+reader-attachmentsBarSearchAndTable-help = Recherchez par nom ou type de fichier et ouvrez un tableau triable depuis la barre des pièces jointes.
 
 reader-attachmentsBarDownloadAll = Bouton Télécharger tout
 

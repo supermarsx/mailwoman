@@ -102,6 +102,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Klik op de balk om uit te vouwen of samen te vouwen
 
 reader-attachmentsBarClickToToggle-help = Als u ergens op de bijlagenbalk klikt, wordt deze omgeschakeld. Wanneer uitgeschakeld, doet alleen de pijlknop dat.
+reader-attachmentsBarSearchAndTable = Knoppen voor zoeken en tabelweergave
+reader-attachmentsBarSearchAndTable-help = Zoek op bestandsnaam of type en open een sorteerbare tabel vanuit de bijlagenbalk.
 
 reader-attachmentsBarDownloadAll = Knop Alles downloaden
 

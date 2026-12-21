@@ -22,8 +22,8 @@ vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},ide
 const email=(over:Partial<Email>={}):Email=>({id:'m1',threadId:'t1',subject:'Hello',from:[{name:'Ann',email:'ann@example.org'}],keywords:{$seen:true},mailboxIds:{inbox:true},...over}) as Email;
 const thread=(ids:string[])=>({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t1',emailIds:ids}],notFound:[]},'thread']]});
 const security={value:'full-sanitized' as const,floor:null,onChange:vi.fn()};
-function toolbar(over:{onEditDraft?:(id:string)=>void;onOpenReplyDraft?:(id:string)=>void;onTranslate?:()=>void;email?:Email;links?:ReturnType<typeof inspectMessageLink>[];headersUrl?:string}={}){
- return render(()=><ReaderToolbar email={over.email??email()} {...(over.onOpenReplyDraft?{onOpenReplyDraft:over.onOpenReplyDraft}:{})} {...(over.onEditDraft?{onEditDraft:over.onEditDraft}:{})} {...(over.onTranslate?{onTranslate:over.onTranslate}:{})} onReply={vi.fn()} preparing={false} onPrint={vi.fn()} active links={(over.links??[]).filter(link=>link!==null)} linksTruncated={false} linkScope="a:m1" {...(over.headersUrl?{headersUrl:over.headersUrl}:{})} headersScope="account:message" security={security}/>);
+function toolbar(over:{onAttachmentTable?:()=>void;onEditDraft?:(id:string)=>void;onOpenReplyDraft?:(id:string)=>void;onTranslate?:()=>void;email?:Email;links?:ReturnType<typeof inspectMessageLink>[];headersUrl?:string}={}){
+ return render(()=><ReaderToolbar onAttachmentTable={over.onAttachmentTable} email={over.email??email()} {...(over.onOpenReplyDraft?{onOpenReplyDraft:over.onOpenReplyDraft}:{})} {...(over.onEditDraft?{onEditDraft:over.onEditDraft}:{})} {...(over.onTranslate?{onTranslate:over.onTranslate}:{})} onReply={vi.fn()} preparing={false} onPrint={vi.fn()} active links={(over.links??[]).filter(link=>link!==null)} linksTruncated={false} linkScope="a:m1" {...(over.headersUrl?{headersUrl:over.headersUrl}:{})} headersScope="account:message" security={security}/>);
 }
 
 describe('reply draft action',()=>{
@@ -71,6 +71,14 @@ describe('reader action row: conversation and links',()=>{
   fireEvent.click(screen.getByRole('button',{name:'More actions'}));
   fireEvent.click(await screen.findByRole('menuitem',{name:'Not spam'}));
   expect(state.notSpam).toHaveBeenCalledTimes(2);
+ });
+ it('opens the current attachment table from More',async()=>{
+  state.jmap.mockResolvedValue(thread(['m1']));
+  const onAttachmentTable=vi.fn();
+  toolbar({onAttachmentTable});
+  fireEvent.click(screen.getByRole('button',{name:'More actions'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'View attachments as a table'}));
+  expect(onAttachmentTable).toHaveBeenCalledOnce();
  });
  it('opens message translation from More when the reader offers it',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));

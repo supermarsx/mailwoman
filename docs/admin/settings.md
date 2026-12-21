@@ -157,6 +157,11 @@ Administrators can enable scheduled read receipts for native mailboxes with `rec
 
 Set a default hex colour for folder icons and names. An empty value follows the theme. Lock this setting to apply it to all folders, or allow users to choose their own defaults and per-folder colours.
 
+<a id="reader.actions.attachments"></a>
+### View attachments as a table
+
+The action opens a searchable, sortable list of files in the current message. It defaults to More actions. Choose Toolbar or Hidden to change its placement. Attachment policy still applies.
+
 <a id="reader.actions.create-task"></a>
 ### Create task from message
 
@@ -2262,6 +2267,7 @@ These keys support global and domain defaults, administrator locks and user over
 | <a id="reader.scrollHideRemoteImages"></a>`reader.scrollHideRemoteImages` | Hide remote image controls when scrolling down and restore them when scrolling up. | true |
 | <a id="reader.scrollHideLinkedFiles"></a>`reader.scrollHideLinkedFiles` | Hide external link and linked file controls when scrolling down and restore them when scrolling up. | true |
 | <a id="reader.attachmentsCollapsed"></a>`reader.attachmentsCollapsed` | true, false (the reader's attachments bar starts collapsed; the user's last toggle is saved here) | false |
+| <a id="attachments.bar.searchAndTable"></a>`attachments.bar.searchAndTable` | Show the table button and, for multiple files, the search button. The reader action has its own placement setting. | true |
 | <a id="attachments.bar.clickToToggle"></a>`attachments.bar.clickToToggle` | true, false (clicking anywhere on the reader's attachments bar header expands or collapses it; when false only the arrow button does) | true |
 | <a id="attachments.bar.showDownloadButtons"></a>`attachments.bar.showDownloadButtons` | always, hover, never (when each attachment in the bar shows its download button; touch screens always show it in hover mode) | hover |
 | <a id="attachments.bar.downloadAll"></a>`attachments.bar.downloadAll` | true, false (the bar's Download all button, which saves the allowed attachments as one ZIP file, or a single attachment directly) | true |
@@ -4874,6 +4880,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | [`reader.actions.security`](#reader.actions.security) | one of `toolbar`, `menu`, `hidden` | `"toolbar"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.actions.headers`](#reader.actions.headers) | one of `toolbar`, `menu`, `hidden` | `"toolbar"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.actions.delete-sender`](#reader.actions.delete-sender) | one of `toolbar`, `menu`, `hidden` | `"hidden"` | server, domain, user |  | Applied by the web app only. |
+| [`reader.actions.attachments`](#reader.actions.attachments) | one of `toolbar`, `menu`, `hidden` | `"menu"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.actions.create-task`](#reader.actions.create-task) | one of `toolbar`, `menu`, `hidden` | `"menu"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.actions.finish-followup`](#reader.actions.finish-followup) | one of `toolbar`, `menu`, `hidden` | `"menu"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.actions.sweep`](#reader.actions.sweep) | one of `toolbar`, `menu`, `hidden` | `"toolbar"` | server, domain, user |  | Applied by the web app only. |
@@ -4905,6 +4912,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="reader.scrollhideremoteimages"></a>[`reader.scrollHideRemoteImages`](#reader.scrollHideRemoteImages) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.scrollhidelinkedfiles"></a>[`reader.scrollHideLinkedFiles`](#reader.scrollHideLinkedFiles) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentscollapsed"></a>[`reader.attachmentsCollapsed`](#reader.attachmentsCollapsed) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="attachments.bar.searchandtable"></a>[`attachments.bar.searchAndTable`](#attachments.bar.searchAndTable) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.clicktotoggle"></a>[`attachments.bar.clickToToggle`](#attachments.bar.clickToToggle) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.showdownloadbuttons"></a>[`attachments.bar.showDownloadButtons`](#attachments.bar.showDownloadButtons) | one of `always`, `hover`, `never` | `"hover"` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.downloadall"></a>[`attachments.bar.downloadAll`](#attachments.bar.downloadAll) | on or off | `true` | server, domain, user |  | Applied by the web app only. |

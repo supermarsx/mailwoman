@@ -110,6 +110,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Натисніть панель, щоб розгорнути або згорнути
 
 reader-attachmentsBarClickToToggle-help = Клацніть будь-де на панелі вкладень, щоб перемкнути її. Коли вимкнено, працює лише кнопка зі стрілкою.
+reader-attachmentsBarSearchAndTable = Кнопки пошуку й таблиці
+reader-attachmentsBarSearchAndTable-help = Шукайте за назвою чи типом файлу та відкривайте таблицю із сортуванням на панелі вкладень.
 
 reader-attachmentsBarDownloadAll = Кнопка завантажити все
 

@@ -1850,6 +1850,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Procent limitu żądań konta
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Określa, czy kliknięcie w dowolnym miejscu paska załączników czytnika powoduje jego rozwinięcie czy zwinięcie. Gdy jest wyłączony, działa tylko przycisk strzałki.
+admin-settings-key-attachments-bar-search-and-table = Przyciski wyszukiwania i tabeli
+admin-settings-help-attachments-bar-search-and-table = Wyszukuj według nazwy lub typu pliku i otwieraj tabelę z opcją sortowania na pasku załączników.
 
 admin-settings-help-attachments-bar-download-all = Czy na pasku załączników znajduje się przycisk Pobierz wszystko, który zapisuje dozwolone załączniki w jednym pliku ZIP.
 
@@ -2081,6 +2083,8 @@ admin-settings-help-reader-actions-forward = Wybierz pasek narzędzi, menu Więc
 admin-settings-help-reader-actions-headers = Wybierz pasek narzędzi, menu Więcej lub ukryj. Nadal obowiązują ograniczenia funkcji, uprawnienia i kontekst wiadomości. Użytkownicy mogą wybrać, chyba że jest to zablokowane.
 
 admin-settings-help-reader-actions-links = Wybierz pasek narzędzi, menu Więcej lub ukryj. Nadal obowiązują ograniczenia funkcji, uprawnienia i kontekst wiadomości. Użytkownicy mogą wybrać, chyba że jest to zablokowane.
+admin-settings-key-reader-actions-attachments = Wyświetl załączniki w tabeli
+admin-settings-help-reader-actions-attachments = Wybierz pasek narzędzi, menu Więcej lub ukryj. Nadal obowiązują ograniczenia funkcji, uprawnienia i kontekst wiadomości. Użytkownicy mogą wybrać, chyba że jest to zablokowane.
 
 admin-settings-help-reader-actions-move = Wybierz pasek narzędzi, menu Więcej lub ukryj. Nadal obowiązują ograniczenia funkcji, uprawnienia i kontekst wiadomości. Użytkownicy mogą wybrać, chyba że jest to zablokowane.
 

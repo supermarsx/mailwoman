@@ -1850,6 +1850,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Відсоток ліміту
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Незалежно від того, клацання будь-де на панелі вкладень читача розширює чи згортає її. Коли вимкнено, працює лише кнопка зі стрілкою.
+admin-settings-key-attachments-bar-search-and-table = Кнопки пошуку й таблиці
+admin-settings-help-attachments-bar-search-and-table = Шукайте за назвою чи типом файлу та відкривайте таблицю із сортуванням на панелі вкладень.
 
 admin-settings-help-attachments-bar-download-all = Чи пропонує панель вкладень кнопку Завантажити все, яка зберігає дозволені вкладення як один файл ZIP.
 
@@ -2081,6 +2083,8 @@ admin-settings-help-reader-actions-forward = Виберіть панель ін�
 admin-settings-help-reader-actions-headers = Виберіть панель інструментів, меню Більше або приховано. Обмеження функцій, дозволи та контекст повідомлення все ще застосовуються. Користувачі можуть вибирати, якщо це не заблоковано.
 
 admin-settings-help-reader-actions-links = Виберіть панель інструментів, меню Більше або приховано. Обмеження функцій, дозволи та контекст повідомлення все ще застосовуються. Користувачі можуть вибирати, якщо це не заблоковано.
+admin-settings-key-reader-actions-attachments = Переглянути вкладення в таблиці
+admin-settings-help-reader-actions-attachments = Виберіть панель інструментів, меню Більше або приховано. Обмеження функцій, дозволи та контекст повідомлення все ще застосовуються. Користувачі можуть вибирати, якщо це не заблоковано.
 
 admin-settings-help-reader-actions-move = Виберіть панель інструментів, меню Більше або приховано. Обмеження функцій, дозволи та контекст повідомлення все ще застосовуються. Користувачі можуть вибирати, якщо це не заблоковано.
 

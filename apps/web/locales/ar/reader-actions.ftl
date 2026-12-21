@@ -33,6 +33,7 @@ reader-action-forward = إلى الأمام
 reader-action-headers = رؤوس خام
 
 reader-action-links = مراجعة الروابط
+reader-action-attachments = عرض المرفقات في جدول
 
 reader-action-move = تحرك
 

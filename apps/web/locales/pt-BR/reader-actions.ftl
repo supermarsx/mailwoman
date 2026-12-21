@@ -33,6 +33,7 @@ reader-action-forward = Avançar
 reader-action-headers = Cabeçalhos brutos
 
 reader-action-links = Revisar links
+reader-action-attachments = Ver anexos em tabela
 
 reader-action-move = Mover
 

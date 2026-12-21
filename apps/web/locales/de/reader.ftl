@@ -102,6 +102,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Klicken Sie auf die Leiste, um sie zu erweitern oder zu reduzieren
 
 reader-attachmentsBarClickToToggle-help = Durch Klicken auf eine beliebige Stelle in der Anhangsleiste wird die Funktion umgeschaltet. Im ausgeschalteten Zustand funktioniert nur die Pfeiltaste.
+reader-attachmentsBarSearchAndTable = Schaltflächen für Suche und Tabelle
+reader-attachmentsBarSearchAndTable-help = In der Anhangsleiste nach Dateinamen oder Dateityp suchen und eine sortierbare Tabelle öffnen.
 
 reader-attachmentsBarDownloadAll = Klicken Sie auf die Schaltfläche „Alle herunterladen“.
 

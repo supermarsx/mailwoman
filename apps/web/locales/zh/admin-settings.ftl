@@ -1824,6 +1824,8 @@ admin-settings-help-ratelimit-trusted-multiplier = 当请求来自有成功登�
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = 单击阅读器附件栏上的任意位置是否会展开或折叠它。关闭时，只有箭头按钮起作用。
+admin-settings-key-attachments-bar-search-and-table = 附件搜索和表格按钮
+admin-settings-help-attachments-bar-search-and-table = 在附件栏中按文件名或类型搜索，并打开可排序的表格。
 
 admin-settings-help-attachments-bar-download-all = 附件栏是否提供“全部下载”按钮，将允许的附件保存为一个 ZIP 文件。
 
@@ -2055,6 +2057,8 @@ admin-settings-help-reader-actions-forward = 选择工具栏、更多菜单或�
 admin-settings-help-reader-actions-headers = 选择工具栏、更多菜单或隐藏。功能限制、权限和消息上下文仍然适用。用户可以选择，除非它被锁定。
 
 admin-settings-help-reader-actions-links = 选择工具栏、更多菜单或隐藏。功能限制、权限和消息上下文仍然适用。用户可以选择，除非它被锁定。
+admin-settings-key-reader-actions-attachments = 以表格查看附件
+admin-settings-help-reader-actions-attachments = 选择工具栏、更多菜单或隐藏。功能限制、权限和消息上下文仍然适用。用户可以选择，除非它被锁定。
 
 admin-settings-help-reader-actions-move = 选择工具栏、更多菜单或隐藏。功能限制、权限和消息上下文仍然适用。用户可以选择，除非它被锁定。
 

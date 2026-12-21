@@ -1832,6 +1832,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Percentuale della quota di ri
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Facendo clic in un punto qualsiasi della barra degli allegati del lettore, la si espande o la si comprime. Quando è spento, funziona solo il pulsante freccia.
+admin-settings-key-attachments-bar-search-and-table = Pulsanti di ricerca e tabella
+admin-settings-help-attachments-bar-search-and-table = Cerca per nome o tipo di file e apri una tabella ordinabile dalla barra degli allegati.
 
 admin-settings-help-attachments-bar-download-all = Se la barra degli allegati offre un pulsante Scarica tutto che salva gli allegati consentiti come un unico file ZIP.
 
@@ -2063,6 +2065,8 @@ admin-settings-help-reader-actions-forward = Scegli barra degli strumenti, menu 
 admin-settings-help-reader-actions-headers = Scegli barra degli strumenti, menu Altro o nascosto. Si applicano ancora restrizioni sulle funzionalità, autorizzazioni e contesto del messaggio. Gli utenti possono scegliere a meno che non sia bloccato.
 
 admin-settings-help-reader-actions-links = Scegli barra degli strumenti, menu Altro o nascosto. Si applicano ancora restrizioni sulle funzionalità, autorizzazioni e contesto del messaggio. Gli utenti possono scegliere a meno che non sia bloccato.
+admin-settings-key-reader-actions-attachments = Mostra allegati in tabella
+admin-settings-help-reader-actions-attachments = Scegli barra degli strumenti, menu Altro o nascosto. Si applicano ancora restrizioni sulle funzionalità, autorizzazioni e contesto del messaggio. Gli utenti possono scegliere a meno che non sia bloccato.
 
 admin-settings-help-reader-actions-move = Scegli barra degli strumenti, menu Altro o nascosto. Si applicano ancora restrizioni sulle funzionalità, autorizzazioni e contesto del messaggio. Gli utenti possono scegliere a meno che non sia bloccato.
 

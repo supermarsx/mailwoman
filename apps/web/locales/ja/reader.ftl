@@ -96,6 +96,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = バーをクリックして展開または折りたたむ
 
 reader-attachmentsBarClickToToggle-help = 添付ファイル バーの任意の場所をクリックすると、添付ファイル バーが切り替わります。オフの場合、矢印ボタンのみが機能します。
+reader-attachmentsBarSearchAndTable = 添付ファイルの検索と表のボタン
+reader-attachmentsBarSearchAndTable-help = 添付ファイルバーで名前や種類を検索し、並べ替え可能な表を開きます。
 
 reader-attachmentsBarDownloadAll = 「すべてダウンロード」ボタン
 

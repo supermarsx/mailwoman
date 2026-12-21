@@ -33,6 +33,7 @@ reader-action-forward = Vooruit
 reader-action-headers = Ruwe kopteksten
 
 reader-action-links = Reviewlinks
+reader-action-attachments = Bijlagen als tabel weergeven
 
 reader-action-move = Verplaatsen
 

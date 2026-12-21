@@ -1832,6 +1832,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Porcentagem da cota de solici
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Se clicar em qualquer lugar da barra de anexos do leitor, ela será expandida ou recolhida. Quando desativado, apenas o botão de seta funciona.
+admin-settings-key-attachments-bar-search-and-table = Botões de pesquisa e tabela de anexos
+admin-settings-help-attachments-bar-search-and-table = Pesquise por nome ou tipo de arquivo e abra uma tabela classificável na barra de anexos.
 
 admin-settings-help-attachments-bar-download-all = Se a barra de anexos oferece um botão Baixar tudo que salva os anexos permitidos como um arquivo ZIP.
 
@@ -2063,6 +2065,8 @@ admin-settings-help-reader-actions-forward = Escolha barra de ferramentas, menu 
 admin-settings-help-reader-actions-headers = Escolha barra de ferramentas, menu Mais ou oculto. Restrições de recursos, permissões e contexto de mensagens ainda se aplicam. Os usuários podem escolher a menos que esteja bloqueado.
 
 admin-settings-help-reader-actions-links = Escolha barra de ferramentas, menu Mais ou oculto. Restrições de recursos, permissões e contexto de mensagens ainda se aplicam. Os usuários podem escolher a menos que esteja bloqueado.
+admin-settings-key-reader-actions-attachments = Ver anexos em tabela
+admin-settings-help-reader-actions-attachments = Escolha barra de ferramentas, menu Mais ou oculto. Restrições de recursos, permissões e contexto de mensagens ainda se aplicam. Os usuários podem escolher a menos que esteja bloqueado.
 
 admin-settings-help-reader-actions-move = Escolha barra de ferramentas, menu Mais ou oculto. Restrições de recursos, permissões e contexto de mensagens ainda se aplicam. Os usuários podem escolher a menos que esteja bloqueado.
 

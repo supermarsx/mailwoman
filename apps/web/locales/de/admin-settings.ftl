@@ -1838,6 +1838,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Prozentsatz des Anfragekontin
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Gibt an, ob durch Klicken auf eine beliebige Stelle in der Anhangsleiste des Readers diese erweitert oder reduziert wird. Im ausgeschalteten Zustand funktioniert nur die Pfeiltaste.
+admin-settings-key-attachments-bar-search-and-table = Schaltflächen für Suche und Tabelle
+admin-settings-help-attachments-bar-search-and-table = In der Anhangsleiste nach Dateinamen oder Dateityp suchen und eine sortierbare Tabelle öffnen.
 
 admin-settings-help-attachments-bar-download-all = Ob die Anhängeleiste eine Schaltfläche „Alle herunterladen“ bietet, mit der die zulässigen Anhänge als eine ZIP-Datei gespeichert werden.
 
@@ -2069,6 +2071,8 @@ admin-settings-help-reader-actions-forward = Wählen Sie Symbolleiste, Menü „
 admin-settings-help-reader-actions-headers = Wählen Sie Symbolleiste, Menü „Mehr“ oder „Ausgeblendet“. Funktionseinschränkungen, Berechtigungen und Nachrichtenkontext gelten weiterhin. Benutzer können wählen, es sei denn, dies ist gesperrt.
 
 admin-settings-help-reader-actions-links = Wählen Sie Symbolleiste, Menü „Mehr“ oder „Ausgeblendet“. Funktionseinschränkungen, Berechtigungen und Nachrichtenkontext gelten weiterhin. Benutzer können wählen, es sei denn, dies ist gesperrt.
+admin-settings-key-reader-actions-attachments = Anhänge als Tabelle anzeigen
+admin-settings-help-reader-actions-attachments = Wählen Sie Symbolleiste, Menü „Mehr“ oder „Ausgeblendet“. Funktionseinschränkungen, Berechtigungen und Nachrichtenkontext gelten weiterhin. Benutzer können wählen, es sei denn, dies ist gesperrt.
 
 admin-settings-help-reader-actions-move = Wählen Sie Symbolleiste, Menü „Mehr“ oder „Ausgeblendet“. Funktionseinschränkungen, Berechtigungen und Nachrichtenkontext gelten weiterhin. Benutzer können wählen, es sei denn, dies ist gesperrt.
 

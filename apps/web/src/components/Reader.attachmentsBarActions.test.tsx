@@ -1,6 +1,6 @@
 import type {StripItem} from '../viewers/ThumbnailStrip.tsx';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { AppContext } from '../state/context.ts';
 import type { AppState } from '../state/store.ts';
 import type { Email } from '../api/jmap-types.ts';
@@ -42,6 +42,42 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 beforeEach(() => { downloadOne.mockClear(); downloadZip.mockClear(); });
 afterEach(() => { cleanup(); clearSettings(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('attachment search and table',()=>{
+  it('filters files and inline images, sorts by size and opens from the table',async()=>{
+    const onOpenAttachment=vi.fn();
+    const {view}=await setup([PDF,DOC,INLINE,EXE],{},{onOpenAttachment});
+    fireEvent.click(view.getByRole('button',{name:'Search attachments'}));
+    const input=view.getByRole('searchbox');
+    fireEvent.input(input,{target:{value:'IMAGE/PNG'}});
+    expect(view.queryByRole('option',{name:'a.pdf'})).toBeNull();
+    expect(view.getByRole('option',{name:'logo.png'})).toBeVisible();
+    fireEvent.click(view.getByRole('button',{name:'View attachments as a table'}));
+    const dialog=within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('searchbox')).toHaveValue('IMAGE/PNG');
+    fireEvent.input(dialog.getByRole('searchbox'),{target:{value:'missing'}});
+    expect(dialog.getByText('No attachments match.')).toBeVisible();
+    fireEvent.input(dialog.getByRole('searchbox'),{target:{value:''}});
+    fireEvent.click(dialog.getByRole('button',{name:/Size/}));
+    expect(dialog.getAllByRole('row')[1]).toHaveTextContent('bad.exe');
+    expect(dialog.getByRole('button',{name:'bad.exe'})).toBeDisabled();
+    const pdf=dialog.getByRole('button',{name:'a.pdf'});
+    await waitFor(()=>expect(pdf).toBeEnabled());
+    fireEvent.click(pdf);
+    expect(onOpenAttachment).toHaveBeenCalledWith(expect.objectContaining({blobId:PDF.blobId,emailId:'e1'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('closes on a message change and respects the bar preference',async()=>{
+    const {view,setMessageId}=await setup([PDF,DOC]);
+    fireEvent.click(view.getByRole('button',{name:'View attachments as a table'}));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    setMessageId('e2');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await apply({'attachments.bar.searchAndTable':{value:false,locked:true}});
+    expect(view.queryByRole('button',{name:'Search attachments'})).toBeNull();
+    expect(view.queryByRole('button',{name:'View attachments as a table'})).toBeNull();
+  });
+});
 
 describe('attachments bar toggle', () => {
   it('uses the configured compact list and updates individual tooltip fields from effective policy',async()=>{

@@ -33,6 +33,7 @@ reader-action-forward = Adelante
 reader-action-headers = encabezados sin procesar
 
 reader-action-links = Enlaces de revisión
+reader-action-attachments = Ver adjuntos en una tabla
 
 reader-action-move = Mover
 

@@ -33,6 +33,7 @@ reader-action-forward = Vorwärts
 reader-action-headers = Rohe Header
 
 reader-action-links = Überprüfen Sie die Links
+reader-action-attachments = Anhänge als Tabelle anzeigen
 
 reader-action-move = Bewegen
 

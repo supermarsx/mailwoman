@@ -783,6 +783,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="reader.actions.security"></a>`reader.actions.security` | reader | global+domain+user | "toolbar" | plain |  | yes | where the security mode reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.headers"></a>`reader.actions.headers` | reader | global+domain+user | "toolbar" | plain |  | yes | where the raw headers reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.delete-sender"></a>`reader.actions.delete-sender` | reader | global+domain+user | "hidden" | plain |  | yes | where the delete sender reader action appears; hidden by default and requires the administrator capability |
+| <a id="reader.actions.attachments"></a>`reader.actions.attachments` | reader | global+domain+user | "menu" | plain |  | yes | placement of the attachment table reader action |
 | <a id="reader.actions.create-task"></a>`reader.actions.create-task` | reader | global+domain+user | "menu" | plain |  | yes | placement of create task from message reader action |
 | <a id="reader.actions.finish-followup"></a>`reader.actions.finish-followup` | reader | global+domain+user | "menu" | plain |  | yes | where the finish follow-up reader action appears: toolbar, More menu, or hidden |
 | <a id="reader.actions.sweep"></a>`reader.actions.sweep` | reader | global+domain+user | "toolbar" | plain |  | yes | where the sweep sender reader action appears: toolbar, More menu, or hidden; permissions still apply |
@@ -814,6 +815,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="reader.scrollhideremoteimages"></a>`reader.scrollHideRemoteImages` | reader | global+domain+user | true | plain |  | yes | Hide remote image controls on downward reader scroll and restore them on upward scroll |
 | <a id="reader.scrollhidelinkedfiles"></a>`reader.scrollHideLinkedFiles` | reader | global+domain+user | true | plain |  | yes | Hide external link and linked file controls on downward reader scroll and restore them on upward scroll |
 | <a id="reader.attachmentscollapsed"></a>`reader.attachmentsCollapsed` | reader | global+domain+user | true | plain |  | yes | start the reader's attachments bar collapsed (t110) |
+| <a id="attachments.bar.searchandtable"></a>`attachments.bar.searchAndTable` | reader | global+domain+user | true | plain |  | yes | show search and table controls on the attachments bar |
 | <a id="attachments.bar.clicktotoggle"></a>`attachments.bar.clickToToggle` | reader | global+domain+user | true | plain |  | yes | clicking anywhere on the reader's attachments bar header expands or collapses it |
 | <a id="attachments.bar.showdownloadbuttons"></a>`attachments.bar.showDownloadButtons` | reader | global+domain+user | "hover" | plain |  | yes | when each attachment shows its download button |
 | <a id="attachments.bar.downloadall"></a>`attachments.bar.downloadAll` | reader | global+domain+user | true | plain |  | yes | offer a Download all button on the reader's attachments bar |

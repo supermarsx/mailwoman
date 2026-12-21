@@ -110,6 +110,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Нажмите на панель, чтобы развернуть или свернуть
 
 reader-attachmentsBarClickToToggle-help = Щелчок в любом месте панели вложений переключает ее. В выключенном состоянии работает только кнопка со стрелкой.
+reader-attachmentsBarSearchAndTable = Кнопки поиска и таблицы
+reader-attachmentsBarSearchAndTable-help = Ищите по имени или типу файла и открывайте таблицу с сортировкой на панели вложений.
 
 reader-attachmentsBarDownloadAll = Кнопка «Загрузить все»
 

@@ -75,6 +75,7 @@ Only **Later today** (3 hours), **Tomorrow** (9:00) and **Next week** (9:00) are
 
 | Label | What it does | Default | Setting |
 |---|---|---|---|
+| **Attachment search and table buttons** | Search by filename or file type when there are multiple attachments. Open the table to sort by name, type or size. You can also move **View attachments as a table** from More actions to the toolbar in reader settings. | On | [`attachments.bar.searchAndTable`](/admin/settings#attachments.bar.searchAndTable) |
 | **Click the bar to expand or collapse** | Clicking anywhere on the bar toggles it. Off means only the arrow button does. | On | [`attachments.bar.clickToToggle`](/admin/settings#attachments.bar.clickToToggle) |
 | **Download buttons on attachments** | **Always**, **On hover or focus** or **Never**. | On hover or focus | [`attachments.bar.showDownloadButtons`](/admin/settings#attachments.bar.showDownloadButtons) |
 | **Download all button** | Shows a button that downloads the attachments as one ZIP file. | On | [`attachments.bar.downloadAll`](/admin/settings#attachments.bar.downloadAll) |

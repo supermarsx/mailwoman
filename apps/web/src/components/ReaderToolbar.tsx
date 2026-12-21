@@ -59,7 +59,7 @@ import {features,featuresLoaded} from '../state/features.ts';
 import {prepareSenderDelete,senderDeleteRights} from './senderDelete.ts';
 import { loadCatalog } from '../i18n/catalog.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
-void loadCatalog('properties'); void loadCatalog('search');
+void loadCatalog('reader-actions'); void loadCatalog('properties'); void loadCatalog('search');
 
 /** Fold order: lower stays on the row longer. */
 export const PRIORITY: Record<string,number> = {
@@ -97,6 +97,7 @@ export function ReaderToolbar(props:{
  onTranslate?:()=>void;
  /** False while this reader is a background tab: dialogs are not shown. */
  active:boolean;
+ onAttachmentTable?: (()=>void)|undefined;
  links:MessageLink[];
  linksTruncated:boolean;
  /** Identity of the displayed document; a new one closes the link review. */
@@ -180,6 +181,9 @@ export function ReaderToolbar(props:{
   conversation:{id:'conversation',
    inline:()=><ReaderAction icon="conversation" label={t('mail-conversation-title')} help={t('mail-conversation-title')} testId="reader-conversation" popup="dialog" expanded={conversation.open()} onClick={()=>conversation.toggle()}/>,
    menu:()=>[{id:'conversation',label:t('mail-conversation-title'),icon:'conversation',run:()=>conversation.toggle()}]},
+  attachments:{id:'attachments',
+   inline:()=><ReaderAction icon="table" label={t('reader-action-attachments')} help={t('reader-action-attachments')} testId="reader-attachment-table" popup="dialog" onClick={()=>props.onAttachmentTable?.()}/>,
+   menu:()=>[{id:'attachments',label:t('reader-action-attachments'),icon:'table',run:()=>props.onAttachmentTable?.()}]},
   links:{id:'links',
    inline:()=><ReaderAction icon="link" label={t('mail-links-review',{count:linkReview.count()})} help={t('mail-links-help')} testId="reader-links" popup="dialog" expanded={linkReview.isOpen()} badge={linkReview.count()} onClick={()=>linkReview.open()}/>,
    menu:()=>[{id:'links',label:t('mail-links-review',{count:linkReview.count()}),icon:'link',run:()=>linkReview.open()}]},
@@ -211,7 +215,7 @@ export function ReaderToolbar(props:{
    inline:()=><ReaderAction icon="serverMetadata" label={t('mail-headers-title')} help={t('mail-headers-action-help')} testId="reader-headers" popup="dialog" expanded={headersOpen()} onClick={()=>setHeadersOpen(true)}/>,
    menu:()=>[{id:'headers',label:t('mail-headers-title'),icon:'serverMetadata',run:()=>{setHeadersOpen(true);}}]},
  };
- const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...spamActionIds(),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(props.onTranslate?['translate-message']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
+ const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(props.onAttachmentTable?['attachments']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...spamActionIds(),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(props.onTranslate?['translate-message']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
  const extraRows=createMemo(()=>[...saveRowsFor(app,[props.email]),...focusActions(app,props.email),...messageActionRows(app,props.email,new Set(['move-to','not-spam']))]);
  const extraId=(value:ContextAction)=>readerMenuActionId(value.id)??value.id;
  const extraIds=createMemo(()=>[...new Set(extraRows().map(extraId))].filter(key=>!primaryIds().includes(key)));

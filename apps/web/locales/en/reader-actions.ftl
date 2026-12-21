@@ -16,6 +16,7 @@ reader-action-archive = Archive
 reader-action-move = Move
 reader-action-conversation = View conversation
 reader-action-links = Review links
+reader-action-attachments = View attachments as a table
 reader-action-read = Read / unread
 reader-action-flag = Flag / unflag
 reader-action-pin = Pin / unpin

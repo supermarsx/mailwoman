@@ -33,6 +33,7 @@ reader-action-forward = Naprzód
 reader-action-headers = Surowe nagłówki
 
 reader-action-links = Przejrzyj linki
+reader-action-attachments = Wyświetl załączniki w tabeli
 
 reader-action-move = Rusz się
 

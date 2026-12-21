@@ -116,6 +116,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = انقر فوق الشريط للتوسيع أو الطي
 
 reader-attachmentsBarClickToToggle-help = يؤدي النقر في أي مكان على شريط المرفقات إلى تبديله. عند إيقاف التشغيل، يعمل زر السهم فقط.
+reader-attachmentsBarSearchAndTable = أزرار البحث والجدول للمرفقات
+reader-attachmentsBarSearchAndTable-help = ابحث باسم الملف أو نوعه وافتح جدولًا قابلًا للفرز من شريط المرفقات.
 
 reader-attachmentsBarDownloadAll = زر تنزيل الكل
 

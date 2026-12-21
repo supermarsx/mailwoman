@@ -108,6 +108,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Clique na barra para expandir ou recolher
 
 reader-attachmentsBarClickToToggle-help = Clicar em qualquer lugar da barra de anexos a alterna. Quando desativado, apenas o botão de seta funciona.
+reader-attachmentsBarSearchAndTable = Botões de pesquisa e tabela de anexos
+reader-attachmentsBarSearchAndTable-help = Pesquise por nome ou tipo de arquivo e abra uma tabela classificável na barra de anexos.
 
 reader-attachmentsBarDownloadAll = Botão baixar tudo
 

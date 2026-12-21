@@ -1854,6 +1854,8 @@ admin-settings-help-ratelimit-trusted-multiplier = النسبة المئوية �
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = ما إذا كان النقر في أي مكان على شريط مرفقات القارئ يؤدي إلى توسيعه أو طيه. عند إيقاف التشغيل، يعمل زر السهم فقط.
+admin-settings-key-attachments-bar-search-and-table = أزرار البحث والجدول للمرفقات
+admin-settings-help-attachments-bar-search-and-table = ابحث باسم الملف أو نوعه وافتح جدولًا قابلًا للفرز من شريط المرفقات.
 
 admin-settings-help-attachments-bar-download-all = ما إذا كان شريط المرفقات يوفر زر تنزيل الكل الذي يحفظ المرفقات المسموح بها كملف ZIP واحد.
 
@@ -2085,6 +2087,8 @@ admin-settings-help-reader-actions-forward = اختر شريط الأدوات أ
 admin-settings-help-reader-actions-headers = اختر شريط الأدوات أو قائمة المزيد أو مخفي. لا تزال قيود الميزات والأذونات وسياق الرسالة سارية. يمكن للمستخدمين الاختيار ما لم يتم تأمين هذا.
 
 admin-settings-help-reader-actions-links = اختر شريط الأدوات أو قائمة المزيد أو مخفي. لا تزال قيود الميزات والأذونات وسياق الرسالة سارية. يمكن للمستخدمين الاختيار ما لم يتم تأمين هذا.
+admin-settings-key-reader-actions-attachments = عرض المرفقات في جدول
+admin-settings-help-reader-actions-attachments = اختر شريط الأدوات أو قائمة المزيد أو مخفي. لا تزال قيود الميزات والأذونات وسياق الرسالة سارية. يمكن للمستخدمين الاختيار ما لم يتم تأمين هذا.
 
 admin-settings-help-reader-actions-move = اختر شريط الأدوات أو قائمة المزيد أو مخفي. لا تزال قيود الميزات والأذونات وسياق الرسالة سارية. يمكن للمستخدمين الاختيار ما لم يتم تأمين هذا.
 

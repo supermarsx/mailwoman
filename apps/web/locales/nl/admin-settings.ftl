@@ -1832,6 +1832,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Percentage van de verzoekhoev
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Of u nu ergens op de bijlagenbalk van de lezer klikt, deze wordt uitgevouwen of samengevouwen. Wanneer uitgeschakeld, doet alleen de pijlknop dat.
+admin-settings-key-attachments-bar-search-and-table = Knoppen voor zoeken en tabelweergave
+admin-settings-help-attachments-bar-search-and-table = Zoek op bestandsnaam of type en open een sorteerbare tabel vanuit de bijlagenbalk.
 
 admin-settings-help-attachments-bar-download-all = Of de bijlagenbalk een knop Alles downloaden biedt waarmee de toegestane bijlagen als één ZIP-bestand worden opgeslagen.
 
@@ -2063,6 +2065,8 @@ admin-settings-help-reader-actions-forward = Kies werkbalk, menu Meer of verborg
 admin-settings-help-reader-actions-headers = Kies werkbalk, menu Meer of verborgen. Functiebeperkingen, machtigingen en berichtcontext zijn nog steeds van toepassing. Gebruikers kunnen kiezen tenzij dit is vergrendeld.
 
 admin-settings-help-reader-actions-links = Kies werkbalk, menu Meer of verborgen. Functiebeperkingen, machtigingen en berichtcontext zijn nog steeds van toepassing. Gebruikers kunnen kiezen tenzij dit is vergrendeld.
+admin-settings-key-reader-actions-attachments = Bijlagen als tabel weergeven
+admin-settings-help-reader-actions-attachments = Kies werkbalk, menu Meer of verborgen. Functiebeperkingen, machtigingen en berichtcontext zijn nog steeds van toepassing. Gebruikers kunnen kiezen tenzij dit is vergrendeld.
 
 admin-settings-help-reader-actions-move = Kies werkbalk, menu Meer of verborgen. Functiebeperkingen, machtigingen en berichtcontext zijn nog steeds van toepassing. Gebruikers kunnen kiezen tenzij dit is vergrendeld.
 

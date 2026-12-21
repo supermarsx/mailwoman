@@ -1838,6 +1838,8 @@ admin-settings-help-ratelimit-trusted-multiplier = Pourcentage du quota de requ�
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 admin-settings-help-attachments-bar-click-to-toggle = Que le fait de cliquer n'importe où sur la barre des pièces jointes du lecteur l'agrandisse ou la réduise. Lorsqu'il est désactivé, seul le bouton fléché le fait.
+admin-settings-key-attachments-bar-search-and-table = Boutons de recherche et de tableau
+admin-settings-help-attachments-bar-search-and-table = Recherchez par nom ou type de fichier et ouvrez un tableau triable depuis la barre des pièces jointes.
 
 admin-settings-help-attachments-bar-download-all = Si la barre des pièces jointes propose un bouton Télécharger tout qui enregistre les pièces jointes autorisées dans un seul fichier ZIP.
 
@@ -2069,6 +2071,8 @@ admin-settings-help-reader-actions-forward = Choisissez la barre d'outils, le me
 admin-settings-help-reader-actions-headers = Choisissez la barre d'outils, le menu Plus ou masqué. Les restrictions de fonctionnalités, les autorisations et le contexte des messages s'appliquent toujours. Les utilisateurs peuvent choisir à moins que cela ne soit verrouillé.
 
 admin-settings-help-reader-actions-links = Choisissez la barre d'outils, le menu Plus ou masqué. Les restrictions de fonctionnalités, les autorisations et le contexte des messages s'appliquent toujours. Les utilisateurs peuvent choisir à moins que cela ne soit verrouillé.
+admin-settings-key-reader-actions-attachments = Afficher les pièces jointes en tableau
+admin-settings-help-reader-actions-attachments = Choisissez la barre d'outils, le menu Plus ou masqué. Les restrictions de fonctionnalités, les autorisations et le contexte des messages s'appliquent toujours. Les utilisateurs peuvent choisir à moins que cela ne soit verrouillé.
 
 admin-settings-help-reader-actions-move = Choisissez la barre d'outils, le menu Plus ou masqué. Les restrictions de fonctionnalités, les autorisations et le contexte des messages s'appliquent toujours. Les utilisateurs peuvent choisir à moins que cela ne soit verrouillé.
 

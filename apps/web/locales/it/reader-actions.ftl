@@ -33,6 +33,7 @@ reader-action-forward = Avanti
 reader-action-headers = Intestazioni grezze
 
 reader-action-links = Rivedere i collegamenti
+reader-action-attachments = Mostra allegati in tabella
 
 reader-action-move = Muoviti
 

@@ -33,6 +33,7 @@ reader-action-forward = 進む
 reader-action-headers = 生のヘッダー
 
 reader-action-links = レビューリンク
+reader-action-attachments = 添付ファイルを表で表示
 
 reader-action-move = 移動
 

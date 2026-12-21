@@ -105,6 +105,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Haga clic en la barra para expandir o contraer
 
 reader-attachmentsBarClickToToggle-help = Al hacer clic en cualquier lugar de la barra de archivos adjuntos, se alterna. Cuando está apagado, solo lo hace el botón de flecha.
+reader-attachmentsBarSearchAndTable = Botones de búsqueda y tabla de adjuntos
+reader-attachmentsBarSearchAndTable-help = Busca por nombre o tipo de archivo y abre una tabla ordenable desde la barra de adjuntos.
 
 reader-attachmentsBarDownloadAll = botón descargar todo
 

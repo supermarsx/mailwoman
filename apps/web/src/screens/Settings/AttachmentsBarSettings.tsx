@@ -11,6 +11,7 @@ import { DOWNLOAD_BUTTON_MODES, isDownloadButtonMode } from '../../components/at
  *  Start collapsed/expanded is the existing `reader.attachmentsCollapsed` row in the card above. */
 const TOGGLES = [
   { id: 'reader-attachmentsBarClickToToggle', key: 'attachments.bar.clickToToggle', fallback: true },
+  { id: 'reader-attachmentsBarSearchAndTable', key: 'attachments.bar.searchAndTable', fallback: true },
   { id: 'reader-attachmentsBarDownloadAll', key: 'attachments.bar.downloadAll', fallback: true },
   { id: 'reader-attachmentsBarZipInlineImages', key: 'attachments.bar.zipInlineImages', fallback: false },
   { id: 'reader-attachmentsTooltipName', key: 'attachments.bar.tooltip.showName', fallback: true },

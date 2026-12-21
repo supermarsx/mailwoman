@@ -105,6 +105,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Fare clic sulla barra per espandere o comprimere
 
 reader-attachmentsBarClickToToggle-help = Facendo clic in un punto qualsiasi della barra degli allegati si attiva/disattiva. Quando è spento, funziona solo il pulsante freccia.
+reader-attachmentsBarSearchAndTable = Pulsanti di ricerca e tabella
+reader-attachmentsBarSearchAndTable-help = Cerca per nome o tipo di file e apri una tabella ordinabile dalla barra degli allegati.
 
 reader-attachmentsBarDownloadAll = Pulsante Scarica tutto
 

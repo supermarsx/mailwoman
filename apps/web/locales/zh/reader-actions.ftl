@@ -33,6 +33,7 @@ reader-action-forward = 前进
 reader-action-headers = 原始标头
 
 reader-action-links = 查看链接
+reader-action-attachments = 以表格查看附件
 
 reader-action-move = 移动
 

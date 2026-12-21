@@ -33,6 +33,7 @@ reader-action-forward = вперед
 reader-action-headers = Необроблені заголовки
 
 reader-action-links = Огляд посилань
+reader-action-attachments = Переглянути вкладення в таблиці
 
 reader-action-move = рухатися
 

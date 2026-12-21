@@ -110,6 +110,8 @@ reader-attachments-inline-summary = { $count ->
 reader-attachmentsBarClickToToggle = Kliknij pasek, aby rozwinąć lub zwinąć
 
 reader-attachmentsBarClickToToggle-help = Kliknięcie w dowolnym miejscu paska załączników powoduje jego przełączenie. Gdy jest wyłączony, działa tylko przycisk strzałki.
+reader-attachmentsBarSearchAndTable = Przyciski wyszukiwania i tabeli
+reader-attachmentsBarSearchAndTable-help = Wyszukuj według nazwy lub typu pliku i otwieraj tabelę z opcją sortowania na pasku załączników.
 
 reader-attachmentsBarDownloadAll = Pobierz wszystko, przycisk
 
