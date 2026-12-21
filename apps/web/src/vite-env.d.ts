@@ -14,4 +14,6 @@ declare module 'virtual:mailwoman-admin-manual' {
     searchable?: false;
   }[];
   export function loadAdminManualPage(slug: string): Promise<readonly ManualNode[]>;
+  export type ManualSearchEntry = { slug: string; anchor: string; heading: string; text: string };
+  export function loadAdminManualSearch(): Promise<ManualSearchEntry[]>;
 }

@@ -47,3 +47,53 @@ test('builds lazy articles, local screenshots and cross-links from the manual so
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('indexes visible manual blocks once with unique anchors and excludes hidden pages', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mailwoman-search-'));
+  try {
+    writeFileSync(join(root, 'index.md'), `# Admin
+
+## Set up
+
+An **important** [setting](https://example.test/hidden) in \`plain text\`.
+
+- Outer
+  - Inner
+
+| Key | Description |
+| --- | --- |
+| \`mail.option\` | Allow mail |
+
+~~~sh
+echo hello
+~~~
+
+<a id="mw-item-1"></a>
+
+## Set up
+
+Another paragraph.
+`);
+    writeFileSync(join(root, 'old.md'), '---\nsearch: false\n---\n# Excluded\n\nPrivate note.');
+    writeFileSync(join(root, 'redirect.md'), '---\nredirect: /index\n---\nNot a page.');
+    const { pages, assets, searchPath } = buildAdminManual(root, '/manual/');
+    assert.match(searchPath, /^\/manual\/search-[a-f0-9]{16}\.json$/);
+    const entries = JSON.parse(assets.get(searchPath)!.bytes.toString()) as {
+      slug:string; heading:string; anchor:string; text:string;
+    }[];
+    assert.deepEqual(entries.map(row => row.text), [
+      'Admin', 'Set up', 'An important setting in plain text.', 'Outer', 'Inner',
+      'Key Description', 'mail.option Allow mail', 'echo hello', 'Set up', 'Another paragraph.',
+    ]);
+    assert.ok(entries.every((entry, i) => entry.slug === 'index' && entry.heading === (i ? 'Set up' : 'Admin')));
+    assert.equal(new Set(entries.map(row => row.anchor)).size, entries.length);
+    assert.ok(!JSON.stringify(pages).includes('Another paragraph'));
+    const article = assets.get(pages.find(page => page.slug === 'index')!.path)!.bytes.toString();
+    for (const entry of entries) {
+      assert.notEqual(entry.anchor, 'mw-item-1');
+      assert.equal(article.split('"id":"' + entry.anchor + '"').length, 2);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

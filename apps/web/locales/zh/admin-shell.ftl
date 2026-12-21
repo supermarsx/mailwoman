@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = 仪表板
 admin-shell-nav-documentation = 文档
 admin-docs-search = 搜索文档
+admin-docs-placeholder = 搜索主题、正文和设置
+admin-docs-topics = 主题
+admin-docs-matches = 手册中
+admin-docs-search-error = 无法搜索页面内容。仍可搜索主题。
+admin-docs-more = 显示更多结果
+admin-docs-contents = 本页内容
+admin-docs-searching = 正在搜索页面内容…
 admin-docs-empty = 没有匹配的页面。
 admin-docs-open-published = 在已发布的手册中打开
 admin-docs-not-found = 此手册页面不可用。

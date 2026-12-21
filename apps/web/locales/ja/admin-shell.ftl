@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = ダッシュボード
 admin-shell-nav-documentation = ドキュメント
 admin-docs-search = ドキュメントを検索
+admin-docs-placeholder = トピック、本文、設定を検索
+admin-docs-topics = トピック
+admin-docs-matches = マニュアル内
+admin-docs-search-error = ページの本文を検索できませんでした。トピックは引き続き検索できます。
+admin-docs-more = さらに結果を表示
+admin-docs-contents = このページの内容
+admin-docs-searching = ページの本文を検索中…
 admin-docs-empty = 一致するページがありません。
 admin-docs-open-published = 公開マニュアルで開く
 admin-docs-not-found = このマニュアルページは利用できません。

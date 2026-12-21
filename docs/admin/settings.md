@@ -3672,32 +3672,47 @@ is limited to65536bytes. Unknown fields, duplicate IDs and forbidden controls ar
 rejected. Text and whitespace are preserved; templates are never evaluated as code
 or HTML.
 
+## Mail composition, delivery and display
+
 <a id="mail.composeWindow"></a>
 `mail.composeWindow` chooses tab (default) or window for composing; global/domain/user policy.
+
 <a id="mail.replyCopyToOriginal"></a>
 `mail.replyCopyToOriginal` defaults false; prefer the original folder for reply copies when allowed.
+
 <a id="mail.forwardMode"></a>
 `mail.forwardMode` chooses inline (default) or attachment forwarding; global/domain/user policy.
+
 <a id="mail.allowSend"></a>
 `mail.allowSend` defaults true. When false for a user, the server refuses `EmailSubmission/set` creates with `403 setting_disabled` and the composer disables Send and its shortcut; drafts can still be saved. Global/domain/user policy; users can only change it when it is not locked.
+
 <a id="mail.allowReply"></a>
 `mail.allowReply` defaults true. When false, the reader and its shortcuts offer no Reply or Reply all. Enforced in the web client only.
+
 <a id="mail.allowForward"></a>
 `mail.allowForward` defaults true. When false, the reader and its shortcuts offer no inline or attachment Forward, and the selection toolbar's forward-as-attachment is disabled. Enforced in the web client only.
+
 <a id="mail.allowDownload"></a>
 `mail.allowDownload` defaults true. When false, the web client offers no message download, bulk download or attachment download, and `GET /api/export/{stableId}` (export and bulk mbox download) answers `403 setting_disabled`. `GET /jmap/download/...?download=true` answers the same `403`; the web client adds `download=true` to the single-message `.eml` download and to an attachment download link served by the server. Requests without it (message headers, spam score, inline parts and previews, which the reader fetches through the same route) are not refused, and an attachment the reader already fetched for preview is saved from the browser without another request, so a user who calls `/jmap/download` directly without `download=true` can still fetch a blob.
+
 <a id="mail.allowPrint"></a>
 `mail.allowPrint` defaults true. When false, the reader offers no Print action. Enforced in the web client only.
+
 <a id="mail.showSpam"></a>
 `mail.showSpam` defaults true. When false, the Junk folder is left out of the folder list and navigation, and messages marked `$junk` are left out of search results. Nothing is deleted. Enforced in the web client only.
+
 <a id="mail.showAuthStatus"></a>
 `mail.showAuthStatus` defaults true. When false, the reader does not show the SPF, DKIM and DMARC results of the Authentication-Results header. Unrelated warnings (spoofed sender, unsafe content) are not tied to this setting.
+
 <a id="mail.closeOnDelete"></a>
 `mail.closeOnDelete` defaults true. When true, deleting or moving to Trash the message open in the reader, a tab or a detached pane closes that view, whether the delete came from the reader, the list, a shortcut, a bulk action or another client. When false the reader keeps its previous behaviour (`mail.afterDelete` decides what is shown next).
+
 <a id="mail.reader.unsafeHtmlMode"></a>
 `mail.reader.unsafeHtmlMode` defaults `sanitized`. For messages whose HTML is detected as unsafe: `sanitized` shows the cleaned HTML automatically, `ask` offers a per-message button to show it, `strict` shows only safe text. Active content and automatic remote resources stay blocked in every mode. Global/domain/user policy; a lock enforces the mode.
+
 <a id="reader.attachmentsDensity"></a>
 `reader.attachmentsDensity` accepts `compact` (the default strip), `comfortable` (larger previews), and `list` (compact rows in columns that fit the reader). The layout and the three tooltip fields can be set at server, domain, or user scope.
+
 <a id="cap.reading.delete_sender"></a>
 `cap.reading.delete_sender` is an administrator-only global/domain capability, off by default. It permits the optional reader action to find all matching sender messages across folders and move them to Trash after confirmation. The user must also choose Toolbar or More for `reader.actions.delete-sender`, whose default is Hidden. Candidate queries are bounded and incomplete/truncated results refuse the action. Exact From addresses and mailbox rights are checked; this action never permanently deletes messages and uses normal Trash Undo.
 
@@ -3709,29 +3724,39 @@ or HTML.
 
 <a id="cap.reading.original_html"></a>
 `cap.reading.original_html` defaults true. When false, the isolated original HTML reader option is not offered. It does not authorize scripts or unrestricted remote resources. See `mail.reader.allowOriginalHtml`.
+
 <a id="images.trustedHosts"></a>
 `images.trustedHosts` is a list of image hosts (up to 100 canonical domains, 253 characters each; default empty). Remote images from a listed host, or a subdomain of it, load through the image proxy without a per-message grant while `privacy.remoteContent` is `ask`. It never lifts `privacy.remoteContent=block`, and a host also in `images.blockedHosts` stays blocked. The reader sets one state per host (Always show, Ask, Never show), so a host is in at most one of the two lists. Global/domain/user policy; a locked value hides the control.
+
 <a id="images.blockedHosts"></a>
 `images.blockedHosts` is a list of image hosts (up to 100 canonical domains; default empty) whose images never load, in any `privacy.remoteContent` mode, whatever grants exist. The server refuses to sign or fetch them. Blocked wins over `images.trustedHosts`. Global/domain/user policy.
+
 <a id="links.trustedSenderDomains"></a>
 `links.trustedSenderDomains` is a list of exact sender DNS domains (up to 100 canonical lowercase domains, 253 characters each). Empty by default. Global/domain/user policy; administrators can set a default or lock the list. Reviewed links in messages with one From address on a listed domain become enabled automatically. Subdomains require separate entries; IP literals, wildcards, display names and similarly named suffix domains do not match. This setting is separate from exact sender addresses, trusted destination websites, and remote-image grants. Users can allow or revoke the sender domain from the reader's Link options menu, or manage the list in Settings > Privacy.
 
 The remote-image menu keeps its per-sender and per-domain grants available after a one-message Show images grant, so permission can be promoted without first revoking it. Existing image-blocking policy and blocked image hosts still take precedence; enabling links does not grant images.
+
 <a id="links.trustedSenders"></a>
 `links.trustedSenders` is a list of exact sender mailboxes (up to 100 entries, 254 characters each). Links in messages from a listed sender may open from Review links without per-message consent. Default empty. Global/domain/user policy.
+
 <a id="appearance.uiScale"></a>
 `appearance.uiScale` scales the whole webmail interface, including controls, spacing and text, from 50–400% (default 100). It is independent of message zoom. Global/domain/user defaults and locks apply. Floating menus remain anchored and viewport-sized panels stay within the browser window.
 
 <a id="appearance.fontSize"></a>
 `appearance.fontSize` is the interface font size in pixels, 12 to 24, default 14. Global/domain/user policy.
+
 <a id="appearance.fontWeight"></a>
 `appearance.fontWeight` is the base interface font weight: `300`, `400` (default), `500` or `600`. Emphasized text keeps its hierarchy relative to the base. Global/domain/user policy.
+
 <a id="appearance.fontColor"></a>
 `appearance.fontColor` is the interface text colour as `#RRGGBB`, up to 7 characters. Empty (default) follows the theme. Global/domain/user policy.
+
 <a id="appearance.lowContrast"></a>
 `appearance.lowContrast` defaults false. When true, interface text contrast is softened. Global/domain/user policy.
+
 <a id="mail.messageListStyle"></a>
 `mail.messageListStyle` is `cards` (default) or `table`; `table` shows Gmail-style rows with column headings. Global/domain/user policy.
+
 <a id="mail.messageListOrder"></a>
 `mail.messageListOrder` orders the full paginated message list: `newest` (default) and `oldest` use received time; `sender`/`sender-desc` and `subject`/`subject-desc` select ascending/descending text order; `sent-newest`/`sent-oldest` use sent time; `importance`/`importance-asc` select high/low importance first; `size`/`size-asc` select largest/smallest first. Global/domain/user policy.
 
@@ -3740,33 +3765,46 @@ The remote-image menu keeps its per-sender and per-domain grants available after
 
 <a id="mail.list.pageSize"></a>
 `mail.list.pageSize` sets how many messages the message list fetches per page as a user scrolls to the end (default 50, range 20 to 200). Global/domain/user policy; an administrator lock fixes the value.
+
 <a id="mail.messageListPreview"></a>
 `mail.messageListPreview` defaults true. When false, the message list shows no body snippets. Global/domain/user policy.
+
 <a id="mail.rowActionsMode"></a>
 `mail.rowActionsMode` defaults `open`. Controls the quick-action buttons on each message list row: `open` shows the full set as before (revealed on row hover or keyboard focus), `hover` shows three controls (flag, archive, delete) and a More button that reveals pin, snooze and label, `click` shows one button per row that opens the actions, and `off` removes them from the rows (the context menu and toolbar still carry every action). On touch screens `hover` behaves like `click`. Global/domain/user policy: an administrator sets the default or locks the value for everyone, otherwise each user chooses in Settings; enforced in the web client only.
+
 <a id="mail.send.recallDelaySeconds"></a>
 `mail.send.recallDelaySeconds` defaults 10 and accepts 0 to 1800 seconds. After Send, the message waits in the Outbox for this long and can be recalled; 0 sends at once. Global/domain/user policy: each user chooses in Settings (Off, 5 s, 10 s, 20 s, 30 s, 1, 2, 5, 10 or 30 minutes, or a custom value) up to the limit below, unless an administrator locks the value. See [Outbox, recall and scheduled sending](outbox-recall.md).
+
 <a id="mail.send.recallDelayMaxSeconds"></a>
 `mail.send.recallDelayMaxSeconds` defaults and is capped at 1800. The longest window a user may choose. The engine shortens a longer request to this value when the submission is created. Global/domain policy.
+
 <a id="mail.send.allowRecall"></a>
 `mail.send.allowRecall` defaults true. When false, new messages are sent immediately (no hold) and cannot be recalled; scheduled sends remain cancellable until their time. Global/domain policy.
+
 <a id="mail.send.presets"></a>
 `mail.send.presets` defines up to 32 editable scheduled-send shortcuts. The defaults are in one hour, today at 17:00, tomorrow at 09:00 and Monday at 09:00. Users can always choose a custom date and time when scheduling is available. Administrators can set or lock the list globally or by domain. Users can edit their own list when it is unlocked.
+
 <a id="mail.send.maxDelayedSeconds"></a>
 `mail.send.maxDelayedSeconds` defaults 7776000 (90 days) and accepts 0 to 31536000 (1 year). How far ahead a message may be scheduled; a later `sendAt` is refused. 0 turns scheduled sending off. Global/domain policy.
+
 <a id="mail.send.maxQueued"></a>
 `mail.send.maxQueued` defaults 200 and accepts 1 to 5000. The number of messages one mailbox may have waiting (undo window or scheduled); a further send is refused with `overQuota` and is never dropped. Global/domain policy.
+
 <a id="mail.showGoToTop"></a>
 `mail.showGoToTop` defaults false. When true, the message list shows a Go to top button that scrolls the list back to its first message without reloading it; scrolling is instant when the user prefers reduced motion. When false the button is not shown. Global/domain/user policy; enforced in the web client only.
+
 <a id="mail.showRibbonCompose"></a>
 `mail.showRibbonCompose` defaults to false. Enable it to show Compose on the ribbon’s Home tab. Administrators can set or lock the value globally or by domain. Users can change an unlocked value under Mail features. The Compose shortcut and other layouts are unaffected.
 
 <a id="mail.showCreateFolderButton"></a>
 `mail.showCreateFolderButton` defaults false. When true, the sidebar shows an icon-only Create folder button next to Compose; it opens the same dialog as the Create folder menu item, with the parent set to the top level. When false the button is not shown (the folder context menu still offers New subfolder). Global/domain/user policy; enforced in the web client only.
+
 <a id="mail.afterDelete"></a>
 `mail.afterDelete` chooses what the reader shows after the open message is deleted: `next` (default), `previous` or `close`. Global/domain/user policy. See `mail.closeOnDelete`.
+
 <a id="reader.attachmentsAtEnd"></a>
 `reader.attachmentsAtEnd` defaults false. When true, the reader shows attachments after the message body instead of before it. Global/domain/user policy.
+
 <a id="notifications.askPermission"></a>
 `notifications.askPermission` defaults true. When true, the web client offers the browser notification permission prompt on devices that have neither allowed nor blocked notifications. Global/domain/user policy.
 

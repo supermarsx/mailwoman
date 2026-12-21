@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = Pulpit
 admin-shell-nav-documentation = Dokumentacja
 admin-docs-search = Szukaj w dokumentacji
+admin-docs-placeholder = Wyszukaj tematy, tekst i ustawienia
+admin-docs-topics = Tematy
+admin-docs-matches = W podręczniku
+admin-docs-search-error = Nie udało się przeszukać treści stron. Nadal można wyszukiwać tematy.
+admin-docs-more = Pokaż więcej wyników
+admin-docs-contents = Na tej stronie
+admin-docs-searching = Przeszukiwanie treści stron…
 admin-docs-empty = Brak pasujących stron.
 admin-docs-open-published = Otwórz w opublikowanym podręczniku
 admin-docs-not-found = Ta strona podręcznika jest niedostępna.

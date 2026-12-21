@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = Dashboard
 admin-shell-nav-documentation = Documentatie
 admin-docs-search = Documentatie doorzoeken
+admin-docs-placeholder = Onderwerpen, tekst en instellingen doorzoeken
+admin-docs-topics = Onderwerpen
+admin-docs-matches = In de handleiding
+admin-docs-search-error = De pagina-inhoud kon niet worden doorzocht. Zoeken op onderwerp is nog steeds mogelijk.
+admin-docs-more = Meer resultaten tonen
+admin-docs-contents = Op deze pagina
+admin-docs-searching = Pagina-inhoud doorzoeken…
 admin-docs-empty = Geen overeenkomende pagina’s.
 admin-docs-open-published = Openen in de gepubliceerde handleiding
 admin-docs-not-found = Deze pagina van de handleiding is niet beschikbaar.

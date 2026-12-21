@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = Dashboard
 admin-shell-nav-documentation = Dokumentation
 admin-docs-search = Dokumentation durchsuchen
+admin-docs-placeholder = Themen, Text und Einstellungen durchsuchen
+admin-docs-topics = Themen
+admin-docs-matches = Im Handbuch
+admin-docs-search-error = Die Seiteninhalte konnten nicht durchsucht werden. Die Themensuche ist weiterhin verfügbar.
+admin-docs-more = Weitere Ergebnisse anzeigen
+admin-docs-contents = Auf dieser Seite
+admin-docs-searching = Seiteninhalte werden durchsucht…
 admin-docs-empty = Keine passenden Seiten.
 admin-docs-open-published = Im veröffentlichten Handbuch öffnen
 admin-docs-not-found = Diese Handbuchseite ist nicht verfügbar.

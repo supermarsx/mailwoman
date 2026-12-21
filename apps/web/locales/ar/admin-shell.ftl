@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = لوحة المعلومات
 admin-shell-nav-documentation = الوثائق
 admin-docs-search = البحث في الوثائق
+admin-docs-placeholder = البحث في المواضيع والنصوص والإعدادات
+admin-docs-topics = المواضيع
+admin-docs-matches = في الدليل
+admin-docs-search-error = تعذر البحث في محتوى الصفحات. لا يزال البحث في المواضيع متاحًا.
+admin-docs-more = عرض المزيد من النتائج
+admin-docs-contents = في هذه الصفحة
+admin-docs-searching = جارٍ البحث في محتوى الصفحات…
 admin-docs-empty = لا توجد صفحات مطابقة.
 admin-docs-open-published = فتح في الدليل المنشور
 admin-docs-not-found = هذه الصفحة من الدليل غير متاحة.

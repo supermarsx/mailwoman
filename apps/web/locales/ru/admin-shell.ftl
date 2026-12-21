@@ -5,6 +5,13 @@
 admin-shell-nav-dashboard = Панель мониторинга
 admin-shell-nav-documentation = Документация
 admin-docs-search = Поиск по документации
+admin-docs-placeholder = Поиск по темам, тексту и настройкам
+admin-docs-topics = Темы
+admin-docs-matches = В руководстве
+admin-docs-search-error = Не удалось выполнить поиск по содержимому страниц. Поиск по темам по-прежнему доступен.
+admin-docs-more = Показать ещё результаты
+admin-docs-contents = На этой странице
+admin-docs-searching = Поиск по содержимому страниц…
 admin-docs-empty = Подходящих страниц нет.
 admin-docs-open-published = Открыть в опубликованном руководстве
 admin-docs-not-found = Эта страница руководства недоступна.

@@ -7,6 +7,7 @@ import { defaultTreeAdapter as tree, parseFragment, type DefaultTreeAdapterTypes
 import type { Plugin } from 'vite';
 
 type ManualNode = string | { tag: string; attrs?: Record<string, string>; children?: ManualNode[] };
+type ManualSearchEntry = { slug: string; anchor: string; heading: string; text: string };
 type Source = { slug: string; body: string; title: string; redirect?: string; searchable?: false };
 const manualUrl = 'https://supermarsx.github.io/mailwoman/';
 const sourceUrl = 'https://github.com/supermarsx/mailwoman/blob/master/';
@@ -82,6 +83,41 @@ function manualHref(value: string, slug: string, sources: ReadonlyMap<string, So
   return '#/documentation/' + targetSlug + (anchor ? '?anchor=' + encodeURIComponent(decoded(anchor.slice(1))) : '');
 }
 
+const searchableBlocks = new Set(['p', 'li', 'tr', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+/** Search what the reader actually renders. A nested list item or paragraph
+ * gets its own target, without repeating its text in the parent result. */
+function indexArticle(source: Source, content: ManualNode[], reserved: Set<string>, entries: ManualSearchEntry[]) {
+  let heading = source.title;
+  let sequence = 0;
+  function inlineText(node: ManualNode): string {
+    if (typeof node === 'string') return node;
+    if (searchableBlocks.has(node.tag)) return ' ';
+    if (node.tag === 'img') return node.attrs?.alt ?? '';
+    if (node.tag === 'br') return ' ';
+    const text = node.children?.map(inlineText).join('') ?? '';
+    return node.tag === 'td' || node.tag === 'th' ? text + ' ' : text;
+  }
+  function visit(node: ManualNode): void {
+    if (typeof node === 'string') return;
+    if (searchableBlocks.has(node.tag)) {
+      const text = node.children?.map(inlineText).join('').replace(/\s+/g, ' ').trim();
+      if (text) {
+        if (/^h[1-6]$/.test(node.tag)) heading = text;
+        let anchor = node.attrs?.id;
+        if (!anchor) {
+          do { anchor = 'mw-item-' + (++sequence); } while (reserved.has(anchor));
+          reserved.add(anchor);
+          node.attrs = { ...node.attrs, id: anchor };
+        }
+        entries.push({ slug: source.slug, anchor, heading, text });
+      }
+    }
+    node.children?.forEach(visit);
+  }
+  content.forEach(visit);
+}
+
 export function buildAdminManual(directory: string, prefix: string) {
   const inputs = files(directory);
   const sources = new Map(inputs.map(file => {
@@ -113,6 +149,7 @@ export function buildAdminManual(directory: string, prefix: string) {
     return output;
   }
 
+  const search: ManualSearchEntry[] = [];
   const pages = Array.from(sources.values()).filter(source => !source.redirect).map(source => {
     const headings: string[] = [];
     const seen = new Set<string>();
@@ -138,7 +175,10 @@ export function buildAdminManual(directory: string, prefix: string) {
       if (tag === 'a') {
         const id = get('id');
         const href = get('href');
-        if (id && /^[\w.:-]+$/.test(id)) attrs.id = id;
+        if (id && /^[\w.:-]+$/.test(id)) {
+          attrs.id = id;
+          seen.add(id);
+        }
         const target = href && manualHref(href, source.slug, sources);
         if (target) attrs.href = target;
       }
@@ -157,13 +197,15 @@ export function buildAdminManual(directory: string, prefix: string) {
     }
 
     const content = parseFragment(html).childNodes.flatMap(convert);
+    if (source.searchable !== false) indexArticle(source, content, seen, search);
     const path = asset(source.slug.replaceAll('/', '-'), 'json', Buffer.from(JSON.stringify(content)), 'application/json');
     const section = dirname(source.slug).split(sep)[0]!.split('/')[0]!;
     return { slug: source.slug, title: source.title, section: section === '.' ? 'manual' : section, headings, path,
       ...(source.searchable === false ? { searchable: false as const } : {}) };
   });
   pages.sort((a, b) => a.title.localeCompare(b.title, 'en') || a.slug.localeCompare(b.slug, 'en'));
-  return { inputs, assets, pages };
+  const searchPath = asset('search', 'json', Buffer.from(JSON.stringify(search)), 'application/json');
+  return { inputs, assets, pages, searchPath };
 }
 
 export function adminManual(): Plugin {
@@ -176,13 +218,20 @@ export function adminManual(): Plugin {
     resolveId(id) { return id === namespace ? '\0' + id : undefined; },
     load(id) {
       if (id !== '\0' + namespace) return;
-      const { inputs, assets, pages } = compile();
+      const { inputs, assets, pages, searchPath } = compile();
       for (const input of inputs) this.addWatchFile(input);
       if (!dev) for (const [url, asset] of assets) this.emitFile({ type: 'asset', fileName: url.slice(1), source: asset.bytes });
       return `
         import { withBase } from '/src/api/basePath.ts';
         export const adminManualPages = ${JSON.stringify(pages)};
         const paths = new Map(adminManualPages.map(page => [page.slug, page.path]));
+        export async function loadAdminManualSearch() {
+          const response = await fetch(withBase(${JSON.stringify(searchPath)}), { credentials: 'same-origin' });
+          if (!response.ok) throw new Error('Manual search request failed');
+          const entries = await response.json();
+          if (!Array.isArray(entries)) throw new Error('Invalid manual search index');
+          return entries;
+        }
         export async function loadAdminManualPage(slug) {
           const path = paths.get(slug);
           if (!path) throw new Error('Unknown manual page');

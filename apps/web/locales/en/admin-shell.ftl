@@ -6,6 +6,13 @@
 admin-shell-nav-dashboard = Dashboard
 admin-shell-nav-documentation = Documentation
 admin-docs-search = Search documentation
+admin-docs-placeholder = Search topics, text and settings
+admin-docs-topics = Topics
+admin-docs-matches = In the manual
+admin-docs-search-error = Could not search page contents. Topic search is still available.
+admin-docs-more = Show more results
+admin-docs-contents = On this page
+admin-docs-searching = Searching page contents…
 admin-docs-empty = No matching pages.
 admin-docs-open-published = Open in the published manual
 admin-docs-not-found = This manual page is unavailable.
