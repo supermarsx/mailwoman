@@ -2943,80 +2943,30 @@ impl Store {
     /// mailbox. The `anchor`/`anchorOffset` primitive of `Email/query`
     /// (26.20 t22-e2).
     ///
-    /// **Two statements, no scan of the page it anchors.** JMAP's `anchor` means
-    /// "start the page at this id, plus `anchorOffset`". The obvious
-    /// implementation — list the ids and call `.position()` — costs the whole
-    /// folder to answer a question about one row, which is the cost this tag
-    /// exists to remove; a client paging by anchor to escape `OFFSET` would have
-    /// re-introduced it. Instead: read the anchor's own sort key, then `COUNT(*)`
-    /// the rows that sort strictly before it. Both statements are served by
-    /// `idx_messages_mailbox_page` (0023, redefined by 0025), and the count is
-    /// independent of how deep the anchor sits.
-    ///
-    /// **The `WHERE` clause is the `ORDER BY`, rewritten as a predicate**, and it
-    /// has to encode the null rule the same way or the position it returns names
-    /// a different row than the page that follows it. Under
-    /// `internaldate DESC NULLS LAST, uid DESC, stable_id ASC`, a row sorts
-    /// before the anchor when it is dated and the anchor is not, or when both
-    /// share a null-ness and the tuple comparison puts it first. That is why
-    /// this is two statements rather than one self-joining statement with bound
-    /// NULLs: the anchor's null-ness selects which of the two predicates to
-    /// issue, in Rust, where it is legible — and neither backend has to be
-    /// trusted with three-valued logic over a bound parameter.
-    ///
-    /// A duplicate `(internaldate, uid)` pair cannot make this ambiguous,
-    /// because `stable_id` is a primary key and is the final sort term, so the
-    /// order is total and exactly one row sorts at any position.
+    /// Resolve the anchor and count its predecessors in a single snapshot.
+    /// Each count covers a disjoint range of idx_messages_mailbox_page
+    /// (mailbox_id, internaldate DESC NULLS LAST, uid DESC, stable_id ASC).
+    /// Separate ranges let the database stop at the anchor even with many
+    /// identical dates. Deep anchors still require counting earlier entries.
     pub async fn message_position_in_mailbox(
         &self,
         mailbox_id: &str,
         stable_id: &str,
     ) -> Result<Option<u64>, StoreError> {
-        let Some(anchor) = q("SELECT internaldate, uid FROM messages
-             WHERE mailbox_id = ?1 AND stable_id = ?2")
-        .bind(mailbox_id)
-        .bind(stable_id)
-        .fetch_optional(&self.backend)
-        .await?
-        else {
-            return Ok(None);
-        };
-        let uid = anchor.get_i64("uid");
-
-        let before = match anchor.get_opt_string("internaldate") {
-            // Dated anchor: only dated rows can precede it, and among them the
-            // tuple order decides.
-            Some(date) => {
-                q("SELECT COUNT(*) FROM messages
-                     WHERE mailbox_id = ?1 AND internaldate IS NOT NULL
-                       AND (internaldate > ?2
-                            OR (internaldate = ?2
-                                AND (uid > ?3 OR (uid = ?3 AND stable_id < ?4))))")
-                .bind(mailbox_id)
-                .bind(date)
-                .bind(uid)
-                .bind(stable_id)
-                .fetch_scalar_i64(&self.backend)
-                .await?
-            }
-            // Undated anchor: every dated row precedes it (that is what NULLS
-            // LAST means), plus the undated rows that beat it on the tie-break.
-            // A dated row satisfies the first disjunct and is never reached by
-            // the second, so no `internaldate IS NULL` guard is needed there.
-            None => {
-                q("SELECT COUNT(*) FROM messages
-                     WHERE mailbox_id = ?1
-                       AND (internaldate IS NOT NULL
-                            OR uid > ?2
-                            OR (uid = ?2 AND stable_id < ?3))")
-                .bind(mailbox_id)
-                .bind(uid)
-                .bind(stable_id)
-                .fetch_scalar_i64(&self.backend)
-                .await?
-            }
-        };
-        Ok(Some(before.max(0) as u64))
+        let row = q("SELECT CASE WHEN a.internaldate IS NULL THEN
+                (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate IS NOT NULL)
+              + (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate IS NULL AND uid>a.uid)
+              + (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate IS NULL AND uid=a.uid AND stable_id<a.stable_id)
+            ELSE
+                (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate>a.internaldate)
+              + (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate=a.internaldate AND uid>a.uid)
+              + (SELECT COUNT(*) FROM messages WHERE mailbox_id=a.mailbox_id AND internaldate=a.internaldate AND uid=a.uid AND stable_id<a.stable_id)
+            END FROM messages a WHERE a.mailbox_id=?1 AND a.stable_id=?2")
+            .bind(mailbox_id)
+            .bind(stable_id)
+            .fetch_optional(&self.backend)
+            .await?;
+        Ok(row.map(|row| row.get_i64_idx(0).max(0) as u64))
     }
 
     /// Replace a message's opaque flags JSON (server-authoritative, SPEC §15.2)
@@ -5562,6 +5512,52 @@ mod tests {
         assert_eq!(paged, expected);
     }
 
+    /// Run with cargo test -p mw-store --lib mailbox_anchor_benchmark -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore = "local SQLite paging diagnostic"]
+    async fn mailbox_anchor_benchmark() {
+        let s = store().await;
+        let account = seed_account(&s).await;
+        let mailbox = seed_mailbox(&s, &account, "INBOX", 100).await;
+        // Repeated dates, with the oldest 100 messages undated.
+        q(
+            "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<30000)
+           INSERT INTO messages(stable_id,account_id,mailbox_id,uid,uidvalidity,internaldate)
+           SELECT printf('anchor-%08d',n),?1,?2,n,100,
+                  CASE WHEN n>100 THEN datetime(1700000000+n/10,'unixepoch') END FROM seq",
+        )
+        .bind(&account)
+        .bind(&mailbox)
+        .execute(s.backend())
+        .await
+        .unwrap();
+        for offset in [0, 14999, 29999] {
+            let id = s
+                .list_message_ids(&mailbox, 1, offset)
+                .await
+                .unwrap()
+                .pop()
+                .unwrap();
+            let (position, stats) = crate::pool_telemetry::measure_queries(
+                s.message_position_in_mailbox(&mailbox, &id),
+            )
+            .await;
+            assert_eq!(position.unwrap(), Some(offset as u64));
+            let mut timings = [0; 31];
+            for sample in &mut timings {
+                let start = std::time::Instant::now();
+                let position = s.message_position_in_mailbox(&mailbox, &id).await.unwrap();
+                *sample = start.elapsed().as_micros();
+                assert_eq!(position, Some(offset as u64));
+            }
+            timings.sort_unstable();
+            println!(
+                "anchor offset={offset} reads={} median_us={}",
+                stats.read.calls, timings[15]
+            );
+        }
+    }
+
     /// 26.20 t22-e2. `message_position_in_mailbox` answers the question
     /// `list_message_ids` answers, for one row, without reading the folder.
     ///
@@ -5573,17 +5569,30 @@ mod tests {
     async fn assert_anchor_position_matches_the_listing(s: &Store) {
         let account_id = seed_account(s).await;
         let (mailbox_id, _, _) = seed_mixed_dates(s, &account_id, "INBOX").await;
+        // Exercise the stable-id tie break for dated and undated anchors
+        // with equal UIDs from distinct UIDVALIDITY generations.
+        q(
+            "INSERT INTO messages(stable_id,account_id,mailbox_id,uid,uidvalidity,internaldate)
+           SELECT stable_id || '-tie',account_id,mailbox_id,uid,101,internaldate
+           FROM messages WHERE mailbox_id=?1",
+        )
+        .bind(&mailbox_id)
+        .execute(s.backend())
+        .await
+        .unwrap();
         let listed = s.list_message_ids(&mailbox_id, 100, 0).await.unwrap();
-        assert_eq!(listed.len(), 5);
+        assert_eq!(listed.len(), 10);
 
         for (i, id) in listed.iter().enumerate() {
+            let (position, stats) = crate::pool_telemetry::measure_queries(
+                s.message_position_in_mailbox(&mailbox_id, id),
+            )
+            .await;
+            assert_eq!(stats.read.calls, 1);
             assert_eq!(
-                s.message_position_in_mailbox(&mailbox_id, id)
-                    .await
-                    .unwrap(),
+                position.unwrap(),
                 Some(i as u64),
-                "position of {id} must be its index in the listing (both undated \
-                 rows sit at the end, and their tie-break must agree too)"
+                "position of {id} must match its index including undated rows and ties"
             );
             // The paired property a client actually uses: paging from the
             // reported position starts at the anchor.

@@ -857,9 +857,9 @@ impl Engine {
     /// **`anchor`/`anchorOffset` (RFC 8620 §5.5).** The window can start at an
     /// id rather than an index, which is how a client pages a folder that is
     /// being written to without rows sliding under it. On the SQL path the
-    /// anchor's index comes from [`Store::message_position_in_mailbox`] — two
-    /// statements, no folder scan — so anchor paging does not cost what it was
-    /// introduced to avoid. An anchor that is not in the result is
+    /// anchor's index comes from [`Store::message_position_in_mailbox`] in one
+    /// statement counting disjoint ranges of the mailbox ordering index.
+    /// An anchor that is not in the result is
     /// `anchorNotFound`, per the spec, rather than a silent page 1.
     ///
     /// Resolve mailbox ownership before reading rows. Real folders do not probe
