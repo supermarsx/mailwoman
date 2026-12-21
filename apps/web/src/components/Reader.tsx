@@ -1,3 +1,4 @@
+import { createReaderTextRevision } from './readerTextRevision.ts';
 import {EMPTY_QUERY,serializeQuery,setField} from '../search/searchQuery.ts';
 import './mobileMailChrome.css';
 import {createMobileScrollChrome} from './mobileScrollChrome.ts';
@@ -1060,7 +1061,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     return { ...v, signature: sig, encryption: { ...v.encryption, decryptsClientSide: true } };
   });
 
-  const armor = (): string | null => extractPgpArmor(app.openEmail());
+  const armor = createMemo(() => extractPgpArmor(app.openEmail()));
   const showDecrypt = (): boolean =>
     armor() !== null && decryptedHtml() === null && decryptedText() === null;
 
@@ -1147,7 +1148,14 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const trackersAllowed=()=>policy().trackerOverrideAllowed===true&&!(policy().locked.trackers&&policy().trackers)&&!!settled(grants)?.some(grant=>grant.scopeKind==='trackers-single'&&grant.scopeValue===emailId());
   const renderPolicy=():RemotePolicy=>trackersAllowed()?{...policy(),trackers:false,mode:policy().mode==='direct'?'proxy':policy().mode,allowDirect:false}:policy();
   const unsafeHtmlMode=createMemo(()=>{const value=settings()['mail.reader.unsafeHtmlMode']?.value;return value==='strict'||value==='ask'?value:'sanitized';});
-  const htmlConsentScope=createMemo(()=>JSON.stringify([app.accountId(),linkAuthority()?.generation,emailId(),app.openEmail()?extractHtmlBody(app.openEmail()!):'',armor(),unsafeHtmlMode(),maxsec.effectiveMode(sender())]));
+  // These keys are nested in consent, frame and presentation scopes. Never
+  // serialize the entire message (or decrypted content) into each of them.
+  const sourceRevision = createReaderTextRevision();
+  const htmlConsentScope = createMemo(() => {
+    const email = app.openEmail();
+    const source = sourceRevision(email ? extractHtmlBody(email) : null, armor());
+    return JSON.stringify([app.accountId(), linkAuthority()?.generation, emailId(), source, unsafeHtmlMode(), maxsec.effectiveMode(sender())]);
+  });
   const [htmlConsent,setHtmlConsent]=createSignal<string|null>(null);
   createEffect(on(htmlConsentScope,()=>setHtmlConsent(null)));
   const allowSanitizedHtml=()=>maxsec.effectiveMode(sender())!=='plain-text'&&(unsafeHtmlMode()==='sanitized'||(unsafeHtmlMode()==='ask'&&htmlConsent()===htmlConsentScope()));
@@ -1164,14 +1172,19 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const hostLists = (): ImageHostLists => JSON.parse(hostRulesKey()) as ImageHostLists;
   const [hostsOpen, setHostsOpen] = createSignal(false);
   createEffect(on(receiptDocumentKey, () => setHostsOpen(false)));
+  const renderRevision = createReaderTextRevision();
   const bodyInput=createMemo(()=>{
     const email=app.openEmail(),account=app.accountId();
-    if(!email||!account||privacy.loading||grants.loading)return null;
+    if (!email || !account || privacy.loading || grants.loading) {
+      renderRevision();
+      return null;
+    }
     const input={email,account,policy:renderPolicy(),original:originalSelected(),securityMode:maxsec.effectiveMode(sender()),decrypted:decryptedHtml(),decryptedSafe:decryptedSafeHtml(),allowSanitizedHtml:allowSanitizedHtml(),scope:htmlRenderScope(),granted:activeGrant()!==null,hostRules:hostRulesKey(),imagesOff:imagesCancelled().has(email.id),fallback:app.sanitizedHtml(),plain:hasPlainBody(email)};
     const parts=email as unknown as Record<string,unknown>;
     // A mark-read/tag update replaces Email, but does not change its body.
     // Keep processing stable while retaining every content, consent and owner boundary.
-    const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,input.decrypted,input.decryptedSafe,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.fallback,input.plain,plainTextOf(email),parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
+    const content = renderRevision(input.decrypted, input.decryptedSafe, input.fallback, plainTextOf(email));
+    const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,content,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.plain,parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
     return {...input,key};
   },undefined,{equals:(before,after)=>before?.key===after?.key});
   type ReaderBody = {

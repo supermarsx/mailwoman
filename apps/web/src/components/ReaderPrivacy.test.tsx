@@ -111,6 +111,21 @@ describe('Reader signed privacy pipeline',()=>{
     expect(requests).toHaveLength(signings);
     expect(frame()).toBe(displayed);expect(frame()!.srcdoc).toBe(html);
   });
+  it('drops original HTML consent on same-length body replacement under the same ID', async () => {
+    const body = (text: string) => message('m1', '<div data-original-layout="kept">' + text + '</div>');
+    const emails = [body('Monday')];
+    const app = await open(emails);
+    await allowOriginal();
+    await showOriginal();
+    await waitFor(() => expect(frame()?.srcdoc).toContain('data-original-layout'));
+    for (const text of ['Friday', 'Monday']) {
+      emails[0] = body(text);
+      await app.openMessage('m1');
+      await waitFor(() => expect(frame()?.srcdoc).toContain(text));
+      expect(frame()?.srcdoc).not.toContain('data-original-layout');
+      expect(await screen.findByRole('button', { name: 'Show Original HTML' })).toBeEnabled();
+    }
+  });
   it('rechecks prepared content when the verified source changes while account and message IDs stay the same',async()=>{
     await open([message('m1','<p>Scoped body</p><img src="https://cdn.example.test/scoped.png">')]);
     await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
