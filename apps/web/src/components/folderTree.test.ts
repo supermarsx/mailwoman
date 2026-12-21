@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {childrenOf,descendantsOf,DEFAULT_SORT,moveTargets,moveWithinSiblings,rolledTotal,rolledUnread,siblingsOf,sortFor,sortSiblings,treeRows,type TreeFolder} from './folderTree.ts';
+import {childrenOf,descendantsOf,DEFAULT_SORT,moveTargets,moveWithinSiblings,rolledTotal,rolledUnread,sidebarUnreadRollup,siblingsOf,sortFor,sortSiblings,treeRows,type TreeFolder} from './folderTree.ts';
 
 const box=(id:string,name:string,parentId:string|null,extra:Partial<TreeFolder>={}):TreeFolder=>({id,name,parentId,role:null,totalEmails:0,unreadEmails:0,...extra});
 const BOXES:TreeFolder[]=[
@@ -14,6 +14,28 @@ const BOXES:TreeFolder[]=[
  box('orphan','Orphan',null,{parentId:'gone'}),
 ];
 const ids=(rows:{box:TreeFolder}[])=>rows.map(row=>row.box.id);
+
+describe('collapsed sidebar unread counts',()=>{
+ it('matches individual rollups including cycles, orphans and system children',()=>{
+  const boxes=[...BOXES,box('x','X','y',{unreadEmails:1}),box('y','Y','x',{unreadEmails:2}),
+   box('z','Z','y',{unreadEmails:4}),box('self','Self','self',{unreadEmails:7})];
+  const unread=sidebarUnreadRollup(new Map(boxes.map(value=>[value.id,value])));
+  for(const id of [...boxes.map(value=>value.id),'gone'])expect(unread(id)).toBe(rolledUnread(boxes,id));
+ });
+ it('builds the child index lazily and once for all collapsed roots per count snapshot',()=>{
+  const boxes=Array.from({length:500},(_,i)=>[box('p'+i,'Parent',null),box('c'+i,'Child','p'+i,{unreadEmails:i})]).flat();
+  let reads=0;
+  const indexed=new Map(boxes.map(value=>[value.id,{...value,get parentId(){reads++;return value.parentId;}}]));
+  const unread=sidebarUnreadRollup(indexed);
+  expect(reads).toBe(0);
+  for(let i=0;i<500;i++)expect(unread('p'+i)).toBe(i);
+  expect(reads).toBeLessThanOrEqual(3*boxes.length);
+  const updated=new Map(indexed);
+  updated.delete('c20');
+  expect(sidebarUnreadRollup(updated)('p20')).toBe(0);
+  expect(unread('p20')).toBe(20);
+ });
+});
 
 describe('folder tree nesting',()=>{
  it('lists system folders first (with their subfolders), then user folders, to any depth',()=>{

@@ -37,6 +37,34 @@ export function rolledUnread(boxes:readonly TreeFolder[],id:string):number {
  const own=boxes.find(box=>box.id===id)?.unreadEmails??0;
  return own+descendantsOf(boxes,id).reduce((sum,box)=>sum+(box.unreadEmails||0),0);
 }
+/** Share one child index across collapsed sidebar rows for a count snapshot.
+ * The expanded-only case never builds it. Include hidden descendants as well. */
+export function sidebarUnreadRollup(boxes:ReadonlyMap<string,TreeFolder>):(id:string)=>number {
+ let children:Map<string,TreeFolder[]>|undefined;
+ return id=>{
+  if(!children){
+   children=new Map();
+   for(const box of boxes.values()){
+    if(!box.parentId)continue;
+    const siblings=children.get(box.parentId);
+    if(siblings)siblings.push(box);else children.set(box.parentId,[box]);
+   }
+  }
+  let unread=boxes.get(id)?.unreadEmails??0;
+  const pending=[id],seen=new Set(pending);
+  while(pending.length){
+   const branch=children.get(pending.pop()!);
+   if(!branch)continue;
+   for(const child of branch){
+    if(seen.has(child.id))continue;
+    seen.add(child.id);
+    unread+=child.unreadEmails||0;
+    pending.push(child.id);
+   }
+  }
+  return unread;
+ };
+}
 export function rolledTotal(boxes:readonly TreeFolder[],id:string):number {
  const own=boxes.find(box=>box.id===id)?.totalEmails??0;
  return own+descendantsOf(boxes,id).reduce((sum,box)=>sum+(box.totalEmails||0),0);

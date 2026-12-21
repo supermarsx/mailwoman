@@ -33,7 +33,7 @@ import {settingsRequest} from '../state/settingsRequest.ts';
 import {onMessagesTrashed} from '../state/trashEvents.ts';
 import {CreateFolderDialog,FolderCreationControl} from '../components/FolderMaintenance.tsx';
 import {useRenameContext} from '../components/RenameFolder.tsx';
-import {treeRows,rolledUnread} from '../components/folderTree.ts';
+import {treeRows,sidebarUnreadRollup} from '../components/folderTree.ts';
 import {hiddenFromNavigation,indexById,rowIndex,sameFolder,samePlace,withAncestors} from './mailbox/folderIndex.ts';
 import {createFolderLayout} from '../components/folderLayout.ts';
 import {createPinDnd} from '../components/pinDnd.ts';
@@ -830,6 +830,7 @@ export function MailboxScreen(): JSX.Element {
   const sidebarCounts=createMemo(()=>displayedFolderCounts(app.mailboxes(),activeFolderSnapshot(),
     app.mailboxUnreadObservation(app.linkedMailboxId(),workspaceOwner()?.storageAuthority)));
   const countById=createMemo(()=>new Map(sidebarCounts().map(box=>[box.id,box])));
+  const collapsedUnread=createMemo(()=>sidebarUnreadRollup(countById()));
   const folderCountShown=(box:{role?:string|null;unreadEmails:number;totalEmails:number})=>showsFolderCount(box,folderCountMode(),folderCountScope());
   // A memo, so the list is re-read when the order, grouping, filter or time zone in effect changes and not on every
   // folder selection: the folder view is read through the open folder, and `on` runs when a source ran, equal or not.
@@ -1248,7 +1249,7 @@ export function MailboxScreen(): JSX.Element {
     // The folder and its place in the tree come from the id indexes. A record or place with the same content as before keeps
     // the previous object, so a folder list made of new objects (every network answer) re-runs nothing in the row.
     const box=createMemo(()=>boxById().get(id)!,undefined,{equals:(previous,next)=>!next||sameFolder(previous,next)});const row=createMemo(()=>pinned?undefined:rowById().get(id),undefined,{equals:samePlace});const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));
-    const counts=createMemo(()=>{const current=countById().get(id)??box(),place=row();return place?.hasChildren&&!place.expanded?{...current,unreadEmails:rolledUnread(sidebarCounts(),id)}:current;},undefined,{equals:sameFolder});
+    const counts=createMemo(()=>{const current=countById().get(id)??box(),place=row();return place?.hasChildren&&!place.expanded?{...current,unreadEmails:collapsedUnread()(id)}:current;},undefined,{equals:sameFolder});
     const tree=createMemo(()=>treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined,box().name));
     let button:HTMLButtonElement|undefined;
     onCleanup(()=>{if(!pinned&&button?.closest('[role="treeitem"]')?.contains(document.activeElement))refocusAfterRemoval(id);});
