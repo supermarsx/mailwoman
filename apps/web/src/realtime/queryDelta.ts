@@ -41,8 +41,9 @@ export async function reconcileQuery(snapshot:QuerySnapshot,jmap:Client['jmap'],
  if(!q||!changes||q['accountId']!==snapshot.accountId||changes['accountId']!==snapshot.accountId||q['oldQueryState']!==snapshot.queryState||typeof q['newQueryState']!=='string'||!ids(q['removed'])||!Array.isArray(q['added'])||q['added'].length>1000)return;
  const updated=new Set<string>();let emailState=snapshot.emailState;
  for(let page=0;page<16;page++){
-  if(!changes||changes['oldState']!==emailState||typeof changes['newState']!=='string'||!ids(changes['updated'])||!ids(changes['created'])||!ids(changes['destroyed']))return;
-  for(const id of [...changes['updated'],...changes['created']])updated.add(id);
+  if(!changes||changes['accountId']!==snapshot.accountId||changes['oldState']!==emailState||typeof changes['newState']!=='string'||!ids(changes['updated'])||!ids(changes['created'])||!ids(changes['destroyed']))return;
+  for(const id of changes['updated'])updated.add(id);
+  for(const id of changes['created'])updated.add(id);
   const next=changes['newState'];if(changes['hasMoreChanges']===true&&next===emailState)return;
   emailState=next;
   if(changes['hasMoreChanges']!==true)break;
@@ -53,36 +54,66 @@ export async function reconcileQuery(snapshot:QuerySnapshot,jmap:Client['jmap'],
  const limit=Math.max(snapshot.ids.length,Number(snapshot.query['limit'])||0);
  const total=typeof q['total']==='number'?q['total']:snapshot.total;
  const target=Math.min(limit,total??limit);
- if(q['newQueryState']===snapshot.queryState&&emailState===snapshot.emailState&&total===snapshot.total&&
-   removed.size===0&&q['added'].length===0&&updated.size===0&&snapshot.ids.length===target&&
-   snapshot.rows.length===target&&snapshot.rows.every((row,index)=>row.id===snapshot.ids[index]))return snapshot;
- const resultIds=snapshot.ids.filter(id=>!removed.has(id));
- let lastIndex=-1;
- for(const raw of q['added']){
-  if(!raw||typeof raw!=='object')return;
-  const {id,index}=raw as {id?:unknown;index?:unknown};
-  if(typeof id!=='string'||!Number.isSafeInteger(index)||Number(index)<0||Number(index)<lastIndex)return;
-  lastIndex=Number(index);
-  if(Number(index)>=limit)continue;
-  if(Number(index)>resultIds.length||resultIds.includes(id))return;
-  resultIds.splice(Number(index),0,id);
+ const queryState=q['newQueryState'];
+ if(!Number.isSafeInteger(target)||target<0)return;
+
+ // For flag-only changes and activity outside the current folder, the order
+ // is unchanged. Check alignment first: Email/get may have returned rows in
+ // a different order. Only allocate an index for IDs we actually need.
+ const aligned=removed.size===0&&q['added'].length===0&&snapshot.ids.length===target&&
+   snapshot.rows.length===target&&snapshot.rows.every((row,index)=>row.id===snapshot.ids[index]);
+ let resultIds=snapshot.ids;
+ let byId:Map<string,Email>|undefined;
+ if(!aligned){
+  // Merge against the new positions once. Avoid scanning and shifting the
+  // entire loaded range for each insertion or each uncached tail ID.
+  const survivors=removed.size?snapshot.ids.filter(id=>!removed.has(id)):snapshot.ids;
+  const seen=new Set(survivors);
+  resultIds=[];
+  let cursor=0,lastIndex=-1;
+  for(const raw of q['added']){
+   if(!raw||typeof raw!=='object')return;
+   const {id,index}=raw as {id?:unknown;index?:unknown};
+   if(typeof id!=='string'||typeof index!=='number'||!Number.isSafeInteger(index)||index<=lastIndex)return;
+   lastIndex=index;
+   if(index>=limit)continue;
+   if(index>=target||seen.has(id)||index-resultIds.length>survivors.length-cursor)return;
+   while(resultIds.length<index)resultIds.push(survivors[cursor++]!);
+   resultIds.push(id);
+   seen.add(id);
+  }
+  while(resultIds.length<target&&cursor<survivors.length)resultIds.push(survivors[cursor++]!);
+  if(resultIds.length<target){
+   const tail=answer(await call([['Email/query',{...query,position:resultIds.length,limit:target-resultIds.length},'delta-tail']]),'delta-tail','Email/query');
+   if(!tail||tail['accountId']!==snapshot.accountId||tail['queryState']!==queryState||!ids(tail['ids'])||tail['position']!==resultIds.length)return;
+   for(const id of tail['ids']){
+    if(seen.has(id))return;
+    seen.add(id);
+    resultIds.push(id);
+   }
+   if(resultIds.length!==target)return;
+  }
+  byId=new Map();
+  for(const row of snapshot.rows)byId.set(row.id,row);
  }
- resultIds.length=Math.min(resultIds.length,limit,total??Infinity);
- if(resultIds.length<target){
-  const tail=answer(await call([['Email/query',{...query,position:resultIds.length,limit:target-resultIds.length},'delta-tail']]),'delta-tail','Email/query');
-  if(!tail||tail['queryState']!==q['newQueryState']||!ids(tail['ids'])||tail['position']!==resultIds.length)return;
-  for(const id of tail['ids'])if(!resultIds.includes(id))resultIds.push(id);
-  if(resultIds.length!==target)return;
- }
- const byId=new Map(snapshot.rows.map(row=>[row.id,row]));
- const fetchIds=resultIds.filter(id=>updated.has(id)||!byId.has(id));
+ const fetchIds=aligned&&!updated.size?[]:resultIds.filter(id=>updated.has(id)||(byId&&!byId.has(id)));
+ let rows=snapshot.rows;
  if(fetchIds.length){
   const got=answer(await call([['Email/get',{accountId:snapshot.accountId,ids:fetchIds,properties:snapshot.properties},'delta-get']]),'delta-get','Email/get');
   if(!got||got['accountId']!==snapshot.accountId||!Array.isArray(got['list']))return;
-  for(const row of got['list'] as Email[])byId.set(row.id,row);
+  const pending=new Set(fetchIds);
+  const fresh=byId??new Map<string,Email>();
+  for(const row of got['list'] as Email[]){
+   if(!row||!pending.delete(row.id))return;
+   fresh.set(row.id,row);
+  }
+  // Missing updated rows must trigger resync, never reuse stale headers.
+  if(pending.size)return;
+  if(aligned)rows=snapshot.rows.map(row=>fresh.get(row.id)??row);
  }
- const rows=resultIds.map(id=>byId.get(id));if(rows.some(row=>!row))return;
- return {...snapshot,queryState:q['newQueryState'],emailState,ids:resultIds,rows:rows as Email[],total};
+ if(byId)rows=resultIds.map(id=>byId.get(id)!);
+ if(rows===snapshot.rows&&queryState===snapshot.queryState&&emailState===snapshot.emailState&&total===snapshot.total)return snapshot;
+ return {...snapshot,queryState,emailState,ids:resultIds,rows,total};
 }
 
 export function queryResponse(snapshot:QuerySnapshot):JmapResponse {

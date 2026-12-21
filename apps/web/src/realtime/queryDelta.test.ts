@@ -64,3 +64,41 @@ it('only extends a baseline with contiguous pages from the same query state',()=
  const response={sessionState:'s',methodResponses:[['Email/query',{queryState:'q2',canCalculateChanges:true,ids:['d']},'q'],['Email/get',{state:'e2',list:[row('d')]},'g']]} as JmapResponse;
  expect(captureQuery(request,response,snapshot())).toBeUndefined();
 });
+it('reuses unchanged windows and replaces sparse updates without mutating prior headers',async()=>{
+ const before=snapshot(Array.from({length:10000},(_,index)=>String(index)));
+ const offscreen=await reconcileQuery(before,api(deltas([],[],['another'],10000)));
+ expect(offscreen?.ids).toBe(before.ids);
+ expect(offscreen?.rows).toBe(before.rows);
+ expect(offscreen?.emailState).toBe('e2');
+ const changed={...row('9000'),keywords:{$seen:true}};
+ const call=api(deltas([],[],['9000','another'],10000),get([changed]));
+ const next=await reconcileQuery(before,call);
+ expect(next?.ids).toBe(before.ids);
+ expect(next?.rows[9000]).toBe(changed);
+ expect(next?.rows[8999]).toBe(before.rows[8999]);
+ expect(before.rows[9000]?.keywords).toEqual({});
+ expect(call.mock.calls[1]?.[0].methodCalls[0]?.[1]['ids']).toEqual(['9000']);
+});
+it('merges a full batch of interleaved insertions and moved rows against the new positions',async()=>{
+ const original=Array.from({length:20000},(_,i)=>'id-'+i);
+ const before=snapshot(original);
+ const removed=original.slice(0,1000);
+ const added=removed.map((id,i)=>({id:i%2?id:'new-'+i,index:i*20}));
+ const expected=original.slice(1000);
+ for(const {id,index} of added)expected.splice(index,0,id);
+ const fresh=added.filter((_,i)=>!(i%2)).map(item=>row(item.id));
+ const next=await reconcileQuery(before,api(deltas(removed,added,[],20000),get(fresh.reverse())));
+ expect(next?.ids).toEqual(expected);
+ expect(next?.rows.map(r=>r.id)).toEqual(expected);
+ expect(before.ids[0]).toBe('id-0');
+});
+it('falls back for duplicate indices, missing updated rows and wrong-account continuations',async()=>{
+ expect(await reconcileQuery(snapshot(),api(deltas([],[{id:'x',index:0},{id:'y',index:0}],[],5)))).toBeUndefined();
+ expect(await reconcileQuery(snapshot(),api(deltas([],[],['b'],3),get([])))).toBeUndefined();
+ const tail:JmapResponse={sessionState:'s',methodResponses:[['Email/query',{accountId:'other',queryState:'q2',position:2,ids:['d']},'delta-tail']]};
+ expect(await reconcileQuery(snapshot(),api(deltas(['b'],[],[],3),tail))).toBeUndefined();
+ const page=deltas([],[],[],3);
+ page.methodResponses[1]![1]['hasMoreChanges']=true;
+ const more:JmapResponse={sessionState:'s',methodResponses:[['Email/changes',{accountId:'other',oldState:'e2',newState:'e3',created:[],updated:[],destroyed:[]},'delta-emails']]};
+ expect(await reconcileQuery(snapshot(),api(page,more))).toBeUndefined();
+});
