@@ -5,6 +5,76 @@ import type {PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 function setup(){let owner:PreferenceAccount|null={id:'a',generation:1,storageAuthority:'authority-a'};let policy={...DEFAULT_MAIL_CACHE_POLICY,prefetchEnabled:true,dwellMs:10,maxBytes:1000};let time=0;const cache=createMailReadCache<string>({policy:()=>policy,currentOwner:()=>owner,now:()=>time,canPrefetch:()=>true});return {cache,owner:()=>owner!,switch:()=>{owner={id:'a',generation:2,storageAuthority:'authority-b'};cache.syncPolicy();},policy:(patch:Partial<typeof policy>)=>{policy={...policy,...patch};cache.syncPolicy();},time:(n:number)=>{time=n;}};}
 afterEach(()=>vi.useRealTimers());
 describe('bounded session mail cache',()=>{
+ it.each(['hover','focus'] as const)('promotes a queued idle message on %s and keeps one read across hint cancellation',async trigger=>{
+  vi.useFakeTimers();
+  const s=setup(),loader=vi.fn(async()=> 'body');
+  s.policy({maxQueued:1});
+  const dropIdle=s.cache.prefetch(s.owner(),'a','message',loader,{trigger:'idle'});
+  const leave=s.cache.prefetch(s.owner(),'a','message',loader,{trigger});
+  expect(s.cache.stats().queued).toBe(1);
+  dropIdle();
+  await vi.advanceTimersByTimeAsync(9);
+  expect(loader).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(loader).toHaveBeenCalledTimes(1);
+  leave();
+  expect(s.cache.peek(s.owner(),'a','message')?.value).toBe('body');
+ });
+ it('prioritizes the focused message once capacity frees and aborts only when all hints leave',async()=>{
+  vi.useFakeTimers();
+  const s=setup();
+  let release!:()=>void;
+  s.cache.prefetch(s.owner(),'busy','message',()=>new Promise(resolve=>{release=()=>resolve('busy');}),{trigger:'hover'});
+  await vi.advanceTimersByTimeAsync(10);
+  const earlier=vi.fn(async()=> 'earlier');
+  const loader=vi.fn((_signal:AbortSignal)=>new Promise<string>(()=>undefined));
+  s.cache.prefetch(s.owner(),'earlier','message',earlier,{trigger:'idle'});
+  const dropIdle=s.cache.prefetch(s.owner(),'a','message',loader,{trigger:'idle'});
+  const blur=s.cache.prefetch(s.owner(),'a','message',loader,{trigger:'focus'});
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(loader).not.toHaveBeenCalled();
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(loader).toHaveBeenCalledTimes(1);
+  expect(earlier).not.toHaveBeenCalled();
+  const signal=loader.mock.calls[0]![0];
+  blur();
+  expect(signal.aborted).toBe(false);
+  dropIdle();
+  expect(signal.aborted).toBe(true);
+  expect(earlier).toHaveBeenCalledTimes(1);
+ });
+ it('keeps the original idle deadline after a brief hover leaves',async()=>{
+  vi.useFakeTimers();
+  const s=setup(),loader=vi.fn(async()=> 'body');
+  s.cache.prefetch(s.owner(),'a','message',loader,{trigger:'idle'});
+  await vi.advanceTimersByTimeAsync(100);
+  const leave=s.cache.prefetch(s.owner(),'a','message',loader,{trigger:'hover'});
+  await vi.advanceTimersByTimeAsync(5);
+  leave();
+  await vi.advanceTimersByTimeAsync(1394);
+  expect(loader).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(loader).toHaveBeenCalledTimes(1);
+ });
+ it('expires by insertion time even after LRU reordering without scanning on each warm hint',()=>{
+  let clock=0;
+  const now=vi.fn(()=>clock);
+  const owner=setup().owner();
+  const cache=createMailReadCache<string>({policy:()=>DEFAULT_MAIL_CACHE_POLICY,currentOwner:()=>owner,now});
+  cache.remember(owner,'old','message','old');
+  clock=2000;
+  for(let i=0;i<30;i++)cache.remember(owner,String(i),'message','body');
+  now.mockClear();
+  cache.prefetch(owner,'old','message',async()=> 'body',{trigger:'idle'});
+  expect(now.mock.calls.length).toBeLessThan(5);
+  clock=300000;
+  expect(cache.peek(owner,'old','message')?.value).toBe('old');
+  clock++;
+  expect(cache.peek(owner,'0','message')?.value).toBe('body');
+  expect(cache.stats().entries).toBe(30);
+  expect(cache.peek(owner,'old','message')).toBeUndefined();
+ });
  it('gives body preloading room when idle folder warming fills the queue',async()=>{
   vi.useFakeTimers();const s=setup();s.policy({maxQueued:1,idleDelayMs:10});
   const folder=vi.fn(async()=> 'folder'),body=vi.fn(async()=> 'body');
