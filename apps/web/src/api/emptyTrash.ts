@@ -25,7 +25,8 @@ export async function prepareTrash(client:Transport,accountId:string,mailboxId:s
  }
 }
 /** No retries after an uncertain mutation. Recheck folder membership and state per batch. */
-export async function emptyTrash(client:Transport,snapshot:TrashSnapshot,authority:Authority,progress:(result:TrashResult)=>void=()=>{}):Promise<TrashResult> {
+export async function emptyTrash(client:Transport,snapshot:TrashSnapshot,authority:Authority,progress:(result:TrashResult)=>void=()=>{},
+ options:{permanent?:boolean;onDeleted?:(ids:readonly string[])=>void}={}):Promise<TrashResult> {
  if(snapshot.ids.length>TRASH_LIMIT||new Set(snapshot.ids).size!==snapshot.ids.length)throw new Error('Invalid trash preview');
  const result:TrashResult={deleted:0,skipped:0,remaining:snapshot.ids.length,uncertain:0,stopped:false};
  let pending:string[]=[];
@@ -36,13 +37,17 @@ export async function emptyTrash(client:Transport,snapshot:TrashSnapshot,authori
    const messages=responseFor<EmailGetResponse>(response,'messages');if(messages.accountId!==snapshot.accountId||typeof messages.state!=='string'||!Array.isArray(messages.list)||messages.list.some(message=>!ids.includes(message.id)))throw new Error('Invalid message state');
    const targets=[...new Set(messages.list.filter(message=>message.mailboxIds?.[snapshot.mailboxId]).map(message=>message.id))];result.skipped+=ids.length-targets.length;
    if(targets.length){
-    admitted(authority);pending=targets;const mutation=await client.jmap({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/set',{accountId:snapshot.accountId,ifInState:messages.state,...(nativeGuard?{mailwomanRequireMailboxRole:'trash'}:{}),destroy:targets},'delete']]},{signal:authority.signal});
+    admitted(authority);pending=targets;const mutation=await client.jmap({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/set',{
+     accountId:snapshot.accountId,ifInState:messages.state,...(nativeGuard?{mailwomanRequireMailboxRole:'trash'}:{}),
+     ...(options.permanent?{mailwomanPermanent:true}:{}),destroy:targets,
+    },'delete']]},{signal:authority.signal});
     // A user cancellation stops subsequent batches, not accounting for this reply.
     if(!authority.current())throw new Error('Account changed');
     const changed=responseFor<EmailSetResponse>(mutation,'delete');if(changed.accountId!==snapshot.accountId)throw new Error('Invalid deletion response');
     const deleted=new Set((changed.destroyed??[]).filter(id=>targets.includes(id)));result.deleted+=deleted.size;
     const refused=new Set(Object.keys(changed.notDestroyed??{}));
     pending=targets.filter(id=>!deleted.has(id)&&!refused.has(id));
+    if(deleted.size)options.onDeleted?.([...deleted]);
     if(pending.length)throw new Error('Deletion response omitted results');
     if(deleted.size!==targets.length)result.stopped=true;
    }

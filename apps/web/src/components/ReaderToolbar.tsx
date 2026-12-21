@@ -115,6 +115,7 @@ export function ReaderToolbar(props:{
  colors?:ReaderColorProps;
 }):JSX.Element {
  const app=useApp();
+ const inTrash=()=>app.mailboxes().some(box=>box.role==='trash'&&props.email.mailboxIds?.[box.id]===true);
  createEffect(()=>{if(props.onTranslate)void loadCatalog('assist');});
  const commandRibbon=useCommandRibbon(),ribbonToken=Symbol('reader-ribbon');
  const centralized=()=>commandRibbon?.enabled()===true&&commandRibbon.active();
@@ -139,7 +140,7 @@ export function ReaderToolbar(props:{
    if(plan.emails.length===0){app.showToast('info',t('mail-delete-sender-empty'));return;}
    if(!await senderDeleteConfirm.ask({title:t('mail-delete-sender-title'),body:t('mail-delete-sender-detail',{count:plan.emails.length,sender:plan.sender}),confirmLabel:t('mail-delete-sender-confirm',{count:plan.emails.length}),testId:'delete-sender-confirm'}))return;
    if(!current()||!senderDeleteRights(plan,app.mailboxes()))throw new Error('senderDeleteUnavailable');
-   await app.trashMessage(plan.emails.map(email=>email.id),plan.emails);
+   await app.trashMessage(plan.emails.map(email=>email.id),plan.emails,{moveOnly:true});
   }catch{if(preferenceAccountIsCurrent(owner))app.showToast('error',t('mail-delete-sender-failed'));}
   finally{setDeletingSender(false);}
  }
@@ -189,7 +190,7 @@ export function ReaderToolbar(props:{
   archive:plain({id:'archive',icon:()=>replacesArchive()?'smartArchive':ACTION_ICONS.archive,label:()=>t(replacesArchive()?'mail-smart-archive':'mail-archive'),help:()=>t(replacesArchive()?'mail-smart-archive-review':'mail-action-help-archive'),run:()=>void app.archiveMessage(id())}),
   'smart-archive':{id:'smart-archive',inline:()=><ReaderAction icon="smartArchive" label={t('mail-smart-archive')} help={t('mail-smart-archive-review')} onClick={()=>void app.smartArchiveMessage(id())}/>,menu:()=>[smartArchiveAction(app,id())]},
   move:{id:'move',inline:()=><ReaderMoveMenu email={props.email}/>,menu:()=>[{id:'move',searchLabel:t('mail-move-search'),label:t('mail-reader-move-to'),icon:ACTION_ICONS.moveTo,children:moveActions(props.email,app),run:()=>{}}]},
-  delete:plain({id:'delete',icon:icon('delete'),label:()=>t('mail-delete'),help:()=>t('mail-action-help-delete'),run:()=>void app.trashMessage(id())}),
+  delete:plain({id:'delete',icon:icon('delete'),label:()=>t(inTrash()?'mail-trash-permanent':'mail-delete'),help:()=>t(inTrash()?'mail-trash-help':'mail-action-help-delete'),run:()=>void app.trashMessage(id())}),
   spam:plain({id:'spam',icon:icon('spam'),label:()=>t('mail-spam'),help:()=>t('mail-action-help-spam'),run:()=>void app.markSpam(id())}),
   'not-spam':plain({id:'not-spam',icon:icon('notSpam'),label:()=>t('props-act-not-spam'),help:()=>t('mail-action-help-not-spam'),testId:'reader-not-spam',run:()=>void app.markNotSpam(id())}),
   export:plain({id:'export',icon:icon(ACTION_ICONS.export),label:()=>t('mail-export'),help:()=>t('mail-action-help-export'),testId:'reader-export',run:()=>{if(!exportFromMenu(app,id(),props.email))void app.exportMessage(id());}}),

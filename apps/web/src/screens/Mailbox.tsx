@@ -132,6 +132,7 @@ import { EventsNavEntry, EventsViewBar } from '../components/EventsView.tsx';
 import { EVENTS_VIEW_ID } from '../api/jmap.ts';
 import { SubTabStrip } from '../components/SubTabStrip.tsx';
 import { ConfirmDialog } from './Admin/shell/ConfirmDialog.tsx';
+import { createConfirm } from '../components/confirm.tsx';
 import * as ribbonCss from '../styles/ribbon.css.ts';
 import { Ribbon } from '../components/Ribbon.tsx';
 import {closeMessageTransfer,pendingMessageTransfer,transfersEnabled} from '../state/messageTransferRequest.ts';
@@ -178,6 +179,16 @@ function refetchPim(app: ReturnType<typeof useApp>, surface: ShellSurface): void
 export function MailboxScreen(): JSX.Element {
   const branding=useBranding();
   const app = useApp();
+  const trashDeleteConfirm=createConfirm();
+  void loadCatalog('properties');
+  const unregisterTrashDelete=app.registerTrashDeleteConfirmation?.((count,step)=>trashDeleteConfirm.ask({
+    title:step==='final'?t('props-delete-confirm2-title'):count===1?t('props-delete-confirm-title'):t('props-bulk-delete-confirm-title',{count}),
+    body:step==='final'?t('props-delete-confirm2-body'):count===1?t('props-delete-confirm-body'):t('props-bulk-delete-confirm-body'),
+    confirmLabel:t(step==='continue'?'props-delete-continue':'mail-trash-permanent'),
+    testId:'trash-delete-confirm',
+  }));
+  if(unregisterTrashDelete)onCleanup(unregisterTrashDelete);
+  onCleanup(observePreferenceAccount(trashDeleteConfirm.cancel));
   const [workspaceOwner,setWorkspaceOwner]=createSignal(preferenceAccount());
   const [viewProperties,setViewProperties]=createSignal<WorkspaceViewId>();
   const [loadedViews,setLoadedViews]=createSignal<{generation:number;ids:ReadonlySet<string>}>();
@@ -1883,6 +1894,7 @@ export function MailboxScreen(): JSX.Element {
             }
           }}/>
         }</Show>
+        <trashDeleteConfirm.Dialog/>
         <ConfirmDialog open={dirtyClose()!==null} testId="workspace-tabs-close-dirty"
           title={t('workspace-tabs-close-dirty-title',{count:dirtyClose()?.titles.length??0})} body={t('workspace-tabs-close-dirty-body')}
           confirmLabel={t('workspace-tabs-close-dirty-discard')} cancelLabel={t('workspace-tabs-close-dirty-keep')}

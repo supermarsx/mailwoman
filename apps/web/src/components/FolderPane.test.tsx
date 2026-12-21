@@ -1,4 +1,4 @@
-import {render,screen,waitFor,cleanup,fireEvent} from '@solidjs/testing-library';
+import {render,screen,waitFor,cleanup,fireEvent,within} from '@solidjs/testing-library';
 import {createSignal} from 'solid-js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
@@ -55,9 +55,11 @@ it('requires confirmation for Delete in Trash and starts only the captured selec
  const reattach=vi.fn();render(()=><FolderPane mailboxId="trash" active onOpen={()=>{}} beforeGlobalAction={reattach}/>);
  await screen.findByText('First');fireEvent.click(screen.getAllByRole('checkbox')[0]!);
  expect(doubles.actions['trash']?.()).toBe(true);
- await screen.findByRole('alertdialog',{name:'Permanently delete selected messages'});expect(doubles.trashJob).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Cancel'}));expect(doubles.trashJob).not.toHaveBeenCalled();
- doubles.actions['trash']?.();fireEvent.click(await screen.findByRole('button',{name:'Delete permanently'}));
+ const dialog=await screen.findByRole('alertdialog',{name:'Permanently delete selected messages'});expect(doubles.trashJob).not.toHaveBeenCalled();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));expect(doubles.trashJob).not.toHaveBeenCalled();
+ doubles.actions['trash']?.();
+ const reopened=await screen.findByRole('alertdialog',{name:'Permanently delete selected messages'});
+ fireEvent.click(within(reopened).getByRole('button',{name:'Delete permanently'}));
  expect(doubles.trashJob).toHaveBeenCalledWith(expect.anything(),{accountId:'same',mailboxId:'trash',ids:['one'],more:false},expect.objectContaining({current:expect.any(Function),refresh:expect.any(Function)}));
  expect(reattach).toHaveBeenCalledTimes(2);expect(screen.queryByRole('alertdialog')).toBeNull();
 });

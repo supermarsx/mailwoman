@@ -21,6 +21,7 @@ import {useActions} from '../keymap/index.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import {mutateFolderMessages,type FolderMutation} from './folderMutations.ts';
 import {startTrashJob} from './emptyTrashJob.ts';
+import {permanentDeletePolicy} from './properties/policy.ts';
 import {EmptyFolderDialog,useCanEmpty,useEmptyAbility} from './EmptyFolderDialog.tsx';
 import {RenameFolderDialog,useCanRename,useRenameContext} from './RenameFolder.tsx';
 import {loadCatalog,t} from '../i18n/index.ts';
@@ -38,7 +39,7 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
  const manualRefresh=async()=>{await view.load(view.position(),{upstream:true,upstreamMailboxId:box()?.mailwomanSearchQuery===undefined?props.mailboxId:null});if(view.current()&&!view.loading())app.showToast(view.error()?'error':'success',t(view.error()?'mail-context-failed':'mail-folder-check-complete'));};
  const sync=createInitialSync(()=>props.mailboxId,()=>view.load(view.position()));
  const [busy,setBusy]=createSignal(false),[result,setResult]=createSignal(''),[failed,setFailed]=createSignal(false);
- const [confirmDelete,setConfirmDelete]=createSignal<string[]|null>(null);
+ const [confirmDelete,setConfirmDelete]=createSignal<{ids:string[];final:boolean}|null>(null);
  const emptyAbility=useEmptyAbility(),canEmpty=useCanEmpty();const [emptying,setEmptying]=createSignal(false);
  const renameContext=useRenameContext(),canRename=useCanRename();const [renaming,setRenaming]=createSignal(false);let renameButton:HTMLButtonElement|undefined;
  let refreshTimer:ReturnType<typeof setTimeout>|undefined,dirty=false;
@@ -61,12 +62,18 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
  }
  function remove():void{
   const ids=targets();if(disabled()||!ids.length)return;
-  if(box()?.role==='trash'){props.beforeGlobalAction?.();setConfirmDelete([...ids]);return;}
+  if(box()?.role==='trash'){
+   if(permanentDeletePolicy()==='deny'){app.showToast('error',t('props-delete-denied'));return;}
+   props.beforeGlobalAction?.();setConfirmDelete({ids:[...ids],final:false});return;
+  }
   const trash=role('trash');if(trash)void run({kind:'move',target:trash.id},ids);
  }
  function confirmPermanent():void{
-  const ids=confirmDelete();if(!ids||!owner||disabled())return;
-  if(startTrashJob(client,{accountId:owner.id,mailboxId:props.mailboxId,ids,more:false},{current:admitted,clearSelection:()=>view.retainSelection([]),refresh:async()=>{await reconcile();if(admitted())setBusy(false);}})){setBusy(true);setConfirmDelete(null);}
+  const request=confirmDelete();if(!request||!owner||disabled()||box()?.role!=='trash')return;
+  const policy=permanentDeletePolicy();
+  if(policy==='deny'){setConfirmDelete(null);app.showToast('error',t('props-delete-denied'));return;}
+  if(policy==='confirm-twice'&&!request.final){setConfirmDelete({...request,final:true});return;}
+  if(startTrashJob(client,{accountId:owner.id,mailboxId:props.mailboxId,ids:request.ids,more:false},{current:admitted,clearSelection:()=>view.retainSelection([]),refresh:async()=>{await reconcile();if(admitted())setBusy(false);}})){setBusy(true);setConfirmDelete(null);}
  }
  // The floating selection bar (t58): the same non-modal bar as the message list, with this pane's own actions.
  const barActions=():SelectionAction[]=>{
@@ -75,7 +82,7 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
    {id:'unread',label:t('mail-mark-unread'),icon:ACTION_ICONS.markUnread,disabled:off,run:()=>run({kind:'read',read:false})},
   ];
   const archive=role('archive');if(archive)out.push({id:'archive',label:t('mail-archive'),icon:ACTION_ICONS.archive,disabled:off,run:()=>run({kind:'move',target:archive.id})});
-  if(box()?.role==='trash'||role('trash'))out.push({id:'delete',label:t('mail-delete'),icon:'delete',disabled:off,run:remove});
+  if(box()?.role==='trash'||role('trash'))out.push({id:'delete',label:t(box()?.role==='trash'?'mail-trash-permanent':'mail-delete'),icon:'delete',disabled:off,run:remove});
   out.push({id:'move',label:t('selection-bar-move'),icon:ACTION_ICONS.moveTo,testId:'folder-bulk-move',disabled:off,menu:()=>app.mailboxes().filter(folder=>folder.id!==props.mailboxId&&folder.mailwomanSearchQuery===undefined&&!spamFolderHidden(folder)).map(folder=>({id:`move:${folder.id}`,label:folder.name,icon:'folder' as const,run:()=>run({kind:'move',target:folder.id})}))});
   return out;
  };
@@ -94,7 +101,7 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
  let previouslySelecting=props.selecting===true;
  createEffect(()=>{const selecting=props.selecting===true;if(previouslySelecting&&!selecting)view.retainSelection([]);previouslySelecting=selecting;});
  let previouslyActive=props.active;
- onMount(()=>{props.registerRefresh?.(()=>{if(!disabled())void manualRefresh();});void loadCatalog('folder-tabs');void loadCatalog('empty-folder');void loadCatalog('rename-folder');void loadCatalog('selection-bar');renameContext();void view.load();});
+ onMount(()=>{props.registerRefresh?.(()=>{if(!disabled())void manualRefresh();});void loadCatalog('folder-tabs');void loadCatalog('empty-folder');void loadCatalog('rename-folder');void loadCatalog('selection-bar');void loadCatalog('properties');renameContext();void view.load();});
  createEffect(()=>{if(props.active&&viewport)viewport.scrollTop=view.scroll();});
  createEffect(()=>{const active=props.active;if(active&&!previouslyActive)untrack(()=>{if(!disabled())void view.load();});previouslyActive=active;});
  createEffect(()=>{if(props.active&&!busy()&&dirty){dirty=false;void view.load();}});
@@ -126,7 +133,7 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
   </header>
   <Show when={renaming()&&box()&&renameContext()}>{context=><RenameFolderDialog box={box()!} context={context()} {...(viewport?.ownerDocument&&viewport.ownerDocument!==document?{mount:viewport.ownerDocument.body}:{})} onClose={()=>{setRenaming(false);queueMicrotask(()=>renameButton?.focus());}}/>}</Show>
   <Show when={emptying()&&box()&&emptyAbility()}>{ability=><EmptyFolderDialog box={box()!} ability={ability()} onClose={()=>setEmptying(false)} onEmptied={()=>{view.retainSelection([]);void reconcile();}}/>}</Show>
-  <Show when={confirmDelete()}>{ids=><ConfirmDialog open title={t('folder-tabs-permanent-title')} body={t('folder-tabs-permanent-confirm',{count:ids().length})} confirmLabel={t('mail-trash-permanent')} cancelLabel={t('folder-tabs-cancel')} mount={viewport?.ownerDocument.body} onCancel={()=>setConfirmDelete(null)} onConfirm={confirmPermanent}/>}</Show>
+  <Show when={confirmDelete()} keyed>{request=><ConfirmDialog open title={t(request.final?'props-delete-confirm2-title':'folder-tabs-permanent-title')} body={request.final?t('props-delete-confirm2-body'):t('folder-tabs-permanent-confirm',{count:request.ids.length})} confirmLabel={t(!request.final&&permanentDeletePolicy()==='confirm-twice'?'props-delete-continue':'mail-trash-permanent')} cancelLabel={t('folder-tabs-cancel')} mount={viewport?.ownerDocument.body} onCancel={()=>setConfirmDelete(null)} onConfirm={confirmPermanent}/>}</Show>
   <Show when={result()}><p role={failed()?'alert':'status'}>{result()}</p></Show>
   <Show when={view.error()}><p role="alert">{t('folder-tabs-error')}</p></Show>
   <Show when={view.messages().length===0&&(view.loading()||(!view.error()&&sync.pending()))}><AsyncPending variant="list" quiet message={t('mail-loading')} bounded={!sync.pending()}/></Show>

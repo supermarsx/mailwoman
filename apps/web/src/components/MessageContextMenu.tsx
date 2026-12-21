@@ -184,10 +184,10 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   for(const row of focusActions(app,message))rows.push(row);
   rows.push({id:'archive',label:t('mail-archive'),icon:ACTION_ICONS.archive,disabled:!app.mailboxes().some(box=>box.role==='archive'&&!message.mailboxIds[box.id]&&box.myRights?.mayAddItems!==false),run:()=>app.archiveMessage(id,{standard:true})});
   if(smartArchivePolicy().enabled){const selected=app.selectedIds();rows.push(smartArchiveAction(app,selected.has(id)&&selected.size>1?[...selected]:id));}
-  for(const [role,label,icon,run] of [
-   ['junk','mail-mark-spam','spam',()=>app.markSpam(id)],
-   ['trash','mail-delete','delete',()=>app.trashMessage(id)],
-  ] as const)if((role!=='junk'||!isSpamMessage(message,app.mailboxes()))&&app.mailboxes().some(box=>box.role===role&&!message.mailboxIds[box.id]&&!spamFolderHidden(box)))rows.push({id:role,label:t(label),icon,run});
+  if(!isSpamMessage(message,app.mailboxes())&&app.mailboxes().some(box=>box.role==='junk'&&!message.mailboxIds[box.id]&&!spamFolderHidden(box)))
+   rows.push({id:'junk',label:t('mail-mark-spam'),icon:'spam',run:()=>app.markSpam(id)});
+  const trash=app.mailboxes().find(box=>box.role==='trash');
+  if(trash)rows.push({id:'trash',label:t(message.mailboxIds[trash.id]?'mail-trash-permanent':'mail-delete'),icon:'delete',run:()=>app.trashMessage(id)});
   // Hand-set answered / forwarded marks (the keywords an IMAP server keeps as flags too).
   {const selected=app.selectedIds(),ids=selected.has(id)&&selected.size>1?[...selected]:[id];
    const targets=app.messages().filter(value=>ids.includes(value.id));

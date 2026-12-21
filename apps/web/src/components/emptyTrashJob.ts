@@ -3,6 +3,7 @@ import {emptyTrash,type TrashResult,type TrashSnapshot} from '../api/emptyTrash.
 import {observePreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {toast} from './toast/toast.ts';
 import {t} from '../i18n';
+import {permanentDeletePolicy} from './properties/policy.ts';
 
 interface TrashJobHooks {current:()=>boolean;refresh:()=>Promise<unknown>;clearSelection:()=>void}
 let active:{current:()=>boolean}|null=null;
@@ -28,7 +29,7 @@ export function startTrashJob(client:Pick<Client,'jmap'>,snapshot:TrashSnapshot,
  progress(latest);
  void (async()=>{
   try {
-   const result=await emptyTrash(client,snapshot,{current:hooks.current,signal:controller.signal,stopRequested:()=>stopping},progress);
+   const result=await emptyTrash(client,snapshot,{current:hooks.current,signal:controller.signal,stopRequested:()=>stopping||permanentDeletePolicy()==='deny'},progress,{permanent:true});
    if(!hooks.current())return;
    hooks.clearSelection();
    await hooks.refresh();

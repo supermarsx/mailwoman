@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,createEvent,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
+import {cleanup,createEvent,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-library';
 import {AppContext} from '../state/context.ts';
 import {createAppState} from '../state/store.ts';
 import {makeClient,mkEmail,MAILBOXES} from '../components/appHarness.tsx';
@@ -65,6 +65,41 @@ describe('message arrival animation',()=>{
    expect(rowOf('work').querySelector('[data-message-arrival]')).toBeNull();
   }else expect(sidebar().querySelector('[data-message-arrival]')).toBeNull();
  });
+});
+
+it('confirms Delete in Trash and sends permanent deletion only after the final approval',async()=>{
+ const emails=[mkEmail('a',{mailboxIds:{trash:true}})];
+ const client=makeClient({emails,mailboxes:TREE});
+ const jmap=vi.mocked(client.jmap),original=jmap.getMockImplementation()!;
+ const deleted:Record<string,unknown>[]=[];
+ jmap.mockImplementation((request,options)=>{
+  const [method,args,tag]=request.methodCalls[0]!;
+  if(tag==='box')return Promise.resolve({methodResponses:[[method,{accountId:'acct1',list:[{id:'trash',role:'trash'}],mailwomanFolderRoleGuard:true},tag]],sessionState:'s'});
+  if(tag==='messages')return Promise.resolve({methodResponses:[[method,{accountId:'acct1',state:'trash-state',list:emails},tag]],sessionState:'s'});
+  if(method==='Email/set'&&args['destroy']){
+   deleted.push(args);
+   emails.length=0;
+   return Promise.resolve({methodResponses:[[method,{accountId:'acct1',destroyed:['a']},tag]],sessionState:'s'});
+  }
+  return original(request,options);
+ });
+ const app=await mount({'properties.message.permanentDelete':'confirm-twice'},client);
+ await app.selectMailbox('trash');
+ const openDelete=async()=>{
+  fireEvent.contextMenu((await screen.findByText('Subject a',{selector:'.list__subject'})).closest('.list__row')!);
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Delete permanently'}));
+  return screen.findByTestId('trash-delete-confirm');
+ };
+ let dialog=await openDelete();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
+ expect(deleted).toEqual([]);
+ dialog=await openDelete();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Continue'}));
+ await screen.findByRole('alertdialog',{name:'Really delete it for good?'});
+ expect(deleted).toEqual([]);
+ fireEvent.click(within(screen.getByTestId('trash-delete-confirm')).getByRole('button',{name:'Delete permanently'}));
+ await waitFor(()=>expect(app.messages()).toEqual([]));
+ expect(deleted).toEqual([{accountId:'acct1',ifInState:'trash-state',mailwomanRequireMailboxRole:'trash',mailwomanPermanent:true,destroy:['a']}]);
 });
 
 describe('starred folders',()=>{

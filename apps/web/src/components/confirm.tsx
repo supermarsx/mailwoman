@@ -32,7 +32,7 @@ export interface ConfirmRequest {
 
 interface Open { request: ConfirmRequest; answer: (yes: boolean) => void }
 
-export function createConfirm(): { ask: (request: ConfirmRequest) => Promise<boolean>; Dialog: () => JSX.Element; open: () => boolean } {
+export function createConfirm(): { ask: (request: ConfirmRequest) => Promise<boolean>; cancel: () => void; Dialog: () => JSX.Element; open: () => boolean } {
   const [current, setCurrent] = createSignal<Open | null>(null);
   function ask(request: ConfirmRequest): Promise<boolean> {
     current()?.answer(false);
@@ -41,7 +41,8 @@ export function createConfirm(): { ask: (request: ConfirmRequest) => Promise<boo
       setCurrent(entry);
     });
   }
-  onCleanup(() => current()?.answer(false));
+  const cancel = (): void => current()?.answer(false);
+  onCleanup(cancel);
   function Dialog(): JSX.Element {
     let anchor: HTMLSpanElement | undefined;
     return (
@@ -66,7 +67,7 @@ export function createConfirm(): { ask: (request: ConfirmRequest) => Promise<boo
       </>
     );
   }
-  return { ask, Dialog, open: () => current() !== null };
+  return { ask, cancel, Dialog, open: () => current() !== null };
 }
 
 /** A Settings editor's leave guard through the in-app dialog. `title` is the

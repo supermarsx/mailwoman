@@ -11,6 +11,8 @@ import {captureQuery,queryIdentity,reconcileQuery,queryResponse,type QuerySnapsh
 import {setUnifiedStartup} from '../unifiedMailbox.ts';
 import {accountUiPreferences,type AccountUiPreferences} from '../../api/accountPreferences.ts';
 import {appliedOverride} from '../../components/properties/folderOverrides.ts';
+import {permanentDeletePolicy} from '../../components/properties/policy.ts';
+import {emptyTrash,TRASH_LIMIT} from '../../api/emptyTrash.ts';
 import {afterMoveMode,messageMotion,messagesMoved,moveNeighbour,type MovedMessages} from '../moveEvents.ts';
 import {messagesTrashed} from '../trashEvents.ts';
 import {resolveSender} from '../../api/senderResolution.ts';
@@ -411,7 +413,8 @@ export interface MailSlice {
   // ONE `Email/set` request (t28-e16), and one undo puts every message back.
   archiveMessage(ids: Id | readonly Id[], options?:{standard?:boolean}): Promise<void>;
   smartArchiveMessage(ids: Id | readonly Id[], strategy?:SmartArchiveStrategy): Promise<void>;
-  trashMessage(ids: Id | readonly Id[], knownEmails?: readonly Email[]): Promise<void>;
+  trashMessage(ids: Id | readonly Id[], knownEmails?: readonly Email[], options?: {moveOnly?:boolean}): Promise<void>;
+  registerTrashDeleteConfirmation(ask:(count:number,step:'confirm'|'continue'|'final')=>Promise<boolean>):()=>void;
   moveMessage(ids: Id | readonly Id[], mailboxId: Id): Promise<void>;
   markSpam(ids: Id | readonly Id[]): Promise<void>;
   markNotSpam(ids: Id | readonly Id[]): Promise<void>;
@@ -1989,14 +1992,69 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       count === 1 ? t('mail-toast-archived') : t('mail-toast-archived-count', { count }),
     );
   }
-  async function trashMessage(ids: Id | readonly Id[], knownEmails?: readonly Email[]): Promise<void> {
+  let askTrashDelete: Parameters<MailSlice['registerTrashDeleteConfirmation']>[0]|undefined;
+  const registerTrashDeleteConfirmation:MailSlice['registerTrashDeleteConfirmation'] = ask => {
+    askTrashDelete=ask;
+    return ()=>{if(askTrashDelete===ask)askTrashDelete=undefined;};
+  };
+
+  async function deleteFromTrash(account:Id,folder:Id,ids:Id[],current:()=>boolean):Promise<void> {
+    const controller=new AbortController();
+    const notice=toast.info(t('mail-toast-deleting',{count:ids.length}),{busy:true,persistent:true,duration:Infinity});
+    const unobserve=observePreferenceAccount(()=>{if(!current()){controller.abort();toast.dismiss(notice);}});
+    const deleted:Id[]=[];
+    try {
+      const result=await emptyTrash({jmap:jmapCall},{accountId:account,mailboxId:folder,ids,more:false},{
+        current,signal:controller.signal,stopRequested:()=>isOffline()||permanentDeletePolicy()==='deny',
+      },undefined,{permanent:true,onDeleted:ids=>deleted.push(...ids)});
+      if(!current())return;
+      if(deleted.length){
+        takeFromList(deleted,false,true);
+        const destroyed=new Set(deleted);
+        for(const view of readerViews){
+          const id=view.openEmail()?.id;
+          if(id&&destroyed.has(id))view.reconcile(id,null);
+        }
+        ctx.broadcastChange?.();
+      }
+      void refreshCurrentMailbox();
+      const {stopped,...counts}=result;
+      if(stopped)showToast('error',t('mail-trash-stopped',counts));
+      else if(counts.skipped)toast.info(t('mail-trash-progress',counts));
+      else showToast('success',t('props-bulk-delete-done',{count:counts.deleted}));
+    } finally {unobserve();toast.dismiss(notice);}
+  }
+
+  async function trashMessage(ids: Id | readonly Id[], knownEmails?: readonly Email[], options?: {moveOnly?:boolean}): Promise<void> {
     const target = roleOf(mailboxes(), 'trash');
     if (target === null) {
       showToast('error', t('mail-toast-no-trash-folder'));
       return;
     }
     const account=accountId(),mailboxId=selectedMailboxId(),sort=folderViewValue('sort',selectedMailboxId()??undefined),order=listMessages().map(message=>message.id);
-    await relocateWithUndo(asIds(ids), target, (count) =>
+    let moving=asIds(ids);
+    if(account&&!options?.moveOnly){
+      const known=new Map(knownEmails?.map(email=>[email.id,email]));
+      const listed=new Map(messages().map(email=>[email.id,email]));
+      const permanent=moving.filter(id=>relocations.get(id)?.throughGeneration!==null&&
+        (listed.get(id)??findEmail(id)??known.get(id))?.mailboxIds?.[target]===true);
+      if(permanent.length){
+        const current=captureMailAuthority(),ask=askTrashDelete;
+        const policy=permanentDeletePolicy();
+        if(policy==='deny'){showToast('error',t('props-delete-denied'));return;}
+        if(!ask||!current()||isOffline()||permanent.length>TRASH_LIMIT){showToast('error',t('props-delete-failed'));return;}
+        if(!await ask(permanent.length,policy==='confirm-twice'?'continue':'confirm')||!current()||roleOf(mailboxes(),'trash')!==target)return;
+        if((policy==='confirm-twice'||permanentDeletePolicy()==='confirm-twice')&&
+           (!await ask(permanent.length,'final')||!current()||roleOf(mailboxes(),'trash')!==target))return;
+        if(permanentDeletePolicy()==='deny'){showToast('error',t('props-delete-denied'));return;}
+        if(isOffline()){showToast('error',t('props-delete-failed'));return;}
+        await deleteFromTrash(account,target,permanent,current);
+        if(!current())return;
+        const destroyedCandidates=new Set(permanent);
+        moving=moving.filter(id=>!destroyedCandidates.has(id));
+      }
+    }
+    await relocateWithUndo(moving, target, (count) =>
       count === 1 ? t('mail-toast-trashed') : t('mail-toast-trashed-count', { count }),
       true,
       moved=>{if(account)messagesTrashed({accountId:account,mailboxId,sort,ids:moved,order});},
@@ -3796,6 +3854,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     archiveMessage,
     smartArchiveMessage,
     trashMessage,
+    registerTrashDeleteConfirmation,
     moveMessage,
     markSpam,
     markNotSpam,

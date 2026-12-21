@@ -300,7 +300,7 @@ describe('optional sender deletion and Finished actions',()=>{
   fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));expect(state.trash).not.toHaveBeenCalled();
   await waitFor(()=>expect(screen.getByTestId('reader-delete-sender')).toBeEnabled());fireEvent.click(screen.getByTestId('reader-delete-sender'));dialog=await screen.findByTestId('delete-sender-confirm');
   fireEvent.click(within(dialog).getByRole('button',{name:'Move 2 messages to Trash'}));
-  await waitFor(()=>expect(state.trash).toHaveBeenCalledWith(['m1','unloaded'],expect.arrayContaining([expect.objectContaining({id:'unloaded',mailboxIds:{archive:true}})])));
+  await waitFor(()=>expect(state.trash).toHaveBeenCalledWith(['m1','unloaded'],expect.arrayContaining([expect.objectContaining({id:'unloaded',mailboxIds:{archive:true}})]),{moveOnly:true}));
  });
  it('rechecks policy after the confirmation is shown',async()=>{
   await allowSender();toolbar();fireEvent.click(await screen.findByTestId('reader-delete-sender'));

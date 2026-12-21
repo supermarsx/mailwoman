@@ -120,7 +120,7 @@ export function AssistantWorkspace(props:{workspaceId?:string;context:readonly C
   case 'mail.related':{const value=await readToolMessage(app,String(a['id']),proposal.owner,controller.signal);if(!currentRun())return;const sender=value.email.from?.[0]?.email;if(!sender)throw new Error('sender unavailable');await app.searchMessageField('from',sender);output=t('assist-search-opened');context=app.listMessages().slice(0,assistPolicy().contextLimit).map(email=>({...autoTagContext(proposal.owner.id,email.mailboxIds,email.subject,email.preview),text:JSON.stringify({id:email.id,sender:email.from,subject:email.subject,preview:email.preview})}));break;}
   case 'mail.move':{const folder=app.mailboxes().find(box=>box.id===a['folderId']&&box.myRights?.mayAddItems!==false&&box.mailwomanSearchQuery===undefined);if(!folder)throw new Error('folder unavailable');await app.moveMessage(a['ids'] as string[],folder.id);break;}
   case 'mail.markRead':await app.markRead(a['ids'] as string[],a['read']===true);break;
-  case 'mail.delete':await app.trashMessage(a['ids'] as string[]);break;
+  case 'mail.delete':await app.trashMessage(a['ids'] as string[],undefined,{moveOnly:true});break;
   case 'selection.set':{const ids=a['ids'] as string[];if(ids.some(id=>!app.listMessages().some(email=>email.id===id)))throw new Error('selection unavailable');app.setSelection(ids);output=t('assist-selection-changed',{count:ids.length});break;}
   case 'selection.all':app.selectAllInView();output=t('assist-selection-changed',{count:app.listMessages().length});break;
   case 'selection.clear':app.clearSelection();output=t('assist-selection-changed',{count:0});break;
