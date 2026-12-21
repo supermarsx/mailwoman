@@ -2236,13 +2236,17 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   });
 
   // ── V1 session + mail behaviour (unchanged) ───────────────────────────────
+  let latestFolderReload = 0;
   async function reloadFolders(refreshSelected: boolean): Promise<void> {
     if (refreshSelected) readCache.invalidate(undefined,{abort:false});
     const acct = accountId();
     const owner=preferenceAccount(),current=captureMailAuthority();
     if (acct === null || !owner || !current()) return;
+    // Saving, sending and discarding a draft can each start a reload.
+    // An older reply must not put a removed draft back in the counters.
+    const reload = ++latestFolderReload;
     const value=await fullFolderResponse(owner,acct,firstFoldersFor(acct)??jmapCall(mailboxGet(acct)));
-    if (!current()) return;
+    if (!current() || reload !== latestFolderReload) return;
     countScope();
     if(!value)return;
     const opening=publishFolderList(sortMailboxes(value.list),value.state);
@@ -2630,6 +2634,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    * whole of the stale-response fix — the newer selection's fetch is the only
    * one that can write, whichever order the two come back in.
    */
+  function reconcileEmptyDrafts(request:JmapRequest, response:JmapResponse):void {
+    const query=request.methodCalls.find(call=>call[0]==='Email/query')?.[1];
+    const filter=query?.['filter'] as FilterCondition|undefined;
+    if(!filter?.inMailbox || Object.keys(filter).length!==1 || (query?.['position']??0)!==0)return;
+    const folder=mailboxById().get(filter.inMailbox);
+    if(folder?.role!=='drafts'||(!folder.totalEmails&&!folder.unreadEmails))return;
+    // Only a live, unfiltered first page proves the whole folder is empty.
+    // Hidden rows, filtered views and cached previews are not evidence.
+    const result=responseFor<EmailQueryResponse>(response,'q');
+    if(result.ids.length || result.total!==0 || result.position!==0)return;
+    setMailboxes(boxes=>boxes.map(box=>box.id===folder.id?{...box,totalEmails:0,unreadEmails:0}:box));
+    scheduleSidebarWrite();
+  }
+
   async function loadFirstPage(acct: string, src: PageSource): Promise<void> {
     let req!:ListRequest,request!:JmapRequest,key!:string,owner=null as PreferenceAccount|null,cached=undefined as JmapResponse|undefined;
     let networkChecked=false;
@@ -2702,7 +2720,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (!isCurrent(req)) return;
       res=await fillMissing(res,request,req.signal);
       if (!isCurrent(req)) return;
-      batch(()=>{apply(res);rowsKept=false;firstListPending=false;});
+      batch(()=>{apply(res);if(networkChecked)reconcileEmptyDrafts(request,res);rowsKept=false;firstListPending=false;});
       markFolderRows('network');
       if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct),cacheGeneration);
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
@@ -3036,6 +3054,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (!isCurrent(req)) return;
       const { page, serverLen, hidden, relocated } = ingestPage(res, src, req);
       batch(()=>{
+        reconcileEmptyDrafts(refreshReq,res);
         const ids=new Set(page.map(message=>message.id));
         const retained=windowIds()===null?[]:messages().filter(message=>!windowIds()!.has(message.id)&&selectedIds().has(message.id)&&!ids.has(message.id));
         const windowed=windowIds()!==null;

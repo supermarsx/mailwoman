@@ -193,6 +193,46 @@ function withoutRoles(...roles: string[]): Mailbox[] {
 
 // ── tests ───────────────────────────────────────────────────────────────────
 describe('mail slice — list + pins', () => {
+  it('clears stale Drafts counters after a live empty listing, including after a folder refresh', async () => {
+    const drafts:Mailbox={...MAILBOXES[0]!,id:'d',name:'Drafts',role:'drafts',totalEmails:2,unreadEmails:1};
+    const {client,jmap}=makeClient(()=>[],[...MAILBOXES,drafts]);
+    const original=jmap.getMockImplementation()!;
+    let confirmed=false;
+    jmap.mockImplementation(async (request:JmapRequest)=>{
+      const response=await original(request) as JmapResponse;
+      const query=response.methodResponses.find(call=>call[0]==='Email/query');
+      if(query&&confirmed)Object.assign(query[1],{total:0,position:0});
+      return response;
+    });
+    await createRoot(async dispose=>{
+      const mail=createMailSlice({client,showToast:vi.fn()});
+      await mail.login({username:'me@example.org',password:'p'});
+      const folder=()=>mail.mailboxes().find(box=>box.id==='d');
+      await mail.selectMailbox('d');
+      expect(folder()?.totalEmails).toBe(2);
+      confirmed=true;
+      await mail.refreshFolders();
+      expect(folder()).toMatchObject({totalEmails:0,unreadEmails:0});
+      dispose();
+    });
+  });
+
+  it('ignores a draft save count that arrives after the discard refresh',async()=>{
+    await withInbox([],async(mail,{jmap})=>{
+      const response=(n:number):JmapResponse=>({methodResponses:[['Mailbox/get',{accountId:'acct1',state:String(n),
+        list:[...MAILBOXES,{...MAILBOXES[0],id:'d',role:'drafts',totalEmails:n}],notFound:[]},'c0']],sessionState:'s'});
+      let finish!:(value:JmapResponse)=>void;
+      jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(resolve=>{finish=resolve;}));
+      const saving=mail.refreshFolders();
+      await vi.waitFor(()=>expect(finish).toBeDefined());
+      jmap.mockResolvedValueOnce(response(0));
+      await mail.refreshFolders();
+      finish(response(1));
+      await saving;
+      expect(mail.mailboxes().find(box=>box.id==='d')?.totalEmails).toBe(0);
+    });
+  });
+
   it('loads the inbox on login', async () => {
     await withInbox([email('a'), email('b')], async (mail) => {
       expect(mail.messages().map((m) => m.id)).toEqual(['a', 'b']);
