@@ -31,7 +31,7 @@ import {parseEntry,settingsConfirmed,type SettingEntry,type SettingsMap} from '.
 import {staleSafeSettings} from '../api/settingsStaleSafe.ts';
 import {readMailCachePolicy} from '../state/mailCachePolicy.ts';
 import {decryptJson,encryptJson} from './crypto.ts';
-import {mailCacheConnection} from './persistentMail.ts';
+import {clearPartition,mailCacheConnection} from './persistentMail.ts';
 
 /** The cache policy recorded with a row: what was confirmed when it was written. */
 export interface RecordedPolicy {enabled:boolean;mailboxes:boolean;persistLists:boolean;listRetentionSeconds:number}
@@ -54,6 +54,8 @@ export interface BootstrapRow {id:string;partition:string;key:string;kind:'boots
 /** Storage seam: IndexedDB in the app, memory in unit tests (jsdom has none). */
 export interface BootstrapBackend {
  available():boolean;
+ ready?():Promise<boolean>;
+ purge?(partition:string,sectionsOnly:boolean):Promise<void>;
  key():Promise<CryptoKey>;
  get(id:string):Promise<BootstrapRow|undefined>;
  put(row:BootstrapRow):Promise<void>;
@@ -171,6 +173,7 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
  async function store(owner:PreferenceAccount,name:string,value:unknown,maxBytes:number,needsMailboxes:boolean):Promise<BootstrapRow|undefined> {
   const scope=partition(owner),policy=writable(owner,needsMailboxes);
   if(!scope||!policy||!owner.storageAuthority)return;
+  if(backend.ready&&!await backend.ready())return;
   const id=rowId(scope,name),at=now();
   const encrypted=await encryptJson(await backend.key(),{id,v:1,accountId:owner.id,authority:owner.storageAuthority,policy,at,value} satisfies Payload);
   if(encrypted.byteLength>maxBytes){await backend.delete(id).catch(()=>undefined);return;}
@@ -189,6 +192,9 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
    const epoch=epochs.get(scope)??0,shared=reads.get(owner);
    if(shared&&shared.epoch===epoch)return shared.result.then(record=>options.current(owner)?record:undefined);
    const result=serial(async()=>{
+   if(!options.current(owner))return;
+   // A blocked upgrade is temporary. Do not memoize that miss for the activation.
+   if(backend.ready&&!await backend.ready()){reads.delete(owner);return;}
    if(!options.current(owner))return;
    // Another tab, or the age check below, may have deleted the row since the last write.
    lastSettings.delete(scope);
@@ -280,6 +286,7 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
   removeSections(owner,section){return serial(async()=>{
    const scope=partition(owner);if(!scope)return;
    if(section!==undefined){await backend.delete(rowId(scope,sectionName(section)));return;}
+   if(backend.purge)return backend.purge(scope,true);
    for(const row of await backend.partition(scope))if(row.key.startsWith('section:'))await backend.delete(row.id);
   });},
   clear(owner){return serial(async()=>{
@@ -287,6 +294,7 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
    lastSettings.delete(scope);changed(scope);
    // The named rows first, so they go even when the partition scan fails part way.
    await Promise.all([backend.delete(rowId(scope,'settings')),backend.delete(rowId(scope,'sidebar'))]);
+   if(backend.purge)return backend.purge(scope,false);
    for(const row of await backend.partition(scope))await backend.delete(row.id);
   });},
   rowIds(owner){return serial(async()=>{
@@ -298,14 +306,27 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
 
 /** IndexedDB backend over the mail cache database (`entries` store, `partition` index). */
 export function indexedDbBootstrapBackend():BootstrapBackend {
- const {db,key}=mailCacheConnection();
+ const {db,key,purge}=mailCacheConnection();
  return {
   available:()=>typeof indexedDB!=='undefined',
+  ready:async()=>!!await db(),
   key,
-  async get(id){return await (await db()).get('entries',id) as BootstrapRow|undefined;},
-  async put(row){await (await db()).put('entries',row);},
-  async delete(id){await (await db()).delete('entries',id);},
-  async partition(partition){return await (await db()).getAllFromIndex('entries','partition',partition) as BootstrapRow[];},
+  async get(id){return await (await db())?.get('entries',id) as BootstrapRow|undefined;},
+  async put(row){await (await db())?.put('entries',row);},
+  async delete(id){
+   // Bootstrap IDs encode [partition, name]. Defer only well-formed IDs;
+   // malformed rows encountered during a live scan can be deleted directly.
+   let parsed:unknown;
+   try{parsed=JSON.parse(id);}catch{/* Damaged metadata. */}
+   if(Array.isArray(parsed)&&typeof parsed[0]==='string'){
+    await purge(parsed[0],database=>database.delete('entries',id));
+   }else await (await db())?.delete('entries',id);
+  },
+  async partition(partition){return (await (await db())?.getAllFromIndex('entries','partition',partition)??[]) as BootstrapRow[];},
+  async purge(scope,sectionsOnly){
+   const sectionPrefix=JSON.stringify([scope,'section:']).slice(0,-2);
+   await purge(scope,database=>clearPartition(database,scope,sectionsOnly?id=>id.startsWith(sectionPrefix):undefined));
+  },
  };
 }
 
