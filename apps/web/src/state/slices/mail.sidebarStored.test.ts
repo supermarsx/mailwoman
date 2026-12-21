@@ -135,6 +135,11 @@ beforeEach(() => { sessionStorage.clear(); lists.clear(); backend.rows.clear(); 
 afterEach(() => { stopKept(); vi.restoreAllMocks(); reload(); vi.clearAllMocks(); });
 
 describe('repeat visit', () => {
+  it('persists each completed first page once across startup and folder switches', async () => {
+    await firstVisit();
+    expect(lists.size).toBe(2);
+    expect(listCalls.put).toBe(2);
+  });
   it('shows the stored tree, the restored folder and its stored rows right after verification, with every other answer held', async () => {
     // The first visit's preferences request answers; the repeat visit's stays out.
     let loads = 0;

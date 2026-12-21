@@ -2806,11 +2806,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       },{signal:req.signal,force:readMailCachePolicy().refreshOnOpen});if(result.kind!=='mailbox')throw new Error(t('mail-toast-load-more-failed'));res=result.response;}
       else {res=await jmapCall(request,{signal:req.signal});networkChecked=true;}
       if (!isCurrent(req)) return;
+      // load already retained the validated page (including a joined prefetch).
+      // Only a successful missing-header repair produces a new snapshot.
+      const loaded = res;
       res=await fillMissing(res,request,req.signal);
       if (!isCurrent(req)) return;
       batch(()=>{apply(res);if(networkChecked)reconcileEmptyDrafts(request,res);rowsKept=false;firstListPending=false;});
       markFolderRows('network');
-      if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct),cacheGeneration);
+      if(owner && res !== loaded)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct),cacheGeneration);
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch (err) {
       // A superseded request's failure is not the user's problem: the request
