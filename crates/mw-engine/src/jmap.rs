@@ -3800,10 +3800,16 @@ impl Engine {
         // the draft engine-local instead of failing the compose, and with it
         // the send. Since the IMAP client reports a tagged NO to APPEND as an
         // error (7ed83d9c) this is what keeps such an account able to send.
+        // The submitted copy can be this same row moved to Sent. Preserve
+        // the composer's read flag both locally and on the IMAP copy.
+        let mut flags = vec![Flag::Draft];
+        if spec["keywords"]["$seen"] == true {
+            flags.push(Flag::Seen);
+        }
         let upstream = if self.is_plugin_backed(account_id) {
             None
         } else {
-            match tolerant(rt.backend.append(&mbref, &raw, &[Flag::Draft]).await) {
+            match tolerant(rt.backend.append(&mbref, &raw, &flags).await) {
                 Ok(at) => at,
                 Err(e) => {
                     tracing::warn!(
@@ -3825,7 +3831,7 @@ impl Engine {
                 &mbref,
                 &message_id,
                 raw,
-                &[Flag::Draft],
+                &flags,
                 crate::engine::IngestOptions {
                     arrival: true,
                     generated_message_id: true,
@@ -6280,6 +6286,13 @@ impl Engine {
         let mut rest = patch.clone();
         if let Some(fields) = rest.as_object_mut() {
             fields.retain(|k, _| k != "mailboxIds" && !k.starts_with("mailboxIds/"));
+            // Older saved drafts can predate the composer's read flag.
+            if dest.as_ref().and_then(|m| m.role.as_deref()) == Some("sent")
+                && !fields.contains_key("keywords")
+                && !fields.contains_key("keywords/$seen")
+            {
+                fields.insert("keywords/$seen".into(), Value::Bool(true));
+            }
         }
         if rest.as_object().is_some_and(|fields| !fields.is_empty()) {
             let mut names = HashMap::new();
