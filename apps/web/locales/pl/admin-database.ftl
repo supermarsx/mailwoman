@@ -216,3 +216,5 @@ admin-resources-cpu-highest-kernel = Najwyższa dostępna procedura
 admin-resources-cpu-kernel-help-sse = Dotyczy zamiany ASCII na małe litery. SSE od { $sse } bajtów, AVX2 od { $avx2 } bajtów, a AVX-512 od { $avx512 } bajtów, jeśli są obsługiwane. Krótkie dane korzystają z procedury przenośnej. Wybrana procedura może różnić się od najwyższej dostępnej wersji.
 
 admin-db-online-purpose = Przygotowuje starszą bazę danych SQLite, aby zwrócić nieużywany przestrzeń na dysku w małych krokach tła po usunięciu danych. Użyj go, gdy tła bazy danych opieki raporty, że konwersja jest wymagane. To umożliwia ciągłe odzyskiwanie przestrzeni zamiast pozostawiać plik bazy danych w poprzednim rozmiarze po usunięciu.
+
+admin-db-oversized-orphan = Największa treść bez odwołań ({ $largest }) przekracza limit partii ({ $limit }). Większe treści pozostają w bazie. Sprawdź maintenance.database.batchMiB lub podgląd czyszczenia offline.

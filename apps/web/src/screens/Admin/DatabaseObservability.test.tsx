@@ -20,12 +20,14 @@ it('loads the storage breakdown after quick measurements',async()=>{
 it('requests detailed inspection explicitly and searches the measured tables',async()=>{
  render(()=><DatabaseObservability/>);await screen.findByText('mailwoman.db');await waitFor(()=>expect(screen.getByRole('button',{name:'Inspect storage'})).not.toBeDisabled());
  const next=fixture();next.details={observedAt:next.observedAt,limited:false,notes:[],
-  bodies:{count:20,bytes:1000000,orphanCount:19,orphanBytes:950000},
+  bodies:{count:20,bytes:1000000,orphanCount:19,orphanBytes:950000,largestOrphanBytes:900000},
   tables:[{name:'bodies',bytes:1000000,rows:20,rowsEstimated:false},{name:'sessions',bytes:4096,rows:1,rowsEstimated:false}]};
+ next.backgroundMaintenance={running:false,options:{batchBytes:800000}};
  vi.mocked(loadDatabaseReport).mockResolvedValue(next);
  fireEvent.click(screen.getByRole('button',{name:'Inspect storage'}));
  await waitFor(()=>expect(loadDatabaseReport).toHaveBeenLastCalledWith(true));
  expect(await screen.findByText('Unreferenced bodies')).toBeVisible();
+ expect(screen.getByText(/The largest unreferenced body/)).toBeVisible();
  const table=screen.getByRole('columnheader',{name:'Table'}).closest('table')!;
  expect(within(table).getByText('sessions')).toBeVisible();
  fireEvent.input(screen.getByRole('searchbox'),{target:{value:'bodies'}});

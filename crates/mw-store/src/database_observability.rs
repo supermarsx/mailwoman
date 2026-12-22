@@ -20,7 +20,8 @@ pub(crate) async fn sqlite_pragma_i64(
 
 const BODY_USAGE: &str = "SELECT COUNT(*) AS body_count, CAST(COALESCE(SUM(length(sealed_bytes)),0) AS BIGINT) AS total_bytes,
  CAST(COALESCE(SUM(CASE WHEN blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL) THEN 1 ELSE 0 END),0) AS BIGINT) AS orphan_count,
- CAST(COALESCE(SUM(CASE WHEN blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL) THEN length(sealed_bytes) ELSE 0 END),0) AS BIGINT) AS orphan_bytes FROM bodies";
+ CAST(COALESCE(SUM(CASE WHEN blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL) THEN length(sealed_bytes) ELSE 0 END),0) AS BIGINT) AS orphan_bytes,
+ CAST(MAX(CASE WHEN blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL) THEN length(sealed_bytes) END) AS BIGINT) AS largest_orphan FROM bodies";
 
 impl Store {
     /// The quick report does not scan message/body tables or read credentials.
@@ -308,10 +309,11 @@ async fn sqlite_details_with_scan_budgets(
         }
         // Separate orphan classification: a slow join must not hide total body storage.
         inspection_deadline(&mut connection,deadline.min(Instant::now()+Duration::from_secs(5))).await?;
-        match sqlx::query("SELECT COUNT(*) AS n,CAST(COALESCE(SUM(octet_length(sealed_bytes)),0) AS BIGINT) AS bytes FROM bodies WHERE blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL)").fetch_one(&mut *connection).await{
+        match sqlx::query("SELECT COUNT(*) AS n,CAST(COALESCE(SUM(octet_length(sealed_bytes)),0) AS BIGINT) AS bytes, MAX(octet_length(sealed_bytes)) AS largest_orphan FROM bodies WHERE blob_ref NOT IN (SELECT blob_ref FROM messages WHERE blob_ref IS NOT NULL)").fetch_one(&mut *connection).await{
             Ok(row)=>{
                 let n=row.try_get::<i64,_>("n")?;let bytes=row.try_get::<i64,_>("bytes")?;
                 bodies["orphanCount"]=json!(n);bodies["orphanBytes"]=json!(bytes);
+                bodies["largestOrphanBytes"]=json!(row.try_get::<Option<i64>,_>("largest_orphan")?);
                 if bodies["countLowerBound"]!=true {bodies["liveCount"]=bodies["count"].as_i64().map(|v|json!(v-n)).unwrap_or(Value::Null);}
                 if bodies["bytesLowerBound"]!=true {bodies["liveBytes"]=bodies["bytes"].as_i64().map(|v|json!(v-bytes)).unwrap_or(Value::Null);}
             },Err(_)=>notes.push("body-usage-unavailable"),
@@ -363,6 +365,7 @@ async fn postgres_details(pool: sqlx::PgPool) -> Result<Value, StoreError> {
     }))).collect::<Result<_,sqlx::Error>>()?;
     let row = sqlx::query(BODY_USAGE).fetch_one(&mut *transaction).await?;
     let bodies = json!({"count":row.try_get::<i64,_>("body_count")?,"bytes":row.try_get::<i64,_>("total_bytes")?,
+        "largestOrphanBytes":row.try_get::<Option<i64>,_>("largest_orphan")?,
         "orphanCount":row.try_get::<i64,_>("orphan_count")?,"orphanBytes":row.try_get::<i64,_>("orphan_bytes")?});
     transaction.commit().await?;
     Ok(
@@ -473,6 +476,7 @@ mod tests {
         assert_eq!(report["bodies"]["bytes"], 3145728);
         assert_eq!(report["bodies"]["liveBytes"], 1048576);
         assert_eq!(report["bodies"]["orphanBytes"], 2097152);
+        assert_eq!(report["bodies"]["largestOrphanBytes"], 2097152);
         let largest = &report["tables"][0];
         assert_eq!(largest["name"], "bodies");
         assert_eq!(largest["payloadBytes"], 3145728);

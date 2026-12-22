@@ -87,6 +87,12 @@ export function DatabaseObservability():JSX.Element{
       {fields(()=>[[t('admin-db-body-count'),measuredCount(bodies().count,bodies().countLowerBound)],[t('admin-db-body-bytes'),measuredBytes(bodies().bytes,bodies().bytesLowerBound)],
        [t('admin-db-live-bytes'),bytes(bodies().liveBytes??(!bodies().bytesLowerBound&&bodies().bytes!==null&&bodies().orphanBytes!==null?bodies().bytes!-bodies().orphanBytes!:null))],[t('admin-db-orphan-count'),count(bodies().orphanCount)],[t('admin-db-orphan-bytes'),bytes(bodies().orphanBytes)]])}
       <p class={css.note}>{t('admin-db-orphan-help')}</p>
+      <Show when={typeof value().backgroundMaintenance?.options?.batchBytes==='number' &&
+        (bodies().largestOrphanBytes??0)>Number(value().backgroundMaintenance?.options?.batchBytes)}>
+        <p role="status" class={css.note}>{t('admin-db-oversized-orphan',{
+          largest:bytes(bodies().largestOrphanBytes), limit:bytes(Number(value().backgroundMaintenance?.options?.batchBytes))
+        })}</p>
+      </Show>
      </>}</Show>
      <label>{t('admin-db-search')}<SearchInput value={query()} onInput={event=>setQuery(event.currentTarget.value)}/></label>
      <div class={css.tableWrap}><table class={css.table}><thead><tr><th>{t('admin-db-table')}</th><th>{t('admin-db-payload')}</th><th>{t('admin-db-size')}</th><th>{t('admin-db-columns')}</th><th>{t('admin-db-rows')}</th><th><button class="btn btn--ghost" type="button" aria-pressed={sortGrowth()} onClick={()=>setSortGrowth(v=>!v)}>{t('admin-db-growth')}</button></th></tr></thead><tbody><For each={rows()}>{row=><tr><th scope="row"><code>{row.name}</code></th><td>{measuredBytes(row.payloadBytes,row.payloadBytesLowerBound)}</td><td>{row.bytes==null&&row.payloadBytes!=null?t('admin-db-physical-limited'):bytes(row.bytes)}</td><td><For each={[...(row.columns??[])].sort((a,b)=>b.bytes-a.bytes).slice(0,3)} fallback={<span>{absent()}</span>}>{column=><div><code>{column.name}</code> · {measuredBytes(column.bytes,column.bytesLowerBound)}</div>}</For></td><td>{measuredCount(row.rows,row.rowsLowerBound)}{row.rowsEstimated?` · ${t('admin-db-estimated')}`:''}</td><td title={row.growthSince?formatDateTime(row.growthSince):undefined}>{typeof row.growthBytes==='number'?`${row.growthBytes<0?'−':row.growthBytes>0?'+':''}${bytes(Math.abs(row.growthBytes))}`:absent()}</td></tr>}</For></tbody></table></div>

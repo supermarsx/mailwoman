@@ -216,3 +216,5 @@ admin-resources-cpu-highest-kernel = Rutina más avanzada disponible
 admin-resources-cpu-kernel-help-sse = Se aplica a la conversión de ASCII a minúsculas. SSE desde { $sse } bytes, AVX2 desde { $avx2 } bytes y AVX-512 desde { $avx512 } bytes, si son compatibles. Las entradas pequeñas usan la rutina portátil. La rutina seleccionada puede diferir de la versión más avanzada disponible.
 
 admin-db-online-purpose = Prepara una base de datos SQLite más antigua para devolver el espacio no utilizado al disco en pequeños pasos de fondo después de que los datos se superen. Utiliza cuando se informan de mantenimiento de la base de datos de fondo que la conversión es necesaria. Esto permite la recuperación de espacio en curso en lugar de dejar el archivo de base a su tamaño anterior después de la supresión.
+
+admin-db-oversized-orphan = El cuerpo sin referencias más grande ({ $largest }) supera el límite por lote ({ $limit }). Los cuerpos mayores se conservan. Revise maintenance.database.batchMiB o la vista previa de la limpieza sin conexión.

@@ -212,3 +212,5 @@ admin-db-cache-default = Driver default
 
 admin-resources-cpu-highest-kernel = Highest available kernel
 admin-resources-cpu-kernel-help-sse = Applies to ASCII lowercasing. SSE starts at { $sse } bytes, AVX2 at { $avx2 } bytes and AVX-512 at { $avx512 } bytes when supported. Short inputs use the portable path. The selected kernel may differ from the highest available version.
+
+admin-db-oversized-orphan = The largest unreferenced body ({ $largest }) exceeds the cleanup batch limit ({ $limit }). Larger bodies stay in the database. Review maintenance.database.batchMiB or preview offline cleanup.

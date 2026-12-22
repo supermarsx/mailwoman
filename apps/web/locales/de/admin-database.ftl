@@ -216,3 +216,5 @@ admin-resources-cpu-highest-kernel = Höchste verfügbare Routine
 admin-resources-cpu-kernel-help-sse = Gilt für ASCII-Kleinschreibung. SSE ab { $sse } Bytes, AVX2 ab { $avx2 } Bytes und AVX-512 ab { $avx512 } Bytes, sofern unterstützt. Kurze Eingaben verwenden die portable Routine. Die ausgewählte Routine kann von der höchsten verfügbaren Version abweichen.
 
 admin-db-online-purpose = Bereitet eine ältere SQLite-Datenbank vor, um ungenutzte Raum in kleinen Hintergrundschritten nach der Datenerhebung auf den Disk zurückzuziehen. Verwenden Sie es, wenn Hintergrunddatenbank-Wartungsberichte, dass Konvertierung erforderlich ist. Dies ermöglicht die laufende Raum-Erholung anstatt die Datenbank-Datei zu ihrer vorherigen Größe nach Löschungen zu verlassen.
+
+admin-db-oversized-orphan = Der größte nicht referenzierte Inhalt ({ $largest }) überschreitet das Limit pro Bereinigung ({ $limit }). Größere Inhalte bleiben erhalten. Prüfen Sie maintenance.database.batchMiB oder die Vorschau der Offline-Bereinigung.
