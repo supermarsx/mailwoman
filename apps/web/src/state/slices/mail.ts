@@ -5,6 +5,7 @@ import {clearLinkedMailboxCache,hasLinkedMailbox,hasLinkedMailboxIdentity,rememb
 import {clearSidebarSnapshots,displayKeptPreferences,dropSidebarMailbox,makeSidebarSnapshot,onSyncedPreferences,parseSidebarSnapshot,peekFirstPage,peekSidebar,reconcileBoxes,rememberFirstPage,rememberSidebar,sidebarPreferences,type SidebarOwner,type SidebarSnapshot} from '../sidebarSnapshot.ts';
 import {readLinkedMailboxIdentity,readWorkspaceJmap,type WorkspaceMailbox} from '../../api/workspaceMail.ts';
 import type {LinkedMailboxList} from '../../api/linkedAccounts.ts';
+import {finishFederatedLogout} from '../../api/federatedLogout.ts';
 import {publishSharedView,readSharedView,observeSharedViews} from '../../worker/networkProxy.ts';
 import {collectionDelta} from '../../realtime/collectionDelta.ts';
 import {captureQuery,queryIdentity,reconcileQuery,queryResponse,type QuerySnapshot} from '../../realtime/queryDelta.ts';
@@ -3701,7 +3702,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await loadMailFor(user);
   }
 
-  async function logout(): Promise<void> {
+  async function logout(reason: 'user' | 'expired' = 'user'): Promise<void> {
     // t120: the encrypted bootstrap rows (kept settings, folder tree, Settings sections) go with the session;
     // the owner is captured before the session is dropped.
     const leaving=preferenceAccount();
@@ -3713,8 +3714,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     primaryIdentity=null;
     suspendAccountPreferences();
     for (const view of readerViews) view.closeMessage();
+    let destination: string | void;
     try {
-      await client.logout();
+      destination = await client.logout();
     } finally {
       setMe(null);
       setAccountId(null);
@@ -3746,6 +3748,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       forgetSession();
       void purgeShellCaches();
     }
+    if (reason === 'user') finishFederatedLogout(destination);
   }
 
   const linkedCacheLimits=()=>{const policy=readMailCachePolicy();return {maxBytes:policy.maxBytes,maxEntries:policy.maxEntries};};

@@ -284,7 +284,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
       // Stop monitoring before revoking the session: pending requests and push
       // disconnects during an intentional sign-out are not session expiry.
       incoming.stop();familyIncoming.stop();realtime.stopRealtime();
-      await mail.logout();
+      await mail.logout(reason);
       if(reason==='user')core.showToast('success',t('common-signed-out'));
     },
     startRealtime(){incoming.start();familyIncoming.start();realtime.startRealtime();},

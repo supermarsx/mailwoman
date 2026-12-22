@@ -15,6 +15,7 @@ import { createSignal, type Accessor } from 'solid-js';
 import { basePath } from '../../api/basePath.ts';
 import { adminUrl } from '../../api/adminPath.ts';
 import { apiFetch } from '../../api/http.ts';
+import { finishFederatedLogout, logoutDestination } from '../../api/federatedLogout.ts';
 import { adminSessionGeneration,adminResponseIsCurrent,hadAdminSession,markAdminSessionActive,markAdminSessionEnded,forgetAdminSession } from '../../api/adminSession.ts';
 import type { DlpRule } from '../../api/crypto-types.ts';
 
@@ -215,7 +216,7 @@ export interface AdminApi {
   /** `POST /admin/login` → the session (401 throws `AdminApiError`). */
   login(username: string, password: string, altcha?: string): Promise<AdminSession>;
   /** `POST /admin/logout`. */
-  logout(): Promise<void>;
+  logout(): Promise<string | void>;
 
   /** `GET /admin/domains`. */
   listDomains(): Promise<Domain[]>;
@@ -343,7 +344,7 @@ export function createHttpAdminApi(base = basePath()): AdminApi {
       return (await res.json()) as AdminSession;
     },
     async logout() {
-      await send('/logout', 'POST');
+      return logoutDestination(await send('/logout', 'POST'));
     },
 
     listDomains: () => getJson<Domain[]>('/domains'),
@@ -513,8 +514,10 @@ export function createAdminSlice(api: AdminApi): AdminSlice {
 
   async function logout(): Promise<void> {
     forgetAdminSession();
-    try{await api.logout();}catch(error){if(!(error instanceof AdminApiError&&error.status===401))throw error;}
+    let destination: string | void = undefined;
+    try{destination=await api.logout();}catch(error){if(!(error instanceof AdminApiError&&error.status===401))throw error;}
     finally{setSession(null);setSessionEnded(false);}
+    finishFederatedLogout(destination);
   }
 
   return {

@@ -102,7 +102,7 @@ export function withSessionCache(client: Client, base: string): Client {
     async logout() {
       clearSessionCache();
       try {
-        await client.logout();
+        return await client.logout();
       } finally {
         clearSessionCache();
       }

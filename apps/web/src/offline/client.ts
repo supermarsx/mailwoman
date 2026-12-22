@@ -111,7 +111,7 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
   ...client,offlineReads:true,
   onNetwork(listener){listeners.add(listener);return()=>listeners.delete(listener);},
   async login(input){syncBase();profile.generation++;const me=await client.login(input);identities.clear();sessions.clear();clearAccountHealth();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');await remember(me,'').catch(()=>undefined);reportOffline(false);return me;},
-  async logout(){profile.generation++;try{await client.logout();}finally{identities.clear();clearAccountHealth();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');reportOffline(false);}},
+  async logout(){profile.generation++;try{return await client.logout();}finally{identities.clear();clearAccountHealth();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');reportOffline(false);}},
   async me(options){
    syncBase();const admitted=capture(),link=options?(options.linkId??''):context();
    try{if(typeof navigator!=='undefined'&&navigator.onLine===false)throw new NetworkError('Working offline');const me=isOffline()?await verify(link):await client.me(options);admitted();const previous=identities.get(link);if(previous&&(previous.accountId!==me.accountId||previous.storageAuthority!==me.storageAuthority))throw new ApiError(401,'The signed-in account changed');await remember(me,link).catch(()=>undefined);reportOffline(false);return me;}

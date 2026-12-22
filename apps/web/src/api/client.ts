@@ -19,6 +19,7 @@ import { withLoginTimeout } from './loginTimeout.ts';
 
 import type { JmapRequest, JmapResponse, JmapSession } from './jmap-types.ts';
 import { basePath } from './basePath.ts';
+import { logoutDestination } from './federatedLogout.ts';
 import { apiFetch,type ApiRequestInit } from './http.ts';
 import {linkedMailboxEpoch,activeLinkedMailbox,LinkedContextUnsupportedError} from './linkedMailboxSession.ts';
 import {jmapApiPath} from './jmapDiscovery.ts';
@@ -269,7 +270,7 @@ export interface Client {
   /** Reads can be evaluated against the durable encrypted local store. */
   readonly offlineReads?:boolean;
   login(input: LoginInput): Promise<Me>;
-  logout(): Promise<void>;
+  logout(): Promise<string | void>;
   me(context?:{linkId:string|null}): Promise<Me>;
   session(context?:{linkId:string|null}): Promise<JmapSession>;
   /**
@@ -451,6 +452,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
         try {
           const res = await req(`/api/logout`, { method: 'POST' });
           if (!res.ok) await jsonOrThrow<void>(res);
+          if (!auth) return await logoutDestination(res);
         } finally {
           await auth?.clearToken?.();
         }

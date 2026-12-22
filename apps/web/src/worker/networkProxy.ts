@@ -90,7 +90,7 @@ export function withSharedNetwork(client:Client):Client{
   onNetwork(listener){network.add(listener);const stop=client.onNetwork(listener);return()=>{network.delete(listener);stop();};},
   onUnauthenticated(listener){unauthorized.add(listener);const stop=client.onUnauthenticated?.(listener);return()=>{unauthorized.delete(listener);stop?.();};},
   async login(input){const me=await client.login(input);if(await channel.ready)await channel.call('reset',context(null));return me;},
-  async logout(){try{await client.logout();}finally{if(await channel.ready)await channel.call('reset',context(null));}},
+  async logout(){try{return await client.logout();}finally{if(await channel.ready)await channel.call('reset',context(null));}},
   me:options=>run<Me>('me',()=>client.me(options),options?options.linkId:activeLinkedMailbox()?.linkId??null),
   session:options=>run<JmapSession>('session',()=>client.session(options),options?options.linkId:activeLinkedMailbox()?.linkId??null),
   jmap:(body,options)=>{
