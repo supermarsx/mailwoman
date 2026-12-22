@@ -133,6 +133,7 @@ fn endpoints(r: &mut impl AdminRegistrar) {
     crate::ssh_tunnels::register(r);
     crate::http_metrics::register(r);
     crate::admin_sso::register(r);
+    crate::scim::register(r);
     crate::admin_maintenance::register(r);
     crate::maintenance_mode::register(r);
     crate::oauth::register_admin(r);

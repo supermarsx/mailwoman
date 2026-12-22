@@ -517,7 +517,24 @@ async fn complete_flow(
         Ok(identity) => identity.login_name,
         Err(_) => return sso_unauthorized(),
     };
-    let Some(account) = resolve_login_account(login, &pairs, entry.meta.first_login_policy) else {
+    // A SCIM-managed mailbox can be pre-authorised before its first session.
+    // This leaves the provider scope and all downstream login gates intact.
+    let account = resolve_login_account(login.clone(), &pairs, entry.meta.first_login_policy);
+    let account = if account.is_none()
+        && state
+            .store
+            .scim_login_allowed(&login)
+            .await
+            .unwrap_or(false)
+    {
+        Some(ResolvedAccount {
+            id: login.clone(),
+            username: login,
+        })
+    } else {
+        account
+    };
+    let Some(account) = account else {
         // First-login denied (allowlist default): uniform 401, content-free audit.
         let _ = state
             .store

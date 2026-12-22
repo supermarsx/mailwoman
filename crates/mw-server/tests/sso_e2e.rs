@@ -128,6 +128,8 @@ fn entry(
 // ── Harness ─────────────────────────────────────────────────────────────────
 
 mod common;
+#[path = "common/scim.rs"]
+mod scim;
 use common::test_db;
 
 fn web_dir() -> PathBuf {

@@ -1043,6 +1043,10 @@ async fn migrate_store_sqlite_to_postgres() {
 /// new host. `(table, reason)`.
 const NOT_MIGRATED_DELIBERATELY: &[(&str, &str)] = &[
     (
+        "scim_token",
+        "0149: provisioning bearer credentials belong to the old deployment. Issue new tokens on the destination for the copied directory.",
+    ),
+    (
         "authority_subject_anchor",
         "0112: derived live-session absence anchors; destination starts cold and seeds only its own verified source/vector",
     ),

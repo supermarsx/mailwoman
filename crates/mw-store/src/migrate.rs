@@ -3072,6 +3072,33 @@ const TABLES: &[TableSpec] = &[
         },
     },
     TableSpec {
+        // 0149: preserve SCIM ownership and group memberships alongside the
+        // directory. The new deployment issues its own bearer tokens.
+        name: "scim_resource",
+        select: "SELECT id, domain, kind, name, folded_name, external_id, display_name, address, revision, removed_at FROM scim_resource",
+        insert: "INSERT INTO scim_resource (id, domain, kind, name, folded_name, external_id, display_name, address, revision, removed_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        map: |r| {
+            vec![
+                t(r, "id"),
+                t(r, "domain"),
+                t(r, "kind"),
+                t(r, "name"),
+                t(r, "folded_name"),
+                ot(r, "external_id"),
+                t(r, "display_name"),
+                ot(r, "address"),
+                t(r, "revision"),
+                oi(r, "removed_at"),
+            ]
+        },
+    },
+    TableSpec {
+        name: "scim_member",
+        select: "SELECT group_id, user_id FROM scim_member",
+        insert: "INSERT INTO scim_member (group_id, user_id) VALUES (?1,?2)",
+        map: |r| vec![t(r, "group_id"), t(r, "user_id")],
+    },
+    TableSpec {
         name: "mail_user_account",
         select: "SELECT account_id, address, mode, first_seen, last_seen FROM mail_user_account",
         insert: "INSERT INTO mail_user_account (account_id, address, mode, first_seen, last_seen) VALUES (?1,?2,?3,?4,?5)",

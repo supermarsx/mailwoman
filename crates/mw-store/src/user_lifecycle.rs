@@ -271,45 +271,65 @@ impl Store {
         actor: &str,
         now: i64,
     ) -> Result<LifecycleChange, StoreError> {
+        let mut tx = self.backend.begin().await?;
+        let change = self
+            .change_user_lifecycle_tx(&mut tx, expected, status, actor, now)
+            .await?;
+        if matches!(change, LifecycleChange::Applied { .. }) {
+            tx.commit().await?;
+            crate::authority_publication::mirror::expedite_store(self);
+        }
+        Ok(change)
+    }
+
+    /// Also used by SCIM so identity ownership, token validity and session
+    /// revocation are committed or rolled back together.
+    pub(crate) async fn change_user_lifecycle_tx(
+        &self,
+        tx: &mut Tx,
+        expected: &UserLifecycle,
+        status: &str,
+        actor: &str,
+        now: i64,
+    ) -> Result<LifecycleChange, StoreError> {
         if !["active", "disabled", "deleted"].contains(&status) {
             return Err(StoreError::Corrupt("invalid directory lifecycle".into()));
         }
         let address = &expected.directory_address;
         let directory_identity = access_identity(address);
-        let mut tx = self.backend.begin().await?;
         if let Ok(identity) = &directory_identity {
-            lock_access_identities(&mut tx, std::slice::from_ref(identity)).await?;
+            lock_access_identities(tx, std::slice::from_ref(identity)).await?;
         }
         if q("UPDATE mail_user SET status=status WHERE address=?1")
             .bind(address)
-            .execute_tx(&mut tx)
+            .execute_tx(tx)
             .await?
             != 1
         {
             if q("SELECT username FROM admin_users WHERE username=?1")
                 .bind(address)
-                .fetch_opt_scalar_string_tx(&mut tx)
+                .fetch_opt_scalar_string_tx(tx)
                 .await?
                 .is_none()
             {
                 return Ok(LifecycleChange::NotFound);
             }
             let (local, domain) = address.rsplit_once('@').unwrap_or((address, ""));
-            q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) VALUES(?1,?2,?3,'provisioned','active',?4) ON CONFLICT(address) DO NOTHING").bind(address).bind(domain).bind(local).bind(now).execute_tx(&mut tx).await?;
+            q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) VALUES(?1,?2,?3,'provisioned','active',?4) ON CONFLICT(address) DO NOTHING").bind(address).bind(domain).bind(local).bind(now).execute_tx(tx).await?;
             q("UPDATE mail_user SET status=status WHERE address=?1")
                 .bind(address)
-                .execute_tx(&mut tx)
+                .execute_tx(tx)
                 .await?;
         }
         let row = q("SELECT status,deleted_at,status_changed_at FROM mail_user WHERE address=?1")
             .bind(address)
-            .fetch_all_tx(&mut tx)
+            .fetch_all_tx(tx)
             .await?
             .pop()
             .ok_or(StoreError::NotFound)?;
         let revision = q("SELECT value FROM settings WHERE key=?1")
             .bind(key(address))
-            .fetch_opt_scalar_string_tx(&mut tx)
+            .fetch_opt_scalar_string_tx(tx)
             .await?
             .unwrap_or_default();
         if row.get_string("status") != expected.status
@@ -329,7 +349,7 @@ impl Store {
             Some(directory_identity?)
         };
         if let Some(identity) = directory_identity.as_ref().filter(|_| status != "active") {
-            let rows=q("SELECT id,username,sealed_creds FROM sessions WHERE lower(username)=?2 OR account_id IN (SELECT account_id FROM mail_user_account WHERE address=?1 OR address=?2) LIMIT 5001").bind(address).bind(identity).fetch_all_tx(&mut tx).await?;
+            let rows=q("SELECT id,username,sealed_creds FROM sessions WHERE lower(username)=?2 OR account_id IN (SELECT account_id FROM mail_user_account WHERE address=?1 OR address=?2) LIMIT 5001").bind(address).bind(identity).fetch_all_tx(tx).await?;
             if rows.len() > 5000 {
                 return Err(StoreError::Corrupt(
                     "too many sessions for bounded lifecycle operation".into(),
@@ -340,9 +360,9 @@ impl Store {
                 let login = self
                     .open_session_creds(&row.get_blob("sealed_creds"))
                     .map(|credentials| credentials.username);
-                let matches_reported = matches_address(&reported, address, &mut tx).await?;
+                let matches_reported = matches_address(&reported, address, tx).await?;
                 let matches_login = if let Some(login) = login.as_deref() {
-                    matches_address(login, address, &mut tx).await?
+                    matches_address(login, address, tx).await?
                 } else {
                     false
                 };
@@ -350,7 +370,7 @@ impl Store {
                     let id = row.get_string("id");
                     q("DELETE FROM sessions WHERE id=?1")
                         .bind(&id)
-                        .execute_tx(&mut tx)
+                        .execute_tx(tx)
                         .await?;
                     sessions.push(id);
                 }
@@ -360,10 +380,8 @@ impl Store {
         let revision = uuid::Uuid::new_v4().to_string();
         q("UPDATE mail_user SET status=?2,status_changed_at=?3,status_changed_by=?4,deleted_at=?5,access_identity=?6 WHERE address=?1")
             .bind(address).bind(status).bind(now).bind(actor).bind(deleted_at)
-            .bind(directory_identity).execute_tx(&mut tx).await?;
-        q("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key(address)).bind(&revision).execute_tx(&mut tx).await?;
-        tx.commit().await?;
-        crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
+            .bind(directory_identity).execute_tx(tx).await?;
+        q("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key(address)).bind(&revision).execute_tx(tx).await?;
         Ok(LifecycleChange::Applied {
             state: UserLifecycle {
                 directory_address: address.clone(),

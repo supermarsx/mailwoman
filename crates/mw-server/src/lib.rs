@@ -173,6 +173,7 @@ pub mod v7_mount;
 // `SsoLogin` trait + the `/admin/sso` config CRUD. Additive; the password `/api/login`
 // path is byte-unchanged. Mounted by `router()` below.
 pub mod admin_sso;
+mod scim;
 pub mod sso;
 // t10 (26.10) deferred-tail additive route modules (plan §3): the UI plugin
 // surface and masked-alias routes. The OAuth Dynamic Client Registration handlers
@@ -1777,6 +1778,7 @@ fn router(
         .merge(rest)
         .merge(v7_routes)
         .merge(sso_routes)
+        .merge(scim::router())
         .merge(t10_routes)
         .route("/metrics", get(observability::metrics))
         .route("/errors", post(errors::report_error))
