@@ -230,6 +230,23 @@ describe('switching to a mailbox whose tree is kept', () => {
       expect(mail.mailboxes().map((value) => value.id)).toEqual(CHILD_IDS);
     });
   });
+  it('overlaps a slow switch with one live folder read and publishes after the page', async () => {
+    await withMail(async (mail, s) => {
+      await visitBoth(mail);
+      const mark=log.length;
+      s.folders.child=[s.folders.child[0]!,{...s.folders.child[1]!,unreadEmails:17}];
+      s.gate.hold(name=>name.startsWith('Email/'));
+      const switching=mail.switchLinkedMailbox('child-link');
+      try {
+        await vi.waitFor(()=>expect(since(mark).some(name=>name.includes('Mailbox/get'))).toBe(true));
+        expect(s.gate.pending()).toBeGreaterThan(0);
+        expect(mail.mailboxes()[1]?.unreadEmails).not.toBe(17);
+      } finally {s.gate.release();}
+      await switching;
+      await vi.waitFor(()=>expect(mail.mailboxes()[1]?.unreadEmails).toBe(17));
+      expect(since(mark).filter(name=>name.includes('Mailbox/get'))).toHaveLength(1);
+    });
+  });
   it('requests the first page before the live folder list, then replaces the tree in place', async () => {
     await withMail(async (mail, s) => {
       await visitBoth(mail);

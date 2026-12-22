@@ -2326,7 +2326,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
 
   // ── V1 session + mail behaviour (unchanged) ───────────────────────────────
   let latestFolderReload = 0;
-  async function reloadFolders(refreshSelected: boolean): Promise<void> {
+  async function reloadFolders(refreshSelected: boolean, afterPage?:Promise<{ok:boolean}>): Promise<void> {
     if (refreshSelected) readCache.invalidate(undefined,{abort:false});
     const acct = accountId();
     const owner=preferenceAccount(),current=captureMailAuthority();
@@ -2335,6 +2335,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     // An older reply must not put a removed draft back in the counters.
     const reload = ++latestFolderReload;
     const value=await fullFolderResponse(owner,acct,firstFoldersFor(acct)??jmapCall(mailboxGet(acct)));
+    // A held page must keep its own selection until its rows are settled.
+    // Refusals are still handled immediately by fullFolderResponse.
+    if (afterPage && !(await afterPage).ok) return;
     if (!current() || reload !== latestFolderReload) return;
     countScope();
     if(!value)return;
@@ -2539,11 +2542,21 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // as before, and the live folder list follows it and replaces the tree in
       // place, choosing a fallback when the selected folder is gone.
       openSnapshotView(authority);
-      const outcome=await snapshotOpen!.done;
+      const page=snapshotOpen!.done;
+      const previousReload=latestFolderReload;
+      // Give a fast first page priority. On a slow switch, overlap the live
+      // folder request with it instead of paying a second network round trip.
+      // A newer refresh (including a mutation) already covers this activation.
+      const refresh=()=>{
+        if(current()&&latestFolderReload===previousReload)
+          void reloadFolders(false,page).catch(()=>undefined);
+      };
+      const timer=setTimeout(refresh,150);
+      const outcome=await page;
+      clearTimeout(timer);
       if(!current())return;
       if(!outcome.ok){resolveFirstFolderSync(authority);throw outcome.error;}
-      // A failed refresh leaves the kept folders usable; a refusal removes them.
-      void reloadFolders(false).catch(()=>undefined);
+      refresh();
       return;
     }
     if(!kept&&native&&!verifiedSession)void showStoredSidebar(authority);
