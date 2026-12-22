@@ -1,9 +1,12 @@
-import {brotliCompressSync,constants,gzipSync} from 'node:zlib';
+import {brotliCompress,constants,gzip} from 'node:zlib';
+import {promisify} from 'node:util';
+import {availableParallelism} from 'node:os';
 import {constants as fsConstants,closeSync,fstatSync,lstatSync,openSync,readSync,readdirSync,renameSync,unlinkSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import type {Plugin} from 'vite';
 const MAX_FILES=8192,MAX_FILE_BYTES=16*1024*1024,MAX_SOURCE_BYTES=256*1024*1024,MAX_ENTRIES=20000;
+const gzipBytesAsync=promisify(gzip),brotliBytesAsync=promisify(brotliCompress);
 function readExact(path:string,length:number):Buffer {
  const fd=openSync(path,fsConstants.O_RDONLY|(fsConstants.O_NOFOLLOW??0));
  try{
@@ -26,7 +29,7 @@ function removeTemporary(path:string):void {
 }
 /** Called AFTER raw SRI/service-worker digests; compressed sidecars are selected
  * at the SAME public URL by the server, never extra SW precache requests. */
-export function writeCompressedAssets(outDir:string):{files:number;sourceBytes:number;gzipBytes:number;brotliBytes:number}{
+export async function writeCompressedAssets(outDir:string):Promise<{files:number;sourceBytes:number;gzipBytes:number;brotliBytes:number}>{
  let entries=0,sourceBytes=0;const files:{path:string;length:number}[]=[];
  const visit=(directory:string):void=>{
   for(const item of readdirSync(directory,{withFileTypes:true})){
@@ -43,12 +46,19 @@ export function writeCompressedAssets(outDir:string):{files:number;sourceBytes:n
   }
  };visit(outDir);
  let gzipBytes=0,brotliBytes=0;
- for(const {path,length} of files){
+ // Start the large assets first so the last worker doesn't block the build
+ // alone on a large WASM module. Never buffer the whole output tree at once.
+ files.sort((a,b)=>b.length-a.length);
+ const compress=async({path,length}:typeof files[number]):Promise<void>=>{
   // Exact-size bounded reads: a growing output file cannot allocate beyond the
   // declared per-file cap before the consistency check rejects it.
   const input=readExact(path,length);
   const limit=Math.min(Math.floor(input.length*.95),input.length-128);
-  for(const [suffix,bytes]of [['.gz',gzipSync(input,{level:9})],['.br',brotliCompressSync(input,{params:{[constants.BROTLI_PARAM_QUALITY]:7,[constants.BROTLI_PARAM_LGWIN]:22}})]] as const){
+  const [gz,br]=await Promise.all([
+   gzipBytesAsync(input,{level:9}),
+   brotliBytesAsync(input,{params:{[constants.BROTLI_PARAM_QUALITY]:7,[constants.BROTLI_PARAM_LGWIN]:22}}),
+  ]);
+  for(const [suffix,bytes]of [['.gz',gz],['.br',br]] as const){
    if(bytes.length>limit)continue;
    const destination=path+suffix,temporary=destination+'.tmp-'+randomUUID();
    if(!unchanged(destination,bytes)){
@@ -56,7 +66,18 @@ export function writeCompressedAssets(outDir:string):{files:number;sourceBytes:n
    }
    if(suffix==='.gz')gzipBytes+=bytes.length;else brotliBytes+=bytes.length;
   }
- }
+ };
+ // Node's zlib uses the libuv pool. Bound in-flight file buffers independently
+ // of the size of that pool and drain pending writes before rejecting the hook.
+ let next=0,failed=false;
+ const worker=async()=>{
+  while(!failed&&next<files.length){
+   try{await compress(files[next++]!);}
+   catch(error){failed=true;throw error;}
+  }
+ };
+ const completed=await Promise.allSettled(Array.from({length:Math.min(4,availableParallelism(),files.length)},worker));
+ for(const result of completed)if(result.status==='rejected')throw result.reason;
  return {files:files.length,sourceBytes,gzipBytes,brotliBytes};
 }
 export function assetCompression():Plugin{
@@ -64,6 +85,6 @@ export function assetCompression():Plugin{
  return {name:'mw-static-compression',apply:'build',enforce:'post',
   configResolved(config){outDir=resolve(config.root,config.build.outDir);},
   writeBundle(){written=true;},
-  closeBundle:{order:'post',sequential:true,handler(){if(written)writeCompressedAssets(outDir);}},
+  closeBundle:{order:'post',sequential:true,async handler(){if(written)await writeCompressedAssets(outDir);}},
  };
 }
