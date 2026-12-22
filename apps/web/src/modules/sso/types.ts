@@ -32,6 +32,8 @@ export interface OidcConfig {
   firstLoginPolicy: FirstLoginPolicy;
   /** Refuse sign-ins whose email is not `email_verified: true` (server default true). */
   requireVerifiedEmail?: boolean;
+  /** Opt in to the provider's end-session flow after local sign-out. */
+  federatedLogout?: boolean;
 }
 
 /** SAML 2.0 backend config (e0 `SamlConfig`). */

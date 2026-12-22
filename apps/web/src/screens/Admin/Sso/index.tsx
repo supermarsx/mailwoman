@@ -36,6 +36,8 @@ import * as shellCss from '../shell/shell.css.ts';
 import * as css from '../shell/extras.css.ts';
 import { CertBadge } from './CertList.tsx';
 import { certInfo, certState, type CertInfo } from './saml.ts';
+import { AdminLoginPolicy } from './AdminLoginPolicy.tsx';
+import { ScimTokens } from './ScimTokens.tsx';
 import { SsoEditor } from './SsoEditor.tsx';
 
 export interface AdminSsoProps {
@@ -274,6 +276,7 @@ export function AdminSso(props: AdminSsoProps): JSX.Element {
               <Show when={row().config === null}>
                 <Feedback kind="error" message={t('admin-sso-config-unreadable-note')} />
               </Show>
+              <AdminLoginPolicy row={row()}/>
               {/* renderDetail runs again for another id, so each provider gets a fresh form. */}
               <SsoEditor row={row()} takenIds={[]} domains={domains() ?? []} save={save} labelledBy={`${SECTION}-detail-title`} now={props.now} onCancel={() => navigate(sectionPath(SECTION))} onSaving={setSavingEditor} />
             </>
@@ -301,6 +304,7 @@ export function AdminSso(props: AdminSsoProps): JSX.Element {
               else setKinds(values=>values.includes(id)?values.filter(value=>value!==id):[...values,id]);
             }} rowActions={rowActions}
           />
+          <ScimTokens domains={domains() ?? []}/>
         </AdminPage>
       }>{id => <AdminPage title={id === NEW ? t('admin-sso-add') : (find(id)?.displayName ?? id)} titleId={`${SECTION}-detail-title`} description={t('admin-sso-editor-intro')} testId="sso-editor-page" actions={<button type="button" class="btn btn--ghost" disabled={savingEditor()} onClick={() => navigate(sectionPath(SECTION))}><Icon name="back" />{t('admin-sso-back')}</button>}>{detail(id)}</AdminPage>}</Show>
       <ConfirmDialog

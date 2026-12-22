@@ -279,7 +279,7 @@ describe('Admin › SSO detail', () => {
     const body = (api.save as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(body).not.toHaveProperty('authentikPreset');
     expect(body.config).toEqual({kind:'oidc',issuerUrl:'https://auth.test/application/o/my-mail/',clientId:'my-client',
-      redirectUrl:ownAddress('staff','callback'),scopes:['openid','email','profile'],firstLoginPolicy:'allowlist',requireVerifiedEmail:true});
+      redirectUrl:ownAddress('staff','callback'),scopes:['openid','email','profile'],firstLoginPolicy:'allowlist',requireVerifiedEmail:true,federatedLogout:false});
   });
 
   it('sets up Authentik SAML with signed assertions and imports metadata explicitly', async () => {
@@ -557,4 +557,17 @@ describe('Admin › SSO verified email, server problems, refused saves', () => {
     await waitFor(() => expect(within(detail).getByText('Must be on: this server does not accept unsigned SAML assertions.')).toBeInTheDocument());
     expect(api.save).not.toHaveBeenCalled();
   });
+});
+it('makes provider logout opt-in and clears the opt-in on an edit',async()=>{
+ const {api}=setup([OIDC_ROW],{rest:['corp-oidc']});
+ const option=await screen.findByRole('checkbox',{name:'Sign out at the identity provider'});
+ expect(option).not.toBeChecked();
+ fireEvent.click(option);
+ fireEvent.click(screen.getByRole('button',{name:'Save changes'}));
+ await waitFor(()=>expect(api.save).toHaveBeenCalledTimes(1));
+ const saved=(api.save as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+ expect(saved.config.federatedLogout).toBe(true);
+ const values=ssoValues(saved);
+ expect(values.federatedLogout).toBe(true);
+ expect(ssoInput({...values,federatedLogout:false}).config).toHaveProperty('federatedLogout',false);
 });

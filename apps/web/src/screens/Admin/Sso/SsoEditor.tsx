@@ -157,7 +157,7 @@ export function ssoValues(row: SsoBackendRow | null): Record<string, unknown> {
     oidcSecret: oidc ? secret : undefined,
     redirectUrl: oidc?.redirectUrl ?? '',
     oidcScopes: oidc?.scopes ?? ['openid', 'email', 'profile'],
-    // No control: carried through so an API-set opt-out survives a console save.
+    federatedLogout: oidc?.federatedLogout ?? false,
     requireVerifiedEmail: oidc?.requireVerifiedEmail ?? true,
     spEntityId: saml?.spEntityId ?? '',
     acsUrl: saml?.acsUrl ?? '',
@@ -254,6 +254,7 @@ export function ssoInput(v: Readonly<Record<string, unknown>>, origin?: string, 
           scopes: [...((v.oidcScopes as string[] | undefined) ?? [])],
           firstLoginPolicy,
           requireVerifiedEmail: v.requireVerifiedEmail !== false,
+          federatedLogout: v.federatedLogout === true,
         }
       : {
           kind: 'saml',
@@ -461,6 +462,12 @@ export function SsoEditor(props: SsoEditorProps): JSX.Element {
               validate={(s) => (/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(s) ? null : t('admin-sso-scopes-invalid'))}
             />
           ),
+        },
+        {
+          id: 'federatedLogout',
+          label: t('admin-sso-federated-logout'),
+          help: t('admin-sso-federated-logout-help'),
+          kind: 'boolean',
         },
         {
           // Not tucked away: an operator whose provider never sends email_verified

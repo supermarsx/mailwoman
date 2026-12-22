@@ -14,7 +14,9 @@ import { SigninChallenge } from '../../components/SigninChallenge.tsx';
 // (`shell/adminAuth.ts` has the wire contract). Without TOTP on the server this
 // step never appears.
 
-import { Show, createSignal, onMount, onCleanup, type JSX } from 'solid-js';
+import { basePath } from '../../api/basePath.ts';
+import { apiFetch } from '../../api/http.ts';
+import { For, Show, createSignal, onMount, onCleanup, type JSX } from 'solid-js';
 import { useAdmin } from './context.ts';
 import { AdminApiError } from '../../state/slices/admin.ts';
 import { isolate, t, loadCatalog } from '../../i18n';
@@ -46,6 +48,36 @@ export function AdminLogin(props: AdminLoginProps = {}): JSX.Element {
   const [pending, setPending] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [providers, setProviders] = createSignal<{id:string;displayName:string}[]>([]);
+  onMount(() => {
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    void apiFetch(`${basePath()}/api/sso/admin-providers`, {signal:controller.signal,cache:'no-store'})
+      .then(async response => {
+        if (!response.ok) return;
+        const {providers} = await response.json();
+        if (Array.isArray(providers)) setProviders(providers.filter(p =>
+          typeof p?.id === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(p.id) && typeof p.displayName === 'string'));
+      }).catch(() => undefined);
+  });
+  async function beginOidc(id:string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const headers = new Headers({'x-mw-admin-oidc':'1'});
+      const proof = verificationProof();
+      if (proof) headers.set('x-mw-altcha',proof);
+      const response = await apiFetch(`${basePath()}/api/sso/${encodeURIComponent(id)}/admin-begin`, {headers,cache:'no-store'});
+      if (!response.ok) throw new Error();
+      const url = new URL((await response.json()).url);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+      window.location.assign(url.href);
+    } catch {
+      setError(t('admin-login-unreachable'));
+      setVerificationReset(n => n+1);
+      setBusy(false);
+    }
+  }
   const [retrySeconds, setRetrySeconds] = createSignal(0);
   let retryTimer: ReturnType<typeof setInterval> | undefined;
   function waitForRetry(seconds: number): void {
@@ -201,6 +233,10 @@ export function AdminLogin(props: AdminLoginProps = {}): JSX.Element {
             <button type="submit" class="btn btn--primary" disabled={busy() || retrySeconds() > 0 || (needsVerification() && !verificationProof())}>
               {busy() ? t('admin-login-signing-in') : t('admin-login-sign-in')}
             </button>
+            <For each={providers()}>{provider =>
+              <button type="button" class="btn" disabled={busy() || retrySeconds() > 0 || (needsVerification() && !verificationProof())}
+                onClick={() => void beginOidc(provider.id)}>{isolate(provider.displayName)}</button>
+            }</For>
             <Show when={passkeySupported()}><button type="button" class="btn" disabled={busy()} onClick={()=>void passkeyLogin()}>{t('admin-passkeys-sign-in')}</button></Show>
           </form>
         }

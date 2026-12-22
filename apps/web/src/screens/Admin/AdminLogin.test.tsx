@@ -8,6 +8,25 @@ import { forgetAdminSession } from '../../api/adminSession.ts';
 import { clearPublicConfigCache } from '../../api/publicConfig.ts';
 
 describe('Admin sign-in gate — session lifetime', () => {
+  it('offers only the admin provider list and refuses a non-HTTPS navigation', async () => {
+    const calls:string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path=String(input);
+      calls.push(path);
+      if(path.endsWith('/admin-providers'))return Response.json({providers:[{id:'authentik',displayName:'Authentik Staff'}]});
+      if(path.endsWith('/admin-begin'))return Response.json({url:'http://invalid.test'});
+      return Response.json({});
+    }));
+    try {
+      render(() => <AdminScreen api={mockAdminApi({session:vi.fn(async()=>null)})} {...offlineShell()} />);
+      const button=await screen.findByRole('button',{name:/Authentik Staff/});
+      fireEvent.click(button);
+      await waitFor(()=>expect(calls.some(p=>p.endsWith('/api/sso/authentik/admin-begin'))).toBe(true));
+      await waitFor(()=>expect(button).toBeEnabled());
+      expect(calls.some(p=>p.endsWith('/api/sso/providers'))).toBe(false);
+    } finally {vi.unstubAllGlobals();clearPublicConfigCache();}
+  });
+
   it('does not print the session lifetime on the sign-in card (the console shows a countdown instead)', async () => {
     render(() => <AdminScreen api={mockAdminApi({ session: vi.fn(async () => null) })} {...offlineShell()} />);
     const form = await screen.findByRole('form', { name: 'Admin sign in' });

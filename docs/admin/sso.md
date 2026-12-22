@@ -110,6 +110,13 @@ On by default. When the answer contains an email (the mapped **Email claim**, el
 
 Turn it off only for a provider that checks every address itself and does not send `email_verified`, for example Microsoft Entra ID. While it is off, the editor warns: "With this off, anyone who can set an arbitrary email address at the provider can sign in as the Mailwoman account with that address." Accounts are matched by that address, so turning it off trusts the provider to let nobody choose an address they do not own.
 
+<a id="federatedLogout"></a>
+### Sign out at the identity provider
+
+Off by default. When enabled, a browser session created by this OIDC provider opens its logout page after Mailwoman signs the person out locally. The setting applies to new mailbox and administrator sign-ins. Native bearer sessions, password sign-ins and automatic expiry stay local.
+
+Mailwoman uses the discovered `end_session_endpoint` only when it is HTTPS on the issuer’s origin with no credentials, query or fragment. The request includes the public client ID only. The provider may ask for confirmation, keep its wider session active or end sessions for other applications. If discovery omits the endpoint, the provider is disabled, or its issuer or client ID changes, sign-out stays local.
+
 ## SAML 2.0
 
 ![The SAML part of a new provider: provider metadata upload, IdP SSO and logout URLs, signing certificates, and this server's entity ID, ACS URL, NameID format and the signed and encrypted assertion switches.](/screenshots/admin-access/sso-saml.webp){.mw-crop}
@@ -192,7 +199,7 @@ Which claim (OIDC) or attribute (SAML) of the provider's answer fills each part 
 | **Email claim** | The address the person signs in as. Default: `email`. |
 | **Username claim** | Used as the address only when the answer has no email. |
 | **Display-name claim** | Read, but not used by the server. |
-| **Groups claim** | Read, but not used by the server: group membership does not give roles or access. |
+| **Groups claim** | Selects assigned roles for [explicitly linked OIDC administrators](./authentik.md#administrator-sign-in-and-group-mappings). Mailbox sign-in does not grant administrator access. |
 
 ## How a sign-in through a provider works
 
