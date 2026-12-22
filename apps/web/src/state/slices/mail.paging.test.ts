@@ -13,6 +13,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createRoot } from 'solid-js';
+import { mergeMailPage } from './mailPage.ts';
 import { createMailSlice, PAGE_SIZE, type MailSlice } from './mail.ts';
 import type { SliceContext } from './context.ts';
 import { ApiError, type Client, type Me } from '../../api/client.ts';
@@ -906,5 +907,30 @@ describe('paging — what the virtualizer is handed', () => {
       // own memo — an equal-but-fresh object would notify it on every push tick.
       expect(mail.loadedRange()).toBe(first);
     });
+  });
+});
+
+describe('mail page merge cost and identity', () => {
+  it('scans previously loaded IDs at most once and skips selection lookups on a normal append', () => {
+    let reads = 0;
+    const before = corpus('inbox', 5000).map(message => ({ ...message, get id(){reads++;return message.id;} }));
+    const selected = new Set(['inbox-1']);
+    const has = vi.spyOn(selected, 'has');
+    const page = [email('inbox-5000','old'),email('fresh','new')];
+    const {next, nextWindow} = mergeMailPage(before, before, page, false, selected);
+    expect(reads).toBeLessThanOrEqual(before.length);
+    expect(has).not.toHaveBeenCalled();
+    expect(next).toBe(nextWindow);
+    expect(next).toHaveLength(5001);
+    expect(next.at(-1)).toBe(page[1]);
+    expect(mergeMailPage(next, next, page, false, selected).next).toBe(next);
+  });
+
+  it('promotes retained selections to visible headers without duplicating them', () => {
+    const visible = [email('a','a')], retained = [email('b','old'),email('c','keep')];
+    const page = [email('b','new')];
+    const merged = mergeMailPage([...visible,...retained],visible,page,false,new Set(['b','c']));
+    expect(merged.nextWindow).toEqual([...visible,...page]);
+    expect(merged.next).toEqual([...visible,...page,retained[1]]);
   });
 });

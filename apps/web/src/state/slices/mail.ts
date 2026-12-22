@@ -40,6 +40,7 @@ import {createMailReadCache, type PrefetchTrigger, type RecordedListPolicy} from
 import {persistentMailStore} from '../../offline/persistentMail.ts';
 import {folderCachePredicate} from '../folderCache.ts';
 import {readMailCachePolicy} from '../mailCachePolicy.ts';
+import {mergeMailPage} from './mailPage.ts';
 import {keyedAttempt} from '../../api/recovery.ts';
 import { ApiError, NetworkError, PasswordChangeRequired, type Client, type LoginInput, type Me } from '../../api/client.ts';
 import {
@@ -2698,23 +2699,6 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   /**
-   * Append `page` to `prev`, skipping ids already held — a page can overlap what
-   * is loaded when a message arrives above the window between requests.
-   *
-   * Returns `prev` ITSELF, not a copy, when nothing is new. A fresh array here
-   * would notify every downstream memo and rebuild every mounted row for a page
-   * that added nothing, which is precisely the churn `57046c7` removed from the
-   * scroll path.
-   */
-  function appendPage(prev: Email[], page: Email[]): Email[] {
-    if (page.length === 0) return prev;
-    const held = new Set(prev.map((m) => m.id));
-    const fresh = page.filter((m) => !held.has(m.id));
-    if (fresh.length === 0) return prev;
-    return [...prev, ...fresh];
-  }
-
-  /**
    * Replace the list with the first page of `src`.
    *
    * If this request is superseded before it resolves, its response is dropped
@@ -2869,11 +2853,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const { page, serverLen, hidden: newHidden, relocated } = ingestPage(res, src, req);
       const before = messages();
       const beforeWindow=windowMessages();
-      const nextWindow=jump?page:appendPage(beforeWindow,page);
-      const activeIds=new Set(nextWindow.map(message=>message.id));
-      const selected=selectedIds();
-      const retained=before.filter(message=>selected.has(message.id)&&!activeIds.has(message.id));
-      const next = retained.length>0?[...nextWindow,...retained]:nextWindow;
+      const {nextWindow,next}=mergeMailPage(before,beforeWindow,page,jump,selectedIds());
       batch(()=>{
       if(jump){setLoadedStart(position);setWindowIds(new Set(page.map(message=>message.id)));hiddenRows=0;}
       else if(windowIds()!==null)setWindowIds(new Set([...windowIds()!,...page.map(message=>message.id)]));
