@@ -163,7 +163,7 @@ impl Store {
         {
             return Ok(false);
         }
-        let changed = q("UPDATE sessions SET (created_at,last_seen,activity_at,user_agent,ip,client_type,device_label,client_version,authentication_method)=(SELECT created_at,last_seen,activity_at,user_agent,ip,client_type,device_label,client_version,authentication_method FROM sessions WHERE id=?1) WHERE id=?2 AND linked_internal=0 AND account_id=(SELECT account_id FROM sessions WHERE id=?1)")
+        let changed = q("UPDATE sessions SET (created_at,last_seen,activity_at,user_agent,ip,client_type,device_label,client_version,authentication_method,oidc_logout_json)=(SELECT created_at,last_seen,activity_at,user_agent,ip,client_type,device_label,client_version,authentication_method,oidc_logout_json FROM sessions WHERE id=?1) WHERE id=?2 AND linked_internal=0 AND account_id=(SELECT account_id FROM sessions WHERE id=?1)")
             .bind(old).bind(new).execute_tx(&mut tx).await?;
         if changed != 1 {
             return Ok(false);

@@ -29,6 +29,7 @@ use crate::capabilities::Capability;
 
 /// The `/admin/sso` routes (registered by `admin_router`).
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
+    crate::admin_oidc::register(r);
     r.admin_endpoint(Method::GET, "/sso", Capability::SsoRead, list);
     r.admin_endpoint(Method::POST, "/sso", Capability::SsoWrite, upsert);
     r.admin_endpoint(Method::DELETE, "/sso/{id}", Capability::SsoWrite, remove);

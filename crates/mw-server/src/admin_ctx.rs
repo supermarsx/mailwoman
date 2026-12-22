@@ -451,7 +451,11 @@ impl AdminCtx {
             Ok(None) => return Err(AdminApiError::unauthenticated()),
             Err(e) => return Err(AdminApiError::internal(e)),
         };
-        let mut ctx = load_grants(state, &username).await?;
+        let mut ctx = if token.starts_with("oidc.") {
+            crate::admin_oidc::resolve(state, &username, &hash).await?
+        } else {
+            load_grants(state, &username).await?
+        };
         crate::request_protection::administrator(
             ctx.account_id.as_deref().unwrap_or(&ctx.username),
         )

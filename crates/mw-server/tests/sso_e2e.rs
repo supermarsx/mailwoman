@@ -128,6 +128,8 @@ fn entry(
 // ── Harness ─────────────────────────────────────────────────────────────────
 
 mod common;
+#[path = "common/admin_oidc.rs"]
+mod admin_oidc;
 #[path = "common/scim.rs"]
 mod scim;
 use common::test_db;

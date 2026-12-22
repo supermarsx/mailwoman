@@ -81,6 +81,11 @@ pub(crate) async fn rotate(state: &AppState, old_token: &str) -> Option<(String,
         mw_store::ServerKey::generate().to_hex(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
     ));
+    let new_token = if old_token.starts_with("oidc.") {
+        format!("oidc.{new_token}")
+    } else {
+        new_token
+    };
     let old_hash = crate::push_relay::hash_token(old_token);
     let new_hash = crate::push_relay::hash_token(&new_token);
     let now = chrono::Utc::now().timestamp();

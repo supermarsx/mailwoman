@@ -921,7 +921,7 @@ impl Store {
             return Ok(None);
         }
         let mut tx = self.backend.begin().await?;
-        let inserted = q("INSERT INTO admin_sessions (token_hash, admin_id, created_at, last_seen, expires_at, absolute_expires_at) SELECT ?2, admin_id, created_at, last_seen, expires_at, absolute_expires_at FROM admin_sessions WHERE token_hash = ?1 AND expires_at > ?3 AND absolute_expires_at > ?3")
+        let inserted = q("INSERT INTO admin_sessions (token_hash, admin_id, created_at, last_seen, expires_at, absolute_expires_at, sso_access, oidc_logout_json) SELECT ?2, admin_id, created_at, last_seen, expires_at, absolute_expires_at, sso_access, oidc_logout_json FROM admin_sessions WHERE token_hash = ?1 AND expires_at > ?3 AND absolute_expires_at > ?3")
             .bind(old_hash).bind(new_hash).bind(now).execute_tx(&mut tx).await?;
         if inserted != 1 {
             return Ok(None);

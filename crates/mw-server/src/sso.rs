@@ -106,6 +106,12 @@ pub enum SsoProviderSource {
 }
 
 impl SsoProviderSource {
+    fn approved_entry(&self, row: &mw_store::SsoConfigRow) -> Option<SsoEntry> {
+        match self {
+            Self::Mock(map) => map.get(&row.id).cloned(),
+            Self::Store => build_entry_from_row(row).ok(),
+        }
+    }
     /// Resolve one backend by id, or `None` (unknown / build failure).
     async fn resolve(&self, store: &Store, id: &str) -> Option<SsoEntry> {
         match self {
@@ -307,6 +313,8 @@ impl PendingFlows {
 pub(crate) fn sso_router() -> Router<AppState> {
     Router::new()
         .route("/api/sso/providers", get(providers))
+        .route("/api/sso/admin-providers", get(admin_providers))
+        .route("/api/sso/{id}/admin-begin", get(admin_begin))
         .route("/api/sso/{id}/begin", get(begin))
         .route("/api/sso/{id}/callback", get(callback))
         .route("/api/sso/{id}/acs", post(acs))
@@ -391,6 +399,12 @@ async fn begin(
     if !entry.meta.enabled {
         return sso_unauthorized();
     }
+    if q.relay_state
+        .as_deref()
+        .is_some_and(|s| s.starts_with(ADMIN_RELAY))
+    {
+        return sso_unauthorized();
+    }
     match entry.provider.begin(q.relay_state).await {
         Ok(br) => {
             pending
@@ -409,6 +423,96 @@ async fn begin(
             sso_unauthorized()
         }
     }
+}
+
+const ADMIN_RELAY: &str = "mw-admin-v1:";
+const FLOW_COOKIE: &str = "mw_admin_oidc_flow";
+
+async fn admin_providers(State(state): State<AppState>) -> Response {
+    let mut providers = Vec::new();
+    if state.v6.admin_enabled {
+        for row in state
+            .store
+            .list_sso_config("deployment")
+            .await
+            .unwrap_or_default()
+        {
+            if let Some((approved, _)) = crate::admin_oidc::approved(&state, &row.id).await {
+                providers.push(json!({"id":approved.id,"displayName":approved.display_name}));
+            }
+        }
+    }
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({"providers":providers})),
+    )
+        .into_response()
+}
+
+// A custom header keeps cross-origin navigations from starting an admin flow.
+// Bind the pending flow to this browser, provider ID and exact approval revision.
+async fn admin_begin(
+    State(state): State<AppState>,
+    Extension(source): Extension<SsoProviderSource>,
+    Extension(pending): Extension<Arc<PendingFlows>>,
+    UrlPath(id): UrlPath<String>,
+    headers: HeaderMap,
+    ext: axum::http::Extensions,
+) -> Response {
+    if headers.get("x-mw-admin-oidc").and_then(|v| v.to_str().ok()) != Some("1")
+        || !state.v6.admin_enabled
+    {
+        return sso_unauthorized();
+    }
+    let ip = crate::scope_mw::proxy::client_ip(&headers, &ext);
+    if let Err(e) = crate::admin_accounts::check_login_source(&state, ip).await {
+        return e.into_response();
+    }
+    if let Some(response) = crate::signin_challenge::verify(
+        &state,
+        crate::signin_challenge::Surface::Admin,
+        &headers,
+        &ext,
+        headers.get("x-mw-altcha").and_then(|v| v.to_str().ok()),
+    )
+    .await
+    {
+        return response;
+    }
+    let Some((row, policy)) = crate::admin_oidc::approved(&state, &id).await else {
+        return sso_unauthorized();
+    };
+    let Some(entry) = source.approved_entry(&row) else {
+        return sso_unauthorized();
+    };
+    let nonce = mw_store::ServerKey::generate().to_hex();
+    let relay = admin_relay(&id, &policy.revision, &nonce);
+    let Ok(br) = entry.provider.begin(Some(relay)).await else {
+        return sso_unauthorized();
+    };
+    pending
+        .insert(&state.store, br.state_token, br.pending, None)
+        .await;
+    let cookie = format!(
+        "{FLOW_COOKIE}={nonce}; Max-Age=600; HttpOnly; SameSite=Lax; Path={}/api/sso/{}",
+        state.base_path,
+        if state.cookie_secure { "; Secure" } else { "" }
+    );
+    (
+        [
+            (header::SET_COOKIE, cookie),
+            (header::CACHE_CONTROL, "no-store".to_owned()),
+        ],
+        Json(json!({"url":br.url})),
+    )
+        .into_response()
+}
+
+fn admin_relay(id: &str, revision: &str, nonce: &str) -> String {
+    format!(
+        "{ADMIN_RELAY}{}",
+        subject_hash(&json!([id, revision, nonce]).to_string())
+    )
 }
 
 // ── GET /api/sso/{id}/callback (OIDC) ────────────────────────────────────────
@@ -495,6 +599,32 @@ async fn complete_flow(
         return audit_and_401(state, id, entry.meta.kind, "", "replay").await;
     };
     let relay = ps.relay_state().map(str::to_string);
+    let admin = relay.as_deref().is_some_and(|r| r.starts_with(ADMIN_RELAY));
+    let ip = crate::scope_mw::proxy::client_ip(headers, ext);
+    let (entry, policy) = if admin {
+        if state_key != "state"
+            || crate::admin_accounts::check_login_source(state, ip)
+                .await
+                .is_err()
+        {
+            return sso_unauthorized();
+        }
+        let Some(nonce) = crate::hardening::cookie(headers, FLOW_COOKIE) else {
+            return sso_unauthorized();
+        };
+        let Some((row, p)) = crate::admin_oidc::approved(state, id).await else {
+            return sso_unauthorized();
+        };
+        if relay.as_deref() != Some(admin_relay(id, &p.revision, &nonce).as_str()) {
+            return sso_unauthorized();
+        }
+        let Some(approved) = source.approved_entry(&row) else {
+            return sso_unauthorized();
+        };
+        (approved, Some(p))
+    } else {
+        (entry, None)
+    };
     let callback = SsoCallback {
         params,
         pending: ps,
@@ -508,6 +638,48 @@ async fn complete_flow(
     };
     let subject_hash = subject_hash(&identity.subject);
 
+    if let Some(policy) = policy {
+        if identity
+            .email
+            .as_deref()
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            return audit_and_401(state, id, entry.meta.kind, &subject_hash, "admin_email").await;
+        }
+        let Ok((username, access)) = policy.access(state, id, &identity).await else {
+            return audit_and_401(state, id, entry.meta.kind, &subject_hash, "admin_access").await;
+        };
+        let login = crate::admin_accounts::start_session_inner(
+            state,
+            &username,
+            None,
+            Some((&access, id, entry.provider.as_ref())),
+        )
+        .await;
+        if !login.status().is_success() {
+            return login;
+        }
+        crate::admin_accounts::record_login_success(state, &username, ip).await;
+        crate::auth_logs::record_admin_reason(state, &username, ip, "oidc", true, "").await;
+        let _ = state
+            .store
+            .append_sso_login_audit(id, "oidc", &subject_hash, "admin_ok")
+            .await;
+        let mut response = into_login_redirect(
+            login,
+            Some(&mw_admin::config::admin_path()),
+            &state.base_path,
+        );
+        if let Ok(clear) = format!(
+            "{FLOW_COOKIE}=; Max-Age=0; HttpOnly; SameSite=Lax; Path={}/api/sso/",
+            state.base_path
+        )
+        .parse()
+        {
+            response.headers_mut().append(header::SET_COOKIE, clear);
+        }
+        return response;
+    }
     // Resolve the identity to a Mailwoman account under the first-login policy.
     let accounts = state.store.list_accounts().await.unwrap_or_default();
     let pairs: Vec<(String, String)> = accounts.into_iter().map(|a| (a.id, a.username)).collect();
@@ -698,6 +870,14 @@ async fn complete_flow(
         .append_sso_login_audit(id, entry.meta.kind.as_db(), &subject_hash, "ok")
         .await;
 
+    crate::federated_logout::bind(
+        &state.store,
+        &session_id,
+        false,
+        id,
+        entry.provider.as_ref(),
+    )
+    .await;
     // Reuse the existing login finisher for the cookie/CSRF mechanism, then 303 the
     // browser back into the SPA carrying those cookies (a browser navigation, not a
     // JSON fetch — so `client_type` is None).
@@ -750,33 +930,22 @@ async fn metadata(
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LogoutReq {
-    /// The backend the session logged in through (to build an upstream logout URL).
-    #[serde(default)]
-    provider_id: Option<String>,
+    // Legacy callers may send a provider ID; trust only the session binding.
+    #[serde(default, rename = "providerId")]
+    _provider_id: Option<String>,
 }
 
-/// `POST /api/sso/logout` — clear the mailbox session (like `/api/logout`) and, when
-/// the client names the provider, return the upstream RP-initiated logout / SLO URL
-/// for the app to navigate to. Session-authed + CSRF-protected (a first-party action,
-/// NOT exempt like the IdP callbacks).
 async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Extension(source): Extension<SsoProviderSource>,
-    Json(body): Json<LogoutReq>,
+    Json(_): Json<LogoutReq>,
 ) -> Response {
-    let session = match crate::authed(&state, &headers).await {
-        Ok(s) => s,
-        Err(resp) => return resp,
-    };
-    let mut logout_url = None;
-    if let Some(pid) = &body.provider_id
-        && let Some(entry) = source.resolve(&state.store, pid).await
-    {
-        logout_url = entry.provider.logout(&session.username).map(|r| r.url);
+    if let Err(resp) = crate::authed(&state, &headers).await {
+        return resp;
     }
+    let mut logout_url = None;
     if let Some(id) = crate::cookie_value(&headers) {
-        let _ = state.store.delete_session(&id).await;
+        logout_url = crate::federated_logout::end(&state.store, &id, false).await;
         state.sessions.forget(&id);
     }
     let mut resp = Json(json!({ "ok": true, "logoutUrl": logout_url })).into_response();

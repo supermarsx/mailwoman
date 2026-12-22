@@ -173,6 +173,8 @@ pub mod v7_mount;
 // `SsoLogin` trait + the `/admin/sso` config CRUD. Additive; the password `/api/login`
 // path is byte-unchanged. Mounted by `router()` below.
 pub mod admin_sso;
+mod federated_logout;
+mod admin_oidc;
 mod scim;
 pub mod sso;
 // t10 (26.10) deferred-tail additive route modules (plan §3): the UI plugin
@@ -3535,12 +3537,13 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
             state.sessions.forget(&token);
         }
     }
+    let mut logout_url = None;
     if let Some(id) = cookie_value(&headers) {
-        let _ = state.store.delete_session(&id).await;
+        logout_url = federated_logout::end(&state.store, &id, false).await;
         state.sessions.forget(&id);
     }
     linked_accounts::links_changed();
-    let mut resp = StatusCode::NO_CONTENT.into_response();
+    let mut resp = federated_logout::response(logout_url);
     resp.headers_mut()
         .append(header::SET_COOKIE, clear_cookie(state.cookie_secure));
     // Proxied message images are cached privately by the browser; signing out

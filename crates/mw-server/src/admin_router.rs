@@ -228,6 +228,15 @@ async fn gate(state: AppState, access: Access, mut req: Request, next: Next) -> 
         Ok(ctx) => ctx,
         Err(e) => return e.into_response(),
     };
+    // A group-limited session cannot enroll a local factor to bypass its limits.
+    if req.method() != Method::GET
+        && req.uri().path().contains("/me/")
+        && !req.uri().path().ends_with("/me/preferences")
+        && crate::hardening::cookie(req.headers(), &mw_admin::config::session_cookie_name())
+            .is_some_and(|token| token.starts_with("oidc."))
+    {
+        return crate::admin_ctx::AdminApiError::unauthenticated().into_response();
+    }
     if !crate::websocket_actions::admin_actor_ok(&ctx) {
         return crate::admin_ctx::AdminApiError::unauthenticated().into_response();
     }

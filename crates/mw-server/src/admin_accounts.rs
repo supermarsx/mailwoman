@@ -420,11 +420,25 @@ pub(crate) async fn start_session_for_factor(
     username: &str,
     factor: Option<mw_store::AdminSessionFactor<'_>>,
 ) -> Response {
+    start_session_inner(state, username, factor, None).await
+}
+
+pub(crate) async fn start_session_inner(
+    state: &AppState,
+    username: &str,
+    factor: Option<mw_store::AdminSessionFactor<'_>>,
+    oidc: Option<(&str, &str, &dyn mw_sso::SsoLogin)>,
+) -> Response {
     let token = crate::push_relay::hash_token(&format!(
         "{}:{}",
         mw_store::ServerKey::generate().to_hex(),
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
     ));
+    let token = if oidc.is_some() {
+        format!("oidc.{token}")
+    } else {
+        token
+    };
     let hash = crate::push_relay::hash_token(&token);
     let (idle, absolute) = match session_timeouts(state).await {
         Ok(limits) => limits,
@@ -447,6 +461,13 @@ pub(crate) async fn start_session_for_factor(
         Ok(true) => {}
         Ok(false) => return AdminApiError::unauthenticated().into_response(),
         Err(e) => return AdminApiError::internal(e).into_response(),
+    }
+    if let Some((access, id, provider)) = oidc {
+        if !matches!(state.store.bind_admin_oidc(&hash, access).await, Ok(true)) {
+            let _ = state.store.delete_admin_session(&hash).await;
+            return AdminApiError::unauthenticated().into_response();
+        }
+        crate::federated_logout::bind(&state.store, &hash, true, id, provider).await;
     }
     if let Ok(Some(acc)) = state.store.get_admin_account_by_username(username).await {
         let _ = state.store.touch_admin_login(&acc.id, now()).await;
@@ -922,11 +943,12 @@ fn warn_no_source_once() {
 
 /// `POST /admin/logout`.
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let mut logout_url = None;
     if let Some(token) = admin_cookie(&headers) {
         let hash = crate::push_relay::hash_token(&token);
-        let _ = state.store.delete_admin_session(&hash).await;
+        logout_url = crate::federated_logout::end(&state.store, &hash, true).await;
     }
-    let mut resp = StatusCode::NO_CONTENT.into_response();
+    let mut resp = crate::federated_logout::response(logout_url);
     // The scoped cookie, then the `Path=/` one a sign-in before t76 set.
     for path in [admin_cookie_path(&state.base_path), "/".to_string()] {
         if let Ok(v) = clear_admin_cookie_at(state.cookie_secure, &path).parse() {
