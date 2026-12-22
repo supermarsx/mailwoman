@@ -1,4 +1,6 @@
 //! Requires the disposable local provider described in scripts/authentik.
+//! To verify group mapping, assign the test user to a group and set
+//! MW_AUTHENTIK_TEST_GROUP to its exact name before running.
 use mw_sso::{
     ClaimMap, OidcConfig, OidcProvider, SsoBackend, SsoCallback, SsoConfig, SsoKind, SsoLogin,
     SsoScope,
@@ -21,6 +23,7 @@ async fn authentik_browser_login() {
             issuer_url: "http://127.0.0.1:19073/application/o/mailwoman/".into(),
             client_id: "mailwoman".into(),
             redirect_url: "http://127.0.0.1:19075/api/sso/authentik/callback".into(),
+            federated_logout: true,
             ..Default::default()
         }),
         claim_map: ClaimMap::default(),
@@ -60,4 +63,16 @@ async fn authentik_browser_login() {
     assert!(callback.params.get("state") == Some(&begin.state_token));
     let identity = provider.complete(callback).await.unwrap();
     assert_eq!(identity.email.as_deref(), Some("ada@example.test"));
+    if let Ok(group) = std::env::var("MW_AUTHENTIK_TEST_GROUP") {
+        assert!(identity.groups.contains(&group), "expected group missing");
+    }
+    let logout = provider.logout("fixture").expect("end-session discovery");
+    assert_eq!(
+        logout.url.split('?').next(),
+        Some("http://127.0.0.1:19073/application/o/mailwoman/end-session/")
+    );
+    assert!(logout.url.contains("client_id=mailwoman"));
+    // This disposable provider runs on HTTP. Never relax the browser's
+    // HTTPS-only redirect policy to accommodate the test.
+    assert!(provider.federated_logout().is_none());
 }

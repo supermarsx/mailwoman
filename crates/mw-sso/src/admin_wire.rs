@@ -71,6 +71,8 @@ pub struct WireOidc {
     /// Refuse sign-ins whose email is not `email_verified: true` (omitted = true).
     #[serde(alias = "require_verified_email")]
     pub require_verified_email: bool,
+    #[serde(alias = "federated_logout")]
+    pub federated_logout: bool,
 }
 
 impl Default for WireOidc {
@@ -262,6 +264,7 @@ impl From<WireOidc> for OidcConfig {
                 .collect(),
             first_login_policy: w.first_login_policy.into(),
             require_verified_email: w.require_verified_email,
+            federated_logout: w.federated_logout,
         }
     }
 }
@@ -275,6 +278,7 @@ impl From<&OidcConfig> for WireOidc {
             scopes: c.scopes.clone(),
             first_login_policy: c.first_login_policy.into(),
             require_verified_email: c.require_verified_email,
+            federated_logout: c.federated_logout,
         }
     }
 }

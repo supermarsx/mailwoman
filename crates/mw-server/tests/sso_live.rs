@@ -145,6 +145,7 @@ async fn seed_into(db: &str, saml_cert_pem: &str) {
         scopes: vec!["openid".into(), "email".into(), "profile".into()],
         first_login_policy: mw_sso::FirstLoginPolicy::Allowlist,
         require_verified_email: true,
+        federated_logout: false,
     });
     put_row(
         &store,

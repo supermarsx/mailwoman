@@ -10,7 +10,8 @@
     "redirectUrl": "https://mail.example.org/api/sso/entra-oidc/callback",
     "scopes": ["openid", "email", "profile"],
     "firstLoginPolicy": "autocreate",
-    "requireVerifiedEmail": false
+    "requireVerifiedEmail": false,
+    "federatedLogout": false
   },
   "claimMap": { "email": "email", "username": "preferred_username", "display": "name", "groups": null },
   "secret": "fixture-client-secret"

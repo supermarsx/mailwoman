@@ -11,7 +11,8 @@
     "redirectUrl": "https://mail.example.org/api/sso/corp-oidc/callback",
     "scopes": ["openid", "email", "profile"],
     "firstLoginPolicy": "autocreate",
-    "requireVerifiedEmail": true
+    "requireVerifiedEmail": true,
+    "federatedLogout": false
   },
   "claimMap": { "email": "email", "username": "preferred_username", "display": "name", "groups": null },
   "hasSecret": true,

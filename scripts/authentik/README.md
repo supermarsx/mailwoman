@@ -8,6 +8,8 @@ a shared instance. Install the web app dependencies and Playwright Chromium.
    setup. Leave port 19075 unused for the simulated callback.
 2. Create user `mw-test` with email `ada@example.test` and a temporary password.
    Use the default two-step username/password flow without additional prompts.
+   To test group mapping, assign the user to a group such as
+   `Mailwoman Live Auditors` and set `MW_AUTHENTIK_TEST_GROUP` to that exact name.
 3. Create an OAuth2/OpenID provider with implicit consent, authorization code
    grant, confidential client ID `mailwoman`, temporary secret, an RSA signing
    key, per-application issuer, and this strict redirect URI
@@ -23,4 +25,6 @@ a shared instance. Install the web app dependencies and Playwright Chromium.
 
 The test uses real discovery, Chromium login, and the library's code exchange
 and identity verification. It reads the callback request from Chromium.
-It does not start Mailwoman or exercise server session creation.
+It checks the application end-session URL and verifies that the HTTP test
+provider cannot enable a browser logout redirect. It does not start Mailwoman,
+exercise server session creation or perform an HTTPS sign-out.

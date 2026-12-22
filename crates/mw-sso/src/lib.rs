@@ -152,6 +152,9 @@ pub struct OidcConfig {
     /// for an IdP that verifies every address itself and does not send the claim.
     #[serde(default = "default_true")]
     pub require_verified_email: bool,
+    /// Open the discovered end-session page after local browser sign-out.
+    #[serde(default)]
+    pub federated_logout: bool,
 }
 
 impl Default for OidcConfig {
@@ -163,6 +166,7 @@ impl Default for OidcConfig {
             scopes: vec!["openid".into(), "email".into(), "profile".into()],
             first_login_policy: FirstLoginPolicy::default(),
             require_verified_email: true,
+            federated_logout: false,
         }
     }
 }
@@ -463,6 +467,11 @@ pub trait SsoLogin: Send + Sync {
     /// An upstream logout redirect (OIDC RP-initiated logout / SAML SLO) for the
     /// given subject, or `None` if the backend does not support it.
     fn logout(&self, subject: &str) -> Option<Redirect>;
+
+    /// Only opted-in OIDC providers supply a session-bound logout destination.
+    fn federated_logout(&self) -> Option<oidc::FederatedLogout> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -538,6 +547,7 @@ mod tests {
                 scopes: vec!["openid".into(), "email".into()],
                 first_login_policy: FirstLoginPolicy::AutoCreate,
                 require_verified_email: true,
+                federated_logout: false,
             }),
             claim_map: ClaimMap {
                 email: Some("email".into()),

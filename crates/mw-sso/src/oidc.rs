@@ -33,6 +33,46 @@ use openidconnect::{
 };
 use serde_json::Value;
 
+/// Non-secret discovery result captured by the provider that validated this
+/// login. A logout request never accepts a destination from the browser.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct FederatedLogout {
+    issuer: String,
+    client_id: String,
+    endpoint: String,
+}
+
+impl FederatedLogout {
+    /// Recheck operator consent and the issuer/client pairing at sign-out.
+    /// No access token, ID token, logout hint, or return URL crosses the browser.
+    pub fn url(&self, current: &OidcConfig) -> Option<String> {
+        if !current.federated_logout
+            || self.issuer != current.issuer_url
+            || self.client_id.is_empty()
+            || self.client_id != current.client_id
+        {
+            return None;
+        }
+        let endpoint = EndSessionUrl::new(self.endpoint.clone()).ok()?;
+        let url = endpoint.url();
+        if url.scheme() != "https"
+            || url.origin() != issuer_url(current).ok()?.url().origin()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return None;
+        }
+        Some(
+            LogoutRequest::from(endpoint)
+                .set_client_id(ClientId::new(self.client_id.clone()))
+                .http_get_url()
+                .to_string(),
+        )
+    }
+}
+
 /// The `CoreClient` in the endpoint type-state produced by
 /// [`CoreClient::from_provider_metadata`] + `set_redirect_uri`: the authorization
 /// endpoint is set, the token + userinfo endpoints are "maybe set" (present iff the
@@ -449,6 +489,20 @@ impl SsoLogin for OidcProvider {
         None
     }
 
+    fn federated_logout(&self) -> Option<FederatedLogout> {
+        let cfg = self.cfg();
+        if !self.backend.enabled || !cfg.federated_logout {
+            return None;
+        }
+        let binding = FederatedLogout {
+            issuer: cfg.issuer_url.clone(),
+            client_id: cfg.client_id.clone(),
+            endpoint: self.end_session.get()?.clone(),
+        };
+        binding.url(cfg)?;
+        Some(binding)
+    }
+
     fn logout(&self, subject: &str) -> Option<Redirect> {
         // RP-initiated logout needs the `end_session_endpoint`, learned during a
         // prior discovery (begin/complete) and cached. Best-effort: no id_token
@@ -507,6 +561,64 @@ mod tests {
         let mut b = oidc_backend("https://idp.example");
         b.config = SsoConfig::Saml(Default::default());
         assert!(matches!(OidcProvider::new(b), Err(SsoError::Config(_))));
+    }
+
+    #[test]
+    fn federated_logout_requires_consent_and_same_origin_https_discovery() {
+        let mut backend = oidc_backend("https://idp.example/application/o/mailwoman/");
+        let provider = OidcProvider::new(backend.clone()).unwrap();
+        provider
+            .end_session
+            .set("https://idp.example/logout".into())
+            .unwrap();
+        assert!(provider.federated_logout().is_none());
+        let SsoConfig::Oidc(config) = &mut backend.config else {
+            unreachable!()
+        };
+        config.federated_logout = true;
+        let mut current = config.clone();
+        let provider = OidcProvider::new(backend.clone()).unwrap();
+        assert!(provider.federated_logout().is_none());
+        provider
+            .end_session
+            .set("https://idp.example/application/o/mailwoman/end-session/".into())
+            .unwrap();
+        let binding = provider.federated_logout().unwrap();
+        assert_eq!(
+            binding.url(&current).unwrap(),
+            "https://idp.example/application/o/mailwoman/end-session/?client_id=mailwoman"
+        );
+        current.federated_logout = false;
+        assert!(binding.url(&current).is_none());
+        current.federated_logout = true;
+        current.client_id = "another-client".into();
+        assert!(binding.url(&current).is_none());
+        for endpoint in [
+            "http://idp.example/logout",
+            "https://idp.example:8443/logout",
+            "https://other.example/logout",
+            "https://user@idp.example/logout",
+            "https://idp.example/logout?next=https://other.example",
+            "https://idp.example/logout#token",
+        ] {
+            let provider = OidcProvider::new(backend.clone()).unwrap();
+            provider.end_session.set(endpoint.into()).unwrap();
+            assert!(provider.federated_logout().is_none());
+        }
+    }
+
+    #[test]
+    fn federated_logout_wire_defaults_off_and_round_trips() {
+        use crate::admin_wire::WireOidc;
+        let wire: WireOidc = serde_json::from_str("{}").unwrap();
+        assert!(!OidcConfig::from(wire).federated_logout);
+        let wire: WireOidc = serde_json::from_str(r#"{"federatedLogout":true}"#).unwrap();
+        let stored = OidcConfig::from(wire);
+        assert!(stored.federated_logout);
+        assert_eq!(
+            serde_json::to_value(WireOidc::from(&stored)).unwrap()["federatedLogout"],
+            true
+        );
     }
 
     #[test]
