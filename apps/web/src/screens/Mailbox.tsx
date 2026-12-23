@@ -1609,8 +1609,9 @@ export function MailboxScreen(): JSX.Element {
     active:()=>listVisible()&&settings()['ui.workspace.hideListBarsOnScroll']?.value!==false,
     scope:()=>JSON.stringify([app.accountId(),app.selectedMailboxId(),app.search(),app.layout()]),
   });
-  function showListChrome():void {
-    listChrome.reset();
+  function showListChrome(event:MouseEvent):void {
+    listChrome.reveal();
+    if (event.detail > 0) return; // Avoid opening the soft keyboard on tap.
     queueMicrotask(()=>{
       const controls=shellElement?.querySelectorAll<HTMLElement>('.mail-list-scroll-chrome button, .mail-list-search-chrome input');
       Array.from(controls??[]).find(control=>!control.closest('[hidden],[inert],button:disabled'))?.focus({preventScroll:true});

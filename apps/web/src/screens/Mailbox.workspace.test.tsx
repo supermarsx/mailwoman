@@ -117,7 +117,13 @@ describe('retained mailbox workspace',()=>{
     expect(shell).not.toHaveAttribute('data-mail-list-compact');
     expect(container.querySelector('.mail-list-search-chrome input')).toBe(search);
     scroll(130);
-    fireEvent.click(screen.getByRole('button',{name:'Show search and actions'}));
+    fireEvent.click(screen.getByRole('button',{name:'Show search and actions'}),{detail:1});
+    scroll(165);
+    expect(shell).not.toHaveAttribute('data-mail-list-compact');
+    expect(search).not.toHaveFocus();
+    scroll(120);scroll(160);
+    expect(shell).toHaveAttribute('data-mail-list-compact','true');
+    scroll(0);
     expect(shell).not.toHaveAttribute('data-mail-list-compact');
     await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
       'ui.workspace.hideListBarsOnScroll':{value:false,source:'global',locked:true},

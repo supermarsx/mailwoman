@@ -287,6 +287,7 @@ describe('Reader: Reply, Reply all, Forward', () => {
     expect(reader).not.toHaveAttribute('data-scroll-hide-attachments');
     scroll(pane,135);expect(details).not.toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Show header'}));
+    expect(reader).not.toHaveAttribute('data-scroll-hide-attachments');
     scroll(pane,160);expect(details).toBeVisible();
     scroll(pane,100);scroll(pane,125);expect(details).not.toBeVisible();
     await app.openMessage(next.id);

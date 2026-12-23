@@ -37,7 +37,22 @@ it('restores on the first upward movement from a saved position and ignores clam
  now=250;extent=430;scroll(430);expect(screen.getByText('compact')).toBeInTheDocument();
  scroll(410);expect(screen.getByText('expanded')).toBeInTheDocument();
  extent=96;scroll(80);scroll(96);expect(screen.getByText('compact')).toBeInTheDocument();
- now=500;extent=0;scroll(0);expect(screen.getByText('compact')).toBeInTheDocument();
+ now=500;extent=0;scroll(0);expect(screen.getByText('expanded')).toBeInTheDocument();
+});
+
+it('reveals on quick reversal, overscroll and loss of the list scroll range',()=>{
+ let root!:HTMLDivElement, max=200, now=0;
+ vi.spyOn(performance,'now').mockImplementation(()=>now);
+ render(()=>{
+  const state=createMobileScrollChrome({root:()=>root,selector:'.list',active:()=>true,scope:()=>1});
+  return <div ref={root} class="list"><output>{state.hidden()?'compact':'expanded'}</output></div>;
+ });
+ Object.defineProperties(root,{scrollHeight:{get:()=>100+max},clientHeight:{value:100}});
+ const scroll=(y:number,expected:string)=>{root.scrollTop=y;fireEvent.scroll(root);expect(screen.getByText(expected)).toBeInTheDocument();};
+ scroll(90,'compact');scroll(80,'expanded');scroll(110,'expanded');
+ now+=200;scroll(150,'compact');scroll(-4,'expanded');
+ now+=200;scroll(160,'compact');max=0;scroll(0,'expanded');
+ now+=200;max=200;scroll(80,'expanded');max=300;scroll(130,'compact');
 });
 
 it('seeds a restored list offset without reporting downward scroll',()=>{

@@ -1843,6 +1843,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     onDirection: down => { if (scrollHeader()) setHeaderState(down ? 'scroll-collapsed' : 'expanded'); },
     onFit: () => { if (headerState() === 'scroll-collapsed') setHeaderState('expanded'); },
   });
+  function toggleHeader() {
+    const show = headerCollapsed();
+    if (show && scrollChrome.hidden()) scrollChrome.reveal();
+    setHeaderState(show ? 'expanded' : 'collapsed');
+  }
 
   return (
     <section
@@ -1865,7 +1870,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
             <Show when={props.view}>{(view) => <RemoteChangeNotice view={view()} />}</Show>
             <header class="reader__header" inert={switching()}>
               <ReaderSubject headingRef={element => { subjectHeading = element; }} subject={(switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject')}>
-                <Show when={headerToggle()}><button type="button" class={`btn btn--ghost reader__header-toggle ${a11y.focusable}`} aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderState(headerCollapsed()?'expanded':'collapsed')}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
+                <Show when={headerToggle()}><button type="button" class={`btn btn--ghost reader__header-toggle ${a11y.focusable}`} aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={toggleHeader}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
               </ReaderSubject>
               <div id={headerDetailsId} ref={headerDetails} hidden={headerCollapsed()} data-testid="reader-header-details"
                 onFocusIn={()=>setHeaderFocused(true)} onFocusOut={event=>setHeaderFocused(!!event.relatedTarget && 'nodeType' in event.relatedTarget && event.currentTarget.contains(event.relatedTarget as Node))}>
