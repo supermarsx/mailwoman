@@ -68,7 +68,7 @@ function setup(attachment=false,draft=false) {
   });
   const emails=[first,mkEmail('b')];const client=makeClient({emails});
   const original=client.jmap;
-  client.jmap=vi.fn(async (request:JmapRequest)=>{const response=await original(request);for(const [method,args,id] of request.methodCalls){if(/^(AddressBook|ContactCard|ContactGroup)\//.test(method)){const index=response.methodResponses.findIndex(call=>call[2]===id);if(index>=0)response.methodResponses[index]=[method,{accountId:args['accountId'],state:'s',list:[],ids:[],notFound:[]},id];}}const ids=request.methodCalls.find(call=>call[0]==='Email/get')?.[1]['ids'];if(Array.isArray(ids)){for(const call of response.methodResponses)if(call[0]==='Email/get')(call[1] as unknown as EmailGetResponse).list=emails.filter(email=>ids.includes(email.id));}return response;});
+  client.jmap=vi.fn(async (request:JmapRequest)=>{const response=await original(request);for(const [method,args,id] of request.methodCalls){if(/^(AddressBook|ContactCard|ContactGroup|Note)\//.test(method)){const index=response.methodResponses.findIndex(call=>call[2]===id);if(index>=0)response.methodResponses[index]=[method,{accountId:args['accountId'],state:'s',list:[],ids:[],notFound:[]},id];}}const ids=request.methodCalls.find(call=>call[0]==='Email/get')?.[1]['ids'];if(Array.isArray(ids)){for(const call of response.methodResponses)if(call[0]==='Email/get')(call[1] as unknown as EmailGetResponse).list=emails.filter(email=>ids.includes(email.id));}return response;});
   const {app,realtime}=createRoot(dispose=>{
     fixtureDisposers.push(dispose);
     return {app:createAppState(client),realtime:createRealtimeController()};
@@ -272,8 +272,8 @@ describe('retained mailbox workspace',()=>{
     const notice=within(screen.getByTestId('reader-draft-notice'));
     const edit=notice.getByRole('button',{name:'Continue editing'});
     const remove=notice.getByRole('button',{name:'Delete draft'});
-    expect(edit).toHaveTextContent(/^Edit$/);
-    expect(remove).toHaveTextContent(/^Delete$/);
+    expect(edit).toHaveTextContent(/^This is a draft$/);
+    expect(remove).toHaveAttribute('title','Delete draft');
     expect(edit.parentElement).toBe(remove.parentElement);
     expect(adopted).not.toHaveBeenCalled();
     fireEvent.click(control);
