@@ -105,6 +105,14 @@ describe('Admin → Plugins: list', () => {
 });
 
 describe('Admin → Plugins: registration', () => {
+  it('preselects the EWS bridge from diagnostics without registering it', async () => {
+    const api = mockPluginsApi([]);
+    renderInShell(() => <AdminPlugins api={api} route={{section:'plugins',rest:[REGISTER],query:{component:'bridge-ews'}}} />);
+    const form = await screen.findByTestId('plugin-register');
+    expect(within(form).getByRole('combobox', {name:'Component'})).toHaveValue('bridge-ews');
+    expect(api.calls).toEqual([]);
+  });
+
   it('registers a first-party component by id with no field changed, then opens it', async () => {
     const { api } = setup([], [REGISTER]);
     const form = await screen.findByTestId('plugin-register');

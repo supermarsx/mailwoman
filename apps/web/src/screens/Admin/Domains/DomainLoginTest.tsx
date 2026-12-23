@@ -1,4 +1,8 @@
-import { Show, createSignal, onCleanup, type JSX } from 'solid-js';
+import { Show, createSignal, onCleanup, useContext, type JSX } from 'solid-js';
+import type { PluginInfo } from '../../../state/slices/plugins.ts';
+import { ShellContext } from '../shell/context.ts';
+import { Icon } from '../shell/icons.tsx';
+import { sectionPath } from '../shell/router.ts';
 import { loadCatalog, t } from '../../../i18n';
 import { Feedback, describeAdminError } from '../shell/Feedback.tsx';
 import { adminRequest, AdminProblemError } from '../shell/adminApi.ts';
@@ -24,6 +28,55 @@ function feedback(result: LoginResult): string {
     case 'unsupported': return t('domain-login-test-unsupported', args);
     default: return t('domain-login-test-failed', args);
   }
+}
+
+function EwsPolicyActions(): JSX.Element {
+  const shell = useContext(ShellContext);
+  const canRead = () => shell?.can.can('plugins.read');
+  const [bridge, setBridge] = createSignal<PluginInfo | null>();
+  const request = new AbortController();
+  onCleanup(() => request.abort());
+  if (canRead()) {
+    void adminRequest<{plugins: PluginInfo[]}>('/plugins', {signal: request.signal})
+      .then(({data}) => {
+        if (!request.signal.aborted && Array.isArray(data.plugins))
+          setBridge(data.plugins.find(p => p.id === 'bridge-ews') ?? null);
+      })
+      .catch(() => { /* Keep the general policy links if the registry is unavailable. */ });
+  }
+  const missing = () => canRead() && bridge() === null;
+  const register = () => missing() && shell?.can.can('plugins.write');
+  const pluginPath = () => register()
+    ? sectionPath('plugins', ['+register'], {component: 'bridge-ews'})
+    : sectionPath('plugins', bridge() ? ['bridge-ews'] : []);
+  const hint = () => {
+    if (missing()) return t('domain-login-test-ews-missing');
+    const plugin = bridge();
+    if (canRead() && plugin && (!plugin.approved || !plugin.enabled ||
+        !plugin.granted.includes('net') || !plugin.granted.includes('account-backend')))
+      return t('domain-login-test-ews-grants');
+    return t('domain-login-test-ews-review');
+  };
+  return <div class={ux.fieldBlock}>
+    <p class={ux.fieldsetHelp}>{hint()}</p>
+    <div class={ux.stateRow}>
+      <Show when={canRead()}>
+        <button type="button" class="btn btn--primary" onClick={() => void shell?.router.navigate(pluginPath())}>
+          <Icon name="plugins" />{t(register() ? 'domain-login-test-ews-register' : 'domain-login-test-ews-policy')}
+        </button>
+      </Show>
+      <Show when={!missing() && shell?.can.can('settings.read')}>
+        <button type="button" class="btn" onClick={() => void shell?.router.navigate(sectionPath('features'))}>
+          <Icon name="policy" />{t('domain-login-test-features')}
+        </button>
+      </Show>
+      <Show when={!missing() && shell?.can.can('egress.read')}>
+        <button type="button" class="btn" onClick={() => void shell?.router.navigate(sectionPath('egress'))}>
+          <Icon name="egress" />{t('domain-login-test-egress')}
+        </button>
+      </Show>
+    </div>
+  </div>;
 }
 
 export function DomainLoginTest(props: { domain: string; disabled: boolean }): JSX.Element {
@@ -87,7 +140,12 @@ export function DomainLoginTest(props: { domain: string; disabled: boolean }): J
       </div>
       <Feedback kind="error" message={error()} />
       <Show when={result()} keyed>{report =>
-        <Feedback kind={report.authenticated ? 'success' : 'error'} as="inline" message={feedback(report)} />
+        <>
+          <Feedback kind={report.authenticated ? 'success' : 'error'} as="inline" message={feedback(report)} />
+          <Show when={!report.authenticated && report.protocol === 'ews' && report.reason === 'upstream-policy'}>
+            <EwsPolicyActions />
+          </Show>
+        </>
       }</Show>
     </form>
   </details>;

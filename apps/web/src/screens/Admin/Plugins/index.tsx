@@ -143,6 +143,7 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
     if (id === REGISTER) {
       return (
         <RegisterPlugin
+          component={route().query?.['component']}
           slice={slice}
           labelledBy={`${SECTION}-detail-title`}
           onRegistered={(pid) => {

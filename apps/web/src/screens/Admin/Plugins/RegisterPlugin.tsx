@@ -31,6 +31,7 @@ const THIRD_PARTY = '';
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
 
 export interface RegisterPluginProps {
+  component?: string | undefined;
   slice: PluginsSlice;
   labelledBy: string;
   onRegistered: (id: string) => void;
@@ -138,7 +139,9 @@ export function RegisterPlugin(props: RegisterPluginProps): JSX.Element {
   ]);
 
   async function load(): Promise<SettingsLoad> {
-    return { values: { component: unregistered()[0] ?? THIRD_PARTY, id: '', name: '', version: '', capabilities: [], hosts: [] } };
+    const available = unregistered();
+    const component = available.find(id => id === props.component) ?? available[0] ?? THIRD_PARTY;
+    return { values: { component, id: '', name: '', version: '', capabilities: [], hosts: [] } };
   }
 
   async function save(_changed: Record<string, unknown>, ctx: { values: Readonly<Record<string, unknown>> }): Promise<void> {
