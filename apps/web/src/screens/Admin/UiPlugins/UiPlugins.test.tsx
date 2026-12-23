@@ -161,6 +161,18 @@ describe('Admin → UI plugins: list and detail', () => {
     await waitFor(() => expect(listRow('acme-toolbar')).not.toBeNull());
   });
 
+  it('manages approval and activation inside the UI plugin settings', async () => {
+    const { api } = setup([row()], ['acme-toolbar']);
+    const card = within(await screen.findByTestId('ui-plugin-card'));
+    fireEvent.click(card.getByRole('button', {name:/^Approve and enable/}));
+    fireEvent.click(await card.findByRole('button', {name:/^Disable/}));
+    expect(api.calls).toEqual(['approve:acme-toolbar']);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name:'Disable'}));
+    fireEvent.click(await card.findByRole('button', {name:/^Enable/}));
+    await card.findByRole('button', {name:/^Disable/});
+    expect(api.calls).toEqual(['approve:acme-toolbar','disable:acme-toolbar','enable:acme-toolbar']);
+  });
+
   it('approve enables; disable asks first; enable follows the server', async () => {
     const { api } = setup([row()]);
     await waitFor(() => expect(listRow('acme-toolbar')).not.toBeNull());

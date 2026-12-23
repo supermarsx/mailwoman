@@ -13,7 +13,7 @@
 //   • remove — Uninstall asks for the plugin id to be typed, since it deletes the
 //     plugin's stored data for every account.
 
-import { For, Show, createEffect, createSignal, createUniqueId, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, type JSX } from 'solid-js';
 import { PluginsApiError, type ClassifierTest, type PluginCapability, type PluginInfo, type PluginsSlice } from '../../../state/slices/plugins.ts';
 import { isolate, t } from '../../../i18n';
 import { ConfirmDialog } from '../shell/ConfirmDialog.tsx';
@@ -29,6 +29,7 @@ const AREA = 'plugins';
 
 export interface PluginDetailProps {
   plugin: PluginInfo;
+  setup: JSX.Element;
   slice: PluginsSlice;
   onNotice: (text: string) => void;
   onUninstalled: () => void;
@@ -50,11 +51,14 @@ export function PluginDetail(props: PluginDetailProps): JSX.Element {
 
   // The grant being edited; starts from, and follows, what the server has stored.
   const [draft, setDraft] = createSignal<PluginCapability[]>([]);
-  createEffect(() => setDraft([...p().granted]));
+  // Approval and activation reload the registry. Preserve unrelated edits.
+  const savedGrants = createMemo(() => JSON.stringify([p().id, ...p().granted]));
+  createEffect(on(savedGrants, () => setDraft([...p().granted])));
   const grantChanged = (): boolean => [...draft()].sort().join() !== [...p().granted].sort().join();
 
   const [endpoint, setEndpoint] = createSignal('');
-  createEffect(() => setEndpoint(p().endpoint ?? ''));
+  const savedEndpoint = createMemo(() => JSON.stringify([p().id, p().endpoint]));
+  createEffect(on(savedEndpoint, () => setEndpoint(p().endpoint ?? '')));
   const [tested, setTested] = createSignal<ClassifierTest | null>(null);
   const [testError, setTestError] = createSignal<string | null>(null);
   const [confirmUnsigned, setConfirmUnsigned] = createSignal(false);
@@ -92,6 +96,7 @@ export function PluginDetail(props: PluginDetailProps): JSX.Element {
         <h4 id={`${id}-status`} class={css.panelTitle}>
           {t('plugins-admin-panel-status')}
         </h4>
+        {props.setup}
         <span class={css.badgeRow}>
           <TrustCell plugin={p()} />
           <StatusCell plugin={p()} />

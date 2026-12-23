@@ -90,6 +90,14 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
     }
   }
 
+  const setupBadges = (p: UiPluginInfo) => (
+    <span class={css.badgeRow}>
+      <StatusBadge tone={p.approved ? 'ok' : 'off'}>{p.approved ? t('admin-plugins-approved') : t('plugins-admin-not-approved')}</StatusBadge>
+      <StatusBadge tone={p.enabled ? 'ok' : 'off'} testId="ui-enabled-chip">
+        {p.enabled ? t('admin-plugins-enabled') : t('plugins-admin-disabled')}
+      </StatusBadge>
+    </span>
+  );
   const columns: Column<UiPluginInfo>[] = [
     {
       id: 'plugin',
@@ -112,20 +120,13 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
     {
       id: 'state',
       header: t('plugins-admin-col-setup'),
-      cell: (p) => (
-        <span class={css.badgeRow}>
-          <StatusBadge tone={p.approved ? 'ok' : 'off'}>{p.approved ? t('admin-plugins-approved') : t('plugins-admin-not-approved')}</StatusBadge>
-          <StatusBadge tone={p.enabled ? 'ok' : 'off'} testId="ui-enabled-chip">
-            {p.enabled ? t('admin-plugins-enabled') : t('plugins-admin-disabled')}
-          </StatusBadge>
-        </span>
-      ),
+      cell: setupBadges,
     },
     { id: 'points', header: t('plugins-admin-ui-preview-points'), cell: (p) => <span class={css.mono}>{p.extensionPoints.join(', ')}</span> },
   ];
 
-  const rowActions = (p: UiPluginInfo): JSX.Element => (
-    <>
+  const pluginActions = (p: UiPluginInfo): JSX.Element => (
+    <Show when={shell?.can.can('ui_plugins.write') ?? true}>
       <Show when={!p.approved}>
         <button type="button" class="btn" onClick={() => void change(() => api.approve(p.id), t('plugins-admin-ui-approved-done', { name: isolate(p.name) }))}>
           {t('plugins-admin-ui-approve')}
@@ -144,7 +145,7 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
           <span class={shellCss.srOnly}> {p.name}</span>
         </button>
       </Show>
-    </>
+    </Show>
   );
 
   const detail = (id: string): JSX.Element => {
@@ -167,7 +168,9 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
         when={find(id)}
         fallback={plugins.loading ? <InlineLoading/> : <Feedback kind="error" message={t('plugins-admin-not-found', { id: isolate(id) })} />}
       >
-        {(p) => <UiPluginDetail plugin={p()} api={api} change={change} onDelete={() => setPending({ kind: 'delete', plugin: p() })} />}
+        {(p) => <UiPluginDetail plugin={p()} api={api} change={change}
+          setup={<div class={css.actions}>{setupBadges(p())}{pluginActions(p())}</div>}
+          onDelete={() => setPending({ kind: 'delete', plugin: p() })} />}
       </Show>
     );
   };
@@ -198,7 +201,7 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
           emptyText: rows().length === 0 ? t('plugins-admin-ui-empty') : t('plugins-admin-no-match'),
           ...(rows().length === 0 ? { emptyAction: { label: t('plugins-admin-ui-register-heading'), onClick: () => navigate(sectionPath(SECTION, [REGISTER])) } } : {}),
           search: { label: t('plugins-admin-ui-search'), value: query(), onSearch: setQuery, debounceMs: 0 },
-          rowActions,
+          rowActions: pluginActions,
         }}
         detailTitle={(id) => (id === REGISTER ? t('plugins-admin-ui-register-heading') : (find(id)?.name ?? id))}
         renderDetail={detail}
@@ -232,13 +235,14 @@ export function AdminUiPlugins(props: AdminUiPluginsProps): JSX.Element {
 
 type Change = (fn: () => Promise<unknown>, done?: string) => Promise<boolean>;
 
-function UiPluginDetail(props: { plugin: UiPluginInfo; api: UiPluginsApi; change: Change; onDelete: () => void }): JSX.Element {
+function UiPluginDetail(props: { plugin: UiPluginInfo; setup: JSX.Element; api: UiPluginsApi; change: Change; onDelete: () => void }): JSX.Element {
   const id = createUniqueId();
   const p = (): UiPluginInfo => props.plugin;
   const [hosts, setHosts] = createSignal<string[]>([]);
 
   return (
     <div class={css.listEditor} data-testid="ui-plugin-card" data-plugin-id={p().id}>
+      {props.setup}
       <dl class={css.summary}>
         <dt class={css.summaryTerm}>{t('plugins-admin-ui-preview-id')}</dt>
         <dd class={`${css.summaryValue} ${css.mono}`}>{p().id}</dd>

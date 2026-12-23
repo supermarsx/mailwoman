@@ -85,12 +85,25 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
     { id: 'not-running', label: t('plugins-admin-filter-not-running'), active: chips().includes('not-running') },
   ];
 
-  async function act(fn: () => Promise<boolean>, done: string): Promise<boolean> {
+  const [changing, setChanging] = createSignal<PluginInfo>();
+  const canManage = () => shell?.can.can('plugins.write') ?? true;
+  async function act(plugin: PluginInfo, fn: () => Promise<boolean>, done: string): Promise<void> {
+    if (changing() === plugin || !canManage()) return;
+    setChanging(plugin);
     setNotice(null);
-    const ok = await fn();
-    if (ok) setNotice(done);
-    return ok;
+    try {
+      if (await fn()) setNotice(done);
+    } finally {
+      if (changing() === plugin) setChanging(undefined);
+    }
   }
+
+  const setupBadges = (p: PluginInfo) => (
+    <span class={css.badgeRow}>
+      <StatusBadge tone={p.approved ? 'ok' : 'off'}>{p.approved ? t('admin-plugins-approved') : t('plugins-admin-not-approved')}</StatusBadge>
+      <StatusBadge tone={p.enabled ? 'ok' : 'off'}>{p.enabled ? t('admin-plugins-enabled') : t('plugins-admin-disabled')}</StatusBadge>
+    </span>
+  );
 
   const columns: Column<PluginInfo>[] = [
     {
@@ -107,36 +120,31 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
     {
       id: 'setup',
       header: t('plugins-admin-col-setup'),
-      cell: (p) => (
-        <span class={css.badgeRow}>
-          <StatusBadge tone={p.approved ? 'ok' : 'off'}>{p.approved ? t('admin-plugins-approved') : t('plugins-admin-not-approved')}</StatusBadge>
-          <StatusBadge tone={p.enabled ? 'ok' : 'off'}>{p.enabled ? t('admin-plugins-enabled') : t('plugins-admin-disabled')}</StatusBadge>
-        </span>
-      ),
+      cell: setupBadges,
     },
   ];
 
-  const rowActions = (p: PluginInfo): JSX.Element => (
-    <>
+  const pluginActions = (p: PluginInfo): JSX.Element => (
+    <Show when={canManage()}>
       <Show when={!p.approved}>
-        <button type="button" class="btn" onClick={() => void act(() => slice.approve(p.id), t('plugins-admin-approved-done', { name: isolate(p.name) }))}>
+        <button type="button" class="btn" disabled={changing() === p} onClick={() => void act(p, () => slice.approve(p.id), t('plugins-admin-approved-done', { name: isolate(p.name) }))}>
           {t('admin-plugins-approve')}
           <span class={shellCss.srOnly}> {p.name}</span>
         </button>
       </Show>
       <Show when={p.approved && !p.enabled}>
-        <button type="button" class="btn" onClick={() => void act(() => slice.enable(p.id), t('plugins-admin-enabled-done', { name: isolate(p.name) }))}>
+        <button type="button" class="btn" disabled={changing() === p} onClick={() => void act(p, () => slice.enable(p.id), t('plugins-admin-enabled-done', { name: isolate(p.name) }))}>
           {t('admin-plugins-enable')}
           <span class={shellCss.srOnly}> {p.name}</span>
         </button>
       </Show>
       <Show when={p.enabled}>
-        <button type="button" class="btn btn--ghost" onClick={() => setDisabling(p)}>
+        <button type="button" class="btn btn--ghost" disabled={changing() === p} onClick={() => setDisabling(p)}>
           {t('admin-plugins-disable')}
           <span class={shellCss.srOnly}> {p.name}</span>
         </button>
       </Show>
-    </>
+    </Show>
   );
 
   const detail = (id: string): JSX.Element => {
@@ -159,6 +167,7 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
         {(p) => (
           <PluginDetail
             plugin={p()}
+            setup={<div class={css.actions}>{setupBadges(p())}{pluginActions(p())}</div>}
             slice={slice}
             onNotice={setNotice}
             onUninstalled={() => {
@@ -202,7 +211,7 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
           search: { label: t('plugins-admin-search'), value: query(), onSearch: setQuery, debounceMs: 0 },
           filters: filters(),
           onToggleFilter: (fid) => setChips((c) => (c.includes(fid) ? c.filter((x) => x !== fid) : [...c, fid])),
-          rowActions,
+          rowActions: pluginActions,
         }}
         detailTitle={(id) => (id === REGISTER ? t('plugins-admin-register-heading') : (find(id)?.name ?? id))}
         renderDetail={detail}
@@ -219,7 +228,7 @@ export function AdminPlugins(props: AdminPluginsProps): JSX.Element {
         confirmLabel={t('admin-plugins-disable')}
         onConfirm={async () => {
           const p = disabling();
-          if (p) await act(() => slice.disable(p.id), t('plugins-admin-disabled-done', { name: isolate(p.name) }));
+          if (p) await act(p, () => slice.disable(p.id), t('plugins-admin-disabled-done', { name: isolate(p.name) }));
           setDisabling(null);
         }}
         onCancel={() => setDisabling(null)}

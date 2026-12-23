@@ -34,9 +34,9 @@ The components are the `.wasm` files in the plugin directory. A masked-email plu
 ![The page of the Microsoft Graph bridge plugin: Status shows First-party, digest built in and Not loaded because an administrator has not approved it; below are Granted capabilities with Save grants, Network and limits, and Uninstall.](/screenshots/integrations/admin-plugin-detail.webp){.mw-shot}
 
 1. Open **Plugins** in the admin console. If the plugin is not listed, choose **Register a plugin**, pick the component and enter its id.
-2. Choose **Approve** on the plugin's row in the list. Choose **Open** to see its page.
+2. Choose **Open** on the plugin's row, then choose **Approve** in the **Status** panel.
 3. On the plugin's page, under **Granted capabilities**, tick what it needs and choose **Save grants**. A bridge needs `account-backend` and `net`. Saving replaces the earlier grant; leaving a capability out revokes it.
-4. Back in the list, choose **Enable** on the plugin's row.
+4. Choose **Enable** in **Status**. You can also approve, enable or disable a plugin from its row in the list.
 
 **Approve** and **Enable** act at once; **Disable** asks first. The list shows **Trust** (**First-party, digest built in** or **Third-party, digest approved**), **Running** (**Loaded**, **Not loaded**, **Restart required**) and **Approval**. When a plugin is not loaded, its page shows the reason, for example:
 

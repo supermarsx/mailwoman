@@ -5,7 +5,7 @@ import { AdminPlugins, REGISTER, parseHosts } from './index.tsx';
 import { registerInput } from './RegisterPlugin.tsx';
 import { anyUnsignedLoaded, createPluginsSlice, type PluginInfo, type PluginsSlice } from '../../../state/slices/plugins.ts';
 import { mockPluginsApi, pluginInfo, thirdPartyInfo } from './testkit.ts';
-import { renderInShell } from '../shell/testkit.tsx';
+import { holding, renderInShell } from '../shell/testkit.tsx';
 import { sectionPath, type AdminRoute } from '../shell/router.ts';
 import { expectNoAxeViolations, expectNoInlineStyle } from '../shell/uxTestkit.ts';
 import { stripIsolates } from '../../../i18n';
@@ -86,6 +86,30 @@ describe('Admin → Plugins: list', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
     await waitFor(() => expect(api.calls).toEqual(['approve:spam-rspamd', 'enable:spam-rspamd', 'disable:spam-rspamd']));
     await waitFor(() => expect(stripIsolates(screen.getByTestId('plugins-notice').textContent ?? '')).toMatch(/is disabled/));
+  });
+
+  it('approves, enables and confirms disable in the open settings without losing grant edits', async () => {
+    const { api } = setup([pluginInfo()], ['spam-rspamd']);
+    const card = within(await detail());
+    fireEvent.click(card.getByRole('checkbox', {name:'spam-action'}));
+    fireEvent.click(card.getByRole('button', {name:/^Approve/}));
+    fireEvent.click(await card.findByRole('button', {name:/^Enable/}));
+    fireEvent.click(await card.findByRole('button', {name:/^Disable/}));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(api.calls).toEqual(['approve:spam-rspamd','enable:spam-rspamd']);
+    fireEvent.click(dialog.getByRole('button', {name:'Disable'}));
+    await card.findByRole('button', {name:/^Enable/});
+    expect(api.calls).toEqual(['approve:spam-rspamd','enable:spam-rspamd','disable:spam-rspamd']);
+    expect(card.getByRole('checkbox', {name:'spam-action'})).toBeChecked();
+    expect(card.getByRole('button', {name:'Save grants'})).toBeEnabled();
+  });
+
+  it('keeps approval unavailable to a read-only admin in both views', async () => {
+    const api = mockPluginsApi([pluginInfo()]);
+    renderInShell(() => <AdminPlugins api={api} route={{section:'plugins',rest:['spam-rspamd']}} />,
+      {loadMe:holding(['plugins.read'])});
+    await detail();
+    expect(screen.queryByRole('button',{name:/^Approve/})).toBeNull();
   });
 
   it("a refused enable shows the server's refusal", async () => {
