@@ -213,8 +213,22 @@ export function arrangedOnly<T extends TreeFolder>(server:readonly T[],parents:R
 }
 /** The folders that move together: the selection when the dragged one is part of it, else just that one; descendants of a moving folder ride along. */
 export function movingSet(ordered:readonly DndFolder[],selected:ReadonlySet<string>,dragged:string):string[] {
- const base=selected.has(dragged)?ordered.filter(f=>selected.has(f.id)).map(f=>f.id):[dragged];
- return base.filter(id=>!base.some(other=>other!==id&&descendantsOf(ordered,other).some(d=>d.id===id)));
+ if(!selected.has(dragged))return [dragged];
+ const base=ordered.filter(folder=>selected.has(folder.id)).map(folder=>folder.id);
+ if(base.length<2)return base;
+ // Each folder has one parent. Walk up from each selected row instead of
+ // enumerating every other selected folder's descendants for each pair.
+ const parents=new Map(ordered.map(folder=>[folder.id,folder.parentId]));
+ return base.filter(id=>{
+  const seen=new Set([id]);
+  let parent=parents.get(id);
+  while(parent&&!seen.has(parent)){
+   if(selected.has(parent)&&parents.has(parent))return false;
+   seen.add(parent);
+   parent=parents.get(parent);
+  }
+  return true;
+ });
 }
 /** The name of a moving folder that a sibling under the new parent already uses, or null. */
 export function nameCollision(folders:readonly DndFolder[],moving:readonly string[],placement:Placement):string|null {

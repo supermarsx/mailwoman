@@ -75,6 +75,23 @@ describe('applying a move',()=>{
   expect(movingSet(folders,new Set(['e','b','c']),'b')).toEqual(['b','e']);
   expect(movingSet(folders,new Set(['e']),'d')).toEqual(['d']);
  });
+ it('keeps selection order and follows hidden intermediate parents but ignores stale selections',()=>{
+  const tree=[f('leaf','middle'),f('orphan','absent'),f('middle','top'),f('top'),f('unrelated')];
+  expect(movingSet(tree,new Set(['absent','top','leaf','orphan']),'leaf')).toEqual(['orphan','top']);
+  expect(movingSet(tree,new Set(['absent']),'absent')).toEqual([]);
+ });
+ it('terminates on cyclic parent links and excludes only descendants of other selected rows',()=>{
+  const tree=[f('a','b'),f('b','a'),f('self','self'),f('leaf','b'),f('other')];
+  expect(movingSet(tree,new Set(['a','self','leaf','other']),'a')).toEqual(['a','self','other']);
+  expect(movingSet(tree,new Set(['a','b','other']),'a')).toEqual(['other']);
+ });
+ it('reads the parent links once when lifting a large selection',()=>{
+  let reads=0;
+  const tree=Array.from({length:500},(_,i)=>({...f(String(i)),get parentId(){reads++;return null;}}));
+  const selected=new Set(tree.map(folder=>folder.id));
+  expect(movingSet(tree,selected,'0')).toEqual([...selected]);
+  expect(reads).toBeLessThanOrEqual(tree.length);
+ });
  it('applies visual parents, ignoring missing targets, cycles and system folders',()=>{
   const out=applyVisualParents(folders,{e:'d',a:'c',inbox:'a',d:'gone',b:'_top'});
   const parent=(id:string)=>out.find(x=>x.id===id)?.parentId??null;
