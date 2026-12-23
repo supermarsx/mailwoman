@@ -1440,8 +1440,8 @@ decrypt_snapshot() {
 }
 
 # snapshot [keep-stopped]: with keep-stopped a running app stays stopped once the
-# copy is complete (restore replaces it next, healthy or not); after a failed copy
-# it is resumed either way.
+# copy is complete. Restore and migration replace it. Maintenance needs its
+# identity until the worker has exited so it can safely resume the same app.
 snapshot() {
     local cid running destination keep_stopped=${1:-} started=$SECONDS
     cid=$(compose "$ACTIVE" ps -a -q mailwoman)
@@ -1464,7 +1464,7 @@ snapshot() {
     # A snapshot is usable only once COMPLETE exists; partial backups remain for diagnosis.
     printf 'mailwoman-deploy-snapshot-v1\n' > "$destination/COMPLETE"
     if [[ -n $RESUME_CONTAINER && -n $keep_stopped ]]; then
-        RESUME_CONTAINER=
+        if [[ $ACTION != maintenance ]]; then RESUME_CONTAINER=; fi
     elif [[ -n $RESUME_CONTAINER ]]; then
         snapshot_progress "Resuming app after snapshot" "" docker start "$RESUME_CONTAINER" >/dev/null
         RESUME_CONTAINER=

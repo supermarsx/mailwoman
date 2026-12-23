@@ -10,7 +10,7 @@ set -Eeuo pipefail
 ROOT=$1 STATE=$2 CASE=$3 TRACE=$2/trace ACTIVE=$2/active PROJECT=fixture
 mkdir -p "$ACTIVE"
 printf 'fixture\n' > "$ACTIVE/release.env"
-RESUME_CONTAINER='' HELPER_CONTAINER='' EXTRACT='' WORK='' LOCKED=false LAST_BACKUP=''
+RESUME_CONTAINER='' HELPER_CONTAINER='' EXTRACT='' WORK='' LOCKED=false LAST_BACKUP='' BUILD_WAIT_LOG='' MAINTENANCE_ONLINE=false
 MAINTENANCE_CONTAINER='' MAINTENANCE_ID='' MAINTENANCE_TOKEN='' MAINTENANCE_LOG_PID=''
 LOG_ERROR='' TIMEOUT=2 STACK=single ACTION=maintenance PROGRESS_STARTED=0 SKIP_BACKUP=true AUTO_ROLLBACK=false previous_rollback=old
 MAINTENANCE_APPLY=true MAINTENANCE_OPTIONS=(--orphan-bodies --compact) MAINTENANCE_RPC_SECONDS=1
@@ -50,6 +50,7 @@ docker(){
   [[ $* == "kill --signal TERM $worker_id" ]] || return 95
   if [[ $CASE != stuck-cancel ]];then rm -f -- "$STATE/running";fi ;;
  rm) [[ $CASE != rm-unknown ]];;
+ cp) tar -cf - --files-from /dev/null ;;
  stop|start) : ;;
  *) return 97 ;;
  esac
@@ -73,6 +74,11 @@ elif [[ $CASE == rpc-timeout ]];then
  log 'bounded RPC returned'
 else
  if [[ $CASE == preview ]];then MAINTENANCE_APPLY=false;SKIP_BACKUP=false;fi
+ if [[ $CASE == backed-up ]];then
+  SKIP_BACKUP=false
+  touch "$ACTIVE"/{compose.yaml,app.env,deploy.env}
+  source <(awk '/^snapshot\(\)/ {copy=1} copy{print} copy && /^}$/ {exit}' "$ROOT/deploy.sh")
+ fi
  if [[ $CASE == unknown-cancel ]];then
   docker(){
    printf 'docker %s\n' "$*" >> "$TRACE"
@@ -91,7 +97,7 @@ else
  source <(awk '/^    maintenance\)/ {copy=1;next} copy && /^        ;;$/ {exit} copy{print}' "$ROOT/deploy.sh")
 fi
 CASE
-for name in skip-deploy preview apply failure cancel cancel-int stuck-cancel unknown-cancel foreign unknown-exit launch-unknown stale-pid rm-unknown rpc-timeout;do
+for name in skip-deploy preview apply backed-up failure cancel cancel-int stuck-cancel unknown-cancel foreign unknown-exit launch-unknown stale-pid rm-unknown rpc-timeout;do
  mkdir "$fixture/$name"
  result=0
  bash "$fixture/case.sh" "$ROOT" "$fixture/$name" "$name" || result=$?
@@ -103,7 +109,12 @@ for name in skip-deploy preview apply failure cancel cancel-int stuck-cancel unk
  if grep -q '^docker rm -f\|^docker stop .*maintenance\|^docker .*--signal KILL' "$trace"; then false; fi
  case "$name" in
   failure) [[ $result == 7 ]];grep -qx 'docker start fixture-app' "$trace";;
-  apply)
+  apply|backed-up)
+   if [[ $name == backed-up ]];then
+    test -f "$fixture/$name"/backups/*/COMPLETE
+    [[ $(grep -cx 'docker start fixture-app' "$trace") == 1 ]]
+    [[ $(grep -n '^docker rm ' "$trace"|head -1|cut -d: -f1) -lt $(grep -n '^docker start ' "$trace"|head -1|cut -d: -f1) ]]
+   fi
    [[ $result == 0 ]];grep -qx 'docker stop -t 60 fixture-app' "$trace"
    grep -q 'run -d .*--label mailwoman.deploy.maintenance=' "$trace"
    grep -q 'cleanup --apply --offline --orphan-bodies --compact' "$trace"
