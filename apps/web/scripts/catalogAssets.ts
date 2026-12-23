@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {normalizePath,type Plugin} from 'vite';
 import {PACK_TABLE_ID} from '../src/i18n/catalogAssetLoaders.ts';
 import type {CatalogManifest} from '../src/i18n/catalogAssetSources.ts';
-import {buildPacks, PACK_KINDS, packAssetName, packKind, packNamespaces, readLocaleSources, serializePack, type PackKind} from './catalogPacks.ts';
+import {buildPacks, PACK_KINDS, packAssetName, packKind, packNamespaces, readLocaleNamespaces, readLocaleSources, serializePack, type PackKind} from './catalogPacks.ts';
 
 
 /** `<locale>/<kind>` -> `./assets/<file>` from the emitted assets, as the page resolves them. */
@@ -37,14 +37,14 @@ export function catalogAssets(root=fileURLToPath(new URL('../',import.meta.url))
  const assets=join(root,'src/i18n/catalogAssetSources.ts');
  const locales=join(root,'locales');
  const enabled=():boolean=>process.env['MW_CATALOG_ASSETS']!=='0';
- let localeNames:string[]=[];
+ let emittedNamespaces:Map<string,Set<string>>|undefined;
  return {name:'mw-catalog-assets',apply:'build',enforce:'pre',
   resolveId(source,importer){
    if(enabled()&&source==='./catalogSources.ts'&&importer&&normalizePath(importer)===catalog)return assets;
   },
   load(id){
    if(normalizePath(id)!==normalizePath(assets))return;
-   const sources=readLocaleSources(locales);
+   const sources=emittedNamespaces??readLocaleNamespaces(locales);
    const manifest:CatalogManifest={lists:[],locales:[]};
    const indices=new Map<string,number>();
    for(const locale of sources.keys()){
@@ -60,14 +60,17 @@ export function catalogAssets(root=fileURLToPath(new URL('../',import.meta.url))
    return source.replace(marker,JSON.stringify(manifest));
   },
   buildStart(){
+   emittedNamespaces=undefined;
    if(!emit||!enabled())return;
-   const packs=buildPacks(readLocaleSources(locales));
-   localeNames=[...new Set(packs.map(pack=>pack.locale))];
+   const sources=readLocaleSources(locales);
+   // Keep the manifest in sync with this build's packs without retaining the FTL text.
+   emittedNamespaces=new Map([...sources].map(([locale,files])=>[locale,new Set(files.keys())]));
+   const packs=buildPacks(sources);
    for(const pack of packs)this.emitFile({type:'asset',name:packAssetName(pack.locale,pack.kind),source:serializePack(pack)});
   },
   transformIndexHtml:{order:'post',handler(html,context){
    if(!emit||!enabled()||!context.bundle)return;
-   const table=JSON.stringify(packTable(context.bundle as never,localeNames));
+   const table=JSON.stringify(packTable(context.bundle as never,Array.from(emittedNamespaces?.keys()??[])));
    if(!html.includes('</head>'))throw new Error('index.html has no </head> for the translation pack table');
    return html.replace('</head>',()=>`    <script type="application/json" id="${PACK_TABLE_ID}">${table}</script>\n  </head>`);
   }},

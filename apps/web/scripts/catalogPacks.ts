@@ -100,14 +100,24 @@ export function splitEntries(source: string): Map<string, string> {
 
 export type LocaleSources = Map<string, Map<string, string>>;
 
+/** Worker manifests need namespace names only, never the translation bodies. */
+export function readLocaleNamespaces(localesDir: string): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const locales = readdirSync(localesDir, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  for (const locale of locales) {
+    const files = readdirSync(join(localesDir, locale)).filter((file) => file.endsWith('.ftl')).sort();
+    out.set(locale, new Set(files.map((file) => file.slice(0, -'.ftl'.length))));
+  }
+  return out;
+}
+
 /** locale -> namespace -> ftl text, for every locale directory under `localesDir`. */
 export function readLocaleSources(localesDir: string): LocaleSources {
   const out: LocaleSources = new Map();
-  const locales = readdirSync(localesDir, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  for (const locale of locales) {
+  for (const [locale, namespaces] of readLocaleNamespaces(localesDir)) {
     const files = new Map<string, string>();
-    for (const name of readdirSync(join(localesDir, locale)).filter((file) => file.endsWith('.ftl')).sort()) {
-      files.set(name.slice(0, -'.ftl'.length), readFileSync(join(localesDir, locale, name), 'utf8'));
+    for (const name of namespaces) {
+      files.set(name, readFileSync(join(localesDir, locale, `${name}.ftl`), 'utf8'));
     }
     out.set(locale, files);
   }
@@ -115,7 +125,7 @@ export function readLocaleSources(localesDir: string): LocaleSources {
 }
 
 /** Every namespace of a locale after the English merge: its own files plus English-only files. */
-export function packNamespaces(sources: LocaleSources, locale: string): string[] {
+export function packNamespaces(sources: LocaleSources | Map<string, Set<string>>, locale: string): string[] {
   const names = new Set<string>([...(sources.get(locale)?.keys() ?? []), ...(sources.get(SOURCE_LOCALE)?.keys() ?? [])]);
   return [...names].sort();
 }

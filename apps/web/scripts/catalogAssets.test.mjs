@@ -34,6 +34,20 @@ test('manifest lists every namespace of every locale in its pack and shares equa
  assert.ok(!/\.json|assets\//.test(JSON.stringify(manifest)),'no hashed file name in the manifest');
  assert.ok(!code.includes('catalogAssetUrls'));
 });
+test('main manifest follows emitted packs across rebuilds and matches the worker scan',()=>{
+ const root=fixture(),id=join(root,'src/i18n/catalogAssetSources.ts');
+ const main=catalogAssets(root),worker=catalogAssets(root,{emit:false});
+ const build=()=>main.buildStart.call({emitFile:()=>{}});
+ build();
+ const initial=main.load(id);
+ assert.equal(initial,worker.load(id));
+ writeFileSync(join(root,'locales/zz/new.ftl'),'new = New');
+ assert.equal(main.load(id),initial,'do not advertise a namespace missing from the emitted packs');
+ const updated=worker.load(id);
+ assert.notEqual(updated,initial);
+ build();
+ assert.equal(main.load(id),updated);
+});
 test('buildStart emits one asset per locale and kind with the English fallback merged',()=>{
  const {plugin}=load(fixture());const emitted=[];
  plugin.buildStart.call({emitFile:file=>emitted.push(file)});
