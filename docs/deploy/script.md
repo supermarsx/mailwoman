@@ -119,6 +119,7 @@ The failed release's data volume, including any database migrations it ran, is k
 - An update whose app is healthy but whose public URL does not answer (DNS, firewall or proxy not ready) is rolled back too. With a proxy network, an unanswered public URL only prints a note.
 - `--no-auto-rollback` leaves a failed update in place for diagnosis; `bash deploy.sh rollback` then restores the same snapshot.
 - `--skip-backup` skips the snapshot and therefore turns automatic rollback off.
+- To persist this choice for routine deploys on one installation, run `printf 'skip\n' > .deploy.local/deploy-backup` in the checkout (use your state directory if different). Remove that file to restore the default. This also applies to unattended deploys. Explicit backups and offline maintenance remain independent. Remove the file before a SQLite-to-PostgreSQL migration, which requires a snapshot.
 - A first installation has nothing to roll back to. On failure it keeps its volume and containers; after fixing DNS, firewall or proxy, run `bash deploy.sh start` to check it again.
 
 After an interrupted SQLite write or maintenance operation, startup can take longer than the default timeout; see [SQLite startup and recovery](../admin/database-startup.md).

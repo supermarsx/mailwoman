@@ -4,6 +4,13 @@ set -Eeuo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
+plan() { bash "$ROOT/deploy.sh" deploy --no-pull --dry-run --state-dir "$fixture" 2>&1; }
+[[ $(plan) == *"snapshot existing data"* ]]
+printf 'skip\n' > "$fixture/deploy-backup"
+[[ $(plan) == *"skip backup copy"* ]]
+printf 'invalid\n' > "$fixture/deploy-backup"
+if plan >/dev/null; then exit 1; fi
+rm "$fixture/deploy-backup"
 trap 'printf "FAIL: case=%s line=%s\n" "${name:-setup}" "$LINENO" >&2; if [[ -f ${trace:-/nonexistent} ]];then cat "$trace" >&2;fi' ERR
 cat > "$fixture/case.sh" <<'CASE'
 set -Eeuo pipefail

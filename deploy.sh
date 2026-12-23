@@ -185,6 +185,7 @@ Options:
   --purge-search-index  Remove the default index; rebuild from Maintenance afterwards
   --logs-older-than-days N  Purge operational diagnostics older than N days (0 = all)
   --skip-backup       Skip the deploy/maintenance copy; disables automatic rollback
+                      For deploy only, persist by writing skip to STATE/deploy-backup
   --no-auto-rollback
                     Leave a failed update in place instead of restoring the
                     previous release and its data automatically
@@ -366,6 +367,12 @@ if $MAINTENANCE_ONLINE; then
     ! $MAINTENANCE_APPLY || die "--online is a live action; omit --apply"
     ((${#MAINTENANCE_OPTIONS[@]} == 0)) || die "Online conversion cannot be combined with offline cleanup options"
     ! $SKIP_BACKUP || die "--skip-backup does not apply to online conversion; its previous generation is retained"
+fi
+if [[ $ACTION == deploy && ( -e $STATE/deploy-backup || -L $STATE/deploy-backup ) ]]; then
+    [[ -f $STATE/deploy-backup && ! -L $STATE/deploy-backup && -r $STATE/deploy-backup ]] ||
+        die "deploy-backup must be a readable regular file"
+    [[ $(<"$STATE/deploy-backup") == skip ]] || die "Expected skip in deploy-backup"
+    SKIP_BACKUP=true
 fi
 if $SKIP_BACKUP; then
     [[ $ACTION == deploy || $ACTION == maintenance && $MAINTENANCE_APPLY == true ]] || die "--skip-backup applies only to deploy or maintenance --apply"
