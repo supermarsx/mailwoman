@@ -157,7 +157,8 @@ COPY --from=web-image /web/dist /usr/lib/mailwoman/web
 # the binary — shipped as external, read-only data files and digest-pinned by the
 # server (`v7_mount::FIRST_PARTY_DIGESTS`), which loads them from MW_PLUGIN_DIR and
 # fails closed on a missing/tampered component. Canonical shipped layout: plugins/dist.
-COPY --from=build /src/plugins/dist /usr/lib/mailwoman/plugins
+# A restrictive checkout umask can leave these root-owned files at 0600.
+COPY --from=build --chmod=0444 /src/plugins/dist/*.wasm /usr/lib/mailwoman/plugins/
 # Writable data dir owned by the distroless `nonroot` user (uid 65532). The dir
 # is created empty in the build stage; --chown sets ownership on copy. A named
 # volume mounted here inherits this ownership, so the server can create the DB.
@@ -297,7 +298,7 @@ COPY --from=build-musl /out-musl/mw-render /usr/local/bin/mw-render
 COPY --from=web-image /web/dist /usr/lib/mailwoman/web
 # Plugins are committed, read-only data files — take them from the musl build
 # context so the scratch image never depends on the glibc `build` stage.
-COPY --from=build-musl /src/plugins/dist /usr/lib/mailwoman/plugins
+COPY --from=build-musl --chmod=0444 /src/plugins/dist/*.wasm /usr/lib/mailwoman/plugins/
 # Writable data dir + /tmp, owned by the nonroot uid. A named volume mounted at
 # /data inherits this ownership so the server can create its DB.
 COPY --from=build-musl --chown=65532:65532 /data-empty /data
