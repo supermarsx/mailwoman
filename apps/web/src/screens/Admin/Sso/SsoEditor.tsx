@@ -37,7 +37,7 @@ const ID_PATTERN = '[a-z0-9][a-z0-9-]{0,62}';
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 /** This server's address for a backend path (`/api/sso/<id>/<leaf>`). */
-export function ownAddress(id: string, leaf: 'callback' | 'acs' | 'metadata', origin: string = location.origin, base: string = basePath()): string {
+export function ownAddress(id: string, leaf: 'callback' | 'acs' | 'metadata' | 'begin', origin: string = location.origin, base: string = basePath()): string {
   return `${origin}${base}/api/sso/${encodeURIComponent(id)}/${leaf}`;
 }
 
@@ -52,6 +52,8 @@ const PROBLEM_FIELD: Record<string, string> = {
   'config.clientId': 'clientId',
   'config.redirectUrl': 'redirectUrl',
   'config.scopes': 'oidcScopes',
+  'claimMap.mailboxAnyGroups': 'mailboxAnyGroups',
+  'claimMap.mailboxAllGroups': 'mailboxAllGroups',
   'config.requireVerifiedEmail': 'requireVerifiedEmail',
   'config.idpSsoUrl': 'idpSsoUrl',
   'config.idpSloUrl': 'idpSloUrl',
@@ -175,6 +177,9 @@ export function ssoValues(row: SsoBackendRow | null): Record<string, unknown> {
     claimUsername: claims.username ?? 'preferred_username',
     claimDisplay: claims.display ?? 'name',
     claimGroups: row === null ? 'groups' : (claims.groups ?? ''),
+    requireMailboxEmail: claims.requireMailboxEmail ?? false,
+    mailboxAnyGroups: claims.mailboxAnyGroups ?? [],
+    mailboxAllGroups: claims.mailboxAllGroups ?? [],
   };
 }
 
@@ -192,18 +197,49 @@ export function authentikEndpoint(address: string, slug: string, saml: boolean):
   } catch { return; }
 }
 
-function AuthentikSetup(ctx: FieldRenderContext): JSX.Element {
+/** Parse only known application URL forms. Nothing is fetched or saved on paste. */
+export function parseAuthentikUrl(raw: string, saml: boolean) {
+  const pattern = saml
+    ? /^(https:\/\/.+?)\/application\/saml\/([a-zA-Z0-9_-]+)\/metadata\/?$/
+    : /^(https:\/\/.+?)\/application\/o\/([a-zA-Z0-9_-]+)(?:\/\.well-known\/openid-configuration)?\/?$/;
+  const match = pattern.exec(raw.trim());
+  if (!match || !authentikEndpoint(match[1]!, match[2]!, saml)) return;
+  return {address:match[1]!, slug:match[2]!};
+}
+
+function ConnectionValue(props: {label:string; value:string}): JSX.Element {
+  const [copied, setCopied] = createSignal('');
+  const [failed, setFailed] = createSignal(false);
+  async function copy() {
+    const value = props.value;
+    setFailed(false);
+    try { await navigator.clipboard.writeText(value); setCopied(value); }
+    catch { setFailed(true); }
+  }
+  return <div class={ux.fieldBlock}>
+    <div class={ux.stateRow}><strong>{props.label}</strong>
+      <button type="button" class="btn btn--ghost" aria-label={t('admin-sso-authentik-copy',{field:props.label})}
+        onClick={() => void copy()}>{copied() === props.value ? t('ce-copied') : t('common-copy')}</button>
+    </div>
+    <code dir="ltr" class={ux.fieldsetHelp}>{props.value}</code>
+    <Show when={failed()}><span role="alert">{t('admin-sso-authentik-copy-error')}</span></Show>
+  </div>;
+}
+
+function AuthentikSetup(ctx: FieldRenderContext, existing: boolean): JSX.Element {
   const [address, setAddress] = createSignal('');
   const [slug, setSlug] = createSignal('mailwoman');
   const saml = () => ctx.values.kind === 'saml';
-  const endpoint = () => authentikEndpoint(address(), slug().trim(), saml());
+  const stored = () => str(saml() ? ctx.values.idpMetadataUrl : ctx.values.issuerUrl);
+  const endpoint = () => existing ? (parseAuthentikUrl(stored(), saml()) ? stored() : undefined)
+    : authentikEndpoint(address(), slug().trim(), saml());
   const id = () => str(ctx.values.id) || 'authentik';
   const callback = () => str(ctx.values.redirectUrl) || ownAddress(id(), 'callback');
   const apply = () => {
     const url = endpoint();
     if (!url || ctx.disabled || (!saml() && ctx.values.oidcSecret)) return;
     ctx.setValues({
-      id: id(), displayName: str(ctx.values.displayName) || 'Authentik',
+      id: id(), displayName: str(ctx.values.displayName) || 'Authentik', requireMailboxEmail: true,
       ...(saml()
         ? { idpMetadataUrl: url, wantAssertionsSigned: true }
         : { issuerUrl: url, oidcScopes: ['openid', 'email', 'profile'], requireVerifiedEmail: true }),
@@ -212,27 +248,44 @@ function AuthentikSetup(ctx: FieldRenderContext): JSX.Element {
   return <details>
     <summary id={ctx.id} aria-describedby={ctx.describedBy}>Authentik</summary>
     <div class={ux.fieldBlock}>
-      <Show when={saml()} fallback={<><p>{t('admin-sso-authentik-help')}</p><p>{t('admin-sso-authentik-guide')}</p></>}>
+      <Show when={saml()} fallback={<><Show when={!existing}><p>{t('admin-sso-authentik-help')}</p></Show><p>{t('admin-sso-authentik-guide')}</p></>}>
         <p>{t('admin-sso-authentik-saml')}</p>
-        <div>{t('admin-sso-acs-url')} <code dir="ltr">{str(ctx.values.acsUrl) || ownAddress(id(), 'acs')}</code></div>
-        <div>{t('admin-sso-sp-entity-id')} <code dir="ltr">{str(ctx.values.spEntityId) || ownAddress(id(), 'metadata')}</code></div>
+        <ConnectionValue label={t('admin-sso-acs-url')} value={str(ctx.values.acsUrl) || ownAddress(id(), 'acs')}/>
+        <ConnectionValue label={t('admin-sso-sp-entity-id')} value={str(ctx.values.spEntityId) || ownAddress(id(), 'metadata')}/>
       </Show>
+      <Show when={!existing}>
+      <p class={ux.fieldsetHelp}>{t('admin-sso-authentik-paste')}</p>
       <label>{t('admin-sso-authentik-address')}
         <input type="text" inputmode="url" class={ux.control} dir="ltr" disabled={ctx.disabled}
-          placeholder="https://auth.example.org" value={address()} onInput={e=>setAddress(e.currentTarget.value)}/>
+          placeholder="https://auth.example.org" value={address()} onInput={e=>{
+            const raw = e.currentTarget.value;
+            const parsed = parseAuthentikUrl(raw, saml());
+            setAddress(parsed?.address ?? raw);
+            if (parsed) setSlug(parsed.slug);
+          }}/>
       </label>
       <label>{t('admin-sso-authentik-slug')}
         <input class={ux.control} dir="ltr" disabled={ctx.disabled} value={slug()} onInput={e=>setSlug(e.currentTarget.value)}/>
       </label>
       <Show when={address() && !endpoint()}><p role="alert">{t('admin-sso-authentik-invalid')}</p></Show>
-      <Show when={endpoint()}>{value=><div>{saml() ? t('admin-sso-idp-metadata-url') : t('admin-sso-issuer')} <code dir="ltr">{value()}</code></div>}</Show>
+      </Show>
+      <Show when={endpoint()}>{value=><>
+        <ConnectionValue label={saml() ? t('admin-sso-idp-metadata-url') : t('admin-sso-issuer')} value={value()}/>
+        <Show when={!saml()}>
+          <ConnectionValue label={t('admin-sso-authentik-discovery')} value={value().replace(/\/+$/, '')+'/.well-known/openid-configuration'}/>
+        </Show>
+      </>}</Show>
       <Show when={!saml()}>
-        <div>{t('admin-sso-redirect')} <code dir="ltr">{callback()}</code></div>
+        <ConnectionValue label={t('admin-sso-redirect')} value={callback()}/>
         <p>{t('admin-sso-authentik-email')}</p>
       </Show>
+      <ConnectionValue label={t('admin-sso-authentik-launch')} value={ownAddress(id(),'begin')}/>
+      <ConnectionValue label={t('admin-sso-authentik-scim')} value={location.origin+basePath()+'/scim/v2'}/>
+      <Show when={!existing}>
       <button type="button" class="btn" disabled={ctx.disabled || !endpoint() || (!saml() && !!ctx.values.oidcSecret)} onClick={apply}>
         {t('admin-sso-authentik-apply')}
       </button>
+      </Show>
     </div>
   </details>;
 }
@@ -282,6 +335,9 @@ export function ssoInput(v: Readonly<Record<string, unknown>>, origin?: string, 
       username: str(v.claimUsername),
       display: str(v.claimDisplay),
       groups: orNull(v.claimGroups),
+      ...(v.requireMailboxEmail === true ? {requireMailboxEmail:true} : {}),
+      ...(Array.isArray(v.mailboxAnyGroups) && v.mailboxAnyGroups.length ? {mailboxAnyGroups:[...v.mailboxAnyGroups]} : {}),
+      ...(Array.isArray(v.mailboxAllGroups) && v.mailboxAllGroups.length ? {mailboxAllGroups:[...v.mailboxAllGroups]} : {}),
     },
   };
   const secret = kind === 'oidc' ? v.oidcSecret : v.samlKey;
@@ -366,8 +422,8 @@ export function SsoEditor(props: SsoEditorProps): JSX.Element {
           label: 'OIDC / SAML 2.0',
           help: t('admin-sso-authentik-apply'),
           kind: 'text',
-          when: () => isNew(),
-          render: ctx => AuthentikSetup(ctx),
+          when: v => isNew() || !!parseAuthentikUrl(str(saml(v) ? v.idpMetadataUrl : v.issuerUrl), saml(v)),
+          render: ctx => AuthentikSetup(ctx, !isNew()),
         },
         {
           id: 'scopeKind',
@@ -598,6 +654,24 @@ export function SsoEditor(props: SsoEditorProps): JSX.Element {
         { id: 'claimUsername', label: t('admin-sso-claim-username'), help: t('admin-sso-claim-username-help'), docsHref: docs('claims'), kind: 'text', required: true },
         { id: 'claimDisplay', label: t('admin-sso-claim-display'), help: t('admin-sso-claim-display-help'), docsHref: docs('claims'), kind: 'text' },
         { id: 'claimGroups', label: t('admin-sso-claim-groups'), help: t('admin-sso-claim-groups-help'), docsHref: docs('claims'), kind: 'text' },
+      ],
+    },
+    {
+      id: 'mailboxAccess',
+      heading: t('admin-sso-mailbox-access'),
+      help: t('admin-sso-mailbox-access-help'),
+      fields: [
+        { id:'requireMailboxEmail', label:t('admin-sso-mailbox-email'), help:t('admin-sso-mailbox-email-help'), kind:'boolean' },
+        ...(['mailboxAnyGroups','mailboxAllGroups'] as const).map((id): SettingField => {
+          const label = id === 'mailboxAnyGroups' ? t('admin-sso-mailbox-any') : t('admin-sso-mailbox-all');
+          return {
+            id, label, kind:'text', help:t('admin-sso-mailbox-groups-help'),
+            validate: value => Array.isArray(value) && value.length > 64 ? t('admin-sso-mailbox-groups-invalid') : null,
+            render: ctx => <ListEditor id={ctx.id} label={label} split="none" items={(ctx.value as string[] | undefined) ?? []}
+              onChange={items=>ctx.setValue(items)} disabled={ctx.disabled} describedBy={ctx.describedBy} invalid={ctx.invalid}
+              validate={value=>Array.from(value).length > 256 || /\p{Cc}/u.test(value) ? t('admin-sso-mailbox-groups-invalid') : null}/>,
+          };
+        }),
       ],
     },
   ]);

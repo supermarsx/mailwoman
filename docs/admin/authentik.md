@@ -18,7 +18,27 @@ These examples use Authentik at `https://auth.example.org` and Mailwoman at `htt
 1. In Authentik, restrict the application's access to the intended users or groups. If you deploy both protocols, use separate applications with distinct slugs.
 2. Require MFA in the Authentik authentication flow. Configure the [Authenticator validation stage](https://docs.goauthentik.io/add-secure-apps/flows-stages/stages/authenticator_validate/) to require enrollment or deny users without a device. Mailwoman does not run its local second-factor challenge after SSO.
 3. In Mailwoman, open **Single sign-on → Add a login backend**. Keep **Allowlist** for the first test, provision a test mailbox and select **One domain** if this provider serves only that domain. **Whole deployment** can match accounts across domains.
-4. Map an administrator-controlled, unique mailbox address. Mailwoman matches usernames without regard to case. If the email is missing, a mapped username or the subject can become the login identifier. Require the address at the provider and ensure users cannot choose another person's identifier. Mailbox access and administrator access are separate. Group claims select roles only for explicitly linked administrators.
+4. Map an administrator-controlled, unique mailbox address. Mailwoman matches usernames without regard to case. New Authentik presets require an explicit email claim. For an existing backend, enable **Require a mapped mailbox email** to prevent fallback to a username, subject or NameID. Ensure users cannot choose another person's identifier.
+
+## Copy connection details
+
+Choose the protocol first. For a new provider, paste the base address and enter the slug, or paste a full application URL into **Authentik base URL**. The editor recognizes these forms locally, including an installation prefix before `/application/`.
+
+| Protocol | Example |
+|---|---|
+| OIDC issuer | `https://auth.example.org/application/o/mailwoman/` |
+| OIDC discovery | `https://auth.example.org/application/o/mailwoman/.well-known/openid-configuration` |
+| SAML metadata | `https://auth.example.org/application/saml/mailwoman/metadata/` |
+
+Choose **Use Authentik** to apply the preset. The Authentik section also appears when editing a saved provider with one of these application addresses. Copy **Application launch URL** into the Authentik application to start a Mailwoman login from the dashboard. This starts a new request even for SAML. Use the separate callback or ACS value for the provider's return address. Copy **SCIM base URL** to a [SCIM provider](./scim.md) if you use provisioning. These addresses contain no client secret or bearer token.
+
+## Restrict mailbox access by group
+
+In **Claim mapping**, set **Groups claim** to the name used by your provider, such as `groups`. In **Mailbox sign-in requirements**, add each group as one entry. For example, to admit employees from two teams, put `Employees` under **Member of every group** and put `Support` and `Mail users` under **Member of at least one group**. A member of Support who lacks Employees will be refused.
+
+Both lists apply together. An empty list adds no restriction. Each accepts up to 64 names of up to 256 characters. Matching is exact and case-sensitive. Use an OIDC array of strings or repeated SAML attribute values. A single string such as `Mail users` represents one name. When group rules are enabled, a missing mapped claim fails the check even if another attribute lists groups.
+
+Mailwoman evaluates these rules at mailbox sign-in before allowlist lookup, SCIM admission or account creation. They do not revoke existing sessions. Use SCIM deactivation to block a user and revoke access immediately. Administrator access uses separate role mappings. Test a permitted and a denied identity before general rollout. The audit reasons `error:mailbox_email` and `error:mailbox_groups` distinguish a missing or incomplete mapped address from an unmet membership rule.
 
 ## OpenID Connect
 

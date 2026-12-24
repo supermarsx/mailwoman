@@ -19,6 +19,9 @@ export interface ClaimMap {
   display: string;
   /** Optional groups claim/attribute name. */
   groups?: string | null;
+  requireMailboxEmail?: boolean;
+  mailboxAnyGroups?: string[];
+  mailboxAllGroups?: string[];
 }
 
 /** OIDC backend config (e0 `OidcConfig`). The `clientSecret` is WRITE-ONLY —

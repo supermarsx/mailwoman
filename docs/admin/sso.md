@@ -199,7 +199,7 @@ Which claim (OIDC) or attribute (SAML) of the provider's answer fills each part 
 | **Email claim** | The address the person signs in as. Default: `email`. |
 | **Username claim** | Used as the address only when the answer has no email. |
 | **Display-name claim** | Read, but not used by the server. |
-| **Groups claim** | Selects assigned roles for [explicitly linked OIDC administrators](./authentik.md#administrator-sign-in-and-group-mappings). Mailbox sign-in does not grant administrator access. |
+| **Groups claim** | Supplies [mailbox group requirements](./authentik.md#restrict-mailbox-access-by-group) and selects assigned roles for [explicitly linked OIDC administrators](./authentik.md#administrator-sign-in-and-group-mappings). Mailbox sign-in does not grant administrator access. |
 
 ## How a sign-in through a provider works
 

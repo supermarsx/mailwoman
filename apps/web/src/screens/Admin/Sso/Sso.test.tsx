@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { AdminSso, worstCert } from './index.tsx';
-import { authentikEndpoint, ssoInput, ssoValues, ownAddress } from './SsoEditor.tsx';
+import { authentikEndpoint, parseAuthentikUrl, ssoInput, ssoValues, ownAddress } from './SsoEditor.tsx';
 import { certInfo, certState, parseIdpMetadata, splitPem } from './saml.ts';
 import { SsoAdminError, createHttpSsoAdminApi, type SsoAdminApi, type SsoBackendInput, type SsoBackendRow } from '../../../modules/sso';
 import { sectionPath, type AdminRoute } from '../shell/router.ts';
@@ -258,19 +258,45 @@ describe('Admin › SSO detail', () => {
     for (const slug of ['', '..', 'a/b', 'test?foo', 'foo%2Fbar']) expect(authentikEndpoint('https://id.test', slug, false)).toBeUndefined();
   });
 
+  it('accepts prefixed Authentik application URLs for the selected protocol only', () => {
+    const root = 'https://auth.test:9443/prefix';
+    const expected = {address:root,slug:'staff-mail'};
+    expect(parseAuthentikUrl(root+'/application/o/staff-mail/', false)).toEqual(expected);
+    expect(parseAuthentikUrl(root+'/application/o/staff-mail/.well-known/openid-configuration', false)).toEqual(expected);
+    expect(parseAuthentikUrl(root+'/application/saml/staff-mail/metadata/', true)).toEqual(expected);
+    for (const bad of ['http://auth.test/application/o/mail/', 'https://user:pw@auth.test/application/o/mail/',
+      root+'/application/o/mail/?secret=x', root+'/application/saml/mail/metadata/']) {
+      expect(parseAuthentikUrl(bad,false)).toBeUndefined();
+    }
+  });
+
+  it('preserves mailbox requirements across edits for either protocol', () => {
+    for (const row of [OIDC_ROW,SAML_ROW]) {
+      const claimMap = {...row.claimMap, requireMailboxEmail:true, mailboxAnyGroups:['Staff','Mail users'], mailboxAllGroups:['Employees']};
+      const values = ssoValues({...row,claimMap});
+      expect(ssoInput(values).claimMap).toEqual(claimMap);
+      expect(ssoInput({...values, mailboxAnyGroups:[],mailboxAllGroups:[],requireMailboxEmail:false}).claimMap).toEqual(row.claimMap);
+    }
+  });
+
   it('configures Authentik as OIDC with a live callback and no preset fields on the wire', async () => {
     const {api} = setup([], {rest:['new']});
     const form = within(await screen.findByTestId('sso-editor-page'));
     fireEvent.click(await form.findByText('Authentik', {selector:'summary'}));
     const apply = form.getByRole('button',{name:'Use Authentik'});
     expect(apply).toBeDisabled();
-    fireEvent.input(form.getByPlaceholderText('https://auth.example.org'),{target:{value:'https://auth.test/'}});
+    fireEvent.input(form.getByPlaceholderText('https://auth.example.org'),{target:{value:'https://auth.test/application/o/imported/.well-known/openid-configuration'}});
+    expect(form.getByLabelText('Application slug')).toHaveValue('imported');
     fireEvent.input(form.getByLabelText('Application slug'),{target:{value:'my-mail'}});
     fireEvent.click(apply);
     expect(form.getByRole('textbox',{name:'Backend ID'})).toHaveValue('authentik');
     expect(form.getByRole('textbox',{name:'Display name'})).toHaveValue('Authentik');
     fireEvent.input(form.getByRole('textbox',{name:'Backend ID'}),{target:{value:'staff'}});
     expect(form.getByText(ownAddress('staff','callback'))).toBeInTheDocument();
+    expect(form.getByText(ownAddress('staff','begin'))).toBeInTheDocument();
+    const group = form.getByRole('textbox',{name:'Member of at least one group'});
+    fireEvent.input(group,{target:{value:'Mail users'}});
+    fireEvent.keyDown(group,{key:'Enter'});
     fireEvent.input(form.getByRole('textbox',{name:'Client ID'}),{target:{value:'my-client'}});
     fireEvent.input(form.getByLabelText('Client secret',{selector:'input'}),{target:{value:'example'}});
     expect(apply).toBeDisabled();
@@ -278,8 +304,29 @@ describe('Admin › SSO detail', () => {
     await waitFor(()=>expect(api.save).toHaveBeenCalledTimes(1));
     const body = (api.save as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(body).not.toHaveProperty('authentikPreset');
+    expect(body.claimMap).toMatchObject({requireMailboxEmail:true,mailboxAnyGroups:['Mail users']});
     expect(body.config).toEqual({kind:'oidc',issuerUrl:'https://auth.test/application/o/my-mail/',clientId:'my-client',
       redirectUrl:ownAddress('staff','callback'),scopes:['openid','email','profile'],firstLoginPolicy:'allowlist',requireVerifiedEmail:true,federatedLogout:false});
+  });
+
+  it('shows copyable Authentik addresses on a saved provider without reapplying defaults', async () => {
+    if (OIDC_ROW.config?.kind !== 'oidc') throw new Error('OIDC fixture required');
+    const issuerUrl = 'https://auth.test/application/o/staff/';
+    const {api} = setup([{...OIDC_ROW, config:{...OIDC_ROW.config,issuerUrl}}], {rest:[OIDC_ROW.id]});
+    const form = within(await screen.findByTestId('sso-editor-page'));
+    fireEvent.click(await form.findByText('Authentik',{selector:'summary'}));
+    expect(form.queryByRole('button',{name:'Use Authentik'})).toBeNull();
+    const writeText = vi.fn(async (_text:string) => {});
+    const original = Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    Object.defineProperty(navigator,'clipboard',{value:{writeText},configurable:true});
+    try {
+      fireEvent.click(form.getByRole('button',{name:'Copy OpenID configuration URL'}));
+      expect(writeText).toHaveBeenCalledWith(issuerUrl+'.well-known/openid-configuration');
+      expect(api.save).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator,'clipboard',original);
+      else Reflect.deleteProperty(navigator,'clipboard');
+    }
   });
 
   it('sets up Authentik SAML with signed assertions and imports metadata explicitly', async () => {
