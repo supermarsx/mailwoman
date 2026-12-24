@@ -26,7 +26,11 @@ async fn authentik_browser_login() {
             federated_logout: true,
             ..Default::default()
         }),
-        claim_map: ClaimMap::default(),
+        claim_map: ClaimMap {
+            require_mailbox_email: true,
+            mailbox_all_groups: std::env::var("MW_AUTHENTIK_TEST_GROUP").into_iter().collect(),
+            ..Default::default()
+        },
         secret: Some(
             std::env::var("MW_AUTHENTIK_TEST_SECRET")
                 .unwrap()
@@ -63,6 +67,7 @@ async fn authentik_browser_login() {
     assert!(callback.params.get("state") == Some(&begin.state_token));
     let identity = provider.complete(callback).await.unwrap();
     assert_eq!(identity.email.as_deref(), Some("ada@example.test"));
+    assert_eq!(provider.backend().claim_map.mailbox_denial(&identity), None);
     if let Ok(group) = std::env::var("MW_AUTHENTIK_TEST_GROUP") {
         assert!(identity.groups.contains(&group), "expected group missing");
     }

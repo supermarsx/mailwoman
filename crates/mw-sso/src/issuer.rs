@@ -15,6 +15,10 @@ use serde_json::Value;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct ExtraClaims {
     sid: String,
+    // The Authentik fixture signs group claims without changing the production issuer.
+    #[cfg(test)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mailwoman_groups: Vec<String>,
 }
 impl AdditionalClaims for ExtraClaims {}
 type Token = IdToken<

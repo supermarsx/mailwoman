@@ -17,6 +17,28 @@ fn value(s: &str) -> Value {
     serde_json::from_str(s).unwrap()
 }
 
+#[test]
+fn mailbox_requirements_survive_admin_round_trip() {
+    for fixture in [CONSOLE_OIDC, CONSOLE_SAML] {
+        let mut body = value(fixture);
+        body["claimMap"]["requireMailboxEmail"] = json!(true);
+        body["claimMap"]["mailboxAnyGroups"] = json!(["Mail users", "Support"]);
+        body["claimMap"]["mailboxAllGroups"] = json!(["Employees"]);
+        let saved = parse_upsert(body.clone()).unwrap();
+        let (_, listed) = stored_then_listed(&saved, true);
+        assert_eq!(listed["claimMap"], body["claimMap"]);
+        for bad in [
+            json!([""]),
+            json!([" bad"]),
+            json!(["a\nb"]),
+            json!(vec!["group"; 65]),
+        ] {
+            body["claimMap"]["mailboxAnyGroups"] = bad;
+            assert!(parse_upsert(body.clone()).is_err());
+        }
+    }
+}
+
 /// What the server stores and then lists for a validated upsert (the
 /// `sso_config` columns), mirroring `mw-server` `admin_sso::upsert` + `list`.
 fn stored_then_listed(v: &ValidUpsert, has_secret: bool) -> (String, Value) {

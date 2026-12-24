@@ -151,6 +151,15 @@ pub struct WireClaimMap {
     pub username: Option<String>,
     pub display: Option<String>,
     pub groups: Option<String>,
+    #[serde(
+        rename = "requireMailboxEmail",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub require_mailbox_email: bool,
+    #[serde(rename = "mailboxAnyGroups", skip_serializing_if = "Vec::is_empty")]
+    pub mailbox_any_groups: Vec<String>,
+    #[serde(rename = "mailboxAllGroups", skip_serializing_if = "Vec::is_empty")]
+    pub mailbox_all_groups: Vec<String>,
 }
 
 /// The `POST /admin/sso` body.
@@ -351,6 +360,9 @@ impl From<WireClaimMap> for ClaimMap {
             username: opt(w.username),
             display: opt(w.display),
             groups: opt(w.groups),
+            require_mailbox_email: w.require_mailbox_email,
+            mailbox_any_groups: w.mailbox_any_groups,
+            mailbox_all_groups: w.mailbox_all_groups,
         }
     }
 }
@@ -362,6 +374,9 @@ impl From<&ClaimMap> for WireClaimMap {
             username: c.username.clone(),
             display: c.display.clone(),
             groups: c.groups.clone(),
+            require_mailbox_email: c.require_mailbox_email,
+            mailbox_any_groups: c.mailbox_any_groups.clone(),
+            mailbox_all_groups: c.mailbox_all_groups.clone(),
         }
     }
 }
@@ -504,6 +519,31 @@ pub fn parse_upsert(body: Value) -> Result<ValidUpsert, UpsertError> {
             "scope_invalid",
             "must be `deployment` or `domain:<lower-case domain>`",
         ));
+    }
+    for (field, groups) in [
+        (
+            "claimMap.mailboxAnyGroups",
+            &req.claim_map.mailbox_any_groups,
+        ),
+        (
+            "claimMap.mailboxAllGroups",
+            &req.claim_map.mailbox_all_groups,
+        ),
+    ] {
+        if groups.len() > 64
+            || groups.iter().any(|g| {
+                g.trim() != g
+                    || g.is_empty()
+                    || g.chars().count() > 256
+                    || g.chars().any(char::is_control)
+            })
+        {
+            errors.push(FieldError::new(
+                field,
+                "invalid_groups",
+                "use up to 64 exact group names of 1–256 characters",
+            ));
+        }
     }
     let config: SsoConfig = req.config.into();
     if let Some(kind) = req.kind

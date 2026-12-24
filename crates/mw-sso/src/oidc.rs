@@ -23,7 +23,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use openidconnect::core::{CoreAuthenticationFlow, CoreClient};
+use openidconnect::core::{self as oidc_core, CoreAuthenticationFlow};
 use openidconnect::http::{Request as HttpRequest, header};
 use openidconnect::{
     AccessToken, AsyncHttpClient, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
@@ -73,11 +73,36 @@ impl FederatedLogout {
     }
 }
 
-/// The `CoreClient` in the endpoint type-state produced by
-/// [`CoreClient::from_provider_metadata`] + `set_redirect_uri`: the authorization
+// CoreClient discards custom ID-token claims. Keep them inside the library's
+// signature-checked claims object for providers with no UserInfo mapping.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct ProviderClaims(serde_json::Map<String, Value>);
+impl openidconnect::AdditionalClaims for ProviderClaims {}
+
+type ProviderTokenFields = openidconnect::IdTokenFields<
+    ProviderClaims,
+    openidconnect::EmptyExtraTokenFields,
+    oidc_core::CoreGenderClaim,
+    oidc_core::CoreJweContentEncryptionAlgorithm,
+    oidc_core::CoreJwsSigningAlgorithm,
+>;
+
+/// The client in the endpoint type-state produced by
+/// discovery and `set_redirect_uri`: the authorization
 /// endpoint is set, the token + userinfo endpoints are "maybe set" (present iff the
 /// discovery doc advertised them).
-type ConfiguredClient = CoreClient<
+type ConfiguredClient = openidconnect::Client<
+    ProviderClaims,
+    oidc_core::CoreAuthDisplay,
+    oidc_core::CoreGenderClaim,
+    oidc_core::CoreJweContentEncryptionAlgorithm,
+    oidc_core::CoreJsonWebKey,
+    oidc_core::CoreAuthPrompt,
+    openidconnect::StandardErrorResponse<oidc_core::CoreErrorResponseType>,
+    openidconnect::StandardTokenResponse<ProviderTokenFields, oidc_core::CoreTokenType>,
+    oidc_core::CoreTokenIntrospectionResponse,
+    oidc_core::CoreRevocableToken,
+    oidc_core::CoreRevocationErrorResponse,
     EndpointSet,
     EndpointNotSet,
     EndpointNotSet,
@@ -187,7 +212,7 @@ impl OidcProvider {
         let cfg = self.cfg();
         let redirect = RedirectUrl::new(cfg.redirect_url.clone())
             .map_err(|e| SsoError::Config(format!("bad redirect_url: {e}")))?;
-        Ok(CoreClient::from_provider_metadata(
+        Ok(openidconnect::Client::from_provider_metadata(
             meta,
             ClientId::new(cfg.client_id.clone()),
             self.client_secret(),
@@ -340,6 +365,9 @@ impl OidcProvider {
             .body(Vec::new())
             .ok()?;
         let resp = http.call(req).await.ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
         match serde_json::from_slice::<Value>(resp.body()) {
             Ok(Value::Object(m)) => Some(m),
             _ => None,
@@ -384,8 +412,16 @@ fn trusted_claims(
     require_verified_email: bool,
 ) -> Result<serde_json::Map<String, Value>, SsoError> {
     let mut merged = id_claims;
-    if let Some(ui) = userinfo {
+    if let Some(mut ui) = userinfo {
         if ui.get("sub").and_then(Value::as_str) == Some(subject) {
+            // Verification belongs to the address attested by that source.
+            // A replacement address must bring its own verification claim.
+            let key = map.email.as_deref().unwrap_or("email");
+            if !ui.contains_key(key) {
+                ui.remove("email_verified");
+            } else if ui.get(key) != merged.get(key) {
+                merged.remove("email_verified");
+            }
             merged.extend(ui);
         } else {
             tracing::warn!("oidc userinfo sub does not match the id token; userinfo ignored");
@@ -417,7 +453,22 @@ fn map_identity(
 ) -> SsoIdentity {
     let email = pick(merged, map.email.as_deref().unwrap_or("email"));
     let display_name = pick(merged, map.display.as_deref().unwrap_or("name"));
-    let groups = pick_groups(merged, map.groups.as_deref().unwrap_or("groups"));
+    let group_key = map.groups.as_deref().unwrap_or("groups");
+    // Authentik group names can contain spaces. Never split one name into
+    // multiple grants or coerce boolean and numeric claims for gated access.
+    let groups = if map.requires_groups() {
+        match merged.get(group_key) {
+            Some(Value::String(name)) => vec![name.clone()],
+            Some(Value::Array(names)) => names
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            _ => Vec::new(),
+        }
+    } else {
+        pick_groups(merged, group_key)
+    };
 
     // The content-free scalar claim view for e3's advanced mapping + audit.
     let mut claims = std::collections::BTreeMap::new();
@@ -670,6 +721,7 @@ mod tests {
             display: Some("cn".into()),
             groups: Some("roles".into()),
             username: None,
+            ..Default::default()
         };
         let id = map_identity("sub-2".into(), &merged, &map);
         assert_eq!(id.email.as_deref(), Some("c@d.test"));
@@ -896,6 +948,34 @@ mod tests {
     }
 
     #[test]
+    fn userinfo_address_cannot_inherit_another_address_verification() {
+        let id = json!({"sub":"s","email":"a@example.test","email_verified":true});
+        let ui = json!({"sub":"s","email":"b@example.test"});
+        assert!(
+            trusted_claims(
+                "s",
+                id.as_object().unwrap().clone(),
+                ui.as_object().cloned(),
+                &ClaimMap::default(),
+                true
+            )
+            .is_err()
+        );
+        let id = json!({"sub":"s","email":"a@example.test","email_verified":false});
+        let ui = json!({"sub":"s","email_verified":true});
+        assert!(
+            trusted_claims(
+                "s",
+                id.as_object().unwrap().clone(),
+                ui.as_object().cloned(),
+                &ClaimMap::default(),
+                true
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn begin_builds_pkce_auth_url_and_pending() {
         let p = fixture_provider();
         let http = FixtureClient {
@@ -950,9 +1030,31 @@ mod tests {
     const TEST_PEM: &str = include_str!("../tests/fixtures/test_rsa_2048.pem");
 
     #[test]
+    fn authentik_mailbox_groups_require_exact_names() {
+        let map = ClaimMap {
+            groups: Some("roles".into()),
+            mailbox_any_groups: vec!["Mail users".into(), "true".into()],
+            ..Default::default()
+        };
+        for (roles, allowed) in [
+            (json!("Mail users"), true),
+            (json!(["Mail users", "Support"]), true),
+            (json!("Mail users,Support"), false),
+            (json!([true, 123]), false),
+            (Value::Null, false),
+        ] {
+            let data = json!({"roles":roles,"groups":["Mail users"]});
+            let identity = map_identity("s".into(), data.as_object().unwrap(), &map);
+            assert_eq!(map.mailbox_denial(&identity).is_none(), allowed);
+        }
+    }
+
+    #[test]
     fn authentik_per_application_issuer_round_trip() {
         let mut backend = oidc_backend(AUTHENTIK_ISSUER);
         backend.id = "authentik".into();
+        backend.claim_map.groups = Some("mailwoman_groups".into());
+        backend.claim_map.mailbox_any_groups = vec!["Mail users".into()];
         let SsoConfig::Oidc(config) = &mut backend.config else {
             unreachable!()
         };
@@ -981,6 +1083,7 @@ mod tests {
             json!({
                 "iss": AUTHENTIK_ISSUER, "sub": "user-abc-123", "aud": "mailwoman",
                 "iat": now, "exp": now + 300, "nonce": nonce, "sid": "fixture",
+                "mailwoman_groups": ["Mail users", "Support"],
             }),
             "the-access-token",
         )
@@ -1001,7 +1104,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(identity.email.as_deref(), Some("ada@corp.test"));
-        assert_eq!(identity.groups, ["admins", "staff"]);
+        assert_eq!(identity.groups, ["Mail users", "Support"]);
+        assert_eq!(provider.backend().claim_map.mailbox_denial(&identity), None);
         assert!(
             provider
                 .logout(&identity.subject)

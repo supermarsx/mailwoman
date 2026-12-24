@@ -211,6 +211,7 @@ fn map_identity(
     let groups_attr = claim_map.groups.as_deref().unwrap_or("groups");
     let mut groups = attrs.get(groups_attr).cloned().unwrap_or_default();
     if groups.is_empty()
+        && !claim_map.requires_groups()
         && let Some(g) = attrs.get("memberOf")
     {
         groups = g.clone();
@@ -244,4 +245,30 @@ fn parse_time(s: &str) -> Result<DateTime<Utc>, SsoError> {
     DateTime::parse_from_rfc3339(s.trim())
         .map(|dt| dt.with_timezone(&Utc))
         .map_err(|_| SsoError::TokenValidation("bad SAML timestamp".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authentik_requires_the_configured_saml_attributes() {
+        let map = ClaimMap {
+            email: Some("mail".into()),
+            groups: Some("teams".into()),
+            require_mailbox_email: true,
+            mailbox_all_groups: vec!["Mail users".into(), "Staff".into()],
+            ..Default::default()
+        };
+        let mut attrs = BTreeMap::from([
+            ("email".into(), vec!["user@example.org".into()]),
+            ("memberOf".into(), vec!["Mail users".into(), "Staff".into()]),
+        ]);
+        let denial = |attrs: &_| map.mailbox_denial(&map_identity("subject", "", attrs, &map));
+        assert_eq!(denial(&attrs), Some("mailbox_email"));
+        attrs.insert("mail".into(), vec!["user@example.org".into()]);
+        assert_eq!(denial(&attrs), Some("mailbox_groups"));
+        attrs.insert("teams".into(), vec!["Mail users".into(), "Staff".into()]);
+        assert_eq!(denial(&attrs), None);
+    }
 }

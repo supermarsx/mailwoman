@@ -172,7 +172,8 @@ pub(crate) fn build_entry_from_row(
 ) -> Result<SsoEntry, mw_sso::SsoError> {
     let config: SsoConfig = serde_json::from_str(&row.config_json)
         .map_err(|e| mw_sso::SsoError::Config(format!("bad config json: {e}")))?;
-    let claim_map: ClaimMap = serde_json::from_str(&row.claim_map_json).unwrap_or_default();
+    let claim_map: ClaimMap = serde_json::from_str(&row.claim_map_json)
+        .map_err(|_| mw_sso::SsoError::Config("invalid claim mapping".into()))?;
     let realm = match &config {
         SsoConfig::Oidc(config) => &config.issuer_url,
         SsoConfig::Saml(config) => &config.idp_sso_url,
@@ -679,6 +680,9 @@ async fn complete_flow(
             response.headers_mut().append(header::SET_COOKIE, clear);
         }
         return response;
+    }
+    if let Some(reason) = entry.meta.claim_map.mailbox_denial(&identity) {
+        return audit_and_401(state, id, entry.meta.kind, &subject_hash, reason).await;
     }
     // Resolve the identity to a Mailwoman account under the first-login policy.
     let accounts = state.store.list_accounts().await.unwrap_or_default();

@@ -129,6 +129,47 @@ pub struct ClaimMap {
     pub display: Option<String>,
     /// Claim/attribute carrying group memberships (multi-valued).
     pub groups: Option<String>,
+    /// Require a mapped mailbox address instead of falling back to username or subject.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub require_mailbox_email: bool,
+    /// Exact, case-sensitive provider group names required for webmail only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mailbox_any_groups: Vec<String>,
+    /// All of these groups are required in addition to the any-of requirement.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mailbox_all_groups: Vec<String>,
+}
+
+impl ClaimMap {
+    /// Whether a mailbox sign-in requires explicit group membership.
+    pub fn requires_groups(&self) -> bool {
+        !self.mailbox_any_groups.is_empty() || !self.mailbox_all_groups.is_empty()
+    }
+
+    /// Check the validated identity before allowlist lookup, SCIM or auto-creation.
+    pub fn mailbox_denial(&self, identity: &SsoIdentity) -> Option<&'static str> {
+        if self.require_mailbox_email {
+            let key = self.email.as_deref().unwrap_or("email");
+            let valid = identity.claims.get(key).is_some_and(|email| {
+                email.split_once('@').is_some_and(|(local, domain)| {
+                    !local.is_empty()
+                        && !domain.is_empty()
+                        && !domain.contains('@')
+                        && !email.chars().any(|c| c.is_whitespace() || c.is_control())
+                })
+            });
+            if !valid {
+                return Some("mailbox_email");
+            }
+        }
+        let member = |group: &String| !group.is_empty() && identity.groups.contains(group);
+        if !self.mailbox_all_groups.iter().all(member)
+            || (!self.mailbox_any_groups.is_empty() && !self.mailbox_any_groups.iter().any(member))
+        {
+            return Some("mailbox_groups");
+        }
+        None
+    }
 }
 
 /// OIDC-specific configuration (plan §3). The `client_secret` is **not** here — it

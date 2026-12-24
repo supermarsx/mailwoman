@@ -127,9 +127,9 @@ fn entry(
 
 // ── Harness ─────────────────────────────────────────────────────────────────
 
-mod common;
 #[path = "common/admin_oidc.rs"]
 mod admin_oidc;
+mod common;
 #[path = "common/scim.rs"]
 mod scim;
 use common::test_db;
@@ -437,6 +437,61 @@ async fn first_login_is_denied_by_default() {
         resp.headers().get_all("set-cookie").iter().next().is_none(),
         "no session cookie is minted on a denied first login"
     );
+}
+
+#[tokio::test]
+async fn authentik_mailbox_rules_run_before_autocreate() {
+    let mut providers = Vec::new();
+    for (name, email, groups) in [
+        ("missing", false, vec!["Employees", "Mail users"]),
+        ("partial", true, vec!["Employees"]),
+        ("wrong-case", true, vec!["employees", "Mail users"]),
+        ("permitted", true, vec!["Employees", "Mail users"]),
+    ] {
+        let mut user = identity("subject-new", "new@acme.test");
+        if email {
+            user.claims.insert("mail".into(), "new@acme.test".into());
+        }
+        user.groups = groups.into_iter().map(String::from).collect();
+        let mut provider = entry(
+            SsoKind::Oidc,
+            "Authentik",
+            SsoScope::Deployment,
+            FirstLoginPolicy::AutoCreate,
+            user,
+            None,
+            None,
+        );
+        provider.meta.claim_map = ClaimMap {
+            email: Some("mail".into()),
+            require_mailbox_email: true,
+            mailbox_any_groups: vec!["Mail users".into(), "Helpdesk".into()],
+            mailbox_all_groups: vec!["Employees".into()],
+            ..Default::default()
+        };
+        providers.push((name.to_owned(), provider));
+    }
+    let base = spawn(db_path(), providers).await;
+    for (name, expected) in [
+        ("missing", 401),
+        ("partial", 401),
+        ("wrong-case", 401),
+        ("permitted", 303),
+    ] {
+        client()
+            .get(format!("{base}/api/sso/{name}/begin"))
+            .send()
+            .await
+            .unwrap();
+        let response = client()
+            .get(format!(
+                "{base}/api/sso/{name}/callback?code=ok&state={STATE_TOKEN}"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{name}");
+    }
 }
 
 #[tokio::test]
