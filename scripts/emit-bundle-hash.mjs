@@ -4,7 +4,8 @@
 // shells embed (`frontendDist`), then computes a deterministic SHA-256 over that
 // staged copy and writes `bundle-hash.json` into each shell's src-tauri dir.
 //
-// The staged copy leaves out the `.gz` and `.br` sidecars and any `.map` file.
+// The staged copy leaves out server-only admin documentation, the `.gz` and
+// `.br` sidecars and any `.map` file.
 // The sidecars are for the HTTP server's Content-Encoding negotiation; the Tauri
 // asset protocol always hands the webview the raw file, so the shells never read
 // them, and as already-compressed bytes they made up ~23 MB of the shell binary
@@ -39,9 +40,11 @@ const targets = [
   join(root, 'apps', 'mobile', 'src-tauri', 'bundle-hash.json'),
 ];
 
-/** Files the shells do not serve: compression sidecars and source maps. */
+/** Native mail windows open index.html. Only the server's separate admin
+ * console serves the manual (its JSON chapters, search index and screenshots).
+ * Leave the server dist and all shared SPA chunks and reader assets intact. */
 function excludedFromShell(rel) {
-  return /\.(?:gz|br|map)$/.test(rel);
+  return rel.startsWith('assets/admin-manual/') || /\.(?:gz|br|map)$/.test(rel);
 }
 
 /** Recursively list every file under `dir`, POSIX-relative to `distDir`, sorted. */
@@ -78,7 +81,7 @@ function stage() {
     copyFileSync(file, target);
     copied += 1;
   }
-  console.log(`emit-bundle-hash: staged ${copied} files into ${relative(root, distDir)} (${skipped} sidecar/map files left out)`);
+  console.log(`emit-bundle-hash: staged ${copied} files into ${relative(root, distDir)} (${skipped} server-only files left out)`);
 }
 
 function main() {
