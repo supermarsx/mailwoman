@@ -60,3 +60,47 @@ it('enforces one device pool across linked accounts while keeping account purges
  expect((await vault.usage(JSON.stringify(['offline-device','https://mail.test']))).entries).toBe(2);
  await vault.clear(a);expect(await vault.get(b+':headers','pin')).toBe('second');
 });
+
+it('uses point lookups for individual reads and unbounded autosaves',async()=>{
+ const records=new Map<string,VaultEntry>();
+ const all=vi.fn(async()=>[...records.values()]);
+ const get=vi.fn(async(id:string)=>records.get(id));
+ let now=1;
+ const vault=createOfflineVault(new EncryptedCache(memoryBackend(),await generateProfileKey()),{
+  get,all,async put(row){records.set(row.id,row);},async remove(id){records.delete(id);},
+ },()=>now);
+ await vault.put('drafts','one','first');
+ now=2;
+ await vault.put('drafts','one','latest');
+ expect(await vault.get('drafts','one')).toBe('latest');
+ expect(await vault.get('other','one')).toBeUndefined();
+ expect([...records.values()][0]).toMatchObject({created:1,accessed:2});
+ const row=[...records.values()][0]!;
+ records.set(row.id,{...row,namespace:'wrong'});
+ expect(await vault.get('drafts','one')).toBeUndefined();
+ expect(get).toHaveBeenCalledTimes(5);
+ expect(all).not.toHaveBeenCalled();
+});
+
+it('bounds concurrent recovery reads and keeps ordered results around corrupt and oversized records',async()=>{
+ const {vault,records,backend}=await fixture();
+ for(let i=0;i<10;i++)await vault.put('drafts',String(i),i);
+ const entries=[...records.values()];
+ entries[4]!.bytes=2*1024*1024;
+ let active=0,peak=0,overlap=false,large=false;
+ const read=backend.read.bind(backend);
+ vi.spyOn(backend,'read').mockImplementation(async path=>{
+  const big=path.includes(entries[4]!.id);
+  if(big)large=true;
+  active++;peak=Math.max(peak,active);
+  if(large&&active>1)overlap=true;
+  try{
+   await Promise.resolve();
+   if(path.includes(entries[6]!.id))throw new Error('unreadable');
+   return await read(path);
+  }finally{active--;if(big)large=false;}
+ });
+ expect((await vault.list('drafts')).map(row=>row.value)).toEqual([0,1,2,3,4,5,7,8,9]);
+ expect(peak).toBe(4);
+ expect(overlap).toBe(false);
+});

@@ -8,6 +8,7 @@ export interface VaultLimits {
 }
 export interface VaultEntry {id:string; namespace:string; group?:string; pool?:string; bytes:number; created:number; accessed:number; protected:boolean; expires?:number|null}
 export interface VaultIndex {
+ get?(id:string):Promise<VaultEntry|undefined>;
  all(namespace:string):Promise<VaultEntry[]>;
  group?(group:string):Promise<VaultEntry[]>;
  pool?(pool:string):Promise<VaultEntry[]>;
@@ -29,16 +30,25 @@ const hash=async(value:string):Promise<string>=>Array.from(new Uint8Array(await 
 export function createOfflineVault(cache:EncryptedCache,index:VaultIndex,now=Date.now):OfflineVault {
  let pending:Promise<unknown>=Promise.resolve();
  const serial=<T>(run:()=>Promise<T>):Promise<T>=>{const result=pending.then(async():Promise<T>=>{if(typeof navigator!=='undefined'&&navigator.locks){return await navigator.locks.request('mw-offline-vault',run);}return run();});pending=result.catch(()=>undefined);return result;};
- const identifiers=async(namespace:string,key:string)=>({namespace:await hash(namespace),id:await hash(JSON.stringify([namespace,key]))});
+ const recordId=(namespace:string,key:string)=>hash(JSON.stringify([namespace,key]));
+ const identifiers=async(namespace:string,key:string)=>{
+  const [scope,id]=await Promise.all([hash(namespace),recordId(namespace,key)]);
+  return {namespace:scope,id};
+ };
+ async function lookup(identity:{namespace:string;id:string}){
+  if(!index.get)return (await index.all(identity.namespace)).find(row=>row.id===identity.id);
+  const entry=await index.get(identity.id);
+  return entry?.namespace===identity.namespace&&entry.id===identity.id?entry:undefined;
+ }
  async function read<T>(namespace:string,id:string):Promise<{key:string;value:T}|undefined>{
   const data=await cache.getRecord<{namespace:string;key:string;value:T}>(id);
-  if(!data||data.namespace!==namespace||(await identifiers(namespace,data.key)).id!==id)return;
+  if(!data||data.namespace!==namespace||await recordId(namespace,data.key)!==id)return;
   return {key:data.key,value:data.value};
  }
  return {
   get<T>(namespace:string,key:string){return serial(async()=>{
    const identity=await identifiers(namespace,key);
-   const entry=(await index.all(identity.namespace)).find(row=>row.id===identity.id);
+   const entry=await lookup(identity);
    if(!entry)return;
    if(!entry.protected&&entry.expires&&entry.expires<now()){await cache.removeRecord(entry.id);await index.remove(entry.id);return;}
    const record=await read<T>(namespace,identity.id);
@@ -52,10 +62,14 @@ export function createOfflineVault(cache:EncryptedCache,index:VaultIndex,now=Dat
    const bytes=new TextEncoder().encode(JSON.stringify({id:identity.id,value:{namespace,key,value}})).length+28;
    const groupName=limits?.budgetGroup??namespace;
    let poolName=groupName;try{const parsed=JSON.parse(groupName) as unknown[];if(Array.isArray(parsed)&&parsed[0]==='offline-account')poolName=JSON.stringify(['offline-device',parsed[1]]);}catch{/* Standalone encrypted stores have their own budget. */}
-   const group=await hash(groupName),pool=await hash(poolName);
-   const rows=index.pool?await index.pool(pool):index.group?await index.group(group):await index.all(identity.namespace),old=rows.find(row=>row.id===identity.id);
+   const group=groupName===namespace?identity.namespace:await hash(groupName);
+   const pool=poolName===groupName?group:await hash(poolName);
+   // Drafts and other stores without eviction limits need only the old creation
+   // time. Avoid fetching and sorting unrelated entries for each autosave.
+   const rows=!limits?undefined:index.pool?await index.pool(pool):index.group?await index.group(group):await index.all(identity.namespace);
+   const old=rows?rows.find(row=>row.id===identity.id):await lookup(identity);
    const protectedRecord=limits?.pinned===true||limits?.flagged===true;
-   const remaining=rows.filter(row=>row.id!==identity.id);let total=remaining.reduce((sum,row)=>sum+row.bytes,bytes);
+   const remaining=(rows??[]).filter(row=>row.id!==identity.id);let total=remaining.reduce((sum,row)=>sum+row.bytes,bytes);
    const remove:VaultEntry[]=[];
    const strategy=limits?.eviction??'lru';
    const expired=limits?.retentionDays?timestamp-limits.retentionDays*86400000:0;
@@ -72,10 +86,26 @@ export function createOfflineVault(cache:EncryptedCache,index:VaultIndex,now=Dat
   });},
   list<T>(namespace:string){return serial(async()=>{
    const result:{key:string;value:T}[]=[];
-   for(const entry of await index.all(await hash(namespace))){if(!entry.protected&&entry.expires&&entry.expires<now()){await cache.removeRecord(entry.id);await index.remove(entry.id);continue;}try{const row=await read<T>(namespace,entry.id);if(row)result.push(row);}catch{/* Corrupt ciphertext is never shown. */}}
+   // The namespace stays under the vault lock. Overlap small independent
+   // reads, preserving manifest order and reading large bodies on their own.
+   let batch:VaultEntry[]=[],bytes=0;
+   async function flush(){
+    const records=await Promise.all(batch.map(entry=>read<T>(namespace,entry.id).catch(()=>undefined)));
+    for(const row of records)if(row)result.push(row);
+    batch=[];bytes=0;
+   }
+   for(const entry of await index.all(await hash(namespace))){
+    if(!entry.protected&&entry.expires&&entry.expires<now()){
+     await cache.removeRecord(entry.id);await index.remove(entry.id);continue;
+    }
+    const size=entry.bytes>0?entry.bytes:Infinity;
+    if(batch.length&&(batch.length===4||bytes+size>1024*1024))await flush();
+    batch.push(entry);bytes+=size;
+   }
+   if(batch.length)await flush();
    return result;
   });},
-  remove(namespace,key){return serial(async()=>{const {id}=await identifiers(namespace,key);await cache.removeRecord(id);await index.remove(id);});},
+  remove(namespace,key){return serial(async()=>{const id=await recordId(namespace,key);await cache.removeRecord(id);await index.remove(id);});},
   clear(namespace){return serial(async()=>{const scope=await hash(namespace),rows=[...await index.all(scope),...(index.group?await index.group(scope):[])];for(const entry of new Map(rows.map(row=>[row.id,row])).values()){await cache.removeRecord(entry.id);await index.remove(entry.id);}});},
   usage(namespace){return serial(async()=>{const scope=await hash(namespace),all=[...await index.all(scope),...(index.group?await index.group(scope):[]),...(index.pool?await index.pool(scope):[])],rows=[...new Map(all.map(row=>[row.id,row])).values()];return {entries:rows.length,bytes:rows.reduce((n,row)=>n+row.bytes,0),protectedBytes:rows.filter(row=>row.protected).reduce((n,row)=>n+row.bytes,0)};});},
  };
@@ -100,6 +130,7 @@ export function offlineVault(mode:'auto'|'indexeddb'='auto'):Promise<OfflineVaul
    async remove(path){await database.delete('blobs',path);},
   };
   return createOfflineVault(new EncryptedCache(backend,stored??candidate),{
+   get:id=>database.get('index',id),
    all:namespace=>database.getAllFromIndex('index','namespace',namespace),group:group=>database.getAllFromIndex('index','group',group),pool:pool=>database.getAllFromIndex('index','pool',pool),
    async put(row){await database.put('index',row);},async remove(id){await database.delete('index',id);},
   });
