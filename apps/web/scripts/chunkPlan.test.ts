@@ -109,7 +109,7 @@ test('owner sets resolve by the documented rules', () => {
   assert.equal(r(['mail', 'settings']), 'shared');
   assert.equal(r(['login', 'mail']), 'core');
   assert.equal(r(['settings', 'pim']), 'shared-lazy');
-  assert.equal(r(['compose', 'editor']), 'editor');
+  assert.equal(r(['compose', 'editor']), 'compose');
   assert.equal(r(['compose', 'editor', 'settings']), 'shared-lazy');
   assert.equal(r(['mail', 'mail-lazy']), 'mail', 'a pane and its parent only: the parent');
   assert.equal(r(['mail-lazy', 'settings']), 'shared-lazy', 'a pane shares with another screen: not the parent');
@@ -166,7 +166,10 @@ test('a fixture app is placed by ownership', () => {
     'src/components/Button.tsx': [[]],
     'src/brands/registry.ts': [[]],
     'src/screens/Settings.tsx': [['src/components/Button.tsx', 'src/components/Table.tsx']],
-    'src/components/Compose.tsx': [['src/components/Table.tsx', 'node_modules/.pnpm/prosemirror-view@1/node_modules/prosemirror-view/dist/index.js']],
+    'src/components/Compose.tsx': [['src/components/Table.tsx', 'src/components/compose/richtext.ts'], ['src/components/compose/RichTextEditor.tsx']],
+    'src/components/compose/richtext.ts': [['node_modules/.pnpm/prosemirror-model@1/node_modules/prosemirror-model/dist/index.js']],
+    'src/components/compose/RichTextEditor.tsx': [['src/components/compose/richtext.ts', 'node_modules/.pnpm/prosemirror-view@1/node_modules/prosemirror-view/dist/index.js']],
+    'node_modules/.pnpm/prosemirror-model@1/node_modules/prosemirror-model/dist/index.js': [[]],
     'node_modules/.pnpm/prosemirror-view@1/node_modules/prosemirror-view/dist/index.js': [[]],
     'src/components/Table.tsx': [[]],
     'src/modules/passwd/ForcedPasswordChange.tsx': [['src/screens/Settings.tsx', 'src/components/PasswordRules.tsx']],
@@ -192,6 +195,9 @@ test('a fixture app is placed by ownership', () => {
     'src/screens/Settings.tsx': 'settings', // the leaf `rare` also imports it
     'src/components/Table.tsx': 'shared-lazy',
     'src/components/Compose.tsx': 'compose',
+    'src/components/compose/richtext.ts': 'compose',
+    'src/components/compose/RichTextEditor.tsx': 'editor',
+    'node_modules/.pnpm/prosemirror-model@1/node_modules/prosemirror-model/dist/index.js': 'compose',
     'node_modules/.pnpm/prosemirror-view@1/node_modules/prosemirror-view/dist/index.js': 'editor',
     'src/modules/passwd/ForcedPasswordChange.tsx': 'rare',
     'src/components/PasswordRules.tsx': 'rare',

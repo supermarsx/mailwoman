@@ -177,7 +177,7 @@ export function buildPacks(sources: LocaleSources): Pack[] {
           // never part of the pattern. Leave indented continuations alone.
           .map(line=>line.replace(/^(-?[a-zA-Z][a-zA-Z0-9_-]*) += */, '$1=')).join('\n')
           // Blank lines between entries are separators. Keep those inside patterns.
-          .replace(/\n\n+(?=[-a-zA-Z])/g, '\n').replace(/\n+$/, '');
+          .replace(/\n\n+(?=[-a-zA-Z])/g, '\n').replace(/^\n+|\n+$/g, '');
       }
       packs.push({locale, kind, files});
     }

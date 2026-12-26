@@ -87,7 +87,7 @@ export const CHUNK_LAYERS = {
   dialogs: 4,
   'admin-lazy': 4.5,
   'shared-lazy': 5,
-  editor: 6,
+  editor: 8,
   login: 7,
   mail: 7,
   compose: 7,
@@ -279,7 +279,7 @@ export function isEntryModule(key: string): boolean {
   return ENTRY_MODULES.some((pattern) => pattern.test(key));
 }
 
-/** Screen chunks whose modules belong to the editor when compose shares them. */
+/** Editor modules used by the plain composer must load before the editor. */
 const EDITOR_FAMILY: ReadonlySet<PlanChunk> = new Set(['editor', 'compose']);
 
 /**
@@ -301,12 +301,12 @@ const EDITOR_FAMILY: ReadonlySet<PlanChunk> = new Set(['editor', 'compose']);
  *  the start of the function): one section keeps it, several share
  *  `admin-common`, and with other screens it follows these rules with
  *  `admin-common` standing in for the sections.
- *  9. Reached only from compose and the editor: `editor` (compose loads it).
+ *  9. Reached from compose and the editor: `compose`, so a failed editor download leaves the fallback available.
  * 10. Anything else two screens reach: `shared-lazy`, never on the mailbox's
  *     cold path.
  */
 export function resolveOwners(set: ReadonlySet<PlanChunk>, pkg: string | null): PlanChunk {
-  if (pkg !== null && EDITOR_PACKAGES.test(pkg)) return 'editor';
+  if (pkg !== null && EDITOR_PACKAGES.test(pkg) && !set.has('compose')) return 'editor';
   // Code only admin sections reach (not the shell or its first view): one
   // section keeps it; else it is placed as if `admin-common` were one screen,
   // so it never rides along with the shell or into shared-admin.
@@ -336,7 +336,7 @@ export function resolveOwners(set: ReadonlySet<PlanChunk>, pkg: string | null): 
   if (candidates.length === 0) {
     if (pool.every(isAdmin)) return 'admin';
     if (pool.some(isAdmin)) return 'admin-lazy';
-    return pool.every((c) => EDITOR_FAMILY.has(c)) ? 'editor' : 'shared-lazy';
+    return pool.every((c) => EDITOR_FAMILY.has(c)) ? 'compose' : 'shared-lazy';
   }
   const low = candidates.reduce((min, c) => (CHUNK_LAYERS[c] < CHUNK_LAYERS[min] ? c : min));
   // The admin console loads shared-admin, never the mailbox's shared code.

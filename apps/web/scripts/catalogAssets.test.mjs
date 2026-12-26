@@ -53,8 +53,8 @@ test('buildStart emits one asset per locale and kind with the English fallback m
  plugin.buildStart.call({emitFile:file=>emitted.push(file)});
  assert.deepEqual(emitted.map(file=>file.name),['empty','en','zz'].flatMap(locale=>['app','admin','extra'].map(kind=>packAssetName(locale,kind))));
  const pack=name=>JSON.parse(emitted.find(file=>file.name===name).source);
- assert.deepEqual(pack('catalog.zz.app.json'),{a:'a=A zz\nb=B en','only-en':'\noe=OE'});
- assert.deepEqual(pack('catalog.zz.admin.json'),{'admin-cache':'\nx=X en'});
+ assert.deepEqual(pack('catalog.zz.app.json'),{a:'a=A zz\nb=B en','only-en':'oe=OE'});
+ assert.deepEqual(pack('catalog.zz.admin.json'),{'admin-cache':'x=X en'});
  assert.deepEqual(pack('catalog.en.app.json'),{a:'a=A en\nb=B en','only-en':'oe=OE'});
 });
 test('the table goes into index.html, not into a script, and a missing pack fails the build',()=>{
