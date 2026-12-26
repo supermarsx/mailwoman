@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './csrf.ts';
-import { ENGINE_CREDS, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
+import { ENGINE_CREDS, openReaderExport, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
 import { readFile } from 'node:fs/promises';
 
 /**
@@ -54,13 +54,15 @@ test.describe('V2 export (engine mode)', () => {
     await messageRow(page, subject).first().click();
     await expect(page.getByRole('heading', { name: subject })).toBeVisible();
 
-    // Since d15a2621 the toolbar button opens the dedicated export page, and the
+    // Since d15a2621 the toolbar button opens the export dialog, and the
     // download it starts is a protected action (7e9af0d0): the server asks the user to
     // confirm their password first.
-    await page.getByTestId('reader-export').click();
-    await expect(page.getByRole('heading', { name: 'Export message', exact: true })).toBeVisible();
+    await openReaderExport(page);
+    const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+    await expect(dialog.getByRole('radio', { name: 'This message' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Format' })).toHaveValue(/eml/i);
     const pendingDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download selected format', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Export', exact: true }).click();
     const proof = page.getByRole('dialog', { name: 'Confirm it is you' });
     await proof.getByLabel('Password', { exact: true }).fill(ENGINE_CREDS.password);
     await proof.getByRole('button', { name: 'Confirm and continue', exact: true }).click();

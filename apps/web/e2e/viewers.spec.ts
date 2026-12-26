@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
+import { expandReaderAttachments, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
 
 /**
  * V2 attachment viewers (plan §10.2 / DoD). Seed ONE message carrying an image,
@@ -59,7 +59,7 @@ test.describe('V2 attachment viewers (engine mode)', () => {
 
     // Open the message -> the Reader shows the attachment strip with all three.
     await messageRow(page, subject).first().click();
-    await expect(page.getByTestId('reader-attachments')).toBeVisible();
+    await expandReaderAttachments(page);
     for (const name of ['photo.png', 'doc.pdf', 'clip.mp4']) {
       await expect(page.getByRole('option', { name })).toBeVisible();
     }
@@ -88,7 +88,7 @@ test.describe('V2 attachment viewers (engine mode)', () => {
     // PDF: pdfjs renders a real canvas page (self-hosted worker) — not the error.
     let viewer = await openViewer('doc.pdf');
     await expect(viewer.locator('.mw-viewer[data-viewer-kind="pdf"]')).toBeVisible();
-    await expect(viewer.locator('.mw-viewer__pdf-page')).toBeVisible({ timeout: 20_000 });
+    await expect(viewer.frameLocator('iframe.mw-viewer__pdf-frame').locator('.page canvas').first()).toBeVisible({ timeout: 20_000 });
     await expect(viewer.getByText('Could not render this PDF.')).toHaveCount(0);
     await closeViewer('doc.pdf');
 

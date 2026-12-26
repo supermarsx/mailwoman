@@ -73,6 +73,7 @@ export async function requestStepUp(prompt: StepUpPrompt): Promise<boolean> {
   await loadCatalog('security');
   return new Promise((resolve) => {
     const host = document.createElement('div');
+    host.className = css.stepUpHost;
     document.body.append(host);
     let dispose = (): void => {};
     const finish = (confirmed: boolean): void => {

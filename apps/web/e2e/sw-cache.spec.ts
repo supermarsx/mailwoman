@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { ENGINE_CREDS, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
+import { ENGINE_CREDS, openReaderExport, expandReaderAttachments, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from './helpers.ts';
 
 /**
  * Service-worker cache scope and logout purge (t28-e3, audit §10.4 / SEC-8).
@@ -204,7 +204,7 @@ test.describe('service-worker cache: engine mode', () => {
     });
     await waitForInboxMessage(page, subject, 150_000);
     await messageRow(page, subject).first().click();
-    await expect(page.getByTestId('reader-attachments')).toBeVisible();
+    await expandReaderAttachments(page);
 
     // Open the attachment: its bytes travel over GET /jmap/download/….
     const [attachment] = await Promise.all([
@@ -215,34 +215,46 @@ test.describe('service-worker cache: engine mode', () => {
     await expect(page.getByRole('tabpanel', { name: 'photo.png', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close photo.png', exact: true }).click();
 
-    // The dedicated export page uses the authorized /api/export path.
-    await page.getByTestId('reader-export').click();
-    await expect(page.getByRole('heading', { name: 'Export message', exact: true })).toBeVisible();
+    // The export dialog uses the authorized /api/export path.
+    await openReaderExport(page);
+    const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+    await expect(dialog.getByRole('radio', { name: 'This message' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Format' })).toHaveValue(/eml/i);
     const pendingDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download selected format', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Export', exact: true }).click();
     const proof = page.getByRole('dialog', { name: 'Confirm it is you' });
     await proof.getByLabel('Password', { exact: true }).fill(ENGINE_CREDS.password);
     await proof.getByRole('button', { name: 'Confirm and continue', exact: true }).click();
     const download = await pendingDownload;
     expect(download.suggestedFilename()).toMatch(/\.eml$/i);
 
+    await dialog.getByRole('banner').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const notifications = page.getByRole('dialog', { name: 'Allow notifications?' });
+    if (await notifications.isVisible()) await notifications.getByRole('button', { name: 'Not now' }).click();
     const before = await cachedUrls(page);
     expect(before.filter(isUserData)).toEqual([]);
     // Negative control: assets are still there, so the list above is not empty by accident.
     expect(before.filter((url) => url.includes('/assets/')).length).toBeGreaterThan(0);
 
+    const logoutAt = await page.evaluate(() => Date.now());
     await page.locator('.sidebar__logout').click();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 
-    // Nothing that was cached while signed in survives. (The login screen may
-    // fetch — and the worker may store — assets it had not loaded before, and it
-    // fetches the public SSO provider list again as soon as it renders, so that
-    // signed-out response is back in the cache by the time this looks.)
+    // A login chunk may be installed before login and fetched again on logout.
+    // Check the actual cached entries, including their worker-issued timestamps.
     await expect
-      .poll(async () => {
-        const after = new Set(await cachedUrls(page));
-        return before.filter((url) => !isPublicApi(url) && after.has(url));
-      })
+      .poll(() => page.evaluate(async cutoff => {
+        const stale: string[] = [];
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          for (const request of await cache.keys()) {
+            const response = await cache.match(request);
+            if (response && !(Number(response.headers.get('x-mw-cached-at')) >= cutoff)) stale.push(request.url);
+          }
+        }
+        return stale;
+      }, logoutAt))
       .toEqual([]);
   });
 });

@@ -285,6 +285,8 @@ export const dialog = style({
   maxHeight: 'calc(76vh / var(--mw-ui-zoom, 1))',
   overflowY: 'auto',
 });
+// A verification prompt is mounted on body above the modal that requested it.
+export const stepUpHost = style({ position: 'relative', zIndex: 2000 });
 export const dialogScrim = style([scrim, { zIndex: 30 }]);
 export const dialogTitle = style({ margin: 0, fontSize: '1.05rem', fontWeight: vars.weight.heavy });
 export const dialogActions = style({ display: 'flex', justifyContent: 'flex-end', gap: vars.space[3], flexWrap: 'wrap' });
