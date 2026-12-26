@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
 import { AppContext } from '../state/context.ts';
 import { createAppState } from '../state/store.ts';
-import { recipientValue } from './compose/recipientTestUtils.ts';
+import { composerButton, composerHeader, recipientValue } from './compose/recipientTestUtils.ts';
 import { Compose } from './Compose.tsx';
 import { clearSettings, loadSettings } from '../api/settings.ts';
 import type { Client } from '../api/client.ts';
@@ -123,7 +123,7 @@ async function mount() {
   const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
   render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined} /></AppContext.Provider>);
   await app.loadContacts();
-  return { app, send, to: screen.getByRole('combobox', { name: 'To' }) as HTMLInputElement };
+  return { app, send, to: composerHeader().getByRole('combobox', { name: 'To' }) as HTMLInputElement };
 }
 
 describe('Compose recipient chips', () => {
@@ -199,7 +199,7 @@ describe('Compose recipient chips', () => {
     typeInto(to, 'a@b.example ');
     typeInto(to, 'c@d.example ');
     expect(recipientValue(to)).toBe('a@b.example, c@d.example, ');
-    fireEvent.click(screen.getByRole('button', { name: /Remove .*a@b\.example/ }));
+    fireEvent.click(chipsOf().getByRole('button', { name: /Remove .*a@b\.example/ }));
     expect(recipientValue(to)).toBe('c@d.example, ');
   });
 
@@ -247,7 +247,7 @@ describe('Compose recipient chips', () => {
     typeInto(to, 'alice@example.org ');
     fireEvent.click(chipsOf().getByRole('button', { name: /^\W*Alice Adams\W+alice@example\.org/ }));
     await waitFor(() => expect(cardEl()).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: /Remove .*alice@example\.org/ }));
+    fireEvent.click(chipsOf().getByRole('button', { name: /Remove .*alice@example\.org/ }));
     expect(cardEl()).toBeNull();
     typeInto(to, 'b@c.example ');
     fireEvent.keyDown(chipsOf().getByRole('button', { name: /^\W*b@c\.example/ }), { key: 'F2' });
@@ -266,16 +266,17 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES({ 'mail.compose.checkEmptySubject': entry('warn') }));
     const { to, send } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('The subject is empty.');
     expect(within(dialog).queryByLabelText("Don't ask again for these")).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Review' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(send).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Subject')).toHaveFocus();
-    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Send anyway' }));
+    expect(composerHeader().getByLabelText('Subject')).toHaveFocus();
+    fireEvent.click(await waitFor(() => composerButton('Send')));
+    const confirmation = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(confirmation.getByRole('button', { name: 'Send anyway' }));
     await waitFor(() => expect(send).toHaveBeenCalledOnce());
   });
 
@@ -287,7 +288,7 @@ describe('Compose pre-send checks', () => {
     }));
     const { to } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example, nope' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     const dialog = await screen.findByRole('alertdialog');
     const items = within(dialog).getAllByRole('listitem').map(li => li.textContent);
     expect(items).toEqual([
@@ -301,7 +302,7 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES());
     const { to, send } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(send).toHaveBeenCalledOnce());
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
@@ -310,9 +311,10 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES({ 'mail.compose.checkEmptySubject': entry('warn-remember') }));
     const { to, send } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    fireEvent.click(await screen.findByLabelText("Don't ask again for these"));
-    fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }));
+    fireEvent.click(composerButton('Send'));
+    const confirmation = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(confirmation.getByLabelText("Don't ask again for these"));
+    fireEvent.click(confirmation.getByRole('button', { name: 'Send anyway' }));
     await waitFor(() => expect(send).toHaveBeenCalledOnce());
     await waitFor(() => expect(seen.some(call => call.method === 'PUT' && call.url.includes('mail.compose.checkEmptySubject'))).toBe(true));
   });
@@ -321,7 +323,7 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES({ 'mail.compose.checkEmptySubject': entry('warn-remember', true) }));
     const { to } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await screen.findByRole('alertdialog');
     expect(screen.queryByLabelText("Don't ask again for these")).toBeNull();
   });
@@ -330,7 +332,7 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES({ 'mail.compose.checkEmptySubject': entry('deny') }));
     const { to, send } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sending is blocked by your settings. Add a subject.');
     expect(send).not.toHaveBeenCalled();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -340,11 +342,11 @@ describe('Compose pre-send checks', () => {
     await configure(POLICIES({ 'mail.compose.checkMissingAttachment': entry('warn') }));
     const { to, send } = await mount();
     fireEvent.input(to, { target: { value: 'a@b.example' } });
-    fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Report' } });
+    fireEvent.input(composerHeader().getByLabelText('Subject'), { target: { value: 'Report' } });
     await chooseComposeFormat('plain');
     const body = screen.getByLabelText('Body');
     fireEvent.input(body, { target: { value: 'Please see the attached report.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('mentions an attachment, but nothing is attached');
     expect(send).not.toHaveBeenCalled();
   });
@@ -356,7 +358,7 @@ describe('Compose pre-send checks', () => {
     fireEvent.input(screen.getByLabelText('Body'), { target: { value: 'Hello' } });
     const strip = await screen.findByTestId('compose-status');
     fireEvent.click(await within(strip).findByRole('button', { name: 'No subject' }));
-    expect(screen.getByLabelText('Subject')).toHaveFocus();
+    expect(composerHeader().getByLabelText('Subject')).toHaveFocus();
   });
 
   it('shows a dismissible, subdued bar for recipients outside trusted domains', async () => {

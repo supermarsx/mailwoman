@@ -407,20 +407,24 @@ describe('retained mailbox workspace',()=>{
   it('reopens a live reply without persistent storage authority and keeps its unsaved composer',async()=>{
     const {app,realtime,show,client}=setup();vi.mocked(client.login).mockResolvedValue({username:'me@example.org',accountId:'acct1'});
     await app.login({username:'me@example.org',password:'p'});show();
-    fireEvent.click(await screen.findByText('Subject a'));
+    fireEvent.click(await screen.findByText('Subject a',{selector:'.list__subject'}));
     // Since 0dfd1ae06 the reader chrome shows the list row (inert) while the body loads; Reply acts once the message is open.
     const reply=await screen.findByTestId('reader-reply');await waitFor(()=>expect(app.openEmail()?.id).toBe('a'));await waitFor(()=>expect(reply).toBeEnabled());fireEvent.click(reply);
     await waitFor(()=>expect(realtime.subTabs.activeId()).not.toBe('mail'));const composer=await screen.findByRole('tabpanel',{name:/Re: Subject a/}),id=realtime.subTabs.activeId();
-    fireEvent.input(await within(composer).findByLabelText('Subject'),{target:{value:'Unsaved protected workspace'}});
+    const header=await within(composer).findByTestId('compose-header');
+    const subject=within(header).getByLabelText('Subject');
+    fireEvent.input(subject,{target:{value:'Unsaved protected workspace'}});
     realtime.subTabs.activate('mail');
     const viewDraft=await screen.findByTestId('reader-view-draft');await waitFor(()=>expect(viewDraft).toBeEnabled());fireEvent.click(viewDraft);
     const preview=await screen.findByTestId('draft-preview');expect(within(preview).getByRole('heading',{name:'Unsaved protected workspace'})).toBeVisible();
     expect(realtime.subTabs.tabs().some(tab=>tab.id===id)).toBe(true);expect(localStorage.getItem('mw.compose.drafts.v2')??'').not.toContain('Unsaved protected workspace');
     fireEvent.click(within(preview).getByTestId('draft-preview-edit'));await waitFor(()=>expect(realtime.subTabs.activeId()).toBe(id));
-    realtime.subTabs.activate('mail');fireEvent.click(within(screen.getByTestId('draft-preview')).getByRole('button',{name:'Close'}));fireEvent.click(screen.getByText('Subject a'));
+    realtime.subTabs.activate('mail');fireEvent.click(within(screen.getByTestId('draft-preview')).getByRole('button',{name:'Close'}));fireEvent.click(screen.getByText('Subject a',{selector:'.list__subject'}));
     await waitFor(()=>expect(document.querySelector('[data-testid="reader-open-draft"]')).not.toBeNull());const control=document.querySelector<HTMLButtonElement>('[data-testid="reader-open-draft"]')!,before=realtime.subTabs.tabs().length;
     expect(control).toHaveAccessibleName('Open draft');fireEvent.click(control);await waitFor(()=>expect(realtime.subTabs.activeId()).toBe(id));expect(realtime.subTabs.tabs()).toHaveLength(before);
-    expect(within(screen.getByRole('tabpanel',{name:'Unsaved protected workspace'})).getByLabelText('Subject')).toHaveValue('Unsaved protected workspace');
+    expect(screen.getByRole('tabpanel',{name:'Unsaved protected workspace'})).toBe(composer);
+    expect(composer).toContainElement(subject);
+    expect(subject).toHaveValue('Unsaved protected workspace');
   });
   it('opens linked mailbox application tabs through actual nav clicks and honors feature policy',async()=>{
     const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
@@ -611,10 +615,10 @@ describe('retained mailbox workspace',()=>{
     await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{}})});
     await app.login({username:'me@example.org',password:'p'});
     const settings=await screen.findByRole('tabpanel',{name:'Settings'});
-    fireEvent.click(screen.getByRole('button',{name:'View arrangement'}));
+    fireEvent.click(within(container.querySelector<HTMLElement>('.workspace-bar')!).getByRole('button',{name:'View arrangement'}));
     fireEvent.click(await screen.findByRole('menuitemradio',{name:'Stacked'}));
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
-    fireEvent.click(screen.getByRole('button',{name:'Compose'}));
+    fireEvent.click(within(document.getElementById('shell-nav')!).getByRole('button',{name:'Compose'}));
     expect(settings).not.toBeVisible();
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','false');
   });
@@ -866,15 +870,23 @@ describe('retained mailbox workspace',()=>{
   it('context menu opens a reusable message tab while retaining another message in the reading pane',async()=>{
     const {app,realtime,show,client}=setup();show();await app.login({username:'me@example.org',password:'p'});
     const row=(id:string)=>screen.getByText(`Subject ${id}`,{selector:'.list__subject'});
+    // Check the requested action's name and visibility directly. A role scan
+    // would compute every menu item's accessible name for each of three opens.
+    const action=(name:string)=>{
+      const item=screen.getByText(name,{selector:'button[role="menuitem"]'});
+      expect(item).toBeVisible();
+      expect(item).toHaveAccessibleName(name);
+      return item;
+    };
     const gets=(id:string)=>vi.mocked(client.jmap).mock.calls.filter(([request])=>request.methodCalls.some(call=>{const ids=call[1]['ids'];return call[0]==='Email/get'&&Array.isArray(ids)&&ids.length===1&&ids[0]===id;})).length;
     fireEvent.contextMenu(await screen.findByText('Subject a',{selector:'.list__subject'}));
-    fireEvent.click(screen.getByRole('menuitem',{name:'Open message'}));
+    fireEvent.click(action('Open message'));
     const pane=screen.getByTestId('reading-pane');
     await waitFor(()=>expect(pane.querySelector('.reader__subject')?.textContent).toBe('Subject a'));
     const originalReader=pane.querySelector('.reader__subject');
     expect(realtime.subTabs.activeId()).toBe('mail');
     fireEvent.contextMenu(row('b'));
-    fireEvent.click(screen.getByRole('menuitem',{name:'Open in a new tab'}));
+    fireEvent.click(action('Open in a new tab'));
     await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:b'));
     await within(screen.getByRole('tabpanel',{name:'Subject b'})).findByRole('heading',{name:'Subject b'});
     const loads=gets('b');expect(loads).toBeGreaterThan(0);
@@ -883,7 +895,7 @@ describe('retained mailbox workspace',()=>{
     expect(pane.querySelector('.reader__subject')).toBe(originalReader);
     expect(originalReader?.textContent).toBe('Subject a');
     fireEvent.contextMenu(row('b'));
-    fireEvent.click(screen.getByRole('menuitem',{name:'Open in a new tab'}));
+    fireEvent.click(action('Open in a new tab'));
     await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:b'));
     expect(realtime.subTabs.tabs().filter(tab=>tab.kind==='messages'&&tab.id!=='mail')).toHaveLength(1);
     expect(gets('b')).toBe(loads);
@@ -976,20 +988,21 @@ describe('retained mailbox workspace',()=>{
     // Two composers and Settings stay mounted; a role or label query over them
     // took 2-3 s each on a loaded host (the composer keeps its popover dialogs in
     // the DOM). Find each pane by its tab id, check its accessible name directly,
-    // and query the label once.
+    // and keep sidebar actions scoped to the navigation.
+    const sidebar=within(document.getElementById('shell-nav')!);
     const panel=(id:string)=>document.querySelector<HTMLElement>(`[role="tabpanel"][data-tab-id="${CSS.escape(id)}"]`)!;
-    fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
+    fireEvent.click(sidebar.getByRole('button',{name:/^Compose$/}));
     const first=realtime.subTabs.activeId()!;expect(panel(first)).toHaveAttribute('aria-label','Compose');
-    const alpha=await within(panel(first)).findByLabelText('Subject');fireEvent.input(alpha,{target:{value:'Draft alpha'}});
-    fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
+    const alpha=within(await within(panel(first)).findByTestId('compose-header')).getByLabelText('Subject');fireEvent.input(alpha,{target:{value:'Draft alpha'}});
+    fireEvent.click(sidebar.getByRole('button',{name:/^Compose$/}));
     const second=realtime.subTabs.activeId()!;expect(second).not.toBe(first);expect(panel(second)).toHaveAttribute('aria-label','Compose');
     const beta=await waitFor(()=>{const node=panel(second).querySelector<HTMLInputElement>('.compose__subject input');expect(node).not.toBeNull();return node!;});
     fireEvent.input(beta,{target:{value:'Draft beta'}});
     fireEvent.click(document.getElementById(`subtab-tab-${first}`)!);
     expect(panel(first)).toHaveAttribute('aria-label','Draft alpha');expect(panel(first)).toBeVisible();
     expect(panel(first).contains(alpha)).toBe(true);expect(alpha).toHaveValue('Draft alpha');expect(beta).toHaveValue('Draft beta');
-    fireEvent.click(screen.getByRole('button',{name:/^Settings$/}));
-    const settings=await screen.findByRole('region',{name:'Settings'});
+    fireEvent.click(sidebar.getByRole('button',{name:/^Settings$/}));
+    const settings=await within(panel(realtime.subTabs.activeId()!)).findByRole('region',{name:'Settings'});
     expect(within(settings).getByRole('navigation',{name:'Settings sections'})).toBeInTheDocument();
     expect(screen.queryByRole('dialog',{name:'Settings'})).not.toBeInTheDocument();
     fireEvent.click(document.getElementById(`subtab-tab-${first}`)!);
@@ -1048,13 +1061,14 @@ describe('retained mailbox workspace',()=>{
     const {app,realtime,show,client}=setup();const unstored=async()=>({username:'me@example.org',accountId:'acct1'});
     client.login=vi.fn(unstored) as typeof client.login;client.me=vi.fn(unstored) as typeof client.me;show();
     await app.login({username:'me@example.org',password:'p'});
-    fireEvent.click(screen.getByRole('button',{name:'Contacts'}));await screen.findByRole('tab',{name:'Contacts'});
-    fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
+    const sidebar=within(document.getElementById('shell-nav')!);
+    fireEvent.click(sidebar.getByRole('button',{name:'Contacts'}));await screen.findByRole('tab',{name:'Contacts'});
+    fireEvent.click(sidebar.getByRole('button',{name:/^Compose$/}));
     const composePanel=screen.getByRole('tabpanel',{name:'Compose'});
-    fireEvent.input(await within(composePanel).findByLabelText('Subject'),{target:{value:'Unstored draft'}});
+    fireEvent.input(within(await within(composePanel).findByTestId('compose-header')).getByLabelText('Subject'),{target:{value:'Unstored draft'}});
     await loadVisualEditor(composePanel);
     const composer=realtime.subTabs.activeId()!;
-    fireEvent.click(screen.getByRole('button',{name:'Tasks'}));await screen.findByRole('tab',{name:'Tasks'});
+    fireEvent.click(sidebar.getByRole('button',{name:'Tasks'}));await screen.findByRole('tab',{name:'Tasks'});
     fireEvent.contextMenu(screen.getByRole('tab',{name:'Mail'}));fireEvent.click(screen.getByRole('menuitem',{name:'Close'}));
     expect(screen.getByRole('menuitem',{name:'Close tabs to the left'})).toHaveAttribute('aria-disabled','true');
     fireEvent.click(screen.getByRole('menuitem',{name:'Close all tabs'}));
@@ -1097,7 +1111,7 @@ describe('retained mailbox workspace',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Compose'}));
     const original=realtime.subTabs.activeId();
     const composer=await screen.findByRole('tabpanel',{name:'Compose'});
-    fireEvent.input(await within(composer).findByLabelText('Subject'),{target:{value:'My in-progress draft'}});
+    fireEvent.input(within(await within(composer).findByTestId('compose-header')).getByLabelText('Subject'),{target:{value:'My in-progress draft'}});
     const action=await within(composer).findByRole('button',{name:'Import .eml'});
     const picker=action.previousElementSibling as HTMLInputElement;
     const select=vi.spyOn(picker,'click');
