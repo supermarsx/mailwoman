@@ -605,6 +605,38 @@ pub(crate) async fn try_admin_jmap_passthrough(
     Some(Json(response).into_response())
 }
 
+async fn web_asset_status(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
+    ctx.require_unscoped(Capability::MaintenanceRead)?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(state.public_assets.status()),
+    )
+        .into_response())
+}
+async fn web_asset_clear(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
+    ctx.require_unscoped(Capability::MaintenanceRun)?;
+    state.public_assets.clear();
+    audit(
+        &state,
+        &ctx.username,
+        "public-static-cache-clear",
+        "public-static-representations",
+        json!({"generation":state.public_assets.status()["generation"]}),
+    )
+    .await;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(state.public_assets.status()),
+    )
+        .into_response())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -886,36 +918,4 @@ mod tests {
             "admin metadata passthrough engaged (gate passed, backend unavailable)"
         );
     }
-}
-
-async fn web_asset_status(
-    State(state): State<AppState>,
-    ctx: AdminCtx,
-) -> Result<Response, crate::admin_ctx::AdminApiError> {
-    ctx.require_unscoped(Capability::MaintenanceRead)?;
-    Ok((
-        [(axum::http::header::CACHE_CONTROL, "no-store")],
-        Json(state.public_assets.status()),
-    )
-        .into_response())
-}
-async fn web_asset_clear(
-    State(state): State<AppState>,
-    ctx: AdminCtx,
-) -> Result<Response, crate::admin_ctx::AdminApiError> {
-    ctx.require_unscoped(Capability::MaintenanceRun)?;
-    state.public_assets.clear();
-    audit(
-        &state,
-        &ctx.username,
-        "public-static-cache-clear",
-        "public-static-representations",
-        json!({"generation":state.public_assets.status()["generation"]}),
-    )
-    .await;
-    Ok((
-        [(axum::http::header::CACHE_CONTROL, "no-store")],
-        Json(state.public_assets.status()),
-    )
-        .into_response())
 }

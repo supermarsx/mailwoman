@@ -2238,27 +2238,28 @@ mod tests {
             done.counts.reclaimed_bytes,
             (2_000_000 - 200_000) + (5_000_000 - 500_000)
         );
-        let msgs = port.msgs.lock().unwrap();
-        // Copies in the inbox keep their flags and the marker; originals wait in Trash.
-        let copy = msgs.iter().find(|m| m.id == "old-big-s").unwrap();
-        assert_eq!(copy.mailbox_id, "inbox");
-        assert_eq!(copy.received_at, NOW - 200 * DAY);
-        assert!(
-            copy.keywords.iter().any(|k| k == "$seen")
-                && copy.keywords.iter().any(|k| k == "mw-stripped")
-        );
-        let orig = msgs.iter().find(|m| m.id == "old-big").unwrap();
-        assert_eq!(orig.mailbox_id, "trash");
-        assert!(orig.keywords.iter().any(|k| k.starts_with(TRASH_STAMP)));
-        assert!(
-            msgs.iter()
-                .find(|m| m.id == "old-signed")
-                .unwrap()
-                .keywords
-                .iter()
-                .any(|k| k == "mw-strip-checked")
-        );
-        drop(msgs);
+        {
+            let msgs = port.msgs.lock().unwrap();
+            // Copies in the inbox keep their flags and the marker; originals wait in Trash.
+            let copy = msgs.iter().find(|m| m.id == "old-big-s").unwrap();
+            assert_eq!(copy.mailbox_id, "inbox");
+            assert_eq!(copy.received_at, NOW - 200 * DAY);
+            assert!(
+                copy.keywords.iter().any(|k| k == "$seen")
+                    && copy.keywords.iter().any(|k| k == "mw-stripped")
+            );
+            let orig = msgs.iter().find(|m| m.id == "old-big").unwrap();
+            assert_eq!(orig.mailbox_id, "trash");
+            assert!(orig.keywords.iter().any(|k| k.starts_with(TRASH_STAMP)));
+            assert!(
+                msgs.iter()
+                    .find(|m| m.id == "old-signed")
+                    .unwrap()
+                    .keywords
+                    .iter()
+                    .any(|k| k == "mw-strip-checked")
+            );
+        }
         // A second run finds nothing: the copies carry the marker, the small one is checked.
         let (again, done2) = strip_run(&port, &p, &strip_rules(), false).await;
         assert!(
@@ -2311,8 +2312,10 @@ mod tests {
             ..Policy::default()
         };
         let (plan, _) = strip_run(&port, &p, &strip_rules(), true).await;
-        let mut s = Summary::default();
-        s.would = tally(&plan, 5000);
+        let mut s = Summary {
+            would: tally(&plan, 5000),
+            ..Summary::default()
+        };
         verify_strips(&port, &plan, 5000, &mut s).await;
         assert_eq!(
             s.would.stripped, 2,

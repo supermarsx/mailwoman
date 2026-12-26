@@ -1133,10 +1133,7 @@ mod tests {
         };
 
         // Archive off: the old audit row is deleted as before.
-        assert_eq!(
-            row(&run_store(&store, now, true).await, "assistAudit").archived,
-            false
-        );
+        assert!(!row(&run_store(&store, now, true).await, "assistAudit").archived);
 
         // Archive on: the same row moves into a sealed file, and a dry run counts without writing.
         let arch = dir.join("arch");

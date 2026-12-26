@@ -111,7 +111,10 @@ async fn g3_a_cancelled_write_through_is_booked_exactly_once() {
             Box::pin(accounting.record("account", "g3", &p, now, Some(Signal::Malformed), NONE));
         let mut finished = false;
         for _ in 0..polls {
-            if let Poll::Ready(_) = poll_fn(|cx| Poll::Ready(call.as_mut().poll(cx))).await {
+            if poll_fn(|cx| Poll::Ready(call.as_mut().poll(cx)))
+                .await
+                .is_ready()
+            {
                 finished = true;
                 break;
             }

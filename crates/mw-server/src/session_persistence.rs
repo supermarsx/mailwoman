@@ -71,15 +71,6 @@ pub(crate) fn flush_seconds() -> i64 {
     FLUSH_SECS.load(Ordering::Relaxed)
 }
 
-/// Test hook: run `future` with another touch throttle, restoring the old one.
-#[cfg(test)]
-pub(crate) async fn with_flush_seconds<F: std::future::Future>(secs: i64, future: F) -> F::Output {
-    let previous = FLUSH_SECS.swap(secs, Ordering::Relaxed);
-    let output = future.await;
-    FLUSH_SECS.store(previous, Ordering::Relaxed);
-    output
-}
-
 /// Interval of the touch buffer's background write (plan A2: 5 s). With the
 /// default 15 s throttle a crash loses at most 20 s of `last_seen` telemetry,
 /// inside the guard snapshot's 120 s clock margin.

@@ -201,7 +201,7 @@ fn contract_routes_percent_queries_headers_and_actor_boundaries() {
     let base = mw_admin::config::admin_path();
     assert!(contract::target("/api/settings?keys=mail%2Eheaders%2Cworkspace%2Etabs").is_some());
     assert!(route_allowed(
-        &format!("{base}/settings?x=1").split('?').next().unwrap(),
+        format!("{base}/settings?x=1").split('?').next().unwrap(),
         "GET",
         true
     ));

@@ -617,9 +617,10 @@ mod tests {
     use super::*;
 
     fn cfg() -> Config {
-        let mut c = Config::default();
-        c.warmup_buckets = 12; // one hour in these tests
-        c
+        Config {
+            warmup_buckets: 12,
+            ..Config::default()
+        } // one hour in these tests
     }
     const T0: i64 = 1_700_000_100;
     fn start(t: i64) -> i64 {

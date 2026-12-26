@@ -196,6 +196,11 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
 }
 
 #[cfg(test)]
+pub(crate) fn force_due_for_test(hash: &str) {
+    issued().insert(hash.into(), chrono::Utc::now().timestamp() - 86_401);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -281,9 +286,4 @@ mod tests {
             &Response::new(axum::body::Body::empty())
         ));
     }
-}
-
-#[cfg(test)]
-pub(crate) fn force_due_for_test(hash: &str) {
-    issued().insert(hash.into(), chrono::Utc::now().timestamp() - 86_401);
 }

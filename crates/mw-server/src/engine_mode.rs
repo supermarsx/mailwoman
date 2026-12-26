@@ -2301,8 +2301,10 @@ mod tests {
         account.tls = "plaintext".into();
         assert!(!matches(&account));
         account.tls = "implicit".into();
-        let mut policy = AccountPolicy::default();
-        policy.domain_binding = Some("stale".into());
+        let policy = AccountPolicy {
+            domain_binding: Some("stale".into()),
+            ..AccountPolicy::default()
+        };
         account.sync_policy_json = serde_json::to_string(&policy).unwrap();
         assert!(!matches(&account));
         assert!(

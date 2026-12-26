@@ -420,6 +420,9 @@ struct Inner {
     configuration_stale: bool,
     last_config_at: Option<u64>,
 }
+#[cfg(test)]
+type BeforeLoad = Arc<dyn Fn(&str) + Send + Sync>;
+
 pub(crate) struct Cache {
     inner: Mutex<Inner>,
     workers: Arc<Semaphore>,
@@ -429,7 +432,7 @@ pub(crate) struct Cache {
     retained: Option<Arc<crate::static_resilience::Retained>>,
     preload: watch::Sender<u64>,
     #[cfg(test)]
-    before_load: Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>,
+    before_load: Mutex<Option<BeforeLoad>>,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Busy;

@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(loaded.c.len(), 2);
         assert_eq!(usual_countries(store, acct).await.len(), 2);
         // Sweep with a window that excludes everything but keeps nothing to remember.
-        assert_eq!(sweep(store, now + 400 * DAY, 365).await >= 1, true);
+        assert!(sweep(store, now + 400 * DAY, 365).await >= 1);
         assert!(
             load(store, acct).await.is_none(),
             "an empty, never-forgotten row is removed"

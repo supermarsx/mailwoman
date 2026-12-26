@@ -459,7 +459,8 @@ fn warm_request_statement_budgets() {
         let fixture = Fixture::new().await;
         let f = &fixture;
         ready(f).await;
-        let mut routes: Vec<(String, Box<dyn Fn() -> Request<Body> + '_>)> = vec![
+        type Route<'a> = (String, Box<dyn Fn() -> Request<Body> + 'a>);
+        let mut routes: Vec<Route<'_>> = vec![
             ("GET /api/me".into(), Box::new(move || get(f, "/api/me"))),
             (
                 "POST /jmap/api list batch".into(),

@@ -500,6 +500,41 @@ impl EndpointAdapter for BudgetAdapter {
         self.inner.host()
     }
 }
+pub(crate) async fn status(
+    state: &AppState,
+    session: &mw_store::Session,
+) -> Result<Value, AssistError> {
+    let subject = crate::settings_routes::UserSubject::resolved(&state.store, session)
+        .await
+        .map_err(unavailable)?;
+    let user = user_limits(state, session).await?;
+    let now = chrono::Utc::now().timestamp();
+    let mut rows = Vec::new();
+    for (index, metric) in METRICS.iter().enumerate() {
+        let period = mw_store::usage::period_of(metric, now);
+        let used = state
+            .store
+            .usage_sum(
+                &format!("assist-user:{}", subject.account_id),
+                metric,
+                period,
+                period,
+            )
+            .await
+            .map_err(unavailable)?;
+        let (seconds, offset) = if metric.ends_with(".minute") {
+            (60, 0)
+        } else if metric.ends_with(".week") {
+            (604800, 345600)
+        } else {
+            (18000, 0)
+        };
+        rows.push(json!({"metric":metric,"usedOrReserved":used,"limit":limits(&user)[index],"resetsAt":(period+1)*seconds+offset}));
+    }
+    Ok(
+        json!({"profileId":super::assigned_id(state,session).await.map_err(|_|AssistError::Disabled)?,"limits":user,"windows":rows,"windowType":"fixed-utc","accounting":"provider-reported-or-estimated-reservation"}),
+    )
+}
 
 #[cfg(test)]
 mod tests {
@@ -700,39 +735,4 @@ mod tests {
                 > 16000
         );
     }
-}
-pub(crate) async fn status(
-    state: &AppState,
-    session: &mw_store::Session,
-) -> Result<Value, AssistError> {
-    let subject = crate::settings_routes::UserSubject::resolved(&state.store, session)
-        .await
-        .map_err(unavailable)?;
-    let user = user_limits(state, session).await?;
-    let now = chrono::Utc::now().timestamp();
-    let mut rows = Vec::new();
-    for (index, metric) in METRICS.iter().enumerate() {
-        let period = mw_store::usage::period_of(metric, now);
-        let used = state
-            .store
-            .usage_sum(
-                &format!("assist-user:{}", subject.account_id),
-                metric,
-                period,
-                period,
-            )
-            .await
-            .map_err(unavailable)?;
-        let (seconds, offset) = if metric.ends_with(".minute") {
-            (60, 0)
-        } else if metric.ends_with(".week") {
-            (604800, 345600)
-        } else {
-            (18000, 0)
-        };
-        rows.push(json!({"metric":metric,"usedOrReserved":used,"limit":limits(&user)[index],"resetsAt":(period+1)*seconds+offset}));
-    }
-    Ok(
-        json!({"profileId":super::assigned_id(state,session).await.map_err(|_|AssistError::Disabled)?,"limits":user,"windows":rows,"windowType":"fixed-utc","accounting":"provider-reported-or-estimated-reservation"}),
-    )
 }

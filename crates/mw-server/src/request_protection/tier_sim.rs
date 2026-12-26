@@ -275,9 +275,11 @@ mod tests {
     /// The simulator's numbers are the live functions' numbers, for every tier.
     #[test]
     fn budget_cooldown_and_difficulty_equal_the_live_decisions() {
-        let mut trust = Policy::default();
-        trust.unknown_percent = 40;
-        trust.known_percent = 250;
+        let trust = Policy {
+            unknown_percent: 40,
+            known_percent: 250,
+            ..Policy::default()
+        };
         for (name, tier) in [
             ("authenticated", Tier::Authenticated),
             ("known", Tier::Known),

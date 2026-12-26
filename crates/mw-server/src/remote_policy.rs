@@ -387,6 +387,39 @@ pub(crate) async fn frame(
     response
 }
 
+/// Global (no user override) rate and cache configuration, for the admin readout.
+pub(crate) async fn instance_image_configs(
+    state: &AppState,
+) -> Result<
+    (
+        crate::image_proxy::adaptive::RateConfig,
+        crate::image_proxy::adaptive::CacheConfig,
+    ),
+    mw_store::StoreError,
+> {
+    let subject = mw_store::settings_policy::SettingSubject::default();
+    let values =
+        settings_registry::effective_all(&state.store, &subject, |d| POLICY_KEYS.contains(&d.key))
+            .await?;
+    let number = |key: &str, fallback: usize| {
+        values
+            .iter()
+            .find(|v| v.key == key)
+            .and_then(|v| v.value.as_u64())
+            .map_or(fallback, |n| n as usize)
+    };
+    let sizing = |key: &str| {
+        crate::image_proxy::adaptive::Sizing::parse(
+            values
+                .iter()
+                .find(|v| v.key == key)
+                .and_then(|v| v.value.as_str())
+                .unwrap_or("auto"),
+        )
+    };
+    Ok(image_configs(&number, &sizing))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,37 +500,4 @@ mod tests {
         assert_eq!(wild.timeouts.max_redirects, 10);
         assert_eq!((wild.per_message, wild.per_account), (128, 256));
     }
-}
-
-/// Global (no user override) rate and cache configuration, for the admin readout.
-pub(crate) async fn instance_image_configs(
-    state: &AppState,
-) -> Result<
-    (
-        crate::image_proxy::adaptive::RateConfig,
-        crate::image_proxy::adaptive::CacheConfig,
-    ),
-    mw_store::StoreError,
-> {
-    let subject = mw_store::settings_policy::SettingSubject::default();
-    let values =
-        settings_registry::effective_all(&state.store, &subject, |d| POLICY_KEYS.contains(&d.key))
-            .await?;
-    let number = |key: &str, fallback: usize| {
-        values
-            .iter()
-            .find(|v| v.key == key)
-            .and_then(|v| v.value.as_u64())
-            .map_or(fallback, |n| n as usize)
-    };
-    let sizing = |key: &str| {
-        crate::image_proxy::adaptive::Sizing::parse(
-            values
-                .iter()
-                .find(|v| v.key == key)
-                .and_then(|v| v.value.as_str())
-                .unwrap_or("auto"),
-        )
-    };
-    Ok(image_configs(&number, &sizing))
 }

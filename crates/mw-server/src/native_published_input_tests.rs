@@ -1261,7 +1261,8 @@ mod n1_read_budgets {
         // Engine: 3 reads + 3 WITH statements (focus, verdicts); t50hp-e31/e13.
         ("Email/get ids", 6, 11),
     ];
-    fn routes(f: &Fixture, state: String) -> Vec<(&'static str, Box<dyn Fn(&Fixture) -> Request<Body>>)> {
+    type Route = (&'static str, Box<dyn Fn(&Fixture) -> Request<Body>>);
+    fn routes(f: &Fixture, state: String) -> Vec<Route> {
         let _ = f;
         vec![
             ("GET /api/me", Box::new(|f: &Fixture| get(f, "/api/me"))),

@@ -1322,8 +1322,8 @@ mod test_control {
         pub entered: tokio::sync::Notify,
         pub release: tokio::sync::Notify,
     }
-    static PAUSES: LazyLock<Mutex<HashMap<(Stage, String), Arc<Pause>>>> =
-        LazyLock::new(Default::default);
+    type PauseMap = HashMap<(Stage, String), Arc<Pause>>;
+    static PAUSES: LazyLock<Mutex<PauseMap>> = LazyLock::new(Default::default);
     pub(super) fn pause(stage: Stage, session: &str) -> Arc<Pause> {
         let pause = Arc::new(Pause {
             entered: Default::default(),

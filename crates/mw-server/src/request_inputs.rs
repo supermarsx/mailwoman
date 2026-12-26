@@ -989,153 +989,6 @@ pub(crate) fn active() -> bool {
             .unwrap_or(false)
 }
 
-#[cfg(test)]
-pub(crate) mod test_control {
-    #[derive(Clone, Copy, Default, Debug)]
-    pub(crate) struct Counts {
-        pub first_fences: u64,
-        pub refresh_fences: u64,
-        pub session_decodes: u64,
-        pub legacy_session_reads: u64,
-        pub failure_classifications: u64,
-        pub stored_reader_hits: u64,
-        pub legacy_guard_session_reads: u64,
-        /// t50hp-e9: boundaries that deferred their observation.
-        pub deferred_boundaries: u64,
-        /// Frames installed for the request (first_frame accepted a fence).
-        pub frames_ready: u64,
-    }
-    tokio::task_local! { static FROZEN_ENV: Option<std::sync::Arc<super::ProcessEnvironment>>; }
-    pub(super) fn frozen_environment() -> Option<Option<std::sync::Arc<super::ProcessEnvironment>>>
-    {
-        FROZEN_ENV.try_with(Clone::clone).ok()
-    }
-    /// Run `future` as if `freeze_environment` had captured `frozen` (test-only;
-    /// the process-wide freeze is never set by the unit test binary).
-    pub(crate) async fn with_frozen_environment<F: std::future::Future>(
-        frozen: Option<std::sync::Arc<super::ProcessEnvironment>>,
-        future: F,
-    ) -> F::Output {
-        FROZEN_ENV.scope(frozen, future).await
-    }
-    pub(crate) fn capture_process_environment() -> Option<std::sync::Arc<super::ProcessEnvironment>>
-    {
-        super::ProcessEnvironment::capture()
-    }
-    tokio::task_local! { static ENABLED: bool; static COUNTS: std::cell::RefCell<Counts>;
-    static CONNECTOR: std::sync::Arc<tokio::sync::Notify>;
-    static EFFECT: std::sync::Arc<EffectPause>;
-    static STORED: std::sync::Arc<EffectPause>; }
-    pub(crate) struct EffectPause {
-        guard: u32,
-        /// One pause per probe: a guard may pass its load point twice (a
-        /// deferred decision, then the observation before its first effect).
-        fired: std::sync::atomic::AtomicBool,
-        pub entered: tokio::sync::Notify,
-        pub release: tokio::sync::Notify,
-    }
-    impl EffectPause {
-        pub(crate) fn new(guard: crate::published_guard_context::Guard) -> std::sync::Arc<Self> {
-            std::sync::Arc::new(Self {
-                guard: guard as u32,
-                fired: std::sync::atomic::AtomicBool::new(false),
-                entered: tokio::sync::Notify::new(),
-                release: tokio::sync::Notify::new(),
-            })
-        }
-    }
-    /// Process-wide switch for requests that start in tasks of their own
-    /// (`/api/bootstrap` sections), which no task-local reaches.
-    static PROCESS_ENABLED: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
-    static PROCESS_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    pub(super) fn enabled() -> bool {
-        ENABLED.try_with(|enabled| *enabled).unwrap_or(false)
-            || PROCESS_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
-    }
-    /// Enable published inputs for every request of the process while `future`
-    /// runs (tests run with --test-threads=1); returns the frames installed.
-    pub(crate) async fn process_wide<F: std::future::Future>(future: F) -> (F::Output, u64) {
-        use std::sync::atomic::Ordering;
-        let before = PROCESS_FRAMES.load(Ordering::Relaxed);
-        PROCESS_ENABLED.store(true, Ordering::Relaxed);
-        let output = future.await;
-        PROCESS_ENABLED.store(false, Ordering::Relaxed);
-        (output, PROCESS_FRAMES.load(Ordering::Relaxed) - before)
-    }
-    pub(crate) fn record(update: impl FnOnce(&mut Counts)) {
-        let _ = COUNTS.try_with(|counts| update(&mut counts.borrow_mut()));
-    }
-    pub(super) fn frame_ready() {
-        PROCESS_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        record(|counts| counts.frames_ready += 1);
-    }
-    pub(crate) async fn scope<F: std::future::Future>(enabled: bool, future: F) -> F::Output {
-        ENABLED.scope(enabled, future).await
-    }
-    pub(crate) async fn measure<F: std::future::Future>(
-        enabled: bool,
-        future: F,
-    ) -> (F::Output, Counts) {
-        COUNTS
-            .scope(std::cell::RefCell::new(Counts::default()), async {
-                let output = scope(enabled, future).await;
-                let counts = COUNTS.with(|counts| *counts.borrow());
-                (output, counts)
-            })
-            .await
-    }
-    pub(crate) fn connector_waiting() {
-        let _ = CONNECTOR.try_with(|entered| entered.notify_one());
-    }
-    pub(crate) async fn connector_probe<F: std::future::Future>(
-        entered: std::sync::Arc<tokio::sync::Notify>,
-        future: F,
-    ) -> F::Output {
-        CONNECTOR.scope(entered, future).await
-    }
-    pub(super) async fn before_effect(guard: crate::published_guard_context::Guard) {
-        let Ok(pause) = EFFECT.try_with(std::sync::Arc::clone) else {
-            return;
-        };
-        if pause.guard != guard as u32
-            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
-        {
-            return;
-        }
-        pause.entered.notify_one();
-        tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
-            .await
-            .expect("bounded actual guard-load pause");
-    }
-    pub(super) async fn before_stored(guard: crate::published_guard_context::Guard) {
-        let Ok(pause) = STORED.try_with(std::sync::Arc::clone) else {
-            return;
-        };
-        if pause.guard != guard as u32
-            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
-        {
-            return;
-        }
-        pause.entered.notify_one();
-        tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
-            .await
-            .expect("bounded actual stored-session reader pause");
-    }
-    pub(crate) async fn stored_probe<F: std::future::Future>(
-        pause: std::sync::Arc<EffectPause>,
-        future: F,
-    ) -> F::Output {
-        STORED.scope(pause, future).await
-    }
-    pub(crate) async fn effect_probe<F: std::future::Future>(
-        pause: std::sync::Arc<EffectPause>,
-        future: F,
-    ) -> F::Output {
-        EFFECT.scope(pause, future).await
-    }
-}
-
 impl Current {
     pub(crate) fn matches_session(&self, session: &Session) -> bool {
         session.id == self.session.id
@@ -1464,4 +1317,151 @@ pub(crate) async fn revision(
     let revision = source.primary_policy_revision(store).ok()??.clone();
     inputs.consume();
     Some(revision)
+}
+
+#[cfg(test)]
+pub(crate) mod test_control {
+    #[derive(Clone, Copy, Default, Debug)]
+    pub(crate) struct Counts {
+        pub first_fences: u64,
+        pub refresh_fences: u64,
+        pub session_decodes: u64,
+        pub legacy_session_reads: u64,
+        pub failure_classifications: u64,
+        pub stored_reader_hits: u64,
+        pub legacy_guard_session_reads: u64,
+        /// t50hp-e9: boundaries that deferred their observation.
+        pub deferred_boundaries: u64,
+        /// Frames installed for the request (first_frame accepted a fence).
+        pub frames_ready: u64,
+    }
+    tokio::task_local! { static FROZEN_ENV: Option<std::sync::Arc<super::ProcessEnvironment>>; }
+    pub(super) fn frozen_environment() -> Option<Option<std::sync::Arc<super::ProcessEnvironment>>>
+    {
+        FROZEN_ENV.try_with(Clone::clone).ok()
+    }
+    /// Run `future` as if `freeze_environment` had captured `frozen` (test-only;
+    /// the process-wide freeze is never set by the unit test binary).
+    pub(crate) async fn with_frozen_environment<F: std::future::Future>(
+        frozen: Option<std::sync::Arc<super::ProcessEnvironment>>,
+        future: F,
+    ) -> F::Output {
+        FROZEN_ENV.scope(frozen, future).await
+    }
+    pub(crate) fn capture_process_environment() -> Option<std::sync::Arc<super::ProcessEnvironment>>
+    {
+        super::ProcessEnvironment::capture()
+    }
+    tokio::task_local! { static ENABLED: bool; static COUNTS: std::cell::RefCell<Counts>;
+    static CONNECTOR: std::sync::Arc<tokio::sync::Notify>;
+    static EFFECT: std::sync::Arc<EffectPause>;
+    static STORED: std::sync::Arc<EffectPause>; }
+    pub(crate) struct EffectPause {
+        guard: u32,
+        /// One pause per probe: a guard may pass its load point twice (a
+        /// deferred decision, then the observation before its first effect).
+        fired: std::sync::atomic::AtomicBool,
+        pub entered: tokio::sync::Notify,
+        pub release: tokio::sync::Notify,
+    }
+    impl EffectPause {
+        pub(crate) fn new(guard: crate::published_guard_context::Guard) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self {
+                guard: guard as u32,
+                fired: std::sync::atomic::AtomicBool::new(false),
+                entered: tokio::sync::Notify::new(),
+                release: tokio::sync::Notify::new(),
+            })
+        }
+    }
+    /// Process-wide switch for requests that start in tasks of their own
+    /// (`/api/bootstrap` sections), which no task-local reaches.
+    static PROCESS_ENABLED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    static PROCESS_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    pub(super) fn enabled() -> bool {
+        ENABLED.try_with(|enabled| *enabled).unwrap_or(false)
+            || PROCESS_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    /// Enable published inputs for every request of the process while `future`
+    /// runs (tests run with --test-threads=1); returns the frames installed.
+    pub(crate) async fn process_wide<F: std::future::Future>(future: F) -> (F::Output, u64) {
+        use std::sync::atomic::Ordering;
+        let before = PROCESS_FRAMES.load(Ordering::Relaxed);
+        PROCESS_ENABLED.store(true, Ordering::Relaxed);
+        let output = future.await;
+        PROCESS_ENABLED.store(false, Ordering::Relaxed);
+        (output, PROCESS_FRAMES.load(Ordering::Relaxed) - before)
+    }
+    pub(crate) fn record(update: impl FnOnce(&mut Counts)) {
+        let _ = COUNTS.try_with(|counts| update(&mut counts.borrow_mut()));
+    }
+    pub(super) fn frame_ready() {
+        PROCESS_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        record(|counts| counts.frames_ready += 1);
+    }
+    pub(crate) async fn scope<F: std::future::Future>(enabled: bool, future: F) -> F::Output {
+        ENABLED.scope(enabled, future).await
+    }
+    pub(crate) async fn measure<F: std::future::Future>(
+        enabled: bool,
+        future: F,
+    ) -> (F::Output, Counts) {
+        COUNTS
+            .scope(std::cell::RefCell::new(Counts::default()), async {
+                let output = scope(enabled, future).await;
+                let counts = COUNTS.with(|counts| *counts.borrow());
+                (output, counts)
+            })
+            .await
+    }
+    pub(crate) fn connector_waiting() {
+        let _ = CONNECTOR.try_with(|entered| entered.notify_one());
+    }
+    pub(crate) async fn connector_probe<F: std::future::Future>(
+        entered: std::sync::Arc<tokio::sync::Notify>,
+        future: F,
+    ) -> F::Output {
+        CONNECTOR.scope(entered, future).await
+    }
+    pub(super) async fn before_effect(guard: crate::published_guard_context::Guard) {
+        let Ok(pause) = EFFECT.try_with(std::sync::Arc::clone) else {
+            return;
+        };
+        if pause.guard != guard as u32
+            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        pause.entered.notify_one();
+        tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
+            .await
+            .expect("bounded actual guard-load pause");
+    }
+    pub(super) async fn before_stored(guard: crate::published_guard_context::Guard) {
+        let Ok(pause) = STORED.try_with(std::sync::Arc::clone) else {
+            return;
+        };
+        if pause.guard != guard as u32
+            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        pause.entered.notify_one();
+        tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
+            .await
+            .expect("bounded actual stored-session reader pause");
+    }
+    pub(crate) async fn stored_probe<F: std::future::Future>(
+        pause: std::sync::Arc<EffectPause>,
+        future: F,
+    ) -> F::Output {
+        STORED.scope(pause, future).await
+    }
+    pub(crate) async fn effect_probe<F: std::future::Future>(
+        pause: std::sync::Arc<EffectPause>,
+        future: F,
+    ) -> F::Output {
+        EFFECT.scope(pause, future).await
+    }
 }

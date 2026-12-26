@@ -794,8 +794,10 @@ mod tests {
         let other = Store::open_in_memory(mw_store::ServerKey::generate())
             .await
             .unwrap();
-        let mut cfg = Config::default();
-        cfg.revision = "rev1".into();
+        let mut cfg = Config {
+            revision: "rev1".into(),
+            ..Config::default()
+        };
         let mut proof = new_proof(&cfg, true);
         let token = signed(&first, &proof);
         assert!(verified(&restarted, &cfg, &token, true).is_some());

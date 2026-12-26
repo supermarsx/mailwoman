@@ -658,6 +658,21 @@ mod tests {
             .exchange_code(&poster, &callback, "code", VERIFIER, None)
             .await
             .unwrap();
+        // The concrete transport must reject a malformed verifier and a
+        // foreign account grant before any HTTP request can be constructed.
+        let plan = mw_egress::plan::EgressPlan::default();
+        let transport = ExchangePoster::new(&other, "", &plan);
+        assert_eq!(
+            transport
+                .exchange_code(&callback, "code", "short", None)
+                .await
+                .unwrap_err(),
+            Error::Configuration
+        );
+        assert_eq!(
+            transport.refresh(&grant, None).await.unwrap_err(),
+            Error::Binding
+        );
         assert_eq!(
             other.refresh(&poster, &grant, None).await.unwrap_err(),
             Error::Binding

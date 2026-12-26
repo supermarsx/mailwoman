@@ -422,9 +422,10 @@ pub(super) enum PauseAt {
     AfterAuthentication,
 }
 #[cfg(test)]
-static PAUSES: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<(PauseAt, String), std::sync::Arc<Pause>>>,
-> = std::sync::LazyLock::new(Default::default);
+type PauseMap = std::collections::HashMap<(PauseAt, String), std::sync::Arc<Pause>>;
+#[cfg(test)]
+static PAUSES: std::sync::LazyLock<std::sync::Mutex<PauseMap>> =
+    std::sync::LazyLock::new(Default::default);
 #[cfg(test)]
 pub(super) struct Pause {
     pub entered: tokio::sync::Notify,

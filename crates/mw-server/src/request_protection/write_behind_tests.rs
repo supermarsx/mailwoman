@@ -1776,7 +1776,7 @@ fn wb_child_process() {
                         .await;
                     made += 1;
                     say(format!("MADE {made}"));
-                    if made % 40 == 0 {
+                    if made.is_multiple_of(40) {
                         let ip = format!("probe-path:198.51.100.{}", made / 40);
                         let hit = accounting
                             .record("client", &ip, &p, 1000, Some(Signal::ProbePath), NONE)

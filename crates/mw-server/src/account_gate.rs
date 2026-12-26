@@ -1029,7 +1029,7 @@ mod tests {
         let store = Store::open_in_memory(mw_store::ServerKey::generate())
             .await
             .unwrap();
-        let names = vec![
+        let names = [
             "alice@example.org".into(),
             "ALICE@example.org".into(),
             "bob@other.org".into(),

@@ -647,6 +647,41 @@ async fn rehearse_route(
     }
 }
 
+async fn encrypt_files_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
+    ctx.require_unscoped(Capability::SettingsWrite)?;
+    let dir =
+        crate::auth_logs::sweeper::text_value(&state.store, "retention.archive.directory").await;
+    if !mw_store::retention_archive::directory_is_valid(&dir) {
+        return Err(AdminApiError::invalid(
+            "invalidDirectory",
+            "Invalid archive directory.",
+            "/directory",
+        ));
+    }
+    let archive = state
+        .store
+        .archive_encrypt_legacy(Path::new(&dir))
+        .await
+        .map_err(AdminApiError::internal)?;
+    let logs = tokio::task::spawn_blocking(crate::observability::log_files::encrypt_legacy_logs)
+        .await
+        .map_err(AdminApiError::internal)?
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "encryption-files-migrated",
+        "encryption:files",
+        None,
+        Some(json!({"archiveSegments":archive,"logFiles":logs})),
+    )
+    .await;
+    Ok(no_store(json!({"archiveSegments":archive,"logFiles":logs})))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -703,39 +738,4 @@ mod tests {
         assert_eq!(r["state"], "encrypted");
         assert_eq!(r["evidence"], "evidence-db-header");
     }
-}
-
-async fn encrypt_files_route(
-    State(state): State<AppState>,
-    ctx: AdminCtx,
-) -> Result<Response, AdminApiError> {
-    ctx.require_unscoped(Capability::SettingsWrite)?;
-    let dir =
-        crate::auth_logs::sweeper::text_value(&state.store, "retention.archive.directory").await;
-    if !mw_store::retention_archive::directory_is_valid(&dir) {
-        return Err(AdminApiError::invalid(
-            "invalidDirectory",
-            "Invalid archive directory.",
-            "/directory",
-        ));
-    }
-    let archive = state
-        .store
-        .archive_encrypt_legacy(Path::new(&dir))
-        .await
-        .map_err(AdminApiError::internal)?;
-    let logs = tokio::task::spawn_blocking(crate::observability::log_files::encrypt_legacy_logs)
-        .await
-        .map_err(AdminApiError::internal)?
-        .map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(
-        &state,
-        &ctx,
-        "encryption-files-migrated",
-        "encryption:files",
-        None,
-        Some(json!({"archiveSegments":archive,"logFiles":logs})),
-    )
-    .await;
-    Ok(no_store(json!({"archiveSegments":archive,"logFiles":logs})))
 }
