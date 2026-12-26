@@ -507,7 +507,18 @@ impl crate::engine::Engine {
         );
         tokio::spawn(async move {
             let (_pending, _permit, _bytes, _guard) = (pending, permit, bytes, guard);
-            let Some(_database_permit) = store.try_database_background_permit().await else {
+            // The reader can still be releasing its SQL connection when
+            // this task starts. Retry briefly off the response path, keeping
+            // the existing work and byte caps and yielding to foreground use.
+            let mut permit = store.try_database_background_permit().await;
+            for millis in [2, 8, 32, 128] {
+                if permit.is_some() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
+                permit = store.try_database_background_permit().await;
+            }
+            let Some(_database_permit) = permit else {
                 return;
             };
             if let Err(error) =
