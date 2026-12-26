@@ -41,6 +41,8 @@ async function release(request: APIRequestContext, key: string): Promise<void> {
  * `storageAuthorityRequired` before any lock is looked at), as the web client does.
  */
 async function authorityHeaders(page: Page): Promise<Record<string, string>> {
+  const proof = await page.request.post('/api/security/step-up', { data: { password: ENGINE_CREDS.password } });
+  expect(proof.status(), await proof.text()).toBe(200);
   const me = (await (await page.request.get('/api/me')).json()) as { storageAuthority?: unknown };
   expect(typeof me.storageAuthority, 'storageAuthority from /api/me').toBe('string');
   return { 'x-mailwoman-storage-authority': me.storageAuthority as string };
@@ -73,14 +75,14 @@ test.describe('settings model C (t32 f01)', () => {
       await engineLogin(page);
 
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      // A workspace tab since 24fb6149; Language and Density are on its first
-      // section, Appearance.
       const dialog = settingsSurface(page);
       await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Regional settings', exact: true }).click();
       const language = dialog.getByRole('combobox', { name: 'Language' });
       await expect(language).toBeDisabled();
-      await expect(language).toHaveValue('en');
+      await expect(language).toHaveValue('English');
       await expect(dialog.locator('#settings-language-lock')).toHaveText('Set by your administrator');
+      await dialog.getByRole('button', { name: 'Appearance', exact: true }).click();
       await expect(dialog.getByRole('button', { name: 'Compact', exact: true })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: 'Relaxed', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(dialog.locator('#settings-density-lock')).toBeVisible();
