@@ -35,7 +35,7 @@ function mount(initialFolders:PreferenceFolder[],initialPrefs:AccountUiPreferenc
 }
 const selected=(name:string)=>screen.getByRole('checkbox',{name:`Select folder: ${name}`});
 const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
-const search=(value:string)=>fireEvent.input(screen.getByLabelText('Search folders'),{target:{value}});
+const search=(value:string)=>fireEvent.input(screen.getByRole('searchbox',{name:'Search folders'}),{target:{value}});
 const drag=(name:string)=>screen.getByRole('button',{name:`Drag ${name} to reorder`});
 const transfer=()=>({setData:vi.fn(),types:['application/x-mailwoman-folder']});
 /** jsdom drops clientX/clientY from drag events: set them on the created event. */

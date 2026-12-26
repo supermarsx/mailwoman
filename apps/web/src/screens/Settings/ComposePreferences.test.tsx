@@ -27,22 +27,25 @@ it('saves new, reply and plain text font preferences independently', () => {
   }
 });
 
-// Queries go by role: under jsdom the first getByLabelText after a render reads every element's
-// `labels`, each a scan of the whole document, which took 3-5 s on this ~900-1,400 node page.
+// Hidden tabs retain their controls. Resolve accessible names inside the row
+// under test so jsdom doesn't scan every label for each unrelated button.
+function settingRow(id: string) {
+  return within(document.getElementById(id)!.closest<HTMLElement>('[data-setting-row]')!);
+}
 
 it('normalizes and deduplicates domains before saving to account settings', () => {
   render(() => <ComposePreferences />);
   fireEvent.click(screen.getByRole('tab',{name:t('settings-compose-card-checks')}));
-  fireEvent.input(screen.getByRole('textbox',{name:'Trusted recipient domains'}), { target: { value: 'BÜCHER.example\nPARTNER.test\npartner.test' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save trusted domains' }));
+  fireEvent.input(settingRow('trusted-domains').getByRole('textbox',{name:'Trusted recipient domains'}), { target: { value: 'BÜCHER.example\nPARTNER.test\npartner.test' } });
+  fireEvent.click(settingRow('trusted-domains').getByRole('button', { name: 'Save trusted domains' }));
   expect(handles.save).toHaveBeenCalledWith('mail.trustedRecipientDomains', ['xn--bcher-kva.example', 'partner.test']);
 });
 
 it('rejects wildcard or URL entries without silently changing the saved policy', () => {
   render(() => <ComposePreferences />);
   fireEvent.click(screen.getByRole('tab',{name:t('settings-compose-card-checks')}));
-  fireEvent.input(screen.getByRole('textbox',{name:'Trusted recipient domains'}), { target: { value: '*.example.org' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save trusted domains' }));
+  fireEvent.input(settingRow('trusted-domains').getByRole('textbox',{name:'Trusted recipient domains'}), { target: { value: '*.example.org' } });
+  fireEvent.click(settingRow('trusted-domains').getByRole('button', { name: 'Save trusted domains' }));
   expect(screen.getByRole('alert')).toHaveTextContent('valid domain names');
   expect(handles.save).not.toHaveBeenCalled();
 });
@@ -50,24 +53,24 @@ it('rejects wildcard or URL entries without silently changing the saved policy',
 it('disables both controls when an administrator locks them', () => {
   handles.locked = true;
   render(() => <ComposePreferences />);
-  expect(screen.getByRole('checkbox',{name:'Quick reply'})).toBeDisabled();
+  expect(settingRow('quick-reply').getByRole('checkbox',{name:'Quick reply'})).toBeDisabled();
   fireEvent.click(screen.getByRole('tab',{name:t('settings-compose-card-checks')}));
   const panel=within(screen.getByRole('tabpanel'));
   expect(panel.getByRole('combobox',{name:'External recipient warnings'})).toBeDisabled();
-  expect(panel.getByRole('textbox',{name:'Trusted recipient domains'})).toBeDisabled();
-  expect(panel.getByRole('button', { name: 'Save trusted domains' })).toBeDisabled();
+  expect(settingRow('trusted-domains').getByRole('textbox',{name:'Trusted recipient domains'})).toBeDisabled();
+  expect(settingRow('trusted-domains').getByRole('button', { name: 'Save trusted domains' })).toBeDisabled();
 });
 
 it('keeps quick replies off by default and saves an explicit account opt-in', () => {
   render(() => <ComposePreferences />);
-  expect(screen.getByRole('checkbox',{name:'Quick reply'})).not.toBeChecked();
-  fireEvent.click(screen.getByRole('checkbox',{name:'Quick reply'}));
+  expect(settingRow('quick-reply').getByRole('checkbox',{name:'Quick reply'})).not.toBeChecked();
+  fireEvent.click(settingRow('quick-reply').getByRole('checkbox',{name:'Quick reply'}));
   expect(handles.save).toHaveBeenCalledWith('mail.quickReply', true);
 });
 
 it('keeps mention recipients off by default and saves an explicit opt-in', () => {
   render(() => <ComposePreferences />);
-  const toggle = screen.getByRole('checkbox',{name:'Automatically add mentioned people as recipients'});
+  const toggle = settingRow('mention-recipients').getByRole('checkbox',{name:'Automatically add mentioned people as recipients'});
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
   expect(handles.save).toHaveBeenCalledWith('mail.compose.autoAddMentionRecipients', true);
@@ -76,12 +79,12 @@ it('keeps mention recipients off by default and saves an explicit opt-in', () =>
 it('honours an administrator lock on automatic mention recipients', () => {
   handles.locked = true;
   render(() => <ComposePreferences />);
-  expect(screen.getByRole('checkbox',{name:'Automatically add mentioned people as recipients'})).toBeDisabled();
+  expect(settingRow('mention-recipients').getByRole('checkbox',{name:'Automatically add mentioned people as recipients'})).toBeDisabled();
 });
 
 it('keeps From hidden by default and saves an explicit account preference', () => {
   render(() => <ComposePreferences />);
-  const input = screen.getByRole('checkbox',{name:'Show From when composing'});
+  const input = settingRow('show-from').getByRole('checkbox',{name:'Show From when composing'});
   expect(input).not.toBeChecked();
   fireEvent.click(input);
   expect(handles.save).toHaveBeenCalledWith('mail.showFrom', true);
@@ -90,7 +93,7 @@ it('keeps From hidden by default and saves an explicit account preference', () =
 it('preserves the administrator lock on the default From visibility', () => {
   handles.locked = true;
   render(() => <ComposePreferences />);
-  expect(screen.getByRole('checkbox',{name:'Show From when composing'})).toBeDisabled();
+  expect(settingRow('show-from').getByRole('checkbox',{name:'Show From when composing'})).toBeDisabled();
 });
 
 it('saves each incoming-message header style through the user preference', () => {
