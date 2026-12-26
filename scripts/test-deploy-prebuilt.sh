@@ -47,7 +47,6 @@ source "$work/repository.sh"
 source "$work/digest.sh"
 image_id=sha256:$(printf '1%.0s' {1..64})
 digest=sha256:$(printf '2%.0s' {1..64})
-# shellcheck disable=SC2317 # called by the sourced image selection code
 docker(){
     { printf 'docker'; printf ' <%s>' "$@"; printf '\n'; } >> "$work/trace"
     case "$1 $2" in
@@ -60,6 +59,10 @@ docker(){
         *) fail "unexpected Docker operation $*" ;;
     esac
 }
+# Check the Docker stand-in before handing it to the dynamically sourced code.
+# The failed-pull path below depends on it propagating the registry exit status.
+REGISTRY_FAIL=true docker pull example:test && fail 'registry stub accepted a failed pull'
+[[ $? == 9 ]] || fail 'registry stub did not preserve the registry failure status'
 check_signature(){
     [[ $1 == true ]] || fail 'prebuilt did not select registry verification path'
     log "signature $IMAGE"
