@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type APIRequestContext, type Page } from './csrf.ts';
-import { engineLogin, resetAccountAppearance, setAccountAppearance, settingsSurface } from './helpers.ts';
+import { useMailboxHttp, engineLogin, resetAccountAppearance, setAccountAppearance, settingsSurface } from './helpers.ts';
 import { THEME_LIST, accentShade } from '../src/theme/registry.ts';
 import { ACCENT_IDS, type AccentId } from '../src/theme/accentMath.ts';
 import type { ThemeName } from '../src/theme/contract.css.ts';
@@ -26,7 +26,8 @@ import type { ThemeName } from '../src/theme/contract.css.ts';
 // the state the first test in this file sets. See `resetAccountAppearance` for the
 // reconcile rule that makes it happen and why resetting fixes the isolation rather
 // than the ordering.
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async ({ request, page }) => {
+  await useMailboxHttp(page);
   await resetAccountAppearance(request);
 });
 
@@ -84,7 +85,7 @@ test.describe('V2 theming via the Settings dialog', () => {
     await dialog.getByRole('button', { name: 'Compact' }).click();
     await expect(root).toHaveAttribute('data-density', 'compact');
 
-    await dialog.getByRole('button', { name: 'Close settings' }).click();
+    await page.getByRole('button', { name: 'Close Settings', exact: true }).click();
     await expect(dialog).toBeHidden();
     // Selection stuck after closing the dialog.
     await expect(root).toHaveAttribute('data-theme', 'grove-dark');
@@ -311,7 +312,6 @@ test.describe('named accents', () => {
     await bootShell(page);
     const wrong: string[] = [];
     for (const entry of THEME_LIST) {
-      const focusIsAccent = entry.tokens.color.focus === entry.tokens.color.accent;
       for (const id of ACCENT_IDS) {
         const shade = accentShade(entry.id, id);
         await page.evaluate(
@@ -325,7 +325,7 @@ test.describe('named accents', () => {
         const want = {
           accent: shade.accent,
           accentText: shade.accentText,
-          focus: focusIsAccent ? shade.accent : entry.palette.focus,
+          focus: shade.accent,
         };
         if (JSON.stringify(got) !== JSON.stringify(want)) {
           wrong.push(`${entry.id}/${id}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
