@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ENGINE_CREDS, engineLogin, injectViaSmtp, messageRow, waitForInboxMessage } from '../helpers.ts';
+import { ENGINE_CREDS, engineLogin, injectViaSmtp, messageRow, useMailboxHttp, waitForInboxMessage } from '../helpers.ts';
 
 test('received invitations require a click and reject a forged cancellation', async ({ page }) => {
   const tag = `${Date.now()}-${test.info().project.name}`;
@@ -19,6 +19,7 @@ test('received invitations require a click and reject a forged cancellation', as
     from: organizer, subject, text: 'Calendar invitation',
     attachments: [{ filename: 'invite.ics', contentType: 'text/calendar', content: calendar('REQUEST', 1) }],
   });
+  await useMailboxHttp(page);
   await engineLogin(page);
   await waitForInboxMessage(page, subject);
   const applies: boolean[] = [];
