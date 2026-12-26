@@ -3680,12 +3680,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // Fetch the verified account's mailbox while local draft recovery finishes.
       // Keep the shell gated so a restored editor always sees its saved draft.
       // Observe an early request failure immediately, then surface it below.
-      const opening = loadMailFor(user).then(() => ({ok:true as const}), error => ({ok:false as const,error}));
+      let failed=false;
+      const opening = loadMailFor(user);
+      void opening.catch(()=>{failed=true;});
       await draftsReady;
-      setAuthChecked(true);
       try {
-        const outcome=await opening;
-        if(!outcome.ok)throw outcome.error;
+        // A refusal may already be known when local recovery finishes. Let
+        // the catch below clear the account before the shell can observe it.
+        if(!failed)setAuthChecked(true);
+        await opening;
       } finally {
         if (pageSource() === null) setListLoading(false);
       }

@@ -222,7 +222,7 @@ export function App(): JSX.Element {
   // its JMAP, push and realtime requests (403 `passwordChangeRequired`), so it
   // is a session but not yet a mail session: nothing below may treat it as one.
   const held = (): boolean => app.me()?.passwordChangeRequired === true;
-  const inMail = (): boolean => app.me() !== null && !held();
+  const inMail = (): boolean => app.authChecked() && app.me() !== null && !held();
   const providerCallback=providerCallbackCandidate(location.search);
 
   onMount(() => {

@@ -2579,3 +2579,25 @@ it('starts mailbox discovery during recovery but keeps the shell gated until dra
   } finally {resume();hydrate.mockRestore();dispose();}
  });
 });
+
+it('does not expose a refused account when discovery fails during draft recovery',async()=>{
+ const {client}=makeClient(()=>[]);
+ const session=vi.fn().mockRejectedValue(new ApiError(401,'signed out'));
+ let resume!:()=>void;
+ const blocked=new Promise<void>(resolve=>{resume=resolve;});
+ const hydrate=vi.spyOn(draftStore,'hydrateDrafts').mockReturnValueOnce(blocked);
+ await createRoot(async dispose=>{
+  const mail=createMailSlice({client:{...client,session},showToast:vi.fn()});
+  const exposed=vi.fn();
+  createComputed(()=>{if(mail.authChecked()&&mail.me())exposed();});
+  const boot=mail.init();
+  try{
+   await vi.waitFor(()=>expect(session).toHaveBeenCalled());
+   resume();
+   await boot;
+   expect(mail.authChecked()).toBe(true);
+   expect(mail.me()).toBeNull();
+   expect(exposed).not.toHaveBeenCalled();
+  }finally{resume();hydrate.mockRestore();dispose();}
+ });
+});
