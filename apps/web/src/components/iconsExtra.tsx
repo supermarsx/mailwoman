@@ -124,7 +124,6 @@ export const EXTRA_PATHS: Record<ExtraIconName, () => JSX.Element> = {
   microphone: () => <path d="M5 4 A3 3 0 0 1 11 4 V7 A3 3 0 0 1 5 7 Z M2 6 V7 A6 6 0 0 0 14 7 V6 M8 13 V15 M5 15 H11" {...S} />,
   chevronLeft: () => <path d="M10 3 L5 8 L10 13" {...S} />,
   more: () => <path d="M2 8 H4 M7 8 H9 M12 8 H14" {...S} />,
-  grip: () => <><circle cx="5.5" cy="3.5" r="1.2" fill="currentColor"/><circle cx="10.5" cy="3.5" r="1.2" fill="currentColor"/><circle cx="5.5" cy="8" r="1.2" fill="currentColor"/><circle cx="10.5" cy="8" r="1.2" fill="currentColor"/><circle cx="5.5" cy="12.5" r="1.2" fill="currentColor"/><circle cx="10.5" cy="12.5" r="1.2" fill="currentColor"/></>,
   sortAlphaAsc: () => <><path d="M1 7 L3 1 L5 7 M2 5 H4 M1 10 H5 L1 15 H5 M11 2 V14 M8 11 L11 14 L14 11" {...S}/></>,
   sortAlphaDesc: () => <><path d="M1 7 L3 1 L5 7 M2 5 H4 M1 10 H5 L1 15 H5 M11 14 V2 M8 5 L11 2 L14 5" {...S}/></>,
   alignLeft: () => <path d="M2 3H14M2 6.5H9M2 10H14M2 13.5H9" {...S}/>,

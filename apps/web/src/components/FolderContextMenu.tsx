@@ -1,5 +1,6 @@
 import {CreateFolderDialog,CleanupFolderDialog} from './FolderMaintenance.tsx';
-import {createSignal,getOwner,onCleanup,onMount,runWithOwner,Show,type JSX} from 'solid-js';
+import {assign} from 'solid-js/web';
+import {createMemo,createRenderEffect,createSignal,getOwner,onCleanup,onMount,runWithOwner,Show,type JSX} from 'solid-js';
 import {useApp} from '../state/context.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -37,6 +38,15 @@ export function FolderContextMenu(props:{box:Mailbox;layout?:FolderLayout;/** AR
  const app=useApp(),ability=useEmptyAbility(),renameContext=useRenameContext();
  const snapshotOnly=()=>!app.folderTreeVerified();
  let row:HTMLDivElement|undefined;
+ // Keep the ARIA and drag bindings independent. A combined JSX spread proxies
+ // all props (including children) whenever focus, selection or a drop changes.
+ const dragProps=createMemo(()=>props.dnd?.rowProps(props.box.id));
+ function bindRow(element:HTMLDivElement):void {
+  row=element;
+  const previousTree={},previousDrag={};
+  createRenderEffect(()=>assign(element,props.treeItem,false,true,previousTree,true));
+  createRenderEffect(()=>assign(element,dragProps(),false,true,previousDrag,true));
+ }
  // Preload the same abilities for immediate keyboard and pointer access. The
  // expensive action state belongs only to rows the user interacts with.
  onMount(()=>{ability();renameContext();});
@@ -161,13 +171,13 @@ export function FolderContextMenu(props:{box:Mailbox;layout?:FolderLayout;/** AR
   <Show when={empty()&&ability()}>{value=><EmptyFolderDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} ability={value()} onClose={()=>setEmpty(false)}/>}</Show>
  </>};
  }
- return <div ref={row} {...(props.treeItem??{})} {...(props.dnd?.rowProps(props.box.id)??{})} class={css.folderRow} style={{'--folder-depth':String(props.depth??0),...(props.dnd?.dropVars(props.box.id)??{})}} title={props.lockHint?.()} data-handles={accountUiPreferences().folderGrabHandles??'hover'}
+ return <div ref={bindRow} class={css.folderRow} style={{'--folder-depth':String(props.depth??0),...(props.dnd?.dropVars(props.box.id)??{})}} title={props.lockHint?.()} data-handles={accountUiPreferences().folderGrabHandles??'hover'}
   data-context-open={actions()?.context.isOpen()?'true':undefined}
   classList={{[renameCss.editing]:actions()?.renaming()==='inline'}}
   onFocusIn={()=>activate()}
   onContextMenu={event=>{if(actions()?.renaming()==='inline')return;props.onProbe();activate().context.open(event);}}
   onKeyDown={onKeyDown}>
-  <Show when={props.dnd&&props.dnd.rowProps(props.box.id).draggable===true}><span class={dndCss.handle} data-testid="folder-grab-handle" aria-hidden="true" title={t('folder-dnd-handle-hint')}><Icon name="grip"/></span></Show>
+  <Show when={dragProps()?.draggable===true}><span class={dndCss.handle} data-testid="folder-grab-handle" aria-hidden="true" title={t('folder-dnd-handle-hint')}><Icon name="grip"/></span></Show>
   {props.children}
   {actions()?.dialogs}
  </div>;
