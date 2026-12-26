@@ -190,7 +190,11 @@ impl Store {
         names.sort_by_key(|name| (name == "settings_revision", name.clone()));
         let target_names: BTreeSet<String> = q("SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> '_sqlx_migrations'")
             .fetch_all(&self.backend).await?.iter().map(|r| r.get_string("name")).collect();
-        if names.iter().cloned().collect::<BTreeSet<_>>() != target_names {
+        // PostgreSQL alone coordinates live IMAP watchers across processes.
+        // Their leases have no offline source. Lock and verify the table is
+        // empty like other destination tables, but never import runtime leases.
+        let mut expected = names.iter().cloned().collect::<BTreeSet<_>>();
+        if !expected.insert("account_watch_lease".into()) || expected != target_names {
             return Err(StoreError::Invalid(
                 "source and destination schemas differ; upgrade the offline source copy first",
             ));
@@ -199,7 +203,7 @@ impl Store {
         q("SET CONSTRAINTS ALL DEFERRED")
             .execute_tx(&mut tx)
             .await?;
-        let locks = names
+        let locks = target_names
             .iter()
             .map(|n| identifier(n))
             .collect::<Result<Vec<_>, _>>()?
@@ -213,7 +217,7 @@ impl Store {
         // Check every table before writing. Migration-seeded rows (SEEDED) are
         // allowed and removed; destination-maintained tables (REGENERATED) are
         // not copied; every other application table must be empty.
-        for name in &names {
+        for name in &target_names {
             if REGENERATED.contains(&name.as_str()) {
                 continue;
             }
