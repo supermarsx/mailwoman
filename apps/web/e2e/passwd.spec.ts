@@ -8,8 +8,8 @@ import { mailboxLogin, expectMounted } from './v7-helpers.ts';
  * `crates/mw-server/tests/v7_e2e.rs`. The zero-access key-hierarchy re-wrap CEREMONY runs
  * client-side in the crypto worker and is covered by the existing crypto/zero-access web
  * suite. This spec proves the browser-facing contract: the policy is served (so the UI
- * can display the rules before a change) and a change is routed to the configured
- * backend (a wrong current password is a 400/403 from the handler, never a 404/SPA).
+ * can display the rules before a change), enforced by the handler and a valid
+ * change reaches the proxy fixture's unconfigured password backend.
  */
 
 test.describe('Password change (V7) — web-facing HTTP contract', () => {
@@ -24,13 +24,21 @@ test.describe('Password change (V7) — web-facing HTTP contract', () => {
     expect(body).toHaveProperty('minLength');
     expect(typeof body.minLength).toBe('number');
 
-    // A change with a wrong/absent current password is rejected BY THE BACKEND
-    // (400/403), proving the route + injected backend answered — not the SPA.
+    const weak = await request.post('/api/password', {
+      data: { oldPassword: 'definitely-not-the-current', newPassword: 'x' },
+    });
+    expectMounted(weak, 'POST /api/password (policy)');
+    expect(weak.status()).toBe(400);
+    expect((await weak.json()).error).toMatch(/^new password violates policy:/);
+
+    // Proxy login doesn't provision a local password hash. The Local backend
+    // must decline the change instead of installing its first hash on demand.
     const change = await request.post('/api/password', {
       data: { oldPassword: 'definitely-not-the-current', newPassword: 'A-Strong-Passw0rd!' },
     });
     expectMounted(change, 'POST /api/password');
-    expect([400, 403]).toContain(change.status());
+    expect(change.status()).toBe(501);
+    expect(await change.json()).toEqual({ error: 'password change not configured' });
   });
 });
 
