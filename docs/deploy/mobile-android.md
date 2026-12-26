@@ -1,5 +1,17 @@
 # Android app
 
+## Standalone Android app
+
+Build the multi-instance Android client in `apps/android-direct` for Android 9 or later. Users add HTTPS Mailwoman URLs at runtime. The app loads each server's web client in an isolated WebView and relies on that server for authentication and mailbox features. Use JDK 17, Android SDK platform 37.0 and build tools 37.0.0. From that directory run
+
+```sh
+sh gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
+
+On Windows use `gradlew.bat`. The installable development package is `app/build/outputs/apk/debug/app-debug.apk`. Sign `app/build/outputs/apk/release/app-release-unsigned.apk` with your own distribution key before sharing it. The standalone app uses a separate package ID, `com.mailwoman.direct`, so both Android apps can be installed together. No host, passwords or tenant policies are bundled. See [setting up instances](../user/apps-desktop-mobile.md).
+
+## Managed Android app
+
 The Android app (`apps/mobile`) is a Tauri 2 app that embeds the same web client the
 server serves (`apps/web/dist`) and talks to one Mailwoman server, compiled into the
 build. It contains no mail protocol code of its own. This page is for whoever builds

@@ -4,10 +4,13 @@ title: Desktop and mobile apps
 
 # Desktop and mobile apps
 
-Mailwoman has a desktop app for Windows, macOS and Linux and an app for Android. Each is
-the same web client you use in a browser, in its own window, connected to your
-organisation's Mailwoman server. Everything on the other pages of this guide applies in
-the apps. This page covers what is different. There is no iPhone or iPad app.
+## Multiple Mailwoman instances on Android
+
+Install the standalone Android app on Android 9 or later. Enter the HTTPS address you use for Mailwoman, including any deployment path. You can give it a name such as Work. Choose **Save and open**, check the address and sign in with that instance's usual login page.
+
+Return to **Your instances** to **+ Add instance** or **Open** another one. Each instance has separate browser storage. You may need to sign in again when switching if your server uses session cookies. **Remove** clears that instance's local browser data and leaves your server mailbox intact. Downloaded files remain on your device.
+
+The following instructions cover managed builds that connect to one organisation's server.
 
 ## Get the app
 
