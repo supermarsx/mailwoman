@@ -23,6 +23,7 @@ on:
       - 'apps/web/src/modules/sso/**'
       - 'apps/web/src/screens/Login.tsx'
       - 'apps/web/e2e/sso-*.spec.ts'
+      - 'apps/web/e2e/chromiumUserAgent.ts'
       - 'scripts/keycloak/**'
       - 'docker-compose.ci.yml'
       - '.github/workflows/sso-e2e.yml'
@@ -117,29 +118,30 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Start the standing SSO-seeded mw-server (:8090)
-        # Strict CSRF, the `deploy.sh` default. The browser specs below pass only
-        # if the web client sends the token after an SSO sign-in. They do not check
-        # that the server is strict, so the last lines here do: a write without
-        # the token must be refused.
+        # Require the production CSRF check and verify its specific refusal.
         env:
           MW_CSRF_STRICT: "true"
         run: |
           ./target/debug/mailwoman serve \
             --db-path "$SSO_DB" --server-key "$MW_SERVER_KEY" \
             --web-dir apps/web/dist --mode engine --bind 127.0.0.1:8090 &
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:8090/api/sso/providers && break || sleep 1
-          done
-          echo; echo "providers advertised:"; curl -s http://localhost:8090/api/sso/providers
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8090/api/logout)
+          # Readiness is public. Probe the protected route once with an
+          # explicit CI client name and fail unless both seeded IdPs are live.
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://localhost:8090/healthz
+          curl -fsS -A 'Mailwoman-SSO-CI/1.0' http://localhost:8090/api/sso/providers |
+            jq -e '(.providers | any(.id == "corp-oidc" and .kind == "oidc")) and
+                   (.providers | any(.id == "corp-saml" and .kind == "saml"))'
+          code=$(curl -sS -o "$RUNNER_TEMP/sso-csrf.json" -w '%{http_code}' -X POST http://localhost:8090/api/logout)
           echo "POST /api/logout without X-CSRF-Token: $code (403 expected)"
           test "$code" = 403
+          jq -e '.error == "missing or invalid CSRF token"' "$RUNNER_TEMP/sso-csrf.json"
 
       - name: Write the SSO Playwright config
         working-directory: apps/web
         run: |
           cat > playwright.sso.ci.config.ts <<'EOF'
           import { defineConfig, devices } from '@playwright/test';
+          import { chromiumAs } from './e2e/chromiumUserAgent.ts';
           export default defineConfig({
             testDir: './e2e',
             testMatch: ['sso-oidc.spec.ts', 'sso-saml.spec.ts'],
@@ -154,18 +156,14 @@ jobs:
               screenshot: 'only-on-failure',
               serviceWorkers: 'block',
             },
-            projects: [{ name: 'sso', use: { ...devices['Desktop Chrome'] } }],
+            projects: [{ name: 'sso', use: chromiumAs(devices['Desktop Chrome']) }],
           });
           EOF
 
-      # The OIDC "authenticated inbox" + SAML "interop verdict" tests pass green. The
-      # OIDC "renders the button" test is an HONEST-RED regression guard for the escalated
-      # listSsoProviders parse bug (client reads a bare array; server returns
-      # { providers: [...] }) — see .orchestration/logs/t9-e6.md. This is a NON-REQUIRED
-      # workflow: honest-red on a real, surfaced bug is the intended signal (repo posture).
       - name: Playwright SSO browser specs (live Keycloak)
         working-directory: apps/web
         env:
+          MW_SSO_LIVE: '1'
           MW_SSO_KC_USER: ada
           MW_SSO_KC_PASS: keycloak-test-pw
           MW_SSO_KC_EMAIL: ada@mailwoman.test
