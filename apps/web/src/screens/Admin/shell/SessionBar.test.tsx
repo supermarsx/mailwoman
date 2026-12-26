@@ -100,6 +100,8 @@ describe('countdown', () => {
     mount(server.api);
     await flush();
     expect(text()).toBe('Idle timeout in 28:41');
+    // The full label is hidden visually on phones, where only the clock fits.
+    expect(screen.getByRole('button', { name: /Idle timeout in/ })).toHaveAttribute('aria-label', text());
     expect(screen.getByTestId('admin-session-bar').dataset['primary']).toBe('idle');
     fireEvent.click(screen.getByRole('button', { name: /Idle timeout in|Session ends in/ }));
     const details = screen.getByTestId('admin-session-bar-details');

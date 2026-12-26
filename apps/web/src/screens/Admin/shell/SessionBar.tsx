@@ -122,6 +122,7 @@ export function SessionBar(props: SessionBarProps): JSX.Element {
             <button
               type="button"
               class={css.detailsButton}
+              aria-label={primaryText()}
               aria-expanded={open()}
               aria-controls={popId}
               title={t('admin-session-bar-details')}
