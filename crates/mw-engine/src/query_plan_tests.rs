@@ -619,7 +619,9 @@ fn classification_stays_exhaustive_without_wildcards() {
 #[test]
 fn derived_keywords_match_the_index_publication_set() {
     let publication = source("src/index_publication.rs");
-    let b = body(&publication, "pub(crate) fn patch_current(");
+    let patch = body(&publication, "pub(crate) fn patch_current(");
+    assert!(patch.contains("current_keywords("));
+    let b = body(&publication, "pub(crate) fn current_keywords(");
     let derived = &b[..b.find(".collect();").unwrap()];
     for needle in [
         "keyword.starts_with(\"$mw-mention:\")",
