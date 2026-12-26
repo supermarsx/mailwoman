@@ -1,6 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './csrf.ts';
 import net from 'node:net';
-import { ENGINE_CREDS, composeSurface, engineLogin, composeSelf, sidebarInbox, messageRow } from './helpers.ts';
+import { ENGINE_CREDS, composeSurface, engineLogin, composeSelf, sidebarInbox, messageRow, useMailboxHttp, selectSelfSender, selectComposeFormat, finishSelfSend } from './helpers.ts';
 import { gotoModule, uid } from './pim-helpers.ts';
 
 /**
@@ -9,7 +9,7 @@ import { gotoModule, uid } from './pim-helpers.ts';
  * on reconnect the queue drains FIFO and the send actually dispatches.
  *
  * Runtime note: app.online() is request-failure-driven (client.onNetwork), NOT
- * navigator.onLine — so we force a real request to fail first (click Inbox)
+ * navigator.onLine — so we force a real request to fail first (check for new mail)
  * before it flips to offline. The browser 'online' event on reconnect is what
  * triggers the replay.
  *
@@ -125,38 +125,56 @@ function readMessage(raw: string): { headers: string; text: string } {
 test.describe('V2 offline queue + replay (engine mode)', () => {
   test('compose while offline queues, then replays and sends on reconnect', async ({ page, context }) => {
     test.slow();
+    await useMailboxHttp(page);
     await engineLogin(page);
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    const me = await (await page.request.get('/api/me')).json() as {storageAuthority:string};
+    const headers = {'x-mailwoman-storage-authority': me.storageAuthority};
+    const original = await (await page.request.get('/api/settings')).json() as {settings: Record<string,{userValue?:boolean}>};
+    const previous = original.settings['offline.enabled']?.userValue;
+    const url = '/api/settings/offline.enabled';
+    const enabled = await page.request.put(url, {headers, data:{value:true}});
+    expect(enabled.ok(), await enabled.text()).toBe(true);
+    try {
+      // The header sync begins after the identity collection has been cached.
+      const synced = page.waitForRequest(request => request.url().endsWith('/jmap/api') && !!request.postData()?.includes('sync-query'));
+      await page.reload();
+      await synced;
+      await expect(sidebarInbox(page)).toBeVisible();
 
-    // Go offline, then force a request to fail so app.online() flips to false.
-    await context.setOffline(true);
-    await sidebarInbox(page).click();
-    await expect(page.locator('.connection-toast[data-state="offline"]')).toBeVisible({ timeout: 15_000 });
+      // Go offline, then force a request to fail so app.online() flips to false.
+      await context.setOffline(true);
+      await page.getByRole('button', { name: 'Check for new mail' }).click();
+      await expect(page.locator('.connection-toast[data-state="offline"]')).toBeVisible({ timeout: 15_000 });
 
-    // Composing now takes the offline path: queued, not sent.
-    const subject = `Offline ${Date.now()}`;
-    const body = `queued while offline ${subject}`;
-    await composeSelf(page, subject, body);
-    await expect(page.getByText('Queued — will send when back online')).toBeVisible();
-    // Precondition for the delivery assertions below: nothing has been sent yet.
-    await context.setOffline(false);
-    expect(await imapFetchBySubject(subject)).toEqual([]);
+      // Composing now takes the offline path: queued, not sent.
+      const subject = `Offline ${Date.now()}`;
+      const body = `queued while offline ${subject}`;
+      await composeSelf(page, subject, body);
+      await expect(page.getByText('Queued — will send when back online')).toBeVisible();
+      // Precondition for the delivery assertions below: nothing has been sent yet.
+      expect(await imapFetchBySubject(subject)).toEqual([]);
+      await context.setOffline(false);
 
-    // Reconnect. The idle app won't issue a request on its own, so click Inbox:
-    // that first successful request fires onNetwork(up) -> drains the queue, and
-    // its replayed send self-delivers back to the Inbox. The DELIVERED message
-    // (durable) is the proof the queued send actually dispatched — stronger than
-    // the transient replay toast.
-    await expect(async () => {
-      await sidebarInbox(page).click();
-      await expect(messageRow(page, subject).first()).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 45_000 });
+      // Reconnect. The idle app won't issue a request on its own, so click Inbox:
+      // that first successful request fires onNetwork(up) -> drains the queue, and
+      // its replayed send self-delivers back to the Inbox. The DELIVERED message
+      // (durable) is the proof the queued send actually dispatched — stronger than
+      // the transient replay toast.
+      await expect(async () => {
+        await sidebarInbox(page).click();
+        await expect(messageRow(page, subject).first()).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 45_000 });
 
-    // And it carries the BODY that was typed. Compose was first opened while
-    // offline, so the rich editor's chunk could not be fetched and the text went
-    // into the fallback textarea; a send built from the absent editor's HTML
-    // delivered this subject over an empty body.
-    const delivered = readMessage(await deliveredMessage(subject));
-    expect(delivered.text).toContain(body);
+      const delivered = readMessage(await deliveredMessage(subject));
+      expect(delivered.text).toContain(body);
+    } finally {
+      await context.setOffline(false);
+      const restored = previous === undefined
+        ? await page.request.delete(url, {headers})
+        : await page.request.put(url, {headers, data:{value:previous}});
+      expect(restored.ok(), await restored.text()).toBe(true);
+    }
   });
 });
 
@@ -170,36 +188,38 @@ test.describe('what a send delivers (engine mode)', () => {
     await page.getByRole('button', { name: 'Compose', exact: true }).click();
     const dialog = composeSurface(page);
     await expect(dialog).toBeVisible();
+    await selectSelfSender(page, dialog);
     return dialog;
   }
 
   test('with the rich editor chunk blocked, the typed body is what arrives', async ({ page }) => {
     test.slow();
     let blocked = 0;
-    await page.route(/\/assets\/RichTextEditor-[^/]*\.js(\?.*)?$/, (route) => {
+    await page.route(/\/assets\/editor-[^/]*\.js(\?.*)?$/, (route) => {
       blocked += 1;
       return route.abort();
     });
     await engineLogin(page);
 
     const dialog = await openCompose(page);
+    await selectComposeFormat(page, dialog, 'rich');
     // Precondition: the chunk really was requested and refused, the editor is
     // not there, and Body is the plain fallback while the composer is still in
-    // rich mode (the message-type select, 018d9533, reads "rich").
+    // rich mode.
     await expect.poll(() => blocked).toBeGreaterThan(0);
     const bodyField = dialog.getByLabel('Body', { exact: true });
     await expect(bodyField).toBeVisible();
     await expect(dialog.getByTestId('compose-richtext')).toHaveCount(0);
     expect(await bodyField.evaluate((el) => el.tagName)).toBe('TEXTAREA');
-    await expect(dialog.getByTestId('format-toggle')).toHaveValue('rich');
+    await expect(dialog.getByTestId('format-toggle')).toHaveAttribute('value','rich');
 
     const subject = `Fallback body ${uid()}`;
     const marker = `typed-into-the-fallback-${uid()}`;
     await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
     await dialog.getByLabel('Subject', { exact: true }).fill(subject);
     await bodyField.fill(`first line ${marker}\nsecond line`);
-    await dialog.getByRole('button', { name: 'Send' }).click();
-    await expect(dialog).toBeHidden();
+    await dialog.getByRole('button', { name: 'Send', exact:true }).click();
+    await finishSelfSend(page, dialog);
 
     const delivered = readMessage(await deliveredMessage(subject));
     expect(delivered.text).toContain(`first line ${marker}`);
@@ -215,30 +235,30 @@ test.describe('what a send delivers (engine mode)', () => {
     const name = `Loop Back ${tag}`;
     await gotoModule(page, 'contacts');
     const contacts = page.locator('[data-module="contacts"]');
+    await expect(contacts.getByRole('complementary').getByRole('button', {name:'Contacts',exact:true})).toBeVisible();
     await contacts.getByRole('button', { name: 'New contact' }).click();
     const form = contacts.getByRole('form', { name: 'New contact' });
     await form.getByLabel('Full name').fill(name);
     await form.getByLabel('Email 1', { exact: true }).fill(ENGINE_CREDS.selfAddress);
-    await form.getByRole('button', { name: 'Save' }).click();
+    await form.getByRole('button', { name: 'Save' }).press('Enter');
     await expect(contacts.getByRole('list', { name: 'Contact list' }).getByText(name)).toBeVisible();
 
     await sidebarInbox(page).click();
     const dialog = await openCompose(page);
     const to = dialog.getByLabel('To', { exact: true });
-    await to.pressSequentially(`Loop Back ${tag}`.slice(0, 14 + tag.length));
+    await to.pressSequentially(name);
     const suggestion = dialog.getByTestId('contact-suggestion').filter({ hasText: name });
     await expect(suggestion).toBeVisible();
-    // mousedown is what the composer listens for (it must land before the blur).
-    await suggestion.dispatchEvent('mousedown');
-    // Precondition: the field now holds the display-name form, not a bare address.
-    await expect(to).toHaveValue(`${name} <${ENGINE_CREDS.selfAddress}>, `);
+    await suggestion.click();
+    const chip = dialog.getByRole('group', {name:'Recipients in To'}).getByRole('button').filter({hasText:name});
+    await expect(chip).toHaveAccessibleName(new RegExp(ENGINE_CREDS.selfAddress.replaceAll('.', '\\.')));
 
     const subject = `Display name ${tag}`;
     await dialog.getByLabel('Subject', { exact: true }).fill(subject);
-    await dialog.getByLabel('Body', { exact: true }).fill(`to a named contact ${tag}`);
-    await dialog.getByRole('button', { name: 'Send' }).click();
+    await dialog.locator('iframe[title="Visual editor"]').contentFrame().getByRole('textbox',{name:'Body',exact:true}).fill(`to a named contact ${tag}`);
+    await dialog.getByRole('button', { name: 'Send', exact:true }).click();
     // Not refused: the composer closes and no error is shown.
-    await expect(dialog).toBeHidden();
+    await finishSelfSend(page, dialog);
 
     // Delivered to the account, which Greenmail does only for an envelope
     // recipient that is the bare address; and the To header names the contact
