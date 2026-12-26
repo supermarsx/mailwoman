@@ -77,26 +77,39 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
             .status(),
         200
     );
-    let boxes: Value = c
-        .post(format!("{server}/jmap/api"))
-        .json(
-            &json!({"using":["urn:ietf:params:jmap:mail"],"methodCalls":[["Mailbox/get",{},"m"]]}),
-        )
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    let inbox = boxes["methodResponses"][0][1]["list"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["role"] == "inbox")
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    // Login returns as soon as folder metadata is available. The estimate
+    // and ZIP must observe the same completed first Inbox sync.
+    let inbox = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        loop {
+            let boxes: Value = c
+                .post(format!("{server}/jmap/api"))
+                .json(&json!({
+                    "using": ["urn:ietf:params:jmap:mail"],
+                    "methodCalls": [["Mailbox/get", {"properties":["id","role","mailwomanSynced"]}, "m"]]
+                }))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            let response = &boxes["methodResponses"][0][1];
+            assert_ne!(response["mailwomanInitialSync"], "failed", "{response}");
+            if let Some(inbox) = response["list"]
+                .as_array()
+                .expect("Mailbox/get list")
+                .iter()
+                .find(|m| m["role"] == "inbox" && m["mailwomanSynced"] == true)
+            {
+                break inbox["id"].as_str().unwrap().to_string();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("initial Inbox sync did not finish");
 
     // The estimate answers sizes and a verdict, and sends no mail.
     let est: Value = c

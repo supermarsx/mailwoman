@@ -168,6 +168,7 @@ async fn seed_into(db: &str, saml_cert_pem: &str) {
         idp_signing_certs_pem: vec![saml_cert_pem.to_string()],
         want_assertions_signed: true,
         want_encrypted: false,
+        sp_encryption_cert_pem: None,
         nameid_format: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress".into(),
         first_login_policy: mw_sso::FirstLoginPolicy::Allowlist,
     });

@@ -838,7 +838,7 @@ async fn apikey_enforcement_matrix_live() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. MCP — real Streamable-HTTP handshake → tools/list (frozen 10) → untrusted
+// 3. MCP — real Streamable-HTTP handshake → tools/list → untrusted
 //    provenance on mail content; mail.send is enumerated but gated (unauth call
 //    denied). Runs vs the LIVE Postgres backend (engine mode).
 //
@@ -847,7 +847,7 @@ async fn apikey_enforcement_matrix_live() {
 //    engine, which a spawned harness has not. That leg is hard-proven by mw-mcp's
 //    e4 unit suite (13 tests: all 3 send paths assert transmitted()==0) and driven
 //    live by apps/web/e2e/mcp.spec.ts (CI e2e-v6). Here we prove the transport,
-//    the frozen contract, the untrusted labeling, and that send is NOT open.
+//    the full catalog, the untrusted labeling, and that send is NOT open.
 // ─────────────────────────────────────────────────────────────────────────────
 #[tokio::test]
 async fn mcp_handshake_toolslist_provenance_live() {
@@ -876,10 +876,13 @@ async fn mcp_handshake_toolslist_provenance_live() {
         .await
         .unwrap();
     let tools = list["result"]["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 10, "frozen §2.4 MCP tool set (10 tools)");
+    assert_eq!(tools.len(), mw_mcp::ALL_TOOLS.len(), "complete MCP catalog");
 
-    // The frozen tool names.
+    // Every registered tool, including the original §2.4 core, appears once.
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+    for tool in mw_mcp::ALL_TOOLS {
+        assert!(names.contains(&tool.wire_name()), "missing {tool:?}");
+    }
     for expected in [
         "mail.search",
         "mail.read",

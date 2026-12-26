@@ -116,7 +116,7 @@ fn the_permission_editor_and_server_offer_the_same_tools() {
         let row = rows
             .iter()
             .find(|line| line.starts_with(&row))
-            .expect(tool.wire_name());
+            .unwrap_or_else(|| panic!("missing editor row for {}", tool.wire_name()));
         assert!(
             row.contains(if scope.pim {
                 "surface: 'pim'"
