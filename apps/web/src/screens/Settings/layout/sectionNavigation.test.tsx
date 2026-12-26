@@ -1,7 +1,7 @@
 // Navigation is the section list (SettingsNav) and a section's own tab row; the
 // layout kit adds no navigation of its own (no jump bar, rail, toolbar or collapse).
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {fireEvent,render,screen,waitFor,within} from '@solidjs/testing-library';
+import {fireEvent,getNodeText,render,screen,waitFor,within} from '@solidjs/testing-library';
 import {RetainedSettingsSection} from '../RetainedSettingsSection.tsx';
 import {ReaderAppearanceSettings,READER_CARDS} from '../ReaderAppearance.tsx';
 import {MailFeaturePreferences} from '../MailFeaturePreferences.tsx';
@@ -23,14 +23,19 @@ const ALL_KEYS=['colorMode','fontSize','lineHeight','contentWidth','zoom','actio
 
 it('keeps every message display setting exactly once within its grouped subtabs',async()=>{
  mount();
- for(const key of ALL_KEYS)expect(await screen.findAllByText(t(`reader-${key}`),{selector:'label'})).toHaveLength(1);
+ await waitFor(()=>{
+  const labels=Array.from(document.querySelectorAll('label'),label=>getNodeText(label).trim().replace(/\s+/g,' '));
+  for(const key of ALL_KEYS)expect(labels.filter(text=>text===t(`reader-${key}`)),key).toHaveLength(1);
+ });
  expect(READER_CARDS.flatMap(c=>[...c.keys,...(c.leading?[c.leading]:[]),...(c.toggles??[])]).sort()).toEqual([...ALL_KEYS].sort());
  for(const card of READER_CARDS)expect(document.querySelectorAll(`section[id="${card.id}"]`)).toHaveLength(1);
  expect(screen.getAllByRole('tab')).toHaveLength(9);
  expect(screen.queryByRole('search')).toBeNull();
  expect(screen.queryByRole('textbox',{name:/search/i})).toBeNull();
  expect(document.querySelector('[data-kit-toggle],[data-kit-card],[data-kit-grid]')).toBeNull();
- expect(screen.queryByRole('button',{name:/collapse all/i})).toBeNull();
+ // Resolve names only for buttons exposed by the active tab. In jsdom each
+ // accessible button name can trigger a full scan of all retained labels.
+ for(const button of screen.queryAllByRole('button'))expect(button).not.toHaveAccessibleName(/collapse all/i);
 });
 it('keeps the administrator lock note on a held setting',async()=>{
  locked=true;mount();

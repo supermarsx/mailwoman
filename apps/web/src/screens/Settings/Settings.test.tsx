@@ -485,7 +485,7 @@ describe('AccountSettings — composition + direction', () => {
     render(() => <AccountSettings service={service} />);
     const root = await screen.findByTestId('account-settings');
     expect(root).toHaveAttribute('dir', 'rtl');
-    expect(screen.getByLabelText('Two-factor authentication')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Two-factor authentication')).toBeInTheDocument();
     expect(screen.getByLabelText('Active sessions')).toBeInTheDocument();
     stopPreferences();
   });

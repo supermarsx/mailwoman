@@ -43,7 +43,7 @@ describe('AccountSettings — a failing section is contained (t32-h6)', () => {
     const retry = await screen.findByTestId('async-retry');
     expect(screen.queryByTestId('app-boundary')).not.toBeInTheDocument();
     expect(screen.getByTestId('mailbox')).toBeInTheDocument();
-    expect(screen.getByLabelText('Two-factor authentication')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Two-factor authentication')).toBeInTheDocument();
     expect(screen.getByLabelText('Active sessions')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
