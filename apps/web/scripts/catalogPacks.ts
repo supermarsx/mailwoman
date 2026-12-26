@@ -175,7 +175,12 @@ export function buildPacks(sources: LocaleSources): Pack[] {
         files[namespace]=merged.get(namespace)!.split(/\r?\n/).filter(line=>!line.startsWith('#'))
           // Spaces around a message's first equals sign are Fluent syntax,
           // never part of the pattern. Leave indented continuations alone.
-          .map(line=>line.replace(/^(-?[a-zA-Z][a-zA-Z0-9_-]*) += */, '$1=')).join('\n')
+          .map(line=>{
+            const entry=line.replace(/^(-?[a-zA-Z][a-zA-Z0-9_-]*) += */, '$1=');
+            // Whitespace inside a simple variable placeable is syntax. Keep
+            // literal strings, selectors and visible surrounding spaces intact.
+            return entry.includes('"')?entry:entry.replace(/\{ *(\$[a-zA-Z][a-zA-Z0-9_-]*) *\}/g,'{$1}');
+          }).join('\n')
           // Blank lines between entries are separators. Keep those inside patterns.
           .replace(/\n\n+(?=[-a-zA-Z])/g, '\n').replace(/^\n+|\n+$/g, '');
       }

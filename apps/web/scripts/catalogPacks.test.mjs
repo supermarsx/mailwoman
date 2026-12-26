@@ -178,3 +178,14 @@ test('emitted packs remove source-only comments while preserving Fluent patterns
  const windows=buildPacks(new Map([['en',new Map([['fixture',source.replaceAll('\n','\r\n')]])]])).find(pack=>pack.kind==='app');
  assert.deepEqual(windows,pack);
 });
+
+test('variable compaction keeps the entire Fluent parse tree for each shipped catalog',()=>{
+ const example='hello = Hi { $name }!\nquoted = { "Keep { $name }" }';
+ const fixture=buildPacks(new Map([['en',new Map([['fixture',example]])]])).find(pack=>pack.kind==='app');
+ assert.equal(fixture.files.fixture,'hello=Hi {$name}!\nquoted={ "Keep { $name }" }');
+ const merged=new Map([...sources.keys()].map(locale=>[locale,mergeEnglishFallback(sources,locale)]));
+ for(const pack of buildPacks(sources))for(const [name,text] of Object.entries(pack.files)){
+  const original=merged.get(pack.locale).get(name);
+  assert.deepEqual(new FluentResource(text).body,new FluentResource(original).body,pack.locale+'/'+name);
+ }
+});
