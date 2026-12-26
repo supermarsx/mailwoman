@@ -2506,6 +2506,26 @@ it('reconciles a successful send in place without clearing the reader or selecte
   expect(mail.openEmail()?.id).toBe('a');expect([...mail.selectedIds()]).toEqual(selected);
  });
 });
+it('releases the composer while post-send folder reconciliation is still pending',async()=>{
+ await withInbox([email('a')],async(mail,{jmap})=>{
+  const initial=jmap.getMockImplementation()!;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  let waiting=false,accepted=false;
+  jmap.mockImplementation(async (request:JmapRequest)=>{
+   if(request.methodCalls.some(call=>call[0]==='Mailbox/get')){
+    waiting=true;
+    await gate;
+   }
+   return initial(request);
+  });
+  const sending=mail.sendMessage({to:'you@example.org',subject:'Hi',htmlBody:'hello',holdSeconds:0,backgroundRefresh:true}).then(()=>{accepted=true;});
+  try {
+   await vi.waitFor(()=>expect(waiting).toBe(true));
+   expect(accepted).toBe(true);
+  } finally {release();await sending;}
+ });
+});
 it('does not turn an accepted send into a failed send when post-send reconciliation fails',async()=>{
  await withInbox([email('a')],async(mail,{jmap})=>{
   const initial=jmap.getMockImplementation()!;let submitted=false;

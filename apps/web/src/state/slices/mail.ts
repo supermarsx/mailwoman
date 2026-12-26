@@ -211,6 +211,8 @@ export type InboxTab = 'focused' | 'other';
 
 /** The compose/send input (grown for identities + send-later + undo-send). */
 export interface SendInput {
+  /** Close the editor on acceptance. Other callers can await reconciled folder state. */
+  backgroundRefresh?: boolean;
   sentMailboxId?: Id;
   /** The composer's Reply-To choice: addresses, or '' to send none. Absent = the identity's own. */
   replyTo?: string;
@@ -3527,7 +3529,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     // Sending changes mailbox data, not the user's navigation. A post-send
     // refresh must retain the reading pane, search, selection and loaded window.
     // The accepted submission is never reported as failed because refreshing did.
-    try{await refreshFolders();}catch{/* Push/catch-up will retry reconciliation. */}
+    // Release the composer on acceptance. reloadFolders captures the authority
+    // and request sequence before its first await, so stale results cannot win.
+    const refreshed=refreshFolders().catch(()=>{/* Push/catch-up will retry reconciliation. */});
+    if(!input.backgroundRefresh)await refreshed;
   }
 
   // Forced password change (t27, OH-1). While the account's admin flag is set

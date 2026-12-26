@@ -2313,6 +2313,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(sendingSelection()!==expectedSelection||signatureScope()!==expectedSignatureScope)throw new Error(t('mail-compose-send-failed'));
       submissionStarted=true;
       await app.sendMessage({
+        backgroundRefresh: true,
         ...(accountDraftRevision()?{accountDraft:{id:draftId,revision:accountDraftRevision()!}}:{}),
         to: to(),
         cc: cc(),
