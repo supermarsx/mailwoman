@@ -248,6 +248,11 @@ export default defineConfig({
   // node_modules/.cache/mailwoman-about/bundled-packages.json for the third-party list.
   worker: { format: 'es', plugins: () => [catalogAssets(undefined,{emit:false}),bundledPackages()] },
   server: {
+    // Benchmark bundles, traces and coverage reports can contain hundreds of
+    // thousands of files. They are never development or test module inputs.
+    // The CSS compiler creates a second Vite server. A single-run test needs
+    // neither watcher, while interactive Vitest still needs source updates.
+    watch: process.env['VITEST'] && process.argv.includes('run') && !process.argv.includes('--watch') ? null : { ignored: ['**/.orchestration/**', '**/coverage/**', '**/test-results/**', '**/playwright-report/**'] },
     port: 5173,
     proxy: {
       '/api': { target: UPSTREAM, changeOrigin: true },
