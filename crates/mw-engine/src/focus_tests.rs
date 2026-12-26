@@ -226,6 +226,11 @@ async fn seeded() -> Seeded {
     let mut ids = Vec::new();
     for (uid, (name, mailbox, thread, raw)) in messages.into_iter().enumerate() {
         let blob = store.put_body(&account, raw.as_bytes()).await.unwrap();
+        // List requests never fetch raw bodies just to resolve a sender.
+        // Persist the same MIME envelope that production ingestion supplies.
+        let parsed = mw_mime::parse(raw.as_bytes()).unwrap();
+        let envelope =
+            crate::attachment_metadata::encode_message_envelope(&parsed.email, raw.as_bytes());
         let mid = format!("{name}@x");
         let id = store
             .upsert_message(&MessageUpsert {
@@ -238,7 +243,7 @@ async fn seeded() -> Seeded {
                 internaldate: Some("2026-07-01T09:00:00Z"),
                 size: raw.len() as u64,
                 flags_json: "[]",
-                envelope: None,
+                envelope: Some(&envelope),
                 blob_ref: Some(&blob),
             })
             .await

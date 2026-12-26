@@ -114,14 +114,19 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
     let (response, stmts) = counted(&hot.threads, hot.send(&hot.a, calls)).await;
     let all: Vec<String> = stmts.0.iter().map(|s| shape(&s.sql)).collect();
     if route == "move" {
-        assert_eq!(
-            all.iter()
-                .filter(|sql| sql.starts_with(
-                    "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,"
-                ))
-                .count(),
-            1
-        );
+        // The batched ownership read and fresh relocation coordinates now
+        // share the first 160 characters. Check both joins before truncation.
+        for join in ["mb.name AS source_name", "src.name AS source_name"] {
+            assert_eq!(
+                stmts
+                    .0
+                    .iter()
+                    .filter(|stmt| stmt.sql.contains(join))
+                    .count(),
+                1,
+                "expected one {join} read: {all:#?}"
+            );
+        }
         assert_eq!(
             all.iter()
                 .filter(|sql| sql.starts_with("SELECT COALESCE((SELECT head FROM change_heads"))

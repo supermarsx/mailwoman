@@ -9796,9 +9796,9 @@ mod query_paging_tests {
         assert_eq!(resp["position"], json!(1_234));
 
         // The property, stated as a constant rather than a bound: anchoring at
-        // row 1 234 reads exactly what anchoring at row 3 reads. Three
-        // statements — the anchor's own sort key, the `COUNT(*)` of the rows
-        // before it, and the page — for 7 rows total, at any depth. A bound
+        // row 1 234 reads exactly what anchoring at row 3 reads. The
+        // correlated count now looks up the anchor in the same statement.
+        // One rank and the five-row page give 6 rows at any depth. A bound
         // ("fewer than N rows") would be satisfied by an implementation that
         // walks the offset in a small folder; depth-independence would not.
         let deep: u64 = stmts.matching("FROM messages").iter().map(|s| s.rows).sum();
@@ -9818,10 +9818,7 @@ mod query_paging_tests {
              anchor 3 rows deep; the whole point of anchor paging is that it does \
              not walk the offset. {stmts:#?}"
         );
-        assert_eq!(
-            deep, 7,
-            "1 anchor row + 1 count + the 5-row page: {stmts:#?}"
-        );
+        assert_eq!(deep, 6, "1 anchor rank + the 5-row page: {stmts:#?}");
 
         // A negative offset opens the window before the anchor.
         let back = f
