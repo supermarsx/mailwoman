@@ -3,9 +3,9 @@ import net from 'node:net';
 import {
   ENGINE_CREDS,
   engineLogin,
+  useMailboxHttp,
   injectViaSmtp,
   messageRow,
-  settingsSurface,
   sidebarInbox,
   waitForInboxMessage,
 } from './helpers.ts';
@@ -134,11 +134,17 @@ async function storePrefs(page: Page, prefs: Record<string, unknown>): Promise<b
 /** Store `prefs` on the account, then reload so the client adopts them. */
 async function setPrefs(page: Page, prefs: Record<string, unknown>): Promise<void> {
   await storePrefs(page, prefs);
-  const adopted = page.waitForResponse(
-    (res) => res.request().method() === 'GET' && new URL(res.url()).pathname === '/api/account/preferences',
-  );
+  // A warm bootstrap supplies preferences without a separate GET.
+  const adopted = page.waitForResponse(async res => {
+    if (res.request().method() !== 'GET' || !res.ok()) return false;
+    const path = new URL(res.url()).pathname;
+    if (path === '/api/account/preferences') return true;
+    if (path !== '/api/bootstrap') return false;
+    const seed = await res.json() as { sections?: { preferences?: { status: number } } };
+    return seed.sections?.preferences?.status === 200;
+  });
   await page.reload();
-  expect((await adopted).ok()).toBe(true);
+  await adopted;
   await expect(sidebarInbox(page)).toBeVisible();
 }
 
@@ -160,14 +166,14 @@ function emailSets(page: Page): Request[] {
 test('opening an unread message sets \\Seen on the server after the delay, the badge drops, and Mark unread clears it', async ({ page }) => {
   const subject = `read-state-${uid()}`;
   await injectViaSmtp({ from: 'alice@example.org', subject, text: 'read me' });
+  await useMailboxHttp(page);
   await engineLogin(page);
   await waitForInboxMessage(page, subject);
 
   // Precondition: unread in the list and on the server.
   await expect(messageRow(page, subject)).toHaveClass(/list__row--unread/);
   expect(await flagsOf(subject)).toEqual([expect.not.stringContaining('\\Seen')]);
-  const before = await inboxUnread(page);
-  expect(before).toBeGreaterThan(0);
+
 
   // Control: with automatic mark-read off, opening the message (which fetches
   // its body from the server) leaves it unread. So the \Seen below is written by
@@ -181,6 +187,10 @@ test('opening an unread message sets \\Seen on the server after the delay, the b
 
   // With the default policy, a message that stays open is marked read.
   await setPrefs(page, {});
+  // The sign-in security notice may have arrived during the control phase.
+  await expect(messageRow(page, subject)).toHaveClass(/list__row--unread/);
+  const before = await inboxUnread(page);
+  expect(before).toBeGreaterThan(0);
   await messageRow(page, subject).click(); // open it again under the new policy
   await expect.poll(async () => (await flagsOf(subject)).join(' '), { timeout: 15_000 }).toContain('\\Seen');
   await expect(messageRow(page, subject)).not.toHaveClass(/list__row--unread/);
@@ -196,7 +206,9 @@ test('opening an unread message sets \\Seen on the server after the delay, the b
   expect((await flagsOf(subject)).join(' ')).not.toContain('\\Seen');
 
   // Flag sets \Flagged on the server.
-  await page.getByTestId('reader-flag').click();
+  await messageRow(page, subject).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Mark as', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Flag', exact: true }).click();
   await expect.poll(async () => (await flagsOf(subject)).join(' '), { timeout: 15_000 }).toContain('\\Flagged');
   await expect(messageRow(page, subject).getByTestId('row-flagged')).toBeVisible();
 });
@@ -207,6 +219,7 @@ test('three selected messages are marked read, then moved, each with one request
   const subjects = [1, 2, 3].map((n) => `bulk-${tag}-${n}`);
   await imap([`CREATE "${folder}"`]);
   for (const subject of subjects) await injectViaSmtp({ from: 'bob@example.org', subject, text: 'bulk' });
+  await useMailboxHttp(page);
   await engineLogin(page);
   for (const subject of subjects) await waitForInboxMessage(page, subject);
 
@@ -244,6 +257,7 @@ test('three selected messages are marked read, then moved, each with one request
 test('with the Gmail preset chosen in Settings, e runs Archive; with shortcuts off it does nothing', async ({ page }) => {
   const subject = `keymap-${uid()}`;
   await injectViaSmtp({ from: 'carol@example.org', subject, text: 'keys' });
+  await useMailboxHttp(page);
   await engineLogin(page);
   await waitForInboxMessage(page, subject);
 
@@ -254,7 +268,7 @@ test('with the Gmail preset chosen in Settings, e runs Archive; with shortcuts o
   const kbd = page.getByRole('group', { name: 'Shortcut preset', exact: true });
   await kbd.getByRole('button', { name: 'Gmail' }).click();
   await expect(kbd.getByRole('button', { name: 'Gmail' })).toHaveAttribute('aria-pressed', 'true');
-  await settingsSurface(page).getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Close Settings', exact: true }).click();
 
   await messageRow(page, subject).click();
   await expect(page.locator('.reader__subject')).toHaveText(subject);

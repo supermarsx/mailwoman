@@ -77,11 +77,12 @@ test.describe('V2 modern mail UX (engine mode)', () => {
     // ── Follow-up: flag the newer message; the control flips to a clear-action.
     const newerSlot = messageSlot(page, newer);
     await newerSlot.getByRole('button', { name: 'Flag for follow-up' }).dispatchEvent('click');
+    await page.getByRole('menuitem', { name: 'Tomorrow', exact: true }).click();
     await expect(newerSlot.getByRole('button', { name: 'Clear follow-up' })).toBeVisible();
 
     // ── Snooze: snoozing the newer message hides it from the list.
     await newerSlot.getByRole('button', { name: 'Snooze' }).dispatchEvent('click');
-    const tomorrow = newerSlot.getByRole('menuitem', { name: 'Tomorrow' });
+    const tomorrow = page.getByRole('menuitem', { name: 'Tomorrow', exact: true });
     await expect(tomorrow).toBeVisible();
     await tomorrow.dispatchEvent('click');
     await expect(messageSlot(page, newer)).toHaveCount(0);

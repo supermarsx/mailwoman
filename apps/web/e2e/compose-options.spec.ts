@@ -191,7 +191,7 @@ async function compose(page: Page, to: string, subject: string, body: string): P
 }
 
 async function send(dialog: Locator): Promise<void> {
-  await dialog.getByRole('button', { name: 'Send' }).click();
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
 

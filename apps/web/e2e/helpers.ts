@@ -274,6 +274,24 @@ export async function login(page: Page): Promise<void> {
   await expect(sidebarInbox(page)).toBeVisible();
 }
 
+export async function openReaderExport(page: Page): Promise<void> {
+  const button = page.getByTestId('reader-export');
+  const more = page.getByTestId('reader-more');
+  await expect(button.or(more).filter({ visible: true }).first()).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  else {
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  }
+}
+
+export async function expandReaderAttachments(page: Page): Promise<void> {
+  const toggle = page.getByTestId('reader-attachments-toggle');
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  await expect(page.getByTestId('reader-attachments')).toBeVisible();
+}
+
 /** A message row in the list, located by (a substring of) its subject. */
 export function messageRow(page: Page, subject: string) {
   return page.locator('.list__row').filter({ hasText: subject });
@@ -364,6 +382,22 @@ export async function selectComposeFormat(page: Page, dialog: Locator, format: '
   await expect(select).toHaveAttribute('value',format);
 }
 
+/** GreenMail authenticates with a bare login. Select the fixture's advertised
+ * sender explicitly, without changing production identity defaults. */
+export async function selectSelfSender(page: Page, dialog: Locator): Promise<void> {
+  if (ENGINE_CREDS.username.includes('@')) return;
+  const from = dialog.getByRole('combobox', { name: 'From', exact: true });
+  if (!(await from.isVisible())) {
+    await dialog.getByRole('tab', { name: 'Message', exact: true }).click();
+    const toggle = dialog.getByRole('button', { name: 'From', exact: true });
+    await revealRibbonControl(page, dialog, toggle);
+    await toggle.click();
+  }
+  const sender = from.locator('option').filter({ hasText: `<${ENGINE_CREDS.selfAddress}>` });
+  await expect(sender).toHaveCount(1);
+  await from.selectOption(await sender.evaluate(option => (option as HTMLOptionElement).value));
+}
+
 /**
  * The iframe that holds the open message's CONTENT, as an element (for its
  * `sandbox` / `srcdoc`; `.contentFrame()` for what it shows).
@@ -413,6 +447,7 @@ export async function composeSelf(
   await page.getByRole('button', { name: 'Compose', exact: true }).click();
   const dialog = composeSurface(page);
   await expect(dialog).toBeVisible();
+  await selectSelfSender(page, dialog);
   if (opts.format !== undefined) await selectComposeFormat(page, dialog, opts.format);
   await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
   await dialog.getByLabel('Subject', { exact: true }).fill(subject);
@@ -428,6 +463,22 @@ export async function composeSelf(
     await dialog.getByRole('button', { name: 'Schedule' }).click();
   } else {
     await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+  }
+  await finishSelfSend(page, dialog);
+}
+
+/** GreenMail signs in with a bare username, so even a loopback recipient
+ * can require explicit external-domain confirmation. Never accept other checks. */
+export async function finishSelfSend(page: Page, dialog: Locator): Promise<void> {
+  const checks = page.getByTestId('compose-send-checks');
+  await expect.poll(async () => await checks.isVisible() || !(await dialog.isVisible())).toBe(true);
+  if (await checks.isVisible()) {
+    const domain = ENGINE_CREDS.selfAddress.split('@').at(-1)!;
+    const issues = await checks.locator('li').allTextContents();
+    expect(issues.map(text => text.replace(/[\u2066-\u2069]/g, ''))).toEqual([
+      `Recipients outside trusted domains: ${domain}`,
+    ]);
+    await checks.getByRole('button', { name: 'Send anyway', exact: true }).click();
   }
   await expect(dialog).toBeHidden();
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ENGINE_CREDS, composeSurface, engineLogin, messageRow, sidebarInbox } from './helpers.ts';
+import { ENGINE_CREDS, selectSelfSender, finishSelfSend, composeSurface, engineLogin, messageRow, sidebarInbox } from './helpers.ts';
 
 /**
  * V1 engine-mode E2E: the SAME unmodified web UI, driven against mw-server in
@@ -43,14 +43,15 @@ test.describe('IMAP account through the unmodified web UI (engine mode)', () => 
     await page.getByRole('button', { name: 'Compose', exact: true }).click();
     const dialog = composeSurface(page);
     await expect(dialog).toBeVisible();
+    await selectSelfSender(page, dialog);
     await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
     await dialog.getByLabel('Subject', { exact: true }).fill(subject);
-    await dialog.getByLabel('Body', { exact: true }).fill(bodyText);
-    await dialog.getByRole('button', { name: 'Send' }).click();
+    await dialog.frameLocator('iframe[title="Visual editor"]').getByRole('textbox', { name: 'Body', exact: true }).fill(bodyText);
+    await dialog.getByRole('button', { name: 'Send', exact: true }).click();
 
     // Dialog closes only on a successful Email/set + EmailSubmission/set (the
     // send actually went out through mw-smtp to Greenmail).
-    await expect(dialog).toBeHidden();
+    await finishSelfSend(page, dialog);
 
     // The self-addressed message is delivered by Greenmail and ingested by the
     // engine's sync. Sync is poll-based, so re-select Inbox until it appears.
@@ -60,8 +61,7 @@ test.describe('IMAP account through the unmodified web UI (engine mode)', () => 
     }).toPass({ timeout: 30_000 });
 
     // Open it: the raw RFC822 was fetched over IMAP, parsed by mw-mime, and the
-    // body sanitized. It renders in the locked-down (no allow-scripts /
-    // allow-same-origin) message iframe — the same reader component as V0.
+    // body sanitized. Only the pinned bridge runs in the opaque message frame.
     // Since fbbf97a4 / 99f51b81 that frame sits inside a fixed wrapper
     // (/api/rc/frame, `sandbox="allow-scripts"`, opaque origin, runs only its
     // bridge) which hands it the sanitized document by postMessage.
@@ -78,7 +78,7 @@ test.describe('IMAP account through the unmodified web UI (engine mode)', () => 
     const frame = page.frameLocator('iframe[title="Message body"]').locator('iframe[title="Message content"]');
     const sandbox = await frame.getAttribute('sandbox');
     expect(sandbox).not.toBeNull();
-    expect(sandbox).not.toContain('allow-scripts');
+    expect(sandbox).toBe('allow-scripts');
     expect(sandbox).not.toContain('allow-same-origin');
 
     // The MIME-parsed, sanitized body content is present in the frame.
