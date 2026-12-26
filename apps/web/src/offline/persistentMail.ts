@@ -1,4 +1,5 @@
 import {openDB,type IDBPDatabase} from 'idb';
+import {uuidv7} from '../platform/uuid.ts';
 import type {PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import type {MailCacheKind} from '../state/mailReadCache.ts';
 import {decryptJson,encryptJson,generateProfileKey} from './crypto.ts';
@@ -23,7 +24,7 @@ const markerPrefix='mw-mail-purge-v2:';
  * marker per request prevents simultaneous clears cancelling one another.
  * The lock releases automatically if this tab goes away. */
 async function deferPurge(state:Connection,scope:string,run:Purge){
- const marker=markerPrefix+crypto.randomUUID();
+ const marker=markerPrefix+uuidv7();
  let release!:()=>void;
  const done=new Promise<void>(resolve=>{release=resolve;});
  const registered=new Promise<void>(resolve=>{

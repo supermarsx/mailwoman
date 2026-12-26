@@ -21,7 +21,7 @@ export function SettingsSearchResults(props: Props): JSX.Element {
 
   createEffect(() => {
     // A changed query should start at its highest-ranked result.
-    props.query;
+    void props.query;
     if (pane) pane.scrollTop = 0;
   });
 
