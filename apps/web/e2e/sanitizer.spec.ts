@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { login, messageRow } from './helpers.ts';
 
@@ -25,10 +27,10 @@ test.describe('sanitizer wiring', () => {
     expect(wrapperSandbox).not.toContain('allow-same-origin');
     const frame = page.frameLocator('iframe[title="Message body"]').locator('iframe[title="Message content"]');
 
-    // The message frame is sandboxed WITHOUT allow-scripts / allow-same-origin.
+    // Only the hash-pinned address handler can run in the opaque message frame.
     const sandbox = await frame.getAttribute('sandbox');
     expect(sandbox).not.toBeNull();
-    expect(sandbox).not.toContain('allow-scripts');
+    expect(sandbox).toBe('allow-scripts');
     expect(sandbox).not.toContain('allow-same-origin');
 
     // Wait for the sanitized body to be injected, then inspect it.
@@ -36,7 +38,11 @@ test.describe('sanitizer wiring', () => {
     const srcdoc = (await frame.getAttribute('srcdoc')) ?? '';
 
     // Hostile content is gone from the sanitized DOM.
-    expect(srcdoc).not.toContain('<script');
+    const handler = readFileSync(new URL('../../../crates/mw-server/src/reader-address-handler.js', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+    const digest = createHash('sha256').update(handler).digest('base64');
+    const scripts = await frame.contentFrame().locator('script').allTextContents();
+    expect(scripts).toEqual([handler]);
+    expect(srcdoc).toContain(`script-src 'sha256-${digest}'; script-src-attr 'none'`);
     expect(srcdoc).not.toContain('__mw_pwned');
     expect(srcdoc).not.toContain('javascript:');
 
@@ -79,7 +85,7 @@ test.describe('sanitizer wiring', () => {
     const pwned = await page.evaluate(() => (window as unknown as { __mw_pwned?: unknown }).__mw_pwned);
     expect(pwned).toBeUndefined();
 
-    // The sanitized (script-less) body still renders visibly inside the frame.
+    // The sanitized body still renders visibly inside the frame.
     await expect(
       page.frameLocator('iframe[title="Message body"]').frameLocator('iframe[title="Message content"]').getByText('Please review.'),
     ).toBeVisible();

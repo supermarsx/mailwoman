@@ -102,7 +102,10 @@ function fromStore(path, res, extra = {}) {
   const ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase();
   return new Response(res.body, {
     status: 200,
-    headers: { 'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff', ...(path===PDF_DOCUMENT?{'content-security-policy':OFFLINE_PDF_CSP}:{}), ...extra },
+    headers: { 'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff',
+      // Cached worker scripts need an embedder policy in an isolated shell.
+      ...(ext === 'js' || ext === 'mjs' ? { 'cross-origin-embedder-policy': 'require-corp' } : {}),
+      ...(path===PDF_DOCUMENT?{'content-security-policy':OFFLINE_PDF_CSP}:{}), ...extra },
   });
 }
 

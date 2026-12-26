@@ -6,13 +6,9 @@ import type { Locator, Page } from '@playwright/test';
  * Folder drag and drop in the sidebar: reorder among siblings, nest under another
  * folder as an arrangement in this app, undo from the toast, and the drag state in
  * light and dark themes.
- *
- * The server answers 429 to a headless browser's default `HeadlessChrome` user
- * agent, so this spec presents itself as an ordinary Chrome.
  */
+// Inherit the project user agent so page and worker requests agree.
 test.use({
-  userAgent:
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   viewport: { width: 1280, height: 1200 },
 });
 

@@ -30,7 +30,7 @@ test.describe('happy path', () => {
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('To', { exact: true }).fill(CREDS.username);
     await dialog.getByLabel('Subject', { exact: true }).fill(subject);
-    await dialog.getByLabel('Body', { exact: true }).fill('Hello from the E2E happy path.');
+    await dialog.frameLocator('iframe[title="Visual editor"]').getByRole('textbox', { name: 'Body', exact: true }).fill('Hello from the E2E happy path.');
     await dialog.getByRole('button', { name: 'Send', exact: true }).click();
 
     // Compose closes on a successful send.

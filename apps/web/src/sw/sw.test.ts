@@ -682,6 +682,13 @@ describe('nothing stored is trusted, and the app still works offline', () => {
     expect(out.response?.headers.get('content-type')).toBe('text/css; charset=utf-8');
     expect(out.response?.headers.get('x-content-type-options')).toBe('nosniff');
   });
+  it('isolates cached worker scripts even if the stored policy was removed', async () => {
+    const sw = boot();
+    await put(sw, ASSET, 'export{}', { 'cross-origin-embedder-policy': 'unsafe-none' });
+    sw.network.fetch = offline;
+    const out = await sw.fetch(ASSET);
+    expect(out.response?.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
+  });
   it('an installed font under /fonts/ is served only as a font', async () => {
     const sw = boot();
     await put(sw, '/fonts/jost.woff2', 'globalThis.__poisoned = true;', { 'content-type': 'text/javascript' });
