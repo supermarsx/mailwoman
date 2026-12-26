@@ -682,6 +682,26 @@ describe('nothing stored is trusted, and the app still works offline', () => {
     expect(out.response?.headers.get('content-type')).toBe('text/css; charset=utf-8');
     expect(out.response?.headers.get('x-content-type-options')).toBe('nosniff');
   });
+  it('delivers an asset before the offline copy finishes writing', async () => {
+    const sw = boot();
+    const cache = await sw.caches.open(shellCacheName(1));
+    const put = cache.put.bind(cache);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const write = vi.spyOn(cache, 'put').mockImplementation(async (key, response) => {
+      await pending;
+      await put(key, response);
+    });
+    sw.network.fetch = async () => js();
+    const received = vi.fn();
+    const loading = sw.fetch(ASSET, { onResponse: received });
+    try {
+      await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+      expect(received).toHaveBeenCalledOnce();
+    } finally { release(); await loading; }
+    sw.network.fetch = offline;
+    expect(await (await sw.fetch(ASSET)).response?.text()).toBe('export{}');
+  });
   it('isolates cached worker scripts even if the stored policy was removed', async () => {
     const sw = boot();
     await put(sw, ASSET, 'export{}', { 'cross-origin-embedder-policy': 'unsafe-none' });

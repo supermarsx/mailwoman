@@ -433,7 +433,7 @@ async function matchCache(cache, request) {
 // A hit is served without an age check: these URLs are content-hashed, and the
 // age limit is applied by sweep(), which only runs after a successful store —
 // that is, while online, when a deleted asset can be fetched again.
-async function cacheFirst(request) {
+async function cacheFirst(request, event) {
   const cache = await openCache();
   const path = stripBase(new URL(request.url).pathname);
   // Everything the build emitted (/assets/) must match the manifest. Fonts
@@ -446,7 +446,15 @@ async function cacheFirst(request) {
     try { await cache.delete(request); } catch { /* best effort */ }
   }
   const res = await fetch(request);
-  if (cache && isStorable(request, res) && (!hashed || await matchesManifest(path, res))) await store(cache, request, res);
+  // The network response is always returned on a miss. Stream it immediately
+  // while a separate copy is verified for offline use. Cache hits above must
+  // still pass the integrity check before the browser sees their bytes.
+  if (cache && isStorable(request, res)) {
+    const copy = res.clone();
+    event.waitUntil((async () => {
+      if (!hashed || await matchesManifest(path, copy)) await store(cache, request, copy);
+    })());
+  }
   return res;
 }
 
@@ -490,12 +498,12 @@ async function shellFallback(request) {
   }
 }
 
-function respond(request, strategy) {
+function respond(request, strategy, event) {
   switch (strategy) {
     case 'network-first':
       return networkFirst(request);
     case 'cache-first':
-      return cacheFirst(request);
+      return cacheFirst(request, event);
     default:
       return shellFallback(request);
   }
@@ -585,7 +593,7 @@ self.addEventListener('fetch', (event) => {
   if (strategy === 'passthrough') return;
   // Any other page of this origin (the admin console above all) gets the
   // network, never the cache (t63 R1).
-  event.respondWith((async () => (await fromShellClient(event)) ? respond(request, strategy) : fetch(request))());
+  event.respondWith((async () => (await fromShellClient(event)) ? respond(request, strategy, event) : fetch(request))());
 });
 
 // ── Web Push wake (V5, plan §2.3) ──────────────────────────────────────────

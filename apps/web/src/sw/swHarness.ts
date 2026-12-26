@@ -125,7 +125,7 @@ export interface Worker {
   install(): Promise<void>;
   activate(): Promise<void>;
   /** `client` is the page that made the request (default: the mail shell, `/`). */
-  fetch(path: string, init?: { method?: string; mode?: string; client?: string; clientType?: string }): Promise<FetchOutcome>;
+  fetch(path: string, init?: { method?: string; mode?: string; client?: string; clientType?: string; onResponse?: (response: Response) => void }): Promise<FetchOutcome>;
 }
 
 /** The SHA-256 the build would record for `body` (t63 R1). */
@@ -237,6 +237,7 @@ export function bootWorker(scriptUrl = 'https://mail.example.com/sw.js', options
       } catch (err) {
         error = err;
       }
+      if (response) init.onResponse?.(response);
       await Promise.all(waits);
       return { handled: responded !== undefined, response, error };
     },
