@@ -1,5 +1,6 @@
 import {test,expect} from '../csrf.ts';
 import { ADMIN } from '../admin/admin-path.ts';
+import {useAdminHttp} from '../admin/adminHttp.ts';
 import {mkdirSync} from 'node:fs';
 import type {Browser,Page,TestInfo} from '@playwright/test';
 
@@ -29,6 +30,7 @@ const shot=(info:TestInfo,name:string)=>{
 async function adminPage(browser:Browser,info:TestInfo,size:{width:number;height:number}):Promise<Page>{
   const context=await browser.newContext({baseURL:String(info.project.use.baseURL),viewport:size,serviceWorkers:'block',locale:'en-US'});
   const page=await context.newPage();
+  await useAdminHttp(page);
   await page.goto(ADMIN);
   await page.getByLabel('Admin username').fill('root');
   await page.getByLabel('Password',{exact:true}).fill('hunter2');

@@ -8,6 +8,7 @@
 import {test,expect} from '../csrf.ts';
 import {ADMIN} from '../admin/admin-path.ts';
 import {adminLogin} from '../admin/admin-login.ts';
+import {useAdminHttp} from '../admin/adminHttp.ts';
 import type {Page,TestInfo,ConsoleMessage} from '@playwright/test';
 import path from 'node:path';
 
@@ -43,6 +44,7 @@ test('admin My preferences: font, density, theme and accent apply live and after
  const csp:string[]=[];
  page.on('console',(m:ConsoleMessage)=>{if(/content[- ]security[- ]policy|font-src|refused to load/i.test(m.text()))csp.push(`${m.type()}: ${m.text()}`);});
  await page.setViewportSize({width:1440,height:900});
+ await useAdminHttp(page);
  await adminLogin(page);
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:width>800?900:844});

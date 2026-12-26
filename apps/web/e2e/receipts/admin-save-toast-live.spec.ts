@@ -1,8 +1,10 @@
 import {test,expect} from '../csrf.ts';
 import {adminLogin} from '../admin/admin-login.ts';
 import {ADMIN} from '../admin/admin-path.ts';
+import {useAdminHttp} from '../admin/adminHttp.ts';
 
 test('personal preferences save only announces progress and completion in corner toasts',async({page},info)=>{
+ await useAdminHttp(page);
  await adminLogin(page);
  await page.goto(`${ADMIN}#/preferences/layout`);
  const density=page.getByLabel('Interface density');
