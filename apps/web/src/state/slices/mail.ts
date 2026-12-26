@@ -8,7 +8,7 @@ import type {LinkedMailboxList} from '../../api/linkedAccounts.ts';
 import {finishFederatedLogout} from '../../api/federatedLogout.ts';
 import {publishSharedView,readSharedView,observeSharedViews} from '../../worker/networkProxy.ts';
 import {collectionDelta} from '../../realtime/collectionDelta.ts';
-import {captureQuery,queryIdentity,reconcileQuery,queryResponse,type QuerySnapshot} from '../../realtime/queryDelta.ts';
+import {captureQuery,queryAccumulator,queryIdentity,reconcileQuery,queryResponse,type QuerySnapshot} from '../../realtime/queryDelta.ts';
 import {setUnifiedStartup} from '../unifiedMailbox.ts';
 import {accountUiPreferences,type AccountUiPreferences} from '../../api/accountPreferences.ts';
 import {appliedOverride} from '../../components/properties/folderOverrides.ts';
@@ -3027,7 +3027,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    *  from another device, each reader follows its message's keywords and is
    *  told when it was moved or is gone, instead of showing a stale copy. */
   async function syncOpenMessages(): Promise<void> {
-    readCache.invalidate(undefined,{abort:false});
+    // The list refresh already invalidated readers and captured the new generation.
     const acct = accountId();
     if (acct === null || isOffline()) return;
     const views = [...readerViews].filter((view) => view.openEmail() !== null);
@@ -3122,6 +3122,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         // baseline. Fetch bounded chunks rather than one enormous Email/get.
         querySnapshot=undefined;
         let merged:QuerySnapshot|undefined;
+        const append=queryAccumulator(),held=new Set<Id>();
         const rows:Email[]=[],ids:Id[]=[];let first:JmapResponse|undefined,position=range.start,finished=false;
         for(let step=0;step<1024;step++){
           const request=pageRequest(acct,src,position,Math.min(pageSize(),loaded-ids.length),true);
@@ -3129,9 +3130,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           page=await fillMissing(page,request,req.signal);if(!isCurrent(req))return;
           const q=responseFor<EmailQueryResponse>(page,'q'),got=responseFor<EmailGetResponse>(page,'g');
           if(first&&q.canCalculateChanges&&responseFor<EmailQueryResponse>(first,'q').queryState!==q.queryState)throw new Error(t('mail-toast-load-more-failed'));
-          first??=page;merged=captureQuery(request,page,merged);
-          const held=new Set(ids);const fresh=q.ids.filter(id=>!held.has(id));
-          ids.push(...fresh);rows.push(...got.list.filter(row=>!held.has(row.id)));position+=q.ids.length;
+          first??=page;merged=append(request,page);
+          const fresh=q.ids.filter(id=>!held.has(id));
+          for(const row of got.list)if(!held.has(row.id))rows.push(row);
+          for(const id of fresh){held.add(id);ids.push(id);}
+          position+=q.ids.length;
           if(ids.length>=loaded||q.ids.length<Number(request.methodCalls.find(call=>call[0]==='Email/query')?.[1]['limit'])||fresh.length===0||(q.total!==undefined&&position>=q.total)){finished=true;break;}
         }
         if(!first||!finished)throw new Error(t('mail-toast-load-more-failed'));

@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {captureQuery,reconcileQuery,type QuerySnapshot} from './queryDelta.ts';
+import {captureQuery,queryAccumulator,reconcileQuery,type QuerySnapshot} from './queryDelta.ts';
 import type {Client} from '../api/client.ts';
 import type {Email,JmapRequest,JmapResponse} from '../api/jmap-types.ts';
 const row=(id:string):Email=>({id,subject:id,keywords:{}} as Email);
@@ -101,4 +101,19 @@ it('falls back for duplicate indices, missing updated rows and wrong-account con
  page.methodResponses[1]![1]['hasMoreChanges']=true;
  const more:JmapResponse={sessionState:'s',methodResponses:[['Email/changes',{accountId:'other',oldState:'e2',newState:'e3',created:[],updated:[],destroyed:[]},'delta-emails']]};
  expect(await reconcileQuery(snapshot(),api(page,more))).toBeUndefined();
+});
+it('builds a contiguous refresh without changing source pages and rejects cursor drift',()=>{
+ const append=queryAccumulator();
+ const page=(position:number,id:string,state='q1')=>{
+  const request={using:[],methodCalls:[['Email/query',{accountId:'account',position,limit:1},'q'],['Email/get',{accountId:'account'},'g']]} as JmapRequest;
+  const response={sessionState:'s',methodResponses:[['Email/query',{queryState:state,canCalculateChanges:true,ids:[id]},'q'],['Email/get',{state:'e1',list:[row(id)]},'g']]} as JmapResponse;
+  return {result:append(request,response),response};
+ };
+ const first=page(0,'a');
+ const second=page(1,'b');
+ expect(second.result?.ids).toEqual(['a','b']);
+ expect(second.result?.rows.map(item=>item.id)).toEqual(['a','b']);
+ expect(first.response.methodResponses[0]![1]['ids']).toEqual(['a']);
+ expect(page(2,'c','q2').result).toBeUndefined();
+ expect(page(3,'d').result).toBeUndefined();
 });

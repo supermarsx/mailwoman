@@ -2417,6 +2417,27 @@ describe('session mail cache integration',()=>{
    stop();mail.clearMailCache();expect(mail.mailCacheStats().entries).toBe(0);
   });
  });
+ it('reuses the refreshed first page on a folder revisit without any open reader',async()=>{
+  await withInbox([email('old')],async(mail,{jmap,setSeed})=>{
+   const respond=jmap.getMockImplementation()!;
+   jmap.mockImplementation(async (request:JmapRequest)=>{
+    const response:JmapResponse=await respond(request);
+    const query=response.methodResponses.find(row=>row[0]==='Email/query');
+    if(query)Object.assign(query[1],{canCalculateChanges:true,queryState:'q2'});
+    return response;
+   });
+   setSeed([email('updated')]);
+   await mail.refreshCurrentMailbox();
+   expect(mail.messages().map(v=>v.id)).toEqual(['updated']);
+   setSeed([email('other')]);await mail.selectMailbox('archive');
+   setSeed([email('newest')]);
+   const loading=mail.selectMailbox('inbox');
+   expect(mail.messages().map(v=>v.id)).toEqual(['updated']);
+   expect(mail.listLoading()).toBe(false);
+   await loading;
+   expect(mail.messages().map(v=>v.id)).toEqual(['newest']);
+  });
+ });
  it('paints the requested cached folder without inert loading while refresh is delayed',async()=>{
   await withInbox([email('inbox-old')],async(mail,{jmap,setSeed})=>{
    setSeed([email('archive')]);await mail.selectMailbox('archive');

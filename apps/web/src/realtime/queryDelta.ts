@@ -16,14 +16,33 @@ export function queryIdentity(query:Record<string,unknown>):string {
 /** A continuation is a valid baseline only if it is contiguous and still uses
  * exactly the same query state. Mixed-state pages trigger a bounded resync. */
 export function captureQuery(request:JmapRequest,response:JmapResponse,previous?:QuerySnapshot):QuerySnapshot|undefined {
+ return appendPage(request,response,previous,false);
+}
+
+/** A refresh owns its scratch arrays until it publishes the complete snapshot.
+ * Ordinary pagination still treats the previously published baseline as immutable. */
+export function queryAccumulator(){
+ let pending:QuerySnapshot|undefined;
+ return (request:JmapRequest,response:JmapResponse)=>{
+  pending=appendPage(request,response,pending,true);
+  return pending;
+ };
+}
+
+function appendPage(request:JmapRequest,response:JmapResponse,previous:QuerySnapshot|undefined,owned:boolean):QuerySnapshot|undefined{
  const query=request.methodCalls.find(call=>call[0]==='Email/query'),get=request.methodCalls.find(call=>call[0]==='Email/get');
  if(!query||!get)return;
  const q=answer(response,query[2],'Email/query'),g=answer(response,get[2],'Email/get');
  if(!q||!g||q['canCalculateChanges']!==true||typeof q['queryState']!=='string'||typeof g['state']!=='string'||!ids(q['ids'])||!Array.isArray(g['list'])||typeof query[1]['accountId']!=='string')return;
  const position=Number(query[1]['position']??0);
  const current:QuerySnapshot={using:request.using,accountId:query[1]['accountId'],query:query[1],properties:get[1]['properties'],queryState:q['queryState'],emailState:g['state'],ids:q['ids'],rows:g['list'] as Email[],total:typeof q['total']==='number'?q['total']:null};
- if(position===0)return current;
+ if(position===0)return owned?{...current,ids:current.ids.slice(),rows:current.rows.slice()}:current;
  if(!previous||position!==previous.ids.length||current.queryState!==previous.queryState||queryIdentity(current.query)!==queryIdentity(previous.query))return;
+ if(owned){
+  for(const id of current.ids)previous.ids.push(id);
+  for(const row of current.rows)previous.rows.push(row);
+  return {...current,ids:previous.ids,rows:previous.rows,total:current.total??previous.total};
+ }
  return {...current,ids:[...previous.ids,...current.ids],rows:[...previous.rows,...current.rows],total:current.total??previous.total};
 }
 
