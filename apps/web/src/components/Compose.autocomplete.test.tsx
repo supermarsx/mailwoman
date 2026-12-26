@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
 import { AppContext } from '../state/context.ts';
 import { createAppState } from '../state/store.ts';
-import { recipientValue } from './compose/recipientTestUtils.ts';
+import { composerHeader, recipientValue } from './compose/recipientTestUtils.ts';
 import { Compose } from './Compose.tsx';
 import type { Client } from '../api/client.ts';
 import { CAP_CONTACTS, type ContactCard } from '../api/pim-types.ts';
@@ -154,14 +154,14 @@ describe('Compose contacts autocomplete', () => {
     ));
     await app.loadContacts();
 
-    const to = screen.getByLabelText('To') as HTMLInputElement;
+    const to = composerHeader().getByLabelText('To') as HTMLInputElement;
     fireEvent.input(to, { target: { value: 'ali' } });
 
     const suggestion = await screen.findByTestId('contact-suggestion');
     expect(suggestion).toHaveTextContent('Alice');
 
     fireEvent.click(suggestion);
-    expect(recipientValue(screen.getByLabelText('To'))).toContain('alice@example.org');
+    expect(recipientValue(composerHeader().getByLabelText('To'))).toContain('alice@example.org');
     // Dropdown closes after a pick.
     expect(screen.queryByTestId('contact-suggestion')).toBeNull();
   });
@@ -176,7 +176,7 @@ describe('Compose contacts autocomplete', () => {
     await app.loadContacts();
     fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
 
-    const cc = screen.getByLabelText('Cc') as HTMLInputElement;
+    const cc = composerHeader().getByLabelText('Cc') as HTMLInputElement;
     fireEvent.input(cc, { target: { value: 'x@example.org, bo' } });
     const forCc = await screen.findByTestId('contact-suggestion');
     expect(forCc).toHaveTextContent('Bob');
@@ -186,14 +186,14 @@ describe('Compose contacts autocomplete', () => {
     expect(recipientValue(cc)).toBe('x@example.org, Bob Brown <bob@work.example>, ');
     expect(screen.queryByTestId('contact-suggestion')).toBeNull();
 
-    const bcc = screen.getByLabelText('Bcc') as HTMLInputElement;
+    const bcc = composerHeader().getByLabelText('Bcc') as HTMLInputElement;
     fireEvent.input(bcc, { target: { value: 'ali' } });
     const forBcc = await screen.findByTestId('contact-suggestion');
     expect(bcc.closest('.compose__to')!.contains(forBcc)).toBe(true);
     fireEvent.click(forBcc);
     expect(recipientValue(bcc)).toBe('Alice Adams <alice@example.org>, ');
     // Neither pick went into To, and Cc kept its own.
-    expect(recipientValue(screen.getByLabelText('To'))).toBe('');
+    expect(recipientValue(composerHeader().getByLabelText('To'))).toBe('');
     expect(recipientValue(cc)).toBe('x@example.org, Bob Brown <bob@work.example>, ');
   });
 

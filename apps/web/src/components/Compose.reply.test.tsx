@@ -4,7 +4,7 @@ import {htmlMessageDocument} from './compose/htmlMessage.ts';
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
 import { createEffect, type JSX } from 'solid-js';
-import { recipientList } from './compose/recipientTestUtils.ts';
+import { composerButton, composerHeader, recipientList } from './compose/recipientTestUtils.ts';
 import { Compose } from './Compose.tsx';
 import { makeClient } from './appHarness.tsx';
 import { createAppState } from '../state/store.ts';
@@ -139,10 +139,10 @@ describe('Compose opened as a reply or a forward', () => {
     expect(screen.queryByLabelText('Bcc')).toBeNull();
     expect(screen.getByRole('heading', { name: 'New message' })).toBeInTheDocument();
     await chooseComposeFormat('plain');
-    fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
-    fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Hi' } });
+    fireEvent.input(composerHeader().getByLabelText('To'), { target: { value: 'you@example.org' } });
+    fireEvent.input(composerHeader().getByLabelText('Subject'), { target: { value: 'Hi' } });
     fireEvent.input(screen.getByLabelText('Body'), { target: { value: 'b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)).toHaveLength(1);
     expect(sends(client)[0]!.methodCalls).toEqual(
@@ -157,12 +157,12 @@ describe('Compose opened as a reply or a forward', () => {
     const { client, onClose } = await open();
     fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
     await chooseComposeFormat('plain');
-    fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
-    fireEvent.input(screen.getByLabelText('Cc'), { target: { value: 'Carol <carol@example.org>' } });
-    fireEvent.input(screen.getByLabelText('Bcc'), { target: { value: 'dave@example.org; you@example.org' } });
-    fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Hi' } });
+    fireEvent.input(composerHeader().getByLabelText('To'), { target: { value: 'you@example.org' } });
+    fireEvent.input(composerHeader().getByLabelText('Cc'), { target: { value: 'Carol <carol@example.org>' } });
+    fireEvent.input(composerHeader().getByLabelText('Bcc'), { target: { value: 'dave@example.org; you@example.org' } });
+    fireEvent.input(composerHeader().getByLabelText('Subject'), { target: { value: 'Hi' } });
     fireEvent.input(screen.getByLabelText('Body'), { target: { value: 'b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)[0]!.methodCalls).toEqual(
       expectedRequest(
@@ -185,9 +185,9 @@ describe('Compose opened as a reply or a forward', () => {
     const { client, onClose } = await open();
     fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
     await chooseComposeFormat('plain');
-    fireEvent.input(screen.getByLabelText('Bcc'), { target: { value: 'dave@example.org' } });
+    fireEvent.input(composerHeader().getByLabelText('Bcc'), { target: { value: 'dave@example.org' } });
     fireEvent.input(screen.getByLabelText('Body'), { target: { value: 'b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)[0]!.methodCalls).toEqual(
       expectedRequest(
@@ -199,7 +199,7 @@ describe('Compose opened as a reply or a forward', () => {
 
   it('with no recipient in any field nothing is sent and the composer says why', async () => {
     const { client, onClose } = await open();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Add at least one recipient.');
     expect(sends(client)).toHaveLength(0);
     expect(onClose).not.toHaveBeenCalled();
@@ -208,14 +208,14 @@ describe('Compose opened as a reply or a forward', () => {
   it('a reply-all opens with its recipients, subject and quote, and sends them with the thread ids', async () => {
     const { client, onClose } = await open(reply());
     expect(screen.getByRole('heading', { name: 'Reply all' })).toBeInTheDocument();
-    expect(recipientList(screen.getByLabelText('To'))).toBe('Alice <alice@example.org>');
-    expect(recipientList(screen.getByLabelText('Cc'))).toBe('bob@example.org');
-    expect(recipientList(screen.getByLabelText('Bcc'))).toBe('');
-    expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Re: Plans');
+    expect(recipientList(composerHeader().getByLabelText('To'))).toBe('Alice <alice@example.org>');
+    expect(recipientList(composerHeader().getByLabelText('Cc'))).toBe('bob@example.org');
+    expect(recipientList(composerHeader().getByLabelText('Bcc'))).toBe('');
+    expect((composerHeader().getByLabelText('Subject') as HTMLInputElement).value).toBe('Re: Plans');
     const editor = await structuredComposeEditor();
     expect(editor.querySelector('blockquote')?.textContent).toBe('original text');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)).toHaveLength(1);
     expect(sends(client)[0]!.methodCalls).toEqual(
@@ -248,7 +248,7 @@ describe('Compose opened as a reply or a forward', () => {
     await structuredComposeEditor();
     // Precondition: nothing is marked before the send.
     expect(marks(replied.client)).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(replied.onClose).toHaveBeenCalledTimes(1));
     expect(marks(replied.client)).toEqual([
       [['Email/set', { accountId: 'acct1', update: { m1: { 'keywords/$answered': true } } }, 'set']],
@@ -257,8 +257,8 @@ describe('Compose opened as a reply or a forward', () => {
 
     const fresh = await open();
     await chooseComposeFormat('plain');
-    fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.input(composerHeader().getByLabelText('To'), { target: { value: 'you@example.org' } });
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(fresh.onClose).toHaveBeenCalledTimes(1));
     expect(marks(fresh.client)).toEqual([]);
   });
@@ -271,7 +271,7 @@ describe('Compose opened as a reply or a forward', () => {
       }),
     );
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     const create = sends(client)[0]!.methodCalls[0]![1]['create'] as Record<string, Record<string, unknown>>;
     const body=(create['draft']!['bodyValues'] as {body:{value:string}}).body.value;
@@ -302,8 +302,8 @@ describe('Compose opened as a reply or a forward', () => {
     expect(screen.getByRole('heading', { name: 'Forward' })).toBeInTheDocument();
     expect(screen.getByTestId('compose-attachments')).toHaveTextContent('plan.pdf');
     await structuredComposeEditor();
-    fireEvent.input(screen.getByLabelText('To'), { target: { value: 'carol@example.org' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.input(composerHeader().getByLabelText('To'), { target: { value: 'carol@example.org' } });
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)[0]!.methodCalls).toEqual(
       expectedRequest(
@@ -344,8 +344,8 @@ describe('Compose opened as a reply or a forward', () => {
   it('restores a pending reply source and marks that original only after sending',async()=>{
     const marks=(client:ReturnType<typeof makeClient>)=>vi.mocked(client.jmap).mock.calls.map(call=>call[0].methodCalls).filter(calls=>calls.length===1&&calls[0]![0]==='Email/set'&&'update' in calls[0]![1]);
     saveDraft({id:'saved-reply',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',to:'alice@example.org',subject:'Saved reply',bodyHtml:'<p>Saved text</p>',bodyText:'Saved text',savedAt:1,source:{emailId:'original-message',keyword:'$answered'}});
-    const {client,onClose}=await open(undefined,'saved-reply');expect(screen.getByLabelText('Subject')).toHaveValue('Saved reply');expect(marks(client)).toEqual([]);
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+    const {client,onClose}=await open(undefined,'saved-reply');expect(composerHeader().getByLabelText('Subject')).toHaveValue('Saved reply');expect(marks(client)).toEqual([]);
+    fireEvent.click(composerButton('Send'));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     expect(marks(client)).toEqual([[['Email/set',{accountId:'acct1',update:{'original-message':{'keywords/$answered':true}}},'set']]]);
     expect(listDrafts('acct1','test-storage-authority-acct1')).toEqual([]);
   });
@@ -355,7 +355,7 @@ describe('Compose opened as a reply or a forward', () => {
     await chooseComposeFormat(mode);await waitFor(()=>expect(document.querySelector('.compose-source iframe, [data-testid="compose-richtext"]')).not.toBeNull());
     await waitFor(()=>expect(listDrafts('acct1','test-storage-authority-acct1')[0]?.inline).toEqual([inline]),{timeout:2500});
     const saved=listDrafts('acct1','test-storage-authority-acct1')[0]!;expect(saved.bodyHtml).toContain('cid:reply-logo@mailwoman');expect(saved.bodyHtml).not.toContain('/api/rc/');
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+    fireEvent.click(composerButton('Send'));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     const create=sends(client)[0]!.methodCalls.find(call=>call[0]==='Email/set')![1]['create'] as Record<string,Record<string,unknown>>;
     expect(create['draft']!['attachments']).toEqual([{blobId:'uploaded-logo',cid:'reply-logo@mailwoman',disposition:'inline',type:'image/png',name:'reply-image.png'}]);expect(JSON.stringify(create['draft']!['bodyValues'])).toContain('cid:reply-logo@mailwoman');expect(JSON.stringify(create)).not.toContain('/api/rc/');
   });
@@ -407,7 +407,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
   it('asks before sending unencrypted; nothing is sent until the user confirms', async () => {
     const { client, onClose } = await open(reply({ quotesDecrypted: true, cc: '' }));
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Send decrypted text without encryption?' });
     expect(dialog).toHaveTextContent('the quoted text would be sent unprotected');
@@ -418,7 +418,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sends(client)).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await screen.findByRole('alertdialog');
     expect(sends(client)).toHaveLength(0);
 
@@ -430,7 +430,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
   it('a reply that does not quote decrypted text is sent without the question', async () => {
     const { client, onClose } = await open(reply({ quotesDecrypted: false, cc: '' }));
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sends(client)).toHaveLength(1);
@@ -440,7 +440,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
     cryptoState = ENCRYPTING;
     const { client, onClose } = await open(reply({ quotesDecrypted: true, cc: '' }));
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     const create = sends(client)[0]!.methodCalls[0]![1]['create'] as Record<string, Record<string, unknown>>;
@@ -453,7 +453,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
     cryptoState = { ...ENCRYPTING, encryptedDraft: null };
     const { client } = await open(reply({ quotesDecrypted: true, cc: '' }));
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Encryption is updating');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sends(client)).toHaveLength(0);
@@ -469,9 +469,9 @@ describe('Compose: Bcc on an encrypted message', () => {
   it('is refused with the reason, and nothing is sent', { timeout: 20_000 }, async () => {
     const { client, onClose } = await open();
     fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
-    fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
-    fireEvent.input(screen.getByLabelText('Bcc'), { target: { value: 'dave@example.org' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.input(composerHeader().getByLabelText('To'), { target: { value: 'you@example.org' } });
+    fireEvent.input(composerHeader().getByLabelText('Bcc'), { target: { value: 'dave@example.org' } });
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'An encrypted message lists the key of every recipient, so a Bcc recipient would be visible to the others.',
     );
@@ -479,8 +479,8 @@ describe('Compose: Bcc on an encrypted message', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // Precondition of the refusal: the same message without the Bcc is sent.
-    fireEvent.input(screen.getByLabelText('Bcc'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.input(composerHeader().getByLabelText('Bcc'), { target: { value: '' } });
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sends(client)).toHaveLength(1);
   });
