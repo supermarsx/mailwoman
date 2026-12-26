@@ -1,3 +1,4 @@
+import '../styles/mailbox.css';
 import {markSidebarTreeShown,markFolderClicked,markSettingsOpened,settingsControlShown} from '../perf/sidebarTiming.ts';
 import {uuidv7} from '../platform/uuid.ts';
 import {assistPolicy} from '../modules/assist/policy.ts';

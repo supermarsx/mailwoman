@@ -174,6 +174,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/modules\/assist\/AssistantModule\.tsx$/, 'mail-lazy'],
   [/^src\/components\/Outbox\.tsx$/, 'mail-lazy'],
   [/^src\/screens\/SharingDialog\.tsx$/, 'mail-lazy'],
+  [/^src\/theme\/appearance(?:Sandbox|ScriptPolicy)\.ts$/, 'core-lazy'],
   [/^src\/state\/smartArchive(?:Planner|Remember)\.ts$/, 'core-lazy'],
   [/^src\/state\/outboxReadDetails\.ts$/, 'core-lazy'],
   [/^src\/viewers\/attachmentInventory\.ts$/, 'core-lazy'],
@@ -192,9 +193,9 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/theme\/notoSansLightAssets\.ts$/, 'font-preview'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],
   [/^src\/screens\/Settings\.tsx$/, 'settings'],
-  [/^src\/screens\/Settings\/(?:MailFeaturePreferences|Packages)\.tsx$/, 'settings-lazy'],
+  [/^src\/screens\/Settings\/(?:MailFeaturePreferences|Packages|SecurityCenter|TwoFactor|IdentityGrants)\.tsx$/, 'settings-lazy'],
   [/^src\/screens\/Settings\/(?:AssistantPreferences|MailingListPreferences|SmartArchivePreferences)\.tsx$/, 'rare'],
-  [/^src\/screens\/Settings\/Signatures\.tsx$/, 'settings'],
+  [/^src\/screens\/Settings\/Signatures\.tsx$/, 'shared-lazy'],
   [/^src\/screens\/Admin\/(?:index\.tsx$|shell\/|Dashboard\/)/, 'admin'],
   [/^src\/screens\/Admin\/(?!index\.tsx$|shell\/|Dashboard\/)/, 'admin-section'],
   [/^src\/api\/admin\//, 'admin'],
@@ -235,7 +236,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/components\/senderIcons\/all\.ts$/, 'brand-index'],
   // Lazy parts of mailbox panes (t138): the reader's translation bar, the
   // attachment checksum section and its digest helper.
-  [/^src\/modules\/assist\/MessageTranslation\.tsx$/, 'mail-lazy'],
+  [/^src\/modules\/assist\/MessageTranslation\.tsx$/, 'shared-lazy'],
   [/^src\/files\/hash\/(?:ChecksumSection\.tsx|digestBlob\.ts)$/, 'viewers'],
   // The offline queue notice (shared) opens the send-time editor lazily: in
   // dialogs, never a chunk above shared, so a mailbox change does not rename shared.

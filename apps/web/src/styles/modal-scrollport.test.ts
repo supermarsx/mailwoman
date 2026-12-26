@@ -36,7 +36,7 @@ function rules(css: string): { selector: string; body: string }[] {
 }
 
 describe('app.css — a capped-height box owns a scrollport', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
+  const css = ['app.css','mailbox.css'].map(name=>readFileSync(resolve(process.cwd(), 'src/styles',name),'utf8')).join('\n');
 
   it('every rule with max-height also declares overflow', () => {
     const offenders = rules(css)

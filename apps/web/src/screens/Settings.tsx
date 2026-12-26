@@ -69,10 +69,8 @@ import { MetadataView } from '../modules/servermeta/index.ts';
 // active sessions, signatures, identities, notification rules, saved-search
 // folders, and device preferences. Self-contained; mounted for an authenticated
 // account alongside the existing feature modules.
-import { AccountSettings } from './Settings/index.ts';
+import { AccountSettings } from './Settings/AccountSettings.tsx';
 import { BarPreferences } from './Settings/BarPreferences.tsx';
-import { IdentityGrants } from './Settings/IdentityGrants.tsx';
-import { SecurityCenter } from './Settings/SecurityCenter.tsx';
 import { Privacy } from './Settings/Privacy.tsx';
 import {PrivacyCenter} from './Settings/PrivacyCenter.tsx';
 import { CookieSettings } from '../cookies/CookieSettings.tsx';
@@ -127,6 +125,8 @@ const loadMailFeaturePreferences=()=>import('./Settings/MailFeaturePreferences.t
 const loadPackages=()=>import('./Settings/Packages.tsx');
 /** Fetch the sections this pane loads on demand, so a section switch finds them in memory. */
 export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailFeaturePreferences(),loadMailingListPreferences(),loadPackages()]);}
+const IdentityGrants = lazy(() => import('./Settings/IdentityGrants.tsx').then(module => ({default: module.IdentityGrants})));
+const SecurityCenter = lazy(() => import('./Settings/SecurityCenter.tsx').then(module => ({default: module.SecurityCenter})));
 const AssistantPreferences=lazy(()=>loadAssistantPreferences().then(module=>({default:module.AssistantPreferences})));
 const MailingListPreferences=lazy(()=>loadMailingListPreferences().then(module=>({default:module.MailingListPreferences})));
 const MailFeaturePreferences=lazy(()=>loadMailFeaturePreferences().then(module=>({default:module.MailFeaturePreferences})));

@@ -146,7 +146,7 @@ describe('MessageActions', () => {
 
 describe('app.css — the per-row action cluster', () => {
   it('no longer hides the cluster in the narrow block', () => {
-    const appCss = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
+    const appCss = ['app.css','mailbox.css'].map(name=>readFileSync(resolve(process.cwd(), 'src/styles',name),'utf8')).join('\n');
     expect(appCss).not.toMatch(/\.msg-actions/);
   });
 });

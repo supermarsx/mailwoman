@@ -14,19 +14,21 @@ import {RetainedSettingsSection} from './RetainedSettingsSection.tsx';
 // mailbox. Now it replaces only that screen, with an error and a retry that
 // mounts it again (which reloads it).
 
-import { createEffect, createSignal, type JSX } from 'solid-js';
+import { createEffect, createSignal, lazy, Suspense, type JSX } from 'solid-js';
 import { useI18n } from '../../i18n';
 import { AsyncBoundary } from '../../components/ErrorBoundary.tsx';
 import { SettingsService } from './service.ts';
 import { loadPrefs, savePrefs, type SettingsPrefs } from './prefs.ts';
-import { TwoFactor } from './TwoFactor.tsx';
 import { Sessions } from './Sessions.tsx';
-import { Signatures } from './Signatures.tsx';
+import { InlineLoading } from '../../components/InlineLoading.tsx';
 import { Identities } from './Identities.tsx';
 import { Notifications } from './Notifications.tsx';
 import { SavedSearches } from './SavedSearches.tsx';
 import { Preferences } from './Preferences.tsx';
 import * as css from './styles.css.ts';
+
+const TwoFactor = lazy(() => import('./TwoFactor.tsx'));
+const Signatures = lazy(() => import('./Signatures.tsx'));
 
 export interface AccountSettingsProps {
   hideSecurity?: boolean;
@@ -67,12 +69,12 @@ export function AccountSettings(props: AccountSettingsProps): JSX.Element {
   return (
     <div class={css.stack} dir={effectiveDir()} data-testid="account-settings">
       <RetainedSettingsSection name="security" active={!props.hideSecurity && selected('security')} retain={false}>{()=> <>
-        <AsyncBoundary><TwoFactor service={service} /></AsyncBoundary>
+        <AsyncBoundary><Suspense fallback={<InlineLoading/>}><TwoFactor service={service} /></Suspense></AsyncBoundary>
         <AsyncBoundary><Sessions service={service} /></AsyncBoundary>
       </>}</RetainedSettingsSection>
       <RetainedSettingsSection name="signatures" active={selected('signatures')}>{()=> <>
       <AsyncBoundary>
-        <Signatures service={service} />
+        <Suspense fallback={<InlineLoading/>}><Signatures service={service} /></Suspense>
       </AsyncBoundary>
       </>}</RetainedSettingsSection>
       <RetainedSettingsSection name="identities" active={selected('identities')}>{()=> <>

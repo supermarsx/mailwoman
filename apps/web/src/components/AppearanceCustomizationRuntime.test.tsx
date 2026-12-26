@@ -54,7 +54,8 @@ describe('appearance runtime authority refresh',()=>{
   vi.useFakeTimers({toFake:['setInterval','clearInterval']});
   vi.mocked(mountAppearanceCss).mockReturnValue(vi.fn());vi.mocked(loadCustomization).mockResolvedValue(initial);
   const view=render(()=><AppearanceCustomizationRuntime owner={()=>({kind:'mailbox',accountId:'one'})}/>);
-  await waitFor(()=>expect(loadCustomization).toHaveBeenCalledTimes(1));
+  await vi.waitFor(()=>expect(mountAppearanceCss).toHaveBeenCalledTimes(1));
+  expect(loadCustomization).toHaveBeenCalledTimes(1);
   stream.up=true;vi.advanceTimersByTime(30_000*4);
   expect(loadCustomization).toHaveBeenCalledTimes(1);
   stream.up=false;vi.advanceTimersByTime(30_000);
@@ -65,7 +66,8 @@ describe('appearance runtime authority refresh',()=>{
   vi.useFakeTimers({toFake:['setInterval','clearInterval']});
   vi.mocked(mountAppearanceCss).mockReturnValue(vi.fn());vi.mocked(loadCustomization).mockResolvedValue(initial);
   const view=render(()=><AppearanceCustomizationRuntime owner={()=>({kind:'admin',username:'root'})}/>);
-  await waitFor(()=>expect(loadCustomization).toHaveBeenCalledTimes(1));
+  await vi.waitFor(()=>expect(mountAppearanceCss).toHaveBeenCalledTimes(1));
+  expect(loadCustomization).toHaveBeenCalledTimes(1);
   stream.up=true;vi.advanceTimersByTime(30_000);
   await waitFor(()=>expect(loadCustomization).toHaveBeenCalledTimes(2));
   view.unmount();

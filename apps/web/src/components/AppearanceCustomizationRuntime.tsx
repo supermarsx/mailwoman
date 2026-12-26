@@ -1,8 +1,7 @@
 import { observePreferenceAccount, preferenceAccount } from '../api/accountPreferenceLifecycle.ts';
 import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
 import { loadCustomization, type AppearanceOwner } from '../api/appearanceCustomization.ts';
-import { mountAppearanceCss, runAppearanceScript, type AppearanceUpdate } from '../theme/appearanceSandbox.ts';
-import { appearanceScriptProperties } from '../theme/appearanceScriptPolicy.ts';
+import type { AppearanceUpdate } from '../theme/appearanceSandbox.ts';
 import { isThemeName } from '../theme/registry.ts';
 import { pushStreamUp } from '../realtime/context.ts';
 
@@ -22,6 +21,7 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
     /** The last answer, revalidated by the next read (t135). */
     let last: Awaited<ReturnType<typeof loadCustomization>> | undefined;
     let loading = false;
+    let pendingChange = false;
     const clear = () => { execution.abort(); removeCss(); removeScript(); removeCss = removeScript = () => {}; };
     const refresh = async () => {
       if (loading || lifetime.signal.aborted) return;
@@ -38,6 +38,11 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
         clear(); lastTag = fingerprint;
         execution = new AbortController();
         const value = snapshot.value;
+        if (!(value.cssEnabled && value.cssAllowed) && !(value.scriptEnabled && value.document.script.trim())) return;
+        const [{mountAppearanceCss, runAppearanceScript}, {appearanceScriptProperties}] = await Promise.all([
+          import('../theme/appearanceSandbox.ts'), import('../theme/appearanceScriptPolicy.ts'),
+        ]);
+        if (lifetime.signal.aborted || fingerprint !== lastTag) return;
         if (value.cssEnabled && value.cssAllowed) removeCss = mountAppearanceCss(value.compiledCss);
         if (value.scriptEnabled && value.document.script.trim()) {
           let combined: AppearanceUpdate = {};
@@ -56,10 +61,19 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
           });
         }
       } catch { if (!lifetime.signal.aborted) {clear(); lastTag = ''; last = undefined;} }
-      finally { clearTimeout(deadline); lifetime.signal.removeEventListener('abort', cancel); loading = false; }
+      finally {
+        clearTimeout(deadline);
+        lifetime.signal.removeEventListener('abort', cancel);
+        loading = false;
+        if (pendingChange) { pendingChange = false; lastTag = ''; void refresh(); }
+      }
     };
     void refresh();
-    const changed = () => { lastTag = ''; void refresh(); };
+    const changed = () => {
+      lastTag = '';
+      if (loading) pendingChange = true;
+      else void refresh();
+    };
     const visible = () => { if (!document.hidden) void refresh(); };
     // A mailbox's customization changes are pushed (a `Settings` signal runs preferenceSync, which
     // dispatches CUSTOMIZATION_CHANGED), so its timer only covers a stream that is not up. The
