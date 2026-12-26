@@ -97,9 +97,9 @@ describe('Styles gallery (rich editor)',()=>{
  });
  it('answers Ctrl+Alt+1 to 6, Ctrl+Alt+0 and Ctrl+Shift+N, and is inert with the gallery off',async()=>{
   const m=mount('<p>Hello</p>');
-  fireEvent.keyDown(m.surface(),{key:'2',ctrlKey:true,altKey:true});
+  fireEvent.keyDown(m.surface(),{key:'2',code:'Digit2',ctrlKey:true,altKey:true});
   await waitFor(()=>expect(m.html()).toContain('<h2'));
-  fireEvent.keyDown(m.surface(),{key:'6',ctrlKey:true,altKey:true});
+  fireEvent.keyDown(m.surface(),{key:'6',code:'Digit6',ctrlKey:true,altKey:true});
   await waitFor(()=>expect(m.html()).toContain('<h6'));
   fireEvent.keyDown(m.surface(),{key:'N',keyCode:78,ctrlKey:true,shiftKey:true});
   await waitFor(()=>expect(m.html()).toBe('<p>Hello</p>'));
@@ -113,7 +113,7 @@ describe('Styles gallery (rich editor)',()=>{
   flag('format.stylesRibbon',false);
   const m=mount('<p>Hello</p>');
   expect(screen.queryByTestId('rt-group-styles')).toBeNull();
-  fireEvent.keyDown(m.surface(),{key:'5',ctrlKey:true,altKey:true});
+  fireEvent.keyDown(m.surface(),{key:'5',code:'Digit5',ctrlKey:true,altKey:true});
   expect(m.html()).toBe('<p>Hello</p>');
  });
 });
@@ -189,7 +189,7 @@ describe('Styles, Font dialog and shortcuts (native editor)',()=>{
   expect(sent).toContain('<h1');expect(sent).toContain('font-size: 20pt');expect(sent).not.toMatch(/data-mw/);
   key({key:'N',keyCode:78,ctrlKey:true,shiftKey:true});
   await waitFor(()=>expect(doc.querySelector('h1')).toBeNull());
-  key({key:'3',ctrlKey:true,altKey:true});
+  key({key:'3',code:'Digit3',ctrlKey:true,altKey:true});
   await waitFor(()=>expect(doc.querySelector('h3')).not.toBeNull());
  });
  it('opens the Font dialog with Ctrl+D and applies it; Ctrl+\\ clears formatting',async()=>{
