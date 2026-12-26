@@ -115,17 +115,18 @@ test('system mode follows the browser colour scheme', async ({ page }) => {
 });
 
 for (const [label, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
-  test(`all themes are accessible on ${label}`, async ({ page }) => {
-    test.setTimeout(180_000);
-    await page.setViewportSize(viewport);
-    for (const theme of THEMES) {
+  // Give each full-page axe scan its own deadline and failure report. Twenty
+  // consecutive cold loads used to share one 180s deadline on hosted runners.
+  for (const theme of THEMES) {
+    test(`${theme} is accessible on ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
       await saveAppearance(page, { theme, accent: '', mode: LIGHT.has(theme) ? 'light' : 'dark' });
       await openConsole(page);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await axe(page, `${label} ${theme}`);
       if (label === 'phone') await noHorizontalScroll(page, `${label} ${theme}`);
-    }
-  });
+    });
+  }
   test(`preferences fit ${label} with intrinsic action buttons`, async ({ page }) => {
     await page.setViewportSize(viewport); await openPreferences(page);
     await axe(page, `preferences ${label}`);
