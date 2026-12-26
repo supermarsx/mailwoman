@@ -135,9 +135,7 @@ test.describe('unknown in-app routes', () => {
     test.skip(baseURL === undefined, 'needs a stack (the project baseURL)');
     const { prefix } = split(baseURL!);
     const signIn = await page.request.post(`${prefix}/admin/login`, { data: ADMIN });
-    // A stack without the admin panel answers 401 to every admin route; the CI
-    // mock and engine stacks set no MW_ADMIN_USER. The console's unknown-section
-    // rule is also covered by vitest (src/screens/Admin/unknownSection.test.tsx).
+    // CI sets MW_ADMIN_USER so refusing the configured credentials fails the test.
     test.skip(
       signIn.status() === 401 && process.env['MW_ADMIN_USER'] === undefined,
       'the admin panel is off on this stack (set MW_ADMIN_USER/MW_ADMIN_PASSWORD to run this)',

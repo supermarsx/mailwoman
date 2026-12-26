@@ -772,10 +772,24 @@ jobs:
       - name: install Playwright chromium
         run: pnpm -C apps/web exec playwright install --with-deps chromium
       - name: build + start stack (mock backend)
-        run: docker compose -f docker-compose.dev.yml up -d --build mock mailwoman
+        # Error-page specs exercise both the mail and admin routes. Keep this
+        # predictable path and these disposable credentials confined to the CI job.
+        run: |
+          docker compose -f docker-compose.dev.yml -f - up -d --build mock mailwoman <<'YAML'
+          services:
+            mailwoman:
+              environment:
+                MW_ADMIN_PATH: /admin
+                MW_ADMIN_ENABLED: "true"
+                MW_ADMIN_USER: root
+                MW_ADMIN_PASSWORD: hunter2
+          YAML
       - name: wait for server health
         run: ./scripts/wait-for-health.sh http://localhost:8080/healthz 240
       - name: run Playwright E2E (mock / proxy mode)
+        env:
+          MW_ADMIN_USER: root
+          MW_ADMIN_PASSWORD: hunter2
         run: pnpm -C apps/web exec playwright test --project=mock
       - name: compose logs on failure
         if: failure()
