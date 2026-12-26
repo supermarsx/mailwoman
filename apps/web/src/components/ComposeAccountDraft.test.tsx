@@ -1,3 +1,4 @@
+import {composerHeader} from './compose/recipientTestUtils.ts';
 import {chooseComposeFormat} from './compose/nativeHtmlTestHarness.ts';
 import {afterEach,beforeAll,expect,it,vi} from 'vitest';
 import {render,fireEvent,screen,waitFor,within} from '@solidjs/testing-library';
@@ -50,8 +51,9 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
  const success=vi.spyOn(toast,'success');const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed} registerBeforeClose={handler=>{beforeClose=handler;}}/></AppContext.Provider>);
  const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
  const draftActions=within(screen.getByTestId('compose-group-drafts'));
- fireEvent.input(await screen.findByLabelText('To'),{target:{value:'unfinished'}});
- fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Remote editable'}});
+ // Keep label resolution out of the editor ribbon and open draft drawer.
+ fireEvent.input(await composerHeader().findByLabelText('To'),{target:{value:'unfinished'}});
+ fireEvent.input(composerHeader().getByLabelText('Subject'),{target:{value:'Remote editable'}});
  await waitFor(()=>expect(actions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
@@ -59,7 +61,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
  const saveCall=fetcher.mock.calls.find(call=>String(call[0]).includes('/api/account/drafts/')&&call[1]?.method==='PUT');
  expect(new Headers(saveCall?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');success.mockRestore();
  if(scenario==='uncertain-save'){
-  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'More edits'}});
+  fireEvent.input(composerHeader().getByLabelText('Subject'),{target:{value:'More edits'}});
   fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','warning'));
   expect(writes).toHaveLength(2);
@@ -69,7 +71,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
  // A themed modal (t42): labelled alertdialog, the safe choice focused, Esc cancels.
  const dialog=await screen.findByRole('alertdialog',{name:'Discard this draft?'});
  expect(dialog).toHaveAttribute('aria-modal','true');expect(dialog).toHaveAccessibleDescription(scenario==='uncertain-save'?/More edits/:/Remote editable/);
- await waitFor(()=>expect(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Keep editing'})).toHaveFocus());
+ await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Keep editing'})).toHaveFocus());
  fireEvent.keyDown(dialog,{key:'Escape'});expect(screen.queryByRole('alertdialog')).toBeNull();expect(closed).not.toHaveBeenCalled();
  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Keep editing'}));expect(closed).not.toHaveBeenCalled();
@@ -83,7 +85,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
   await expect(beforeClose!()).resolves.toBe(false);
   fireEvent.click(draftActions.getByRole('button',{name:/^Drafts$/}));
   fireEvent.click(await within(screen.getByTestId('compose-drafts')).findByRole('button',{name:/^[^A-Za-z]*Other draft/}));
-  expect(screen.getByLabelText('Subject')).toHaveValue('Remote editable');
+  expect(composerHeader().getByLabelText('Subject')).toHaveValue('Remote editable');
   expect(closed).not.toHaveBeenCalled();
   releaseDelete!();
  }
@@ -91,7 +93,7 @@ it.each(['deleted','already-removed','conflict','retry','lost-confirmation','in-
   const kept=within(screen.getByRole('alertdialog'));
   expect(await kept.findByRole('alert')).toHaveTextContent('Another device changed this draft');
   expect(removals).toEqual([{expectedRevision:'revision-one'}]);expect(closed).not.toHaveBeenCalled();
-  expect(screen.getByLabelText('Subject')).toHaveValue('Remote editable');
+  expect(composerHeader().getByLabelText('Subject')).toHaveValue('Remote editable');
   fireEvent.click(kept.getByRole('button',{name:'Keep editing'}));
   expect(actions.getByRole('button',{name:'Send'})).toBeEnabled();
   progress.mockRestore();dismiss.mockRestore();return;
