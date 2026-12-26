@@ -60,9 +60,22 @@ Compare existing builds by setting `MW_SIDEBAR_PERF_SKIP_BUILD=1` and `MW_SIDEBA
 
 The smaller seeded fixtures also painted messages earlier. At 50 folders the cold median went from 1,804 to 1,530 ms and reload from 906 to 858 ms. At 500 folders cold went from 6,379 to 2,494 ms and reload from 2,376 to 1,682 ms. Cached clicks were slower in that comparison, which prompted a separate Chromium CPU profile.
 
-For the focused comparison, alternate two memory-cached folders in the 500-folder fixture within one page. Discard two warm-ups and compare medians of 12 clicks with CPU profiling active in both builds. Synchronous click work fell from 93 to 31 ms and click to painted rows from 124 to 65 ms. The latter includes browser scheduling. Host load varied between runs.
+The first prototype skipped a scroll reset if the last reported offset was zero. That missed scroll events still waiting for delivery. The corrected build resets before rendering a cached page, measures motion baselines after browser layout, avoids viewport reads on an exhausted first page and shares time zone resolution within a synchronous render.
 
-The list now avoids writing a redundant zero scroll position and reuses observed offsets when the folder changes. The scroll controls only remeasure when their active state actually changes. Time zone resolution is shared within a synchronous render. These measurements cover the combined changes and exclude network misses.
+Run the production sidebar fixture with `-g folder-click`, 12 measured samples after two warm-ups per case, and repeat in reverse build order. The results below are median milliseconds in the unprofiled Chromium fixture. Both pairs show baseline → corrected build regardless of run order.
+
+| Folders and source | Synchronous click, first pair | Synchronous click, reverse pair | Painted rows, first pair | Painted rows, reverse pair |
+| --- | ---: | ---: | ---: | ---: |
+| 50, memory | 48 → 42 | 48 → 24 | 58 → 69 | 57 → 44 |
+| 50, disk | 42 → 31 | 42 → 24 | 113 → 121 | 105 → 102 |
+| 50, miss | 33 → 23 | 32 → 15 | 248 → 270 | 249 → 237 |
+| 500, memory | 46 → 41 | 51 → 26 | 66 → 91 | 73 → 58 |
+| 500, disk | 36 → 20 | 39 → 24 | 106 → 104 | 101 → 108 |
+| 500, miss | 42 → 24 | 32 → 22 | 285 → 299 | 263 → 270 |
+
+Synchronous work fell across both runs. Paint times varied under competing load. The 500-folder miss was slower in both runs. Repeat on an idle host before drawing conclusions about end-to-end latency.
+
+Sender icons now use exact and parent-domain indexes. In a separate Node 24 microbenchmark with 554 catalogue entries, a batch of 5,000 distinct addresses took a median 468 ms before indexing and 16 ms after (nine batches, two thirds unknown domains). A differential test checks each domain, nested senders and near matches against the previous matching rules.
 
 ## Next work in priority order
 
