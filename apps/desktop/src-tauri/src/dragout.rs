@@ -164,14 +164,13 @@ pub async fn mw_dragout_start<R: Runtime>(
                         move |result, _| {
                             if let Some(directory) =
                                 directory.lock().ok().and_then(|mut value| value.take())
+                                && matches!(result, drag::DragResult::Dropped)
                             {
-                                if matches!(result, drag::DragResult::Dropped) {
-                                    // Drop targets can open the path shortly after the drag ends.
-                                    std::thread::spawn(move || {
-                                        std::thread::sleep(Duration::from_secs(120));
-                                        drop(directory);
-                                    });
-                                }
+                                // Drop targets can open the path shortly after the drag ends.
+                                std::thread::spawn(move || {
+                                    std::thread::sleep(Duration::from_secs(120));
+                                    drop(directory);
+                                });
                             }
                         },
                         drag::Options::default(),
