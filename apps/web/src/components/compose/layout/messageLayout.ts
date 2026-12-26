@@ -15,6 +15,8 @@ export interface MessageLayout {
   pageColor?: string;
   contentColor?: string;
   width?: number | 'full';
+  /** Centered, fluid letter overrides the theme width without losing it. */
+  letterWidth?: number;
   align?: 'left' | 'center';
   font?: LayoutFont;
   linkColor?: string;
@@ -27,6 +29,23 @@ export interface MessageLayout {
 
 export const LAYOUT_ATTR = 'data-mw-layout';
 const MARK = 'data-mw-l';
+
+export function letterWidth(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(320, Math.min(960, Math.round(value))) : 600;
+}
+
+type LetterSetting = { value: unknown; locked?: boolean } | undefined;
+/** Only fresh compositions inherit the default. A resumed draft has already
+ * chosen its layout, including the absence of a letter. Locks always apply. */
+export function applyLetterPolicy(layout: MessageLayout, fresh: boolean, enabled: LetterSetting, width: LetterSetting): MessageLayout {
+  const active = enabled?.locked || fresh ? enabled?.value === true : layout.letterWidth !== undefined;
+  if (active) return {...layout, letterWidth: letterWidth(width?.locked ? width.value : layout.letterWidth ?? width?.value)};
+  if (layout.letterWidth === undefined) return layout;
+  const next = {...layout};
+  delete next.letterWidth;
+  return next;
+}
 
 export function isEmptyLayout(l: MessageLayout): boolean {
   return Object.values(l).every((v) => v === undefined || (typeof v === 'object' && v !== null && Object.values(v).every((x) => x === undefined)));
@@ -43,6 +62,7 @@ export function sanitiseLayout(raw: unknown): MessageLayout {
   const link = safeHex(r['linkColor'] as string | undefined); if (link) out.linkColor = link;
   if (r['width'] === 'full') out.width = 'full';
   else if (typeof r['width'] === 'number' && r['width'] >= 240 && r['width'] <= 1200) out.width = Math.round(r['width']);
+  if (typeof r['letterWidth'] === 'number' && Number.isFinite(r['letterWidth'])) out.letterWidth = letterWidth(r['letterWidth']);
   if (r['align'] === 'left' || r['align'] === 'center') out.align = r['align'];
   if (typeof r['spacing'] === 'string' && r['spacing'] in SPACING) out.spacing = r['spacing'] as SpacingPreset;
   if (r['rounded'] === true) out.rounded = true;
@@ -61,6 +81,7 @@ export function resolveTheme(l: MessageLayout): MessageTheme {
   if (l.width === 'full') delete (t as { width?: number }).width;
   else if (typeof l.width === 'number') t.width = l.width;
   if (l.align) t.align = l.align;
+  if (l.letterWidth !== undefined) { t.width = letterWidth(l.letterWidth); t.align = 'center'; }
   const font = sanitizeFont(l.font);
   if (font.family) t.fontFamily = font.family;
   if (font.size) t.fontSize = font.size;

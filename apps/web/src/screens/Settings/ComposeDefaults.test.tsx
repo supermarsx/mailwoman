@@ -46,3 +46,15 @@ it('saves signature placement through shared settings with the own-message defau
  const input=screen.getByLabelText('Signature position');expect(input).toHaveValue('above-quote');
  fireEvent.change(input,{target:{value:'end'}});expect(fixture.save).toHaveBeenCalledWith('mail.signaturePosition','end');
 });
+it('keeps letter layout opt-in and validates its width',()=>{
+ render(()=><ComposeDefaults/>);
+ const toggle=screen.getByLabelText('Use letter layout by default');
+ const width=screen.getByLabelText('Maximum letter width (px)');
+ expect(toggle).not.toBeChecked();
+ expect(width).toHaveValue(600);
+ fireEvent.change(width,{target:{value:'961'}});
+ expect(fixture.save).not.toHaveBeenCalled();
+ fireEvent.click(toggle);
+ fireEvent.change(width,{target:{value:'720'}});
+ expect(fixture.save.mock.calls).toEqual([['mail.compose.letterLayout',true],['mail.compose.letterWidth',720]]);
+});

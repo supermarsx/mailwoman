@@ -2334,6 +2334,17 @@ The checks are: a recipient address in To, Cc or Bcc that is not a valid mailbox
 
 Global/domain/user boolean, default `false`. Selecting a person from the composer's @mention suggestions inserts the mention in every editor mode. When this setting is enabled, selection also adds the person to To unless the address is already in To, Cc or Bcc. Typing or pasting a mention does not add recipients. Users can change this under Settings → Compose → Addressing; administrators can set a default or lock the effective value through the Mail settings category.
 
+<a id="mail.compose.letterLayout"></a>
+<a id="mail.compose.letterWidth"></a>
+### Letter layout
+
+Under Settings → Compose, enable **Use letter layout by default** for new rich text messages. The editor's Layout tab lets you change individual messages. The recipient sees the authored text centered in a fluid presentation table. Reply history stays outside the table and plain text is unchanged.
+
+- `mail.compose.letterLayout` defaults to `false`.
+- `mail.compose.letterWidth` defaults to 600 pixels and accepts integers from 320 to 960. The table shrinks on narrow screens.
+
+Administrators can set or lock either value independently at global or domain scope under Mail. A width lock alone leaves the layout optional.
+
 <a id="mail.compose.officeShortcuts"></a>
 <a id="mail.compose.formattingContextMenu"></a>
 <a id="mail.compose.autoPairs"></a>
@@ -2468,6 +2479,9 @@ Date patterns support `yyyy`, `yy`, `M`, `MM`, `MMM`, `MMMM`, `d`, `dd`, `EEE` a
 Each binding below is global/domain/user text (maximum 64 characters): `inherit` uses the selected preset; `disabled` removes that action; otherwise enter one key with optional Ctrl/Cmd, Alt and Shift modifiers. Duplicate chords disable all conflicting actions. Invalid bindings do not execute. Inputs, editors, IME and modal dialogs retain their usual keyboard behavior. Browser-reserved shortcuts may be unavailable on some platforms.
 
 - <a id="shortcuts.compose"></a>`shortcuts.compose` — Compose; default `inherit`.
+- <a id="shortcuts.closeTab"></a>`shortcuts.closeTab` — Close current tab, default `inherit`.
+- <a id="shortcuts.closeOtherTabs"></a>`shortcuts.closeOtherTabs` — Close other tabs, default `inherit`.
+- <a id="shortcuts.closeAllTabs"></a>`shortcuts.closeAllTabs` — Close all tabs, default `inherit`.
 - <a id="shortcuts.archive"></a>`shortcuts.archive` — Archive; default `inherit`.
 - <a id="shortcuts.reply"></a>`shortcuts.reply` — Reply; default `inherit`.
 - <a id="shortcuts.replyAll"></a>`shortcuts.replyAll` — Reply all; default `inherit`.

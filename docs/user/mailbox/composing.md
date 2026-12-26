@@ -90,6 +90,10 @@ Open **Signature** on **Message** or **Insert** to choose any saved signature in
 
 ![The Layout tab: Columns, Content width, Spacing, Page, Themes, Font and Direction.](/screenshots/user-mailbox/compose-ribbon-layout.webp){.mw-crop}
 
+Choose **Layout → Letter** to center your own text in a table. **Maximum width** starts at 600 pixels and accepts 320 to 960. The table shrinks to fit smaller screens. Quoted replies stay outside it. Choose **Letter** again to return to the previous layout. Plain text messages stay plain.
+
+Under **Settings → Compose**, turn on **Use letter layout by default** for new rich text messages or change **Maximum letter width**. Letter layout starts off. Your administrator can lock either option.
+
 **Layout** has **Columns**, **Content width**, **Spacing**, **Page**, **Themes**, **Font** and **Direction**. **Table layout** has the **Table** tools (rows, columns, merge, split, header row, delete) and **Cell shading**. Its buttons work when the cursor is in a table.
 
 ### Security

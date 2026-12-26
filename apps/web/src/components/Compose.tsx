@@ -40,7 +40,7 @@ import {shapeAttrValue,type ShapeSpec} from './compose/insert/shapes.ts';
 import {planFiles} from './compose/insert/dropPolicy.ts';
 import {useComposeFeature} from './compose/composeFeatures.ts';
 import {LayoutGroups} from './compose/layout/LayoutGroups.tsx';
-import {joinLayout,splitLayout,type MessageLayout} from './compose/layout/messageLayout.ts';
+import {applyLetterPolicy,joinLayout,splitLayout,type MessageLayout} from './compose/layout/messageLayout.ts';
 import {COMPOSE_FONT_PROFILES,decodeFont,fontCss} from './compose/fontPreferences.ts';
 import {writingBackground} from './compose/writingBackground.ts';
 import {parseSentFolderPolicy,resolveSentFolder,writableFolders} from './compose/layout/sentFolder.ts';
@@ -283,12 +283,15 @@ export function Compose(props: DraftAttachmentHandlers & {
   // The message layout (theme, page colour, width, font, ...) is kept apart from the
   // editors and written around the part above a reply quote on save and send.
   const [messageLayout, setLayout] = createSignal<MessageLayout>(initialSplit.layout);
+  const [inheritLetter, setInheritLetter] = createSignal(initialSplit.layout.letterWidth === undefined && !props.resumeDraftId);
+  const letterSetting = () => settings()['mail.compose.letterLayout'];
+  const widthSetting = () => settings()['mail.compose.letterWidth'];
   const fontKey = () => draftSource() || threading().inReplyTo.length || (initial?.mode && initial.mode !== 'new')
     ? COMPOSE_FONT_PROFILES.reply : COMPOSE_FONT_PROFILES.new;
   const savedFont = () => settings()[fontKey()]?.value;
   const defaultFont = () => decodeFont(savedFont() || settings()[COMPOSE_FONT_PROFILES.new]?.value);
   const layout = createMemo((): MessageLayout => {
-    const current = messageLayout();
+    const current = applyLetterPolicy(messageLayout(), inheritLetter() && composeFeatureOn('layout.contentWidth'), letterSetting(), widthSetting());
     if (current.font || current.theme) return current;
     const font = defaultFont();
     return Object.keys(font).length ? { ...current, font } : current;
@@ -1265,7 +1268,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const nextRich=d.bodyFormat!=='plain',nextNative=nextRich&&d.editorMode!=='rich';
     const changingEditor=nextRich!==richMode()||nextNative!==sourceMode()||(nextNative&&differentDraft);
     const restored=splitLayout(d.bodyHtml);
-    batch(()=>{if(changingEditor)setEditorApi(null);setHtmlDraftId(d.id);setSourceMode(nextNative);setRichMode(nextRich);setBody(d.bodyText);setBodyHtml(restored.html);setLayout(restored.layout);});
+    batch(()=>{if(changingEditor)setEditorApi(null);setHtmlDraftId(d.id);setSourceMode(nextNative);setRichMode(nextRich);setBody(d.bodyText);setBodyHtml(restored.html);setInheritLetter(false);setLayout(restored.layout);});
     const api = editorApi();
     if (!changingEditor&&nextRich&&api!==null)api.setHtml(restored.html);
     if(!refresh)setDraftsOpen(false);
@@ -2908,7 +2911,13 @@ export function Compose(props: DraftAttachmentHandlers & {
             {id:'picture'},
             {id:'layout',after:()=><Show when={centralizedCommands()}>{props.ribbonLayout?.()}<RibbonGroup label={t('mail-ribbon-group-session')} icon="settings" priority={10}><Show when={props.onOpenSettings}><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>props.onOpenSettings?.()}><Icon name="settings"/><span>{t('mail-nav-settings')}</span></button></RibbonItem></Show><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>void app.logout()}><Icon name="signOut"/><span>{t('mail-ribbon-logout')}</span></button></RibbonItem></RibbonGroup></Show>,before:()=><LayoutGroups
               layout={layout}
-              update={change=>{noteDraftOption();setLayout(change(layout()));}}
+              update={change=>{
+                const current=layout(), next=change(current);
+                batch(()=>{noteDraftOption();if(next.letterWidth!==current.letterWidth)setInheritLetter(false);setLayout(next);});
+              }}
+              defaultLetterWidth={()=>widthSetting()?.value}
+              letterLocked={()=>letterSetting()?.locked===true}
+              letterWidthLocked={()=>widthSetting()?.locked===true}
               insertHtml={html=>{const api=editorApi();if(api===null)return;if(api.insertHtml)api.insertHtml(html,false);else api.appendHtml(html);}}
               currentHtml={()=>stripEditorMarkers(bodyHtml())}
               replaceHtml={html=>{const api=editorApi();if(api===null)return;if(api.replaceHtml)api.replaceHtml(html);else api.setHtml(html);}}
@@ -3031,7 +3040,9 @@ export function Compose(props: DraftAttachmentHandlers & {
             </>},
           ]}
         />
-        <div class="field field--grow" ref={element=>onCleanup(attachTypingFocusGestures(element,typingGestures))}>
+        <div class="field field--grow" ref={element=>onCleanup(attachTypingFocusGestures(element,typingGestures))}
+          classList={{'compose-letter':richMode()&&layout().letterWidth!==undefined}}
+          style={{'--compose-letter-width':richMode()&&layout().letterWidth!==undefined?`${layout().letterWidth}px`:undefined}}>
           <Show when={richMode()} fallback={plainBody()}>
             {/* The editor chunk can FAIL to arrive, not just be slow — offline, or
                 a 404 against a tab open across a redeploy. `Suspense` covers only

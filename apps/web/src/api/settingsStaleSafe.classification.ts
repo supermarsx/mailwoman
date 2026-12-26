@@ -132,6 +132,8 @@ export const CONFIRM_FIRST_KEYS: readonly string[] = [
   'mail.compose.recipientSeparator',
   'mail.composeWindow',
   'mail.compose.officeShortcuts',
+  'mail.compose.letterLayout',
+  'mail.compose.letterWidth',
   'mail.compose.formattingContextMenu',
   'mail.compose.autoPairs',
   'mail.compose.continueLists',

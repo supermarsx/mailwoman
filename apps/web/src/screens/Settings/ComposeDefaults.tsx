@@ -23,6 +23,8 @@ export const COMPOSE_DEFAULTS_CARD: CardSpec = { id: 'compose-card-defaults', se
   { id: 'compose-signature-position', label: 'settings-signature-position', help: 'settings-signature-position-help' },
   { id: 'compose-forward', label: 'settings-compose-forward' },
   { id: 'compose-writing-background', label: 'settings-compose-writing-background', help: 'settings-compose-writing-background-help', keywords: 'dark background light background follow theme' },
+  {id:'compose-letter-layout',label:'settings-compose-letter-layout',help:'settings-compose-letter-layout-help',keywords:'table centered letter'},
+  {id:'compose-letter-width',label:'settings-compose-letter-width',help:'settings-compose-letter-width-help'},
   ...EDITOR_BEHAVIOR,
 ] };
 export function ComposeDefaults():JSX.Element{
@@ -30,6 +32,8 @@ export function ComposeDefaults():JSX.Element{
  const signaturePosition=useSetting('mail.signaturePosition','above-quote',(v):v is string=>v==='above-quote'||v==='end');
  const forward=useSetting('mail.forwardMode','inline',(v):v is string=>v==='inline'||v==='attachment');
  const background=useSetting<ComposeBackground>(WRITING_BACKGROUND_KEY,'theme',isComposeBackground);
+ const letter=useSetting('mail.compose.letterLayout',false);
+ const width=useSetting<number>('mail.compose.letterWidth',600,(v):v is number=>typeof v==='number'&&Number.isInteger(v)&&v>=320&&v<=960);
  const tracking=useSetting('mail.openTracking',false),trackingCap=useSetting('cap.compose.open_tracking',true);
  const trackingAllowed=()=>trackingCap.value()&&featureOn('compose.open_tracking');
  const toggles=[{handle:useSetting('mail.requestReadReceipt',false),label:'settings-compose-read-receipt'},{handle:useSetting('mail.requestDeliveryReceipt',false),label:'settings-compose-delivery-receipt'},{handle:useSetting('mail.replyCopyToOriginal',false),label:'settings-compose-reply-copy'}];
@@ -45,6 +49,13 @@ export function ComposeDefaults():JSX.Element{
   <SelectRow id="compose-signature-position" label={t('settings-signature-position')} help={t('settings-signature-position-help')} handle={signaturePosition} accept={(v):v is string=>v==='above-quote'||v==='end'} onPick={v=>void save(signaturePosition,v)} options={[{value:'above-quote',label:t('settings-signature-position-own')},{value:'end',label:t('settings-signature-position-end')}]}/>
   <SelectRow id="compose-forward" label={t('settings-compose-forward')} handle={forward} accept={(v):v is string=>v==='inline'||v==='attachment'} onPick={v=>void save(forward,v)} options={[{value:'inline',label:t('settings-compose-forward-inline')},{value:'attachment',label:t('settings-compose-forward-attachment')}]}/>
   <SelectRow id="compose-writing-background" label={t('settings-compose-writing-background')} help={t('settings-compose-writing-background-help')} handle={background} accept={isComposeBackground} onPick={value=>void save(background,value)} options={WRITING_BACKGROUNDS.map(value=>({value,label:t(`settings-compose-writing-background-${value}`)}))}/>
+  <ToggleRow id="compose-letter-layout" label={t('settings-compose-letter-layout')} help={t('settings-compose-letter-layout-help')} handle={letter} onChange={v=>void save(letter,v)}/>
+  <SettingRow controlId="compose-letter-width" label={t('settings-compose-letter-width')} help={t('settings-compose-letter-width-help')} handle={width}>{describedBy=>
+   <input id="compose-letter-width" type="number" min="320" max="960" required value={width.value()} disabled={disabled(width)} aria-describedby={describedBy()} onChange={e=>{
+    const field=e.currentTarget;
+    if(!field.validity.valid){field.value=String(width.value());return;}
+    void save(width,field.valueAsNumber).then(()=>{field.value=String(width.value());});
+   }}/>}</SettingRow>
   <For each={EDITOR_BEHAVIOR}>{item=><ToggleRow id={item.id} label={t(item.label)} help={t(item.help)} handle={useSetting(item.key,true)}/>}</For>
  </SettingsCard>;
 }

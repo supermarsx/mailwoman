@@ -1,8 +1,38 @@
 import { expect, it } from 'vitest';
-import { LAYOUT_ATTR, joinLayout, quoteStart, resolveTheme, sanitiseLayout, splitLayout, type MessageLayout } from './messageLayout.ts';
+import { LAYOUT_ATTR, applyLetterPolicy, joinLayout, quoteStart, resolveTheme, sanitiseLayout, splitLayout, type MessageLayout } from './messageLayout.ts';
 import { buildColumnsHtml } from './columns.ts';
 
 const root = (html: string): HTMLElement => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+
+it('keeps new letters opt-in, respects draft choices and enforces independent admin locks', () => {
+  const enabled = {value:true}, width = {value:720};
+  expect(applyLetterPolicy({},true,undefined,undefined)).toEqual({});
+  expect(applyLetterPolicy({},true,enabled,undefined)).toEqual({letterWidth:600});
+  expect(applyLetterPolicy({},true,enabled,width)).toEqual({letterWidth:720});
+  expect(applyLetterPolicy({},false,enabled,width)).toEqual({});
+  expect(applyLetterPolicy({},false,{...enabled,locked:true},width)).toEqual({letterWidth:720});
+  expect(applyLetterPolicy({letterWidth:555},false,enabled,{...width,locked:true})).toEqual({letterWidth:720});
+  expect(applyLetterPolicy({letterWidth:555,width:700},false,{value:false,locked:true},width)).toEqual({width:700});
+  expect(sanitiseLayout({letterWidth:'100%;color:red'})).toEqual({});
+  expect(sanitiseLayout({letterWidth:4000})).toEqual({letterWidth:960});
+});
+
+it('sends one centered fluid letter and restores the underlying theme, width and quote on reopen', () => {
+  const layout:MessageLayout = {theme:'modern', width:'full', align:'left', letterWidth:550};
+  const html = '<p>Dear Sam,</p><p>On Tuesday:</p><blockquote>Original</blockquote>';
+  const saved = joinLayout(layout,html);
+  const table = root(saved).querySelector<HTMLElement>('table[data-mw-layout] table')!;
+  expect(table.getAttribute('role')).toBe('presentation');
+  expect(table.getAttribute('align')).toBe('center');
+  expect(table.style.width).toBe('100%');
+  expect(table.style.maxWidth).toBe('550px');
+  expect(table.textContent).not.toContain('Original');
+  const restored = splitLayout(saved);
+  expect(restored).toEqual({layout,html});
+  const resaved = joinLayout(restored.layout,restored.html);
+  expect(root(resaved).querySelectorAll('table[data-mw-layout]')).toHaveLength(1);
+  expect(splitLayout(resaved)).toEqual(restored);
+});
 
 it('an empty layout leaves the HTML untouched', () => {
   expect(joinLayout({}, '<p>x</p>')).toBe('<p>x</p>');

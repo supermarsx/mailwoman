@@ -1457,6 +1457,31 @@ describe('Compose', () => {
     await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Sent from Mailwoman'));
   });
 
+  it('applies the configured letter width to the editor, recovery copy and outgoing HTML',async()=>{
+    const {client,onClose}=await composeWithClient({},'html');
+    await allowSendChecks({
+      'mail.compose.letterLayout':{value:true,source:'user',locked:false},
+      'mail.compose.letterWidth':{value:570,source:'global',locked:true},
+    });
+    const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+    await waitFor(()=>expect(frame.closest<HTMLElement>('.compose-letter')?.style.getPropertyValue('--compose-letter-width')).toBe('570px'));
+    await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).not.toBeNull());
+    fireEvent.input(screen.getByLabelText('To'),{target:{value:'you@example.org'}});
+    fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Letter'}});
+    const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
+    editor.insertAdjacentHTML('afterbegin','<p>Dear Sam,</p>');fireEvent.input(editor);
+    await waitFor(()=>{
+      const saved=listDrafts('acct1','test-storage-authority-acct1')[0]?.bodyHtml;
+      expect(saved).toContain('Dear Sam,');
+      expect(saved).toContain('max-width:570px');
+    });
+    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+    const html=(sentBody(client) as {body:{value:string}}).body.value;
+    expect(html).toContain('Dear Sam,');
+    expect(html).toMatch(/max-width:\s*570px/);
+  });
+
   it.each(['html','rich'] as const)('resumes an explicit %s draft in its saved editor without losing native layout',async editorMode=>{
     saveDraft({id:'editor-mode',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',bodyFormat:'html',editorMode,to:'you@example.org',subject:'Saved editor',bodyText:'Saved native signature',bodyHtml:'<table width="480" cellpadding="12"><tr><td><font face="Georgia">Saved native signature</font></td></tr></table>',savedAt:1});
     const {client,onClose}=await composeWithClient({},null);fireEvent.click(screen.getByTestId('open-drafts'));fireEvent.click(await screen.findByTestId('draft-resume-editor-mode'));

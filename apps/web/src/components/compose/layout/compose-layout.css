@@ -8,6 +8,15 @@
 .layout-gallery__sheet { display: flex; flex-direction: column; gap: .15rem; flex: 1; padding: .35rem .45rem; font-size: .75rem; }
 .layout-gallery__name { font-size: .8rem; font-weight: 600; }
 
+/* Keep the editor mounted while switching between a letter and regular text. */
+.compose-letter .compose-rt__surface .ProseMirror,
+.compose-letter iframe[data-surface] {
+  max-inline-size: var(--compose-letter-width);
+  margin-inline: auto;
+  box-sizing: border-box;
+  box-shadow: -1px 0 var(--border), 1px 0 var(--border);
+}
+
 /* Message options */
 .mo { display: flex; flex-direction: column; gap: .6rem; min-inline-size: min(26rem, calc(85vw / var(--mw-ui-zoom, 1))); max-block-size: calc(70vh / var(--mw-ui-zoom, 1)); overflow: auto; padding: .25rem; }
 .mo-row { display: flex; flex-direction: column; gap: .2rem; }

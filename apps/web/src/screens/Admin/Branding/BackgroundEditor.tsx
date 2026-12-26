@@ -19,7 +19,7 @@ export function BackgroundEditor(props: {
   disabled: boolean;
   onChange: (effect: BackgroundEffect | undefined) => void;
 }): JSX.Element {
-  const label = (name:string) => t('admin-branding-effect-'+name);
+  const label = (name:string) => t(`admin-branding-effect-${name}`);
   const patch = (change:Partial<BackgroundEffect>) => {
     if (props.value && !props.disabled) props.onChange({...props.value,...change});
   };

@@ -16,7 +16,7 @@ import { RibbonPopover } from '../ribbonParts.tsx';
 import { useComposeFeature } from '../composeFeatures.ts';
 import { COLUMN_PRESETS, MAX_COLUMNS, buildColumnsHtml, equalWidths, mergeColumnsInHtml, type ColumnPreset } from './columns.ts';
 import { THEMES, SPACING, type SpacingPreset, type ThemeId } from './themes.ts';
-import { resolveTheme, type MessageLayout } from './messageLayout.ts';
+import { letterWidth, resolveTheme, type MessageLayout } from './messageLayout.ts';
 
 export interface LayoutGroupsProps {
   layout: () => MessageLayout;
@@ -28,6 +28,9 @@ export interface LayoutGroupsProps {
   replaceHtml: (html: string) => void;
   /** Plain-text mode: nothing here can apply. */
   plain: () => boolean;
+  defaultLetterWidth?: () => unknown;
+  letterLocked?: () => boolean;
+  letterWidthLocked?: () => boolean;
   saveFont?: (value: string) => void | Promise<unknown>;
   canSaveFont?: () => boolean;
   report?: (message: string) => void;
@@ -57,7 +60,7 @@ export function LayoutGroups(props: LayoutGroupsProps): JSX.Element {
   const set = (patch: Partial<MessageLayout>): void => props.update((cur) => ({ ...cur, ...patch }));
   const clear = (...keys: (keyof MessageLayout)[]): void => props.update((cur) => { const n = { ...cur }; for (const k of keys) delete n[k]; return n; });
   const widthValue = (): string => { const w = l().width; return w === undefined ? 'theme' : String(w); };
-  const insertColumns = (widths: number[]): void => props.insertHtml(buildColumnsHtml({ widths, gutter: gutter(), width: typeof l().width === 'number' ? (l().width as number) : 600 }));
+  const insertColumns = (widths: number[]): void => props.insertHtml(buildColumnsHtml({ widths, gutter: gutter(), width: resolveTheme(l()).width ?? 600 }));
   const merge = (): void => {
     const out = mergeColumnsInHtml(props.currentHtml());
     if (out.merged === 0) { props.report?.(t('layout-merge-none')); return; }
@@ -97,6 +100,29 @@ export function LayoutGroups(props: LayoutGroupsProps): JSX.Element {
     <Show when={fWidth()}>
       <RibbonGroup label={t('layout-group-width')} priority={90} icon="eye" testId="layout-group-width">
         <RibbonItem>
+          <button type="button" class="compose-rt__btn" disabled={off() || props.letterLocked?.()}
+            aria-pressed={l().letterWidth !== undefined} title={tip() ?? t('layout-letter-hint')}
+            aria-label={t('layout-letter')} data-testid="layout-letter" onMouseDown={e=>e.preventDefault()}
+            onClick={()=>l().letterWidth === undefined ? set({letterWidth:letterWidth(props.defaultLetterWidth?.())}) : clear('letterWidth')}>
+            <Icon name="table"/><span class="compose-rib__text">{t('layout-letter')}</span>
+          </button>
+        </RibbonItem>
+        <Show when={l().letterWidth !== undefined}>
+          <RibbonItem>
+            <label class="compose-rib__field"><span class="compose-rib__text">{t('layout-letter-width')}</span>
+              <input type="number" min="320" max="960" step="1" disabled={off() || props.letterWidthLocked?.()}
+                aria-label={t('layout-letter-width')} data-testid="layout-letter-width" value={l().letterWidth}
+                onChange={e=>{
+                  const width=letterWidth(e.currentTarget.valueAsNumber);
+                  e.currentTarget.value=String(width);
+                  set({letterWidth:width});
+                }}/>
+              <span>px</span>
+            </label>
+          </RibbonItem>
+        </Show>
+        <Show when={l().letterWidth === undefined}>
+        <RibbonItem>
           <label class="compose-rib__field"><span class="compose-rib__text">{t('layout-width')}</span>
             <select disabled={off()} title={tip()} value={widthValue()} data-testid="layout-width"
               onChange={(e) => { const v = e.currentTarget.value; if (v === 'theme') clear('width'); else if (v === 'custom') set({ width: customWidth() }); else set({ width: v === 'full' ? 'full' : Number(v) }); }}>
@@ -121,6 +147,7 @@ export function LayoutGroups(props: LayoutGroupsProps): JSX.Element {
               <For each={LINE_LENGTHS}>{(p) => <option value={p.id}>{t(`layout-line-${p.id}`)}</option>}</For>
             </select></label>
         </RibbonItem>
+        </Show>
       </RibbonGroup>
     </Show>
 

@@ -606,6 +606,22 @@ pub static REGISTRY: &[SettingDef] = &[
         "Use keyboard shortcuts such as Ctrl+B, Ctrl+I and Ctrl+U in rich text."
     ),
     def!(
+        "mail.compose.letterLayout",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Start rich text messages in a centered, width-limited presentation table."
+    ),
+    def!(
+        "mail.compose.letterWidth",
+        int(320, 960),
+        "600",
+        GDU,
+        "mail",
+        "Maximum letter width in pixels. Narrow screens use the available width."
+    ),
+    def!(
         "mail.compose.formattingContextMenu",
         Kind::Bool,
         "true",

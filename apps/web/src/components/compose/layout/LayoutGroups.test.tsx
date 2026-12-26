@@ -14,7 +14,7 @@ import type { MessageLayout } from './messageLayout.ts';
 
 afterEach(() => { cleanup(); map.off.clear(); });
 
-function harness(over: { plain?: boolean } = {}) {
+function harness(over: { plain?: boolean; locked?: boolean; widthLocked?:boolean } = {}) {
   const [layout, setLayout] = createSignal<MessageLayout>({});
   const inserted: string[] = [];
   const replaced: string[] = [];
@@ -23,12 +23,35 @@ function harness(over: { plain?: boolean } = {}) {
   render(() => (
     <CollapsibleBar id="composerRibbon" revealPolicy="overlay" label="Ribbon" header={<span />}>
       <RibbonPanel label="Layout">
-        <LayoutGroups layout={layout} update={(c) => setLayout(c)} insertHtml={(h) => inserted.push(h)} currentHtml={() => html} replaceHtml={(h) => replaced.push(h)} plain={() => over.plain === true} saveFont={(v) => { saved.push(v); }} />
+        <LayoutGroups layout={layout} update={(c) => setLayout(c)} insertHtml={(h) => inserted.push(h)} currentHtml={() => html} replaceHtml={(h) => replaced.push(h)} plain={() => over.plain === true} saveFont={(v) => { saved.push(v); }}
+          defaultLetterWidth={()=>680} letterLocked={()=>over.locked===true} letterWidthLocked={()=>over.widthLocked===true}/>
       </RibbonPanel>
     </CollapsibleBar>
   ));
   return { layout, inserted, replaced, saved, setHtml: (h: string) => { html = h; } };
 }
+
+it('switches to letter width, clamps input and restores previous settings', () => {
+  const h=harness();
+  fireEvent.change(screen.getByTestId('layout-width'),{target:{value:'800'}});
+  const button=screen.getByTestId('layout-letter');
+  fireEvent.click(button);
+  expect(h.layout()).toEqual({width:800,letterWidth:680});
+  expect(screen.queryByTestId('layout-align')).toBeNull();
+  fireEvent.change(screen.getByTestId('layout-letter-width'),{target:{value:'200'}});
+  expect(h.layout().letterWidth).toBe(320);
+  fireEvent.click(button);
+  expect(h.layout()).toEqual({width:800});
+});
+
+it('disables independently locked letter controls', () => {
+  harness({locked:true});
+  expect((screen.getByTestId('layout-letter') as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+  harness({widthLocked:true});
+  fireEvent.click(screen.getByTestId('layout-letter'));
+  expect((screen.getByTestId('layout-letter-width') as HTMLInputElement).disabled).toBe(true);
+});
 
 it('inserts mail-safe column tables from the presets', () => {
   const h = harness();
@@ -78,6 +101,7 @@ it('saves the default font', () => {
 
 it('plain-text mode disables the controls with a tooltip', () => {
   harness({ plain: true });
+  expect((screen.getByTestId('layout-letter') as HTMLButtonElement).disabled).toBe(true);
   const select = screen.getByTestId('layout-width') as HTMLSelectElement;
   expect(select.disabled).toBe(true);
   expect(select.title).toMatch(/formatted message/);

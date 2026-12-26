@@ -76,7 +76,7 @@ function TracePanel(props:{id:string;logAccess:boolean;globalSessions:boolean}):
     e.preventDefault();void shell.router.navigate(path);
   }}>{label}</a>;
   const reason=(event:TraceEvent)=>event.kind&&['impossibleTravel','concurrentUse','rotationReuse','countryChange','countryUnavailable','fingerprintMismatch'].includes(event.kind)
-    ?t('admin-session-watch-kind-'+event.kind):event.kind||event.action;
+    ?t(`admin-session-watch-kind-${event.kind}`):event.kind||event.action;
   return <section class={ccss.trace} aria-label={t('res-trace')} aria-busy={trace.loading}>
     <div class={ccss.row}>
       <label class={ccss.row}>{t('res-trace-window')}
@@ -116,7 +116,7 @@ function TracePanel(props:{id:string;logAccess:boolean;globalSessions:boolean}):
             <For each={['earlier','later'] as const}>{direction=>{
               const target=()=>next(data(),direction);
               return <button type="button" class="btn btn--ghost" disabled={!target()} onClick={()=>{const to=target();if(to)setPage(to);}}>
-                {t('res-trace-'+direction)}
+                {t(`res-trace-${direction}`)}
               </button>;
             }}</For>
           </div>

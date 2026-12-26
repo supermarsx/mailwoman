@@ -101,6 +101,8 @@ export const KNOWN_KEYS: readonly string[] = [
   'mail.templates.personal',
   'mail.composeWindow',
   'mail.compose.officeShortcuts',
+  'mail.compose.letterLayout',
+  'mail.compose.letterWidth',
   'mail.compose.formattingContextMenu',
   'mail.compose.autoPairs',
   'mail.compose.continueLists',
