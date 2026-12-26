@@ -43,13 +43,13 @@ describe('AccountSettings — a failing section is contained (t32-h6)', () => {
     const retry = await screen.findByTestId('async-retry');
     expect(screen.queryByTestId('app-boundary')).not.toBeInTheDocument();
     expect(screen.getByTestId('mailbox')).toBeInTheDocument();
-    expect(await screen.findByLabelText('Two-factor authentication')).toBeInTheDocument();
-    expect(screen.getByLabelText('Active sessions')).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('twofa-card-overview')).toHaveAccessibleName('Two-factor authentication'));
+    expect(document.getElementById('sessions-card')).toHaveAccessibleName('Active sessions');
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
     fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByTestId('async-retry')).not.toBeInTheDocument());
-    expect(screen.getByLabelText('Active sessions')).toBeInTheDocument();
+    expect(document.getElementById('sessions-card')).toHaveAccessibleName('Active sessions');
     expect(n).toBe(2);
     expect(screen.queryByTestId('async-retry')).not.toBeInTheDocument();
   });

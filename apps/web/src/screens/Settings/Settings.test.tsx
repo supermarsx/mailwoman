@@ -485,8 +485,8 @@ describe('AccountSettings — composition + direction', () => {
     render(() => <AccountSettings service={service} />);
     const root = await screen.findByTestId('account-settings');
     expect(root).toHaveAttribute('dir', 'rtl');
-    expect(await screen.findByLabelText('Two-factor authentication')).toBeInTheDocument();
-    expect(screen.getByLabelText('Active sessions')).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('twofa-card-overview')).toHaveAccessibleName('Two-factor authentication'));
+    expect(document.getElementById('sessions-card')).toHaveAccessibleName('Active sessions');
     stopPreferences();
   });
 });
