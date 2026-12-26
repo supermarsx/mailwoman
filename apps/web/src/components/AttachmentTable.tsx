@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { t } from '../i18n';
+import { loadCatalog, t } from '../i18n';
 import { formatBytes } from '../i18n/format.ts';
 import { createFocusTrap } from './a11y/focusTrap.ts';
 import type { BarItem } from './attachmentsBarDownload.ts';
@@ -60,6 +60,7 @@ export function AttachmentTable(props: {
   failed: boolean;
   retry: () => void;
 }): JSX.Element {
+  void loadCatalog('reader-actions');
   const [dialog, setDialog] = createSignal<HTMLElement>();
   createFocusTrap(dialog, { onEscape: props.onClose, initialFocus: () => dialog()?.querySelector('input') });
   const [query, setQuery] = createSignal(props.initialQuery);

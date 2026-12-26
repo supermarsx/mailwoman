@@ -2142,6 +2142,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         (findEmail(id,listed)??known.get(id))?.mailboxIds?.[target]===true);
       if(permanent.length){
         const current=captureMailAuthority(),ask=askTrashDelete;
+        await loadCatalog('properties');
+        if(!current())return;
         const policy=permanentDeletePolicy();
         if(policy==='deny'){showToast('error',t('props-delete-denied'));return;}
         if(!ask||!current()||isOffline()||permanent.length>TRASH_LIMIT){showToast('error',t('props-delete-failed'));return;}

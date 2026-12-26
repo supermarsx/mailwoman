@@ -3039,3 +3039,12 @@ admin-settings-help-assistant-agent-enabled-default = Enabled by default. Existi
 
 admin-settings-key-assistant-auto-translate-messages = Automatically translate opened messages
 admin-settings-help-assistant-auto-translate-messages = Opt in to translate opened messages into the app language. When message sharing is allowed, the subject and body are sent to your configured AI provider.
+
+admin-settings-key-mail-show-ribbon-compose = Compose button on the ribbon
+admin-settings-help-mail-show-ribbon-compose = Show a dedicated Compose button in the mail ribbon.
+admin-settings-key-shortcuts-close-tab = Close active tab
+admin-settings-help-shortcuts-close-tab = Keyboard shortcut to close the selected workspace tab.
+admin-settings-key-shortcuts-close-other-tabs = Close other tabs
+admin-settings-help-shortcuts-close-other-tabs = Keyboard shortcut to keep the current workspace tab and close the others.
+admin-settings-key-shortcuts-close-all-tabs = Close all tabs
+admin-settings-help-shortcuts-close-all-tabs = Keyboard shortcut to close all open workspace tabs.

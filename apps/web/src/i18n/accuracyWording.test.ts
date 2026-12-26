@@ -20,7 +20,7 @@ const CASES: Array<[string, RegExp]> = [
   ['admin-sso-want-encrypted-help', /signs the entire response/],
   ['admin-sso-sp-key-help', /PKCS#8 private key in PEM format/],
   ['admin-sso-claim-display-help', /does not read the display name/],
-  ['admin-sso-claim-groups-help', /does not read group membership/],
+  ['admin-sso-claim-groups-help', /Mailbox requirements use this claim or attribute.*OIDC administrator sign-in also uses it for group roles/],
   ['admin-egress-intro', /socks5h route is the exception/],
   ['avatars-brand-avatars-help', /hidden only when the message failed DKIM or DMARC/],
   ['admin-settings-help-reader-attachments-collapsed', /On by default: the bar starts collapsed/],

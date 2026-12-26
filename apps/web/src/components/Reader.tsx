@@ -375,7 +375,7 @@ export function AttachmentsPane(props: { email: Email; active?:boolean; register
     ),
   );
 
-  onMount(() => void loadCatalog('reader'));
+  onMount(() => {void loadCatalog('reader');void loadCatalog('reader-actions');});
   const [tableOpen,setTableOpen]=createSignal(false);
   const [searchOpen,setSearchOpen]=createSignal(false);
   const [query,setQuery]=createSignal('');

@@ -69,14 +69,14 @@ interface SearchEntry {
 }
 
 // These sections may never have mounted, so their catalog fetches are owned by search.
-const searchCatalogs = new Set([
+const searchCatalogs = [
   ...SETTINGS_PANE_CATALOGS,
   ...COMPOSE_FEATURE_CATALOGS,
   'attachment-preview', 'avatars', 'bars', 'context-menus', 'cookies', 'data-requests',
   'file-previews', 'folder-dnd', 'mentions', 'notices', 'properties', 'quota',
   'reader-actions', 'response-templates', 'search-scope', 'send-delay', 'settings-transfer',
   'snooze', 'your-data',
-]);
+];
 
 const cardsBySection = new Map<string, CardSpec[]>();
 for (const card of SETTINGS_REGISTRY) {
@@ -158,7 +158,7 @@ export function createSettingsSearch() {
     if (!catalogsRequested) {
       catalogsRequested = true;
       setLoading(true);
-      void Promise.allSettled([...searchCatalogs].map(module => loadCatalog(module))).then(() => setLoading(false));
+      void Promise.allSettled(searchCatalogs.map(module => loadCatalog(module))).then(() => setLoading(false));
     }
     const entries = index();
     const matches = rank(entries, words, supported);
