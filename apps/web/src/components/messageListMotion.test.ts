@@ -48,6 +48,26 @@ describe('optimistic message list motion',()=>{
     return {surface,host,list,nodes,tops,motion,update,remove};
   }
 
+  it('waits for layout on folder changes and ignores obsolete baseline callbacks',async()=>{
+    const callbacks:(()=>void)[]=[];
+    vi.stubGlobal('ResizeObserver',class {
+      constructor(callback:()=>void){callbacks.push(callback);}
+      observe(){} disconnect(){}
+    });
+    const h=harness(),measure=vi.spyOn(h.host,'getBoundingClientRect');
+    h.update(['a','b','c']);await flush();
+    h.update(['a','b','c'],{scope:'sent'});await flush();
+    callbacks[0]!();
+    expect(measure).not.toHaveBeenCalled();
+    callbacks[1]!();
+    expect(measure).toHaveBeenCalledTimes(1);
+    h.remove('a');h.update(['b','c'],{scope:'sent'});await flush();
+    expect(h.surface.querySelector('[data-list-exit-ghost]')).not.toBeNull();
+    h.host.dispatchEvent(new Event('scroll'));await flush();
+    h.motion.dispose();measure.mockClear();callbacks[2]!();
+    expect(measure).not.toHaveBeenCalled();
+  });
+
   it('shows an inert skeleton before collapsing it as the surviving rows close the gap',async()=>{
     const h=harness();h.update(['a','b','c']);await flush();
     h.remove('a');h.tops.set('b',0);h.tops.set('c',72);h.update(['b','c']);

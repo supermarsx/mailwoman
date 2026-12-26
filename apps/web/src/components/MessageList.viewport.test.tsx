@@ -16,7 +16,15 @@ let disconnects = 0;
 beforeEach(async () => {
   localStorage.clear(); clearSettings(); height = 600; disconnects = 0;
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function(this: HTMLElement) { return this.classList.contains('list__scroll') || this.classList.contains('list') ? height : 0; });
-  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect() { disconnects++; } });
+  // The continuous paging observer and one-shot motion baselines coexist.
+  const observers = new Set<() => void>();
+  resize = () => { for (const callback of [...observers]) callback(); };
+  vi.stubGlobal('ResizeObserver', class {
+    readonly callback: () => void;
+    constructor(callback: () => void) { this.callback = callback; }
+    observe() { observers.add(this.callback); }
+    disconnect() { observers.delete(this.callback); disconnects++; }
+  });
   await loadSettings({ refresh: true, fetcher: async () => new Response(JSON.stringify({ settings: { 'mail.list.pageSize': { value: 20, locked: true, source: 'global' } } })) });
 });
 afterEach(() => { cleanup(); clearSettings(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -61,6 +69,18 @@ it('fills again on container resize and density change, then stops as soon as th
   await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.list.pageSize':{value:20,source:'global',locked:true},'mail.messageListStyle':{value:'table',source:'user',locked:false},'mail.messageListPreviewLines':{value:0,source:'user',locked:false}}}))});
   await waitFor(() => expect(app.messages()).toHaveLength(80)); expect(calls.map(call => call.position)).toEqual([0,20,40,60]);
   height = 300; resize(); await flush(); expect(calls).toHaveLength(4);
+});
+it('skips viewport measurement when online paging resumes with a complete folder', async () => {
+  const { app, result, setOnline, calls } = await mount(5);
+  expect(app.hasMore()).toBe(false);
+  setOnline(false);
+  await flush();
+  const readHeight = vi.fn(() => height);
+  Object.defineProperty(result.container.querySelector('.list__scroll')!, 'clientHeight', { get: readHeight });
+  setOnline(true);
+  await flush();
+  expect(readHeight).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(1);
 });
 it('exhausts a short folder and stops a duplicate continuation without looping', async () => {
   height = 2400; const first = await mount(25); await waitFor(() => expect(first.app.messages()).toHaveLength(25)); await flush(); expect(first.calls).toHaveLength(2); expect(first.app.hasMore()).toBe(false);

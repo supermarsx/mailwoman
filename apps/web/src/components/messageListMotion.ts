@@ -65,14 +65,30 @@ export function createMessageListMotion():{
   const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
   const reduced=():boolean=>document.documentElement.hasAttribute('data-reduced-motion')||media?.matches===true;
   const cancelPaint=():void=>{painted=undefined;for(const stop of [...running])stop();};
-  const clear=():void=>{generation++;previous=undefined;deleting.clear();cancelPaint();};
+  let baselineObserver:ResizeObserver|undefined;
+  const stopBaseline=():void=>{baselineObserver?.disconnect();baselineObserver=undefined;};
+  const clear=():void=>{generation++;stopBaseline();previous=undefined;deleting.clear();cancelPaint();};
+  // A new folder or scroll has no prior positions to animate. Capture its
+  // baseline after layout instead of forcing a layout in the input task.
+  function baseline(frame:MessageListMotionFrame,mine:number):void{
+    stopBaseline();
+    if(!frame.host?.isConnected)return;
+    if(typeof ResizeObserver==='undefined'){previous=snapshot(frame);return;}
+    const pending=new ResizeObserver(()=>{
+      if(baselineObserver!==pending)return;
+      stopBaseline();
+      if(!disposed&&mine===generation&&!reduced())previous=snapshot(frame);
+    });
+    baselineObserver=pending;
+    pending.observe(frame.host);
+  }
   const onScroll=():void=>{
     clear();
     const mine=generation;
     // Solid's delegated scroll handler may have already updated the virtual
     // window before this native listener runs. Refresh the baseline in either
     // listener order so the first real deletion after scrolling still moves.
-    queueMicrotask(()=>{if(!disposed&&mine===generation&&latest&&!latest.busy&&!reduced())previous=snapshot(latest);});
+    queueMicrotask(()=>{if(!disposed&&mine===generation&&latest&&!latest.busy&&!reduced())baseline(latest,mine);});
   };
   const onMotion=():void=>{if(reduced())clear();};
   media?.addEventListener('change',onMotion);
@@ -185,6 +201,7 @@ export function createMessageListMotion():{
       const mine=++generation;
       queueMicrotask(()=>{
         if(disposed||mine!==generation)return;
+        if(!previous&&!running.size){baseline(frame,mine);return;}
         const viewport=viewportFor(frame.host);
         const active=painted?.frame;
         if(running.size&&active?.scope===frame.scope&&active.surface===frame.surface&&sameViewport(painted?.viewport,viewport)&&
