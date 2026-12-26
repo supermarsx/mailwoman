@@ -16,7 +16,7 @@ import { composeSelf, drawerButton, engineLogin, enginePhoneLogin, sidebarInbox,
  *
  * The toasts come from the app's own paths: going offline and back raises
  * "Connection lost — retrying…" (stays while offline) and then "Back online"
- * (success, replaces it by id); a send raises "Message sent" with Cancel and the
+ * (success, replaces it by id); a send raises "Message queued" with Undo and the
  * seconds left. Runs in `engine` and `engine-firefox` against an engine-mode
  * stack (MW_UPSTREAM_DEFAULT set).
  */
@@ -145,14 +145,14 @@ test.describe('toasts at 1440x900', () => {
     expect(refused).toEqual([]);
   });
 
-  test('a send shows Message sent with Cancel and the seconds left; axe finds nothing', async ({ page }) => {
+  test('a send shows Message queued with Undo and the seconds left; axe finds nothing', async ({ page }) => {
     test.slow();
     const refused = watchCsp(page);
     await engineLogin(page);
     await composeSelf(page, `Toast ${Date.now()}`, 'toast check');
-    const sent = toastWith(page, 'Message sent');
+    const sent = toastWith(page, 'Message queued');
     await expect(sent).toBeVisible();
-    await expect(sent.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(sent.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
     await expect(sent).toContainText(/\d+ s/);
     const axe = await new AxeBuilder({ page })
       .include('[data-testid="toast-region"]')
