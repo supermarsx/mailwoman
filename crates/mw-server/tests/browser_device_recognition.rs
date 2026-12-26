@@ -33,12 +33,11 @@ async fn captured_upstream(captured: Arc<Mutex<Vec<(Value, String)>>>) -> String
             if request.method()==axum::http::Method::POST && (path=="/jmap" || path.starts_with("/jmap/upload/")) {
                 let (parts,body)=request.into_parts();let bytes=to_bytes(body,1024*1024).await.unwrap();
                 if path.starts_with("/jmap/upload/") {*uploaded.lock().unwrap()=String::from_utf8(bytes.to_vec()).unwrap();}
-                else if let Ok(body)=serde_json::from_slice::<Value>(&bytes) {
-                    if body["methodCalls"][0][0]=="Email/import" {
+                else if let Ok(body)=serde_json::from_slice::<Value>(&bytes)
+                    && body["methodCalls"][0][0]=="Email/import" {
                         captured.lock().unwrap().push((body.clone(),uploaded.lock().unwrap().clone()));
                         return Json(json!({"methodResponses":[["Email/import",{"accountId":mw_mock_jmap::ACCOUNT_ID,"created":{"alert":{"id":"delivered-notice"}}},"alert"]],"sessionState":"s"})).into_response();
                     }
-                }
                 return next.run(Request::from_parts(parts,Body::from(bytes))).await;
             }
             next.run(request).await

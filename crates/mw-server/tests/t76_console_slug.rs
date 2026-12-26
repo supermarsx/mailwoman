@@ -369,7 +369,7 @@ async fn a_new_installation_gets_a_generated_path_and_admin_is_unknown() {
     assert_unknown(&url, "/admin").await;
     assert_console(&url, &stored).await;
     let console = format!("{url}{stored}");
-    let mut admin = sign_in(&console).await;
+    let admin = sign_in(&console).await;
     assert!(
         admin.set_cookie.contains(&format!("Path={stored};")),
         "the admin cookie is scoped to the console: {}",
@@ -386,7 +386,7 @@ async fn a_new_installation_gets_a_generated_path_and_admin_is_unknown() {
     assert_console(&url2, &stored).await;
     assert_unknown(&url2, "/admin").await;
     let console2 = format!("{url2}{stored}");
-    let mut admin2 = sign_in(&console2).await;
+    let admin2 = sign_in(&console2).await;
     assert_eq!(read_path(&console2, &admin2).await.0["source"], "stored");
 
     // Sign-out clears the scoped cookie and the pre-t76 `Path=/` one.
@@ -432,7 +432,7 @@ async fn an_upgraded_installation_keeps_admin_with_a_warning() {
     );
     assert_console(&url, "/admin").await;
     let console = format!("{url}/admin");
-    let mut admin = sign_in(&console).await;
+    let admin = sign_in(&console).await;
     assert!(
         admin.set_cookie.contains("Path=/admin;"),
         "{}",
@@ -612,7 +612,7 @@ async fn no_answer_outside_the_console_names_the_generated_path() {
         }
     }
     // The admin cookie is never sent outside the console: its Path says so.
-    let mut admin = sign_in(&format!("{url}{path}")).await;
+    let admin = sign_in(&format!("{url}{path}")).await;
     assert!(admin.set_cookie.contains(&format!("Path={path};")));
     assert!(!admin.set_cookie.contains("Path=/;"));
 }

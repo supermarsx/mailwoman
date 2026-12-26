@@ -684,7 +684,7 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
     };
     assert_eq!(
         default_of(&rows),
-        [first.clone()],
+        std::slice::from_ref(&first),
         "the first identity is the default"
     );
 
@@ -695,7 +695,7 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
         .await
         .unwrap();
     assert_eq!(made.status(), 200);
-    assert_eq!(default_of(&list().await), [second.clone()]);
+    assert_eq!(default_of(&list().await), std::slice::from_ref(&second));
     let missing = c
         .post(format!("{base}/api/account/identities/nope/default"))
         .header(h, &authority)
@@ -767,7 +767,7 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
         v["replyTo"], "help@example.test",
         "promotion copies inherited fields"
     );
-    assert_eq!(default_of(&rows), [second.clone()]);
+    assert_eq!(default_of(&rows), std::slice::from_ref(&second));
 
     // Deleting the default promotes another.
     let del = c
@@ -777,5 +777,5 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
         .await
         .unwrap();
     assert_eq!(del.status(), 200);
-    assert_eq!(default_of(&list().await), [variant.clone()]);
+    assert_eq!(default_of(&list().await), std::slice::from_ref(&variant));
 }

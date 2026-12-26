@@ -188,16 +188,15 @@ pub async fn run(args: DbArgs) -> anyhow::Result<()> {
     {
         let path = encryption::sqlite_file_from_dsn(&args.db_path)
             .context("online conversion requires an on-disk SQLite installation")?;
-        if *status || *cancel {
-            if batch_rows.is_some()
+        if (*status || *cancel)
+            && (batch_rows.is_some()
                 || batch_mib.is_some()
                 || journal_limit.is_some()
                 || pause_ms.is_some()
                 || max_wal_mib.is_some()
-                || max_cutover_ms.is_some()
-            {
-                bail!("tuning options apply only when starting a conversion");
-            }
+                || max_cutover_ms.is_some())
+        {
+            bail!("tuning options apply only when starting a conversion");
         }
         if *status {
             println!(
@@ -377,8 +376,7 @@ pub async fn run(args: DbArgs) -> anyhow::Result<()> {
             println!("mode:        {}", cfg.mode.as_str());
             match (&cfg.key, &cfg.source) {
                 (Some(k), Some(s)) => println!(
-                    "key:         {} ({}: {}), fingerprint {}",
-                    "configured",
+                    "key:         configured ({}: {}), fingerprint {}",
                     s.kind,
                     s.detail,
                     k.fingerprint()

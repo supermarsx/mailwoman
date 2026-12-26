@@ -42,7 +42,7 @@ async fn fixture(values: &[(&str, Value)]) -> (String, Store) {
     {
         store
             .put_setting_policy(&SettingPolicyRow {
-                key: key.into(),
+                key,
                 global_value: Some(value.to_string()),
                 allow_user_override: false,
                 global_locked: false,

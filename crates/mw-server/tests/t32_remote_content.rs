@@ -549,29 +549,30 @@ async fn distinct_image_burst_waits_for_bounded_capacity_instead_of_shedding_val
         "valid distinct image burst failed: {failed:?}; completed={}",
         results.len()
     );
-    let observed = seen.lock().unwrap();
-    assert_eq!(observed.connections, urls.len());
-    assert!(
-        observed.peak > 16,
-        "configured parallel fetches must exceed the old fixed sixteen-request ceiling: {}",
-        observed.peak
-    );
-    assert!(
-        observed.peak <= 24,
-        "configured replica ceiling must hold: {}",
-        observed.peak
-    );
-    let distinct: std::collections::HashSet<_> = observed
-        .requests
-        .iter()
-        .map(|request| request.lines().next().unwrap())
-        .collect();
-    assert_eq!(
-        distinct.len(),
-        urls.len(),
-        "every URL was independently fetched through the configured proxy"
-    );
-    drop(observed);
+    {
+        let observed = seen.lock().unwrap();
+        assert_eq!(observed.connections, urls.len());
+        assert!(
+            observed.peak > 16,
+            "configured parallel fetches must exceed the old fixed sixteen-request ceiling: {}",
+            observed.peak
+        );
+        assert!(
+            observed.peak <= 24,
+            "configured replica ceiling must hold: {}",
+            observed.peak
+        );
+        let distinct: std::collections::HashSet<_> = observed
+            .requests
+            .iter()
+            .map(|request| request.lines().next().unwrap())
+            .collect();
+        assert_eq!(
+            distinct.len(),
+            urls.len(),
+            "every URL was independently fetched through the configured proxy"
+        );
+    }
     let stats: Value = f
         .user
         .get(format!("{}/api/rc/stats?emailId={}", f.base, f.email_id))
@@ -1550,7 +1551,7 @@ async fn signing_returns_short_handles_that_resolve_for_the_owner_only() {
     let claims = claims_of(&f.db, &token).await;
     assert_eq!(claims["u"], json!(long));
     let ttl = claims["x"].as_i64().unwrap() - chrono::Utc::now().timestamp();
-    assert!(ttl <= 3600 && ttl >= 3000, "{ttl}");
+    assert!((3000..=3600).contains(&ttl), "{ttl}");
     assert_eq!(f.load(&src).await.status(), 200);
 
     // A handle holding another account's or session's claims is refused, as is
@@ -2089,7 +2090,7 @@ async fn signing_refuses_trackers_and_non_http_urls_and_parts_load_without_a_coo
     let claims = claims_of(&f.db, &token_of(&part)).await;
     let ttl = claims["x"].as_i64().unwrap() - chrono::Utc::now().timestamp();
     assert!(
-        ttl <= 3600 && ttl >= 3000,
+        (3000..=3600).contains(&ttl),
         "cacheable inline image links stay bounded to one hour: {ttl}"
     );
     let img = claims_of(
@@ -2099,7 +2100,7 @@ async fn signing_refuses_trackers_and_non_http_urls_and_parts_load_without_a_coo
     .await;
     let ttl = img["x"].as_i64().unwrap() - chrono::Utc::now().timestamp();
     assert!(
-        ttl <= 3600 && ttl >= 3000,
+        (3000..=3600).contains(&ttl),
         "image links retain at least the cache window: {ttl}"
     );
 }

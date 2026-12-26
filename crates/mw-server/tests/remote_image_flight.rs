@@ -90,6 +90,22 @@ async fn canceled_leader_releases_waiter_and_wait_budget_is_not_reset() {
         .await
         .is_none()
     );
+    // Poll a second waiter while the first guard is still held. Its counters
+    // must advance before we release the leader, even if the waiter is canceled.
+    {
+        let before = flight::coalesced();
+        let waiter = flight::acquire(
+            "cancel",
+            "route",
+            "url",
+            Instant::now() + Duration::from_secs(5),
+            4096,
+        );
+        tokio::pin!(waiter);
+        assert!(futures_util::poll!(&mut waiter).is_pending());
+        assert!(flight::waiting() > 0);
+        assert!(flight::coalesced() > before);
+    }
     let (tx, rx) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(async move {
         let _held = leader;

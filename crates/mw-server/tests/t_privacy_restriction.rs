@@ -162,16 +162,6 @@ impl Fixture {
             .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
-    async fn user_post(&self, path: &str, body: Value) -> (u16, Value) {
-        let r = self
-            .user
-            .post(format!("{}/api/privacy/requests{path}", self.base))
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
-        (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
-    }
     async fn admin_post(&self, path: &str, body: Value) -> (u16, Value) {
         let r = self
             .admin
@@ -191,9 +181,6 @@ impl Fixture {
             .unwrap();
         assert_eq!(r.status(), 200, "{path}");
         r.json().await.unwrap()
-    }
-    async fn step_up(&self) {
-        auth::user_step_up(&self.user, &self.base, mw_mock_jmap::PASS).await;
     }
 }
 

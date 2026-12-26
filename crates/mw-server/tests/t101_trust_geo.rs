@@ -67,8 +67,6 @@ fn via(n: u8) -> reqwest::Client {
 
 struct Fixture {
     base: String,
-    db: String,
-    upstream: String,
 }
 
 async fn put(store: &Store, key: &str, value: Value) {
@@ -134,21 +132,11 @@ async fn fixture(name: &str, extra: &[(&str, Value)]) -> Fixture {
         put(&store, key, value).await;
     }
     let base = app(&db, &upstream).await;
-    Fixture { base, db, upstream }
+    Fixture { base }
 }
 
 async fn status(c: &reqwest::Client, url: String) -> u16 {
     c.get(url).send().await.unwrap().status().as_u16()
-}
-
-async fn sign_in(c: &reqwest::Client, base: &str, password: &str) -> u16 {
-    c.post(format!("{base}{SLUG}/login"))
-        .json(&json!({"username":"root","password":password}))
-        .send()
-        .await
-        .unwrap()
-        .status()
-        .as_u16()
 }
 
 fn geo() -> Vec<(&'static str, Value)> {
