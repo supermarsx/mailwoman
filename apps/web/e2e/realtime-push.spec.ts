@@ -4,7 +4,10 @@ import {engineLogin,injectViaSmtp,messageRow,sidebarInbox} from './helpers.ts';
 test.describe.configure({retries:0});
 async function enableNotifications(page:Page):Promise<void>{
  const me=await (await page.request.get('/api/me')).json() as {accountId:string;storageAuthority:string};
- const saved=await page.request.put('/api/account/notifications',{headers:{'X-Mailwoman-Account':me.accountId,'X-Mailwoman-Storage-Authority':me.storageAuthority},data:{enabled:true,rules:[],quietHours:{enabled:false,start:'22:00',end:'07:00',timezone:'UTC'}}});
+ // The sign-in security notice can arrive in the same IMAP delta as the
+ // injected message. A batch toast names only its first allowed subject.
+ const rules=[{id:'ignore-fixture-signin',label:'Fixture sign-in notice',match:'security@mailwoman.invalid',action:'mute'}];
+ const saved=await page.request.put('/api/account/notifications',{headers:{'X-Mailwoman-Account':me.accountId,'X-Mailwoman-Storage-Authority':me.storageAuthority},data:{enabled:true,rules,quietHours:{enabled:false,start:'22:00',end:'07:00',timezone:'UTC'}}});
  expect(saved.ok(),await saved.text()).toBe(true);
 }
 async function delivery(page:Page,label:string,timeout:number):Promise<void>{
@@ -84,6 +87,9 @@ test('inactive linked mailbox sends an actionable alert without switching or ref
  if(!link){const confirmed=await page.request.post('/api/security/step-up',{data:{password:process.env['MW_E2E_ENGINE_PASSWORD']??'testpass'}});expect(confirmed.ok(),await confirmed.text()).toBe(true);}
  if(!link){const created=await page.request.post('/api/accounts/link',{headers:{'X-Mailwoman-Account':primary.accountId,'X-Mailwoman-Storage-Authority':primary.storageAuthority},data:{username,password:process.env['MW_E2E_LINKED_PASSWORD']!,displayName:'Realtime linked fixture'}});expect(created.ok(),await created.text()).toBe(true);link=(await created.json() as {account:{id:string}}).account.id;}
  const linked=await (await page.request.get('/api/me',{headers:{'x-mailwoman-link':link}})).json() as {accountId:string;storageAuthority:string};
+ // The sign-in security notice can arrive in the same IMAP delta as the
+ // injected message. A batch toast names only its first allowed subject.
+ const rules=[{id:'ignore-fixture-signin',label:'Fixture sign-in notice',match:'security@mailwoman.invalid',action:'mute'}];
  const saved=await page.request.put('/api/account/notifications',{headers:{'x-mailwoman-link':link,'X-Mailwoman-Account':linked.accountId,'X-Mailwoman-Storage-Authority':linked.storageAuthority},data:{enabled:true,rules:[],quietHours:{enabled:false,start:'22:00',end:'07:00',timezone:'UTC'}}});expect(saved.ok(),await saved.text()).toBe(true);
  const seeded=page.waitForResponse(response=>{if(!response.url().includes('/jmap/api')||response.request().headers()['x-mailwoman-link']!==link)return false;try{return (response.request().postDataJSON() as {methodCalls:[string,{ids?:string[]},string][]}).methodCalls.some(([method,args,tag])=>method==='Email/get'&&tag==='incoming'&&args.ids?.length===0);}catch{return false;}},{timeout:20000});
  await page.reload();await expect(sidebarInbox(page)).toBeVisible();await seeded;
