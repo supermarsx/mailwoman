@@ -148,7 +148,7 @@ describe('after moving a message',()=>{
 });
 
 it('binds search, sorting and workspace actions to the ribbon without duplicate side controls',async()=>{
- const {app}=await mount({});app.setLayout('ribbon');
+ const {app}=await mount({'mail.showRibbonCompose':true});app.setLayout('ribbon');
  const ribbon=document.querySelector<HTMLElement>('[data-bar=mailRibbon]')!;await waitFor(()=>expect(ribbon).toBeInTheDocument());
  expect(document.querySelector('[data-bar=mailTopBar]')).toBeNull();expect(document.querySelector('.sidebar__compose')).toBeNull();expect(document.querySelector('.sidebar__logout')).toBeNull();
  expect(ribbon.querySelector('[role=search]')).toBeInTheDocument();expect(ribbon.querySelector('[data-testid=search-guided-toggle]')).toBeInTheDocument();

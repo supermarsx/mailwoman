@@ -24,7 +24,7 @@ async function mount(initial?:{to?:string;cc?:string;bcc?:string}){
   fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
   for(const field of ['To','Cc','Bcc'] as const){
    const value=initial[field.toLowerCase() as 'to'|'cc'|'bcc'];
-   if(value)fireEvent.input(screen.getByRole('combobox',{name:field}),{target:{value}});
+   if(value)fireEvent.input(screen.getByLabelText(field),{target:{value}});
   }
  }
  return screen.getByLabelText('Body') as HTMLTextAreaElement;
@@ -36,22 +36,22 @@ async function mention(area:HTMLTextAreaElement){
 }
 it('inserts a mention without adding a recipient by default',async()=>{
  const area=await mount();await mention(area);
- expect(recipientList(screen.getByRole('combobox',{name:'To'}))).toBe('');
+ expect(recipientList(screen.getByLabelText('To'))).toBe('');
 });
 it.each(['user','global'] as const)('adds a selected mention with an effective %s opt-in',async source=>{
  const area=await mount();await policy(true,source,source==='global');await mention(area);
- expect(recipientList(screen.getByRole('combobox',{name:'To'}))).toContain('jane@example.org');
+ expect(recipientList(screen.getByLabelText('To'))).toContain('jane@example.org');
 });
 it('honours a locked administrator opt-out',async()=>{
  const area=await mount();await policy(false,'global',true);await mention(area);
- expect(recipientList(screen.getByRole('combobox',{name:'To'}))).toBe('');
+ expect(recipientList(screen.getByLabelText('To'))).toBe('');
 });
 it('does not duplicate a mention already in Cc',async()=>{
  const area=await mount({cc:'Jane <JANE@example.org>'});await policy(true);await mention(area);
- expect(recipientList(screen.getByRole('combobox',{name:'To'}))).toBe('');
- expect(recipientList(screen.getByRole('combobox',{name:'Cc'}))).toContain('JANE@example.org');
+ expect(recipientList(screen.getByLabelText('To'))).toBe('');
+ expect(recipientList(screen.getByLabelText('Cc'))).toContain('JANE@example.org');
 });
 it('typing a mention without selecting a suggestion never adds recipients',async()=>{
  const area=await mount();await policy(true);fireEvent.input(area,{target:{value:'Hi @jane@example.org'}});
- expect(recipientList(screen.getByRole('combobox',{name:'To'}))).toBe('');
+ expect(recipientList(screen.getByLabelText('To'))).toBe('');
 });

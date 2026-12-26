@@ -42,7 +42,7 @@ describe('forwarded formatting through the real editor',()=>{
  });
  it('keeps safe block boundaries while rejecting active CSS, arbitrary positioning and remote resources',async()=>{
   const quote=await quoteForForward({html:'<div style="text-align:right;position:fixed;z-index:99999;background:url(https://evil.invalid/x);color:#123456" onclick="bad()">Line one</div><div>Line two</div><table style="width:40%;background-image:url(https://evil.invalid/t)"><tr><td>Cell</td></tr></table>'},['Forward']);
-  const body=inertBody(quote.html);expect(body.querySelectorAll('div')).toHaveLength(2);expect((body.querySelector('div') as HTMLElement).style.textAlign).toBe('right');expect((body.querySelector('table') as HTMLElement).style.width).toBe('40%');
+  const body=inertBody(quote.html);expect(body.querySelectorAll('.mw-quote-body > div')).toHaveLength(2);expect((body.querySelector('.mw-quote-body > div') as HTMLElement).style.textAlign).toBe('right');expect((body.querySelector('table') as HTMLElement).style.width).toBe('40%');
   expect(quote.html).not.toMatch(/position|background-image|evil\.invalid|onclick|url\(/i);
  });
 });

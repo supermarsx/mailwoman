@@ -260,7 +260,8 @@ describe('Compose', () => {
     const hint = await screen.findByTestId('compose-from-hint');
     expect(hint).toHaveTextContent('work@corp.example');
     expect(hint).toHaveTextContent('because it matched To');
-    fireEvent.click(within(hint).getByRole('button', { name: /from/i }));
+    // Status updates may replace the hint while the async lookup resolves.
+    fireEvent.click(within(screen.getByTestId('compose-from-hint')).getByRole('button', { name: /from/i }));
     fireEvent.click(within(screen.getByTestId('compose-status-detail')).getByRole('button', { name: 'Change' }));
     expect(await screen.findByLabelText('From')).toHaveValue('id2');
   });
@@ -270,7 +271,8 @@ describe('Compose', () => {
     await app.loadIdentities();
     const hint = await screen.findByTestId('compose-from-hint');
     expect(stripIsolates(hint.textContent ?? '')).toContain('Replying from work@corp.example because it matched Delivered-To');
-    fireEvent.click(within(hint).getByRole('button', { name: /from/i }));
+    // Status updates may replace the hint while the async lookup resolves.
+    fireEvent.click(within(screen.getByTestId('compose-from-hint')).getByRole('button', { name: /from/i }));
     fireEvent.click(within(screen.getByTestId('compose-status-detail')).getByRole('button', { name: 'Change' }));
     expect(await screen.findByLabelText('From')).toHaveValue('id2');
   });
@@ -1486,8 +1488,8 @@ describe('Compose', () => {
     saveDraft({id:'editor-mode',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',bodyFormat:'html',editorMode,to:'you@example.org',subject:'Saved editor',bodyText:'Saved native signature',bodyHtml:'<table width="480" cellpadding="12"><tr><td><font face="Georgia">Saved native signature</font></td></tr></table>',savedAt:1});
     const {client,onClose}=await composeWithClient({},null);fireEvent.click(screen.getByTestId('open-drafts'));fireEvent.click(await screen.findByTestId('draft-resume-editor-mode'));
     if(editorMode==='html'){
-      const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
-      await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).toHaveTextContent('Saved native signature'));
+      // Resuming a different draft remounts the keyed iframe; query its current document.
+      await waitFor(()=>expect((screen.getByTitle('Visual editor') as HTMLIFrameElement).contentDocument?.getElementById('mw-native-editor')).toHaveTextContent('Saved native signature'));
       expect(screen.getByRole('tab',{name:'Visual editor'})).toHaveAttribute('aria-selected','true');
       fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
       const value=(sentBody(client) as {body:{value:string}}).body.value;expect(value).toContain('width="480"');expect(value).toContain('cellpadding="12"');expect(value).toContain('face="Georgia"');

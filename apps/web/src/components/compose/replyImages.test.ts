@@ -23,10 +23,12 @@ it('deduplicates img/table/CSS sources and quotes their uploaded CIDs with autho
  expect(result.inline).toHaveLength(1);expect(result.omitted).toBe(0);expect(result.html.match(/cid:reply-1@mailwoman/g)).toHaveLength(3);expect(result.html).toContain('width="90"');expect(result.html).toContain('alt="Logo"');expect(result.html).not.toMatch(/api\/rc|mw-rc:|images\.example/);
  const quote=await quoteForReply({html:result.html,ownedCids:new Set(result.inline.map(value=>value.cid))},'Alice wrote:');expect(quote.html).toContain('cellpadding="7"');expect(quote.html).toContain('background-image');expect(referencedCids(quote.html)).toEqual(['reply-1@mailwoman']);expect(quote.text).toContain('Reply text');
 });
-it('keeps owned image-only quotes and still drops hostile or unowned image-only originals',async()=>{
+it('keeps owned images and only inert placeholders for unowned image-only originals',async()=>{
  const result=await embedReplyImages(`<img src="mw-rc:0">${image()}`,options());
  expect((await quoteForReply({html:result.html,ownedCids:new Set(result.inline.map(value=>value.cid))},'Alice wrote:')).html).toContain('src="cid:reply-1@mailwoman"');
- expect(await quoteForReply({html:'<img src="https://evil.example/image"><img src="cid:unowned@mailwoman">'},'Alice wrote:')).toEqual({html:'',text:''});
+ const inert=await quoteForReply({html:'<img src="https://evil.example/image"><img src="cid:unowned@mailwoman">'},'Alice wrote:');
+ expect(inert.html).toContain('<img');expect(inert.html).not.toMatch(/evil\.example|cid:|\ssrc(?:set)?=/i);
+ expect(await quoteForReply({html:'<img src="https://evil.example/image">'},'Alice wrote:')).toEqual({html:'',text:''});
 });
 it('does not fetch blocked remote resources, known trackers, foreign CIDs or existing private URLs',async()=>{
  const o=options({allowRemote:false,allowInline:false}),result=await embedReplyImages(`<p>Keep this text</p><img src="mw-rc:0"><img src="cid:foreign"><table background="https://evil.example/a"><tr><td style="background:url(/api/rc/i/old.secret)">Cell</td></tr></table>${image()}`,o);

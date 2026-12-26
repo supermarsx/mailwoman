@@ -172,7 +172,7 @@ it.each(['ready','failed','changed'] as const)('waits for the original identity 
  if(outcome==='ready'){
   await waitFor(()=>expect(close).toHaveBeenCalledOnce());const request=vi.mocked(client.jmap).mock.calls.map(call=>call[0]).find(item=>item.methodCalls.some(call=>call[0]==='EmailSubmission/set'))!;const draft=(request.methodCalls.find(call=>call[0]==='Email/set')![1]['create'] as Record<string,{bodyValues:{body:{value:string}}}>)['draft']!;expect(draft.bodyValues.body.value).toContain('REPLY BRAND');expect(draft.bodyValues.body.value).not.toContain('NEW BRAND');
  }else{
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled());expect(close).not.toHaveBeenCalled();expect(screen.getByRole('alert')).toHaveTextContent(t(outcome==='failed'?'mail-compose-identities-failed':'mail-compose-send-failed'));expect(vi.mocked(client.jmap).mock.calls.some(call=>call[0].methodCalls.some(method=>method[0]==='EmailSubmission/set'))).toBe(false);
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled());expect(close).not.toHaveBeenCalled();expect(screen.getByRole('alert')).toHaveTextContent(t(outcome==='failed'?'mail-compose-identities-failed':'mail-compose-from-invalid'));expect(vi.mocked(client.jmap).mock.calls.some(call=>call[0].methodCalls.some(method=>method[0]==='EmailSubmission/set'))).toBe(false);
  }
 });
 
