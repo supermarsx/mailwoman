@@ -98,9 +98,17 @@ let writes:Promise<void>=Promise.resolve(),hydrating:Promise<void>|undefined;
 const [draftPersistenceState,setPersistence]=createSignal<'loading'|'saving'|'saved'|'unavailable'>('loading');
 export {draftPersistenceState};
 const draftKey=(draft:Pick<StoredDraft,'storageAuthority'|'accountId'|'id'>)=>JSON.stringify([draft.storageAuthority,draft.accountId,draft.id]);
-function schedule(run:()=>Promise<void>):void {
- const ticket=++writeTicket;setPersistence('saving');
- writes=writes.then(run,run).then(()=>{if(ticket===writeTicket)setPersistence('saved');publishDrafts();},()=>{if(ticket===writeTicket)setPersistence('unavailable');});
+// Replace only consecutive snapshots of one draft that have not started yet.
+// A delete, logout, migration or different draft always keeps its queue position.
+let tail:{key:string|undefined;run:()=>Promise<void>}|undefined;
+function schedule(run:()=>Promise<void>,key?:string):void {
+ if(key!==undefined&&tail?.key===key){tail.run=run;return;}
+ const job={key,run};
+ tail=job;
+ const ticket=++writeTicket;
+ const start=()=>{if(tail===job)tail=undefined;return job.run();};
+ writes=writes.then(start,start).then(()=>{if(ticket===writeTicket)setPersistence('saved');publishDrafts();},()=>{if(ticket===writeTicket)setPersistence('unavailable');});
+ setPersistence('saving');
 }
 function publishDrafts():void{publishingDrafts=true;try{publishOfflineChange('drafts');}finally{publishingDrafts=false;}}
 export async function flushDrafts():Promise<void>{let pending:Promise<void>;do{pending=writes;await pending;}while(pending!==writes);}
@@ -211,7 +219,7 @@ function write(drafts: StoredDraft[],change:DraftChange): void {
   const vault=await offlineVault();
   if(saved){if(!await vault.put('composer-drafts',draftKey(saved),saved))throw new Error('Draft recovery storage unavailable');}
   else if(change.id&&change.accountId&&change.storageAuthority)await vault.remove('composer-drafts',JSON.stringify([change.storageAuthority,change.accountId,change.id]));
- });
+ },saved?draftKey(saved):undefined);
  notify(change);
 }
 
