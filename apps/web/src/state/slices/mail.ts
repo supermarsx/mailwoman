@@ -3351,12 +3351,13 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const addressToResolve = input.fromOverride ?? (identity?.submissionIdentityId === null ? identity.email : undefined);
     // The resolver supplies a provider identity where required. A deferred native
     // sender goes through submission unchanged for the mail server to enforce.
-    const resolved = addressToResolve === undefined ? null : await resolveSender(addressToResolve, authority);
+    const deferSender = addressToResolve !== undefined && input.fromOverride === undefined && isOffline() && !!ctx.enqueueOffline;
+    const resolved = addressToResolve === undefined || deferSender ? null : await resolveSender(addressToResolve, authority);
     requireCurrent();
     const useSavedProfile = input.fromOverride === undefined;
     const fromEmail = resolved?.email ?? identity?.email ?? user.username;
     const fromName = useSavedProfile ? identity?.name ?? null : null;
-    const senderIdentityId = resolved === null ? identity?.submissionIdentityId ?? identity?.id : resolved.identityId;
+    const senderIdentityId = deferSender ? undefined : resolved === null ? identity?.submissionIdentityId ?? identity?.id : resolved.identityId;
     const replyTo = input.replyTo !== undefined ? input.replyTo : useSavedProfile ? identity?.replyTo : null;
     const organization = useSavedProfile ? identity?.organization : null;
     if (replyTo && invalidRecipients(replyTo).length > 0) throw new Error(t('mail-send-bad-recipient', { count: invalidRecipients(replyTo).length, addresses: isolate(replyTo) }));
@@ -3416,7 +3417,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     // Offline: queue the send for replay on reconnect (drainOutbox → sendEnvelope).
     // A tracked send is queued without its image; the replay mints the token.
     if (isOffline() && ctx.enqueueOffline) {
-      await ctx.enqueueOffline('send', { accountId: acct, draft, ...(track ? { track: true } : {}), ...(sources.length > 0 ? { sources } : {}) });
+      await ctx.enqueueOffline('send', { accountId: acct, draft, ...(deferSender ? { resolveSender: true } : {}), ...(track ? { track: true } : {}), ...(sources.length > 0 ? { sources } : {}) });
       if (!sendAuthorityCurrent()) return;
       showToast('info', t('mail-toast-send-queued'));
       return;

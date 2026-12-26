@@ -181,6 +181,22 @@ describe('outboundApplied', () => {
 });
 
 describe('drainOutbox', () => {
+  it('resolves a cached sender before replay and never dispatches on a failed lookup', async () => {
+    const store = memoryOutboxStore();
+    await enqueueOutbound(store, {type:'send',payload:{...send,resolveSender:true}});
+    const jmap = vi.fn<Client['jmap']>().mockResolvedValue(jmapResponse(
+      ['Email/set', { created: { draft: { id: 'm1' } } }, 'set'],
+      ['EmailSubmission/set', { created: { send: { id: 's1' } }, notCreated: null }, 'submit'],
+    ));
+    const client = fakeClient(jmap);
+    const resolveSender = vi.fn().mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce('approved');
+    const transport = {mint:vi.fn(),bind:vi.fn(),resolveSender};
+    await drainOutbox(store, client, transport);
+    expect(jmap).not.toHaveBeenCalled();
+    expect(resolveSender).toHaveBeenCalledWith(send.draft.from.email, undefined);
+    expect(await drainOutbox(store, client, transport)).toEqual({sent:1,failed:0});
+    expect(jmap.mock.calls[0]![0].methodCalls[1]![1]).toMatchObject({create:{send:{identityId:'approved'}}});
+  });
   it('keeps a missed local schedule for rescheduling without submitting it late', async () => {
     const store = memoryOutboxStore();
     const draft = { ...draftInput, sendAt: new Date(Date.now() - 5_000).toISOString(), requireFutureSendAt: true, attachments: [

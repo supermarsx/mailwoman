@@ -3,7 +3,8 @@ import type {JmapSession,JmapResponse} from '../api/jmap-types.ts';
 import {CAP_MAIL} from '../api/jmap-types.ts';
 import {apiFetch} from '../api/http.ts';
 import {nativeServerBase} from '../api/transport.ts';
-import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {resolveSender} from '../api/senderResolution.ts';
+import {activateAccountPreferences,suspendAccountPreferences,preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {installLinkedMailbox} from '../api/linkedMailboxSession.ts';
 import {jmapApiPath} from '../api/jmapDiscovery.ts';
 import {platformReady} from '../platform/index.ts';
@@ -91,7 +92,7 @@ export async function startNativeBackgroundReplay():Promise<void>{
     });
     return await (await send(api,{method:'POST',headers:{'content-type':'application/json',...(typeof options?.idempotencyKey==='string'?{'Idempotency-Key':options.idempotencyKey}:{})},body:JSON.stringify(outgoing),...(options?.signal?{signal:options.signal}:{})})).json() as JmapResponse;
    }} as Client;
-   const result=await drainOutbox(store,client,{mint:(subject,to)=>mintTrackingToken(subject,to,send),bind:(token,id)=>bindTrackingToken(token,id,send)});
+   const result=await drainOutbox(store,client,{resolveSender:async(email,signal)=>(await resolveSender(email,preferenceAccount(),signal)).identityId,mint:(subject,to)=>mintTrackingToken(subject,to,send),bind:(token,id)=>bindTrackingToken(token,id,send)});
    if(result.scheduledAccepted)publishOfflineChange('submission');
   }});
  }finally{

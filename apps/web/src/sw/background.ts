@@ -60,6 +60,11 @@ async function replayOnce():Promise<void>{
   const owned=accountOutbox(store,live.accountId!,live.storageAuthority!);
   const selected={...owned,all:async()=>(await owned.all()).filter(item=>(item as QueuedItem).serverBase===base&&(item as QueuedItem).linkId===row.linkId)};
   const result=await drainOutbox(selected,client,{
+   resolveSender:async email=>{
+    const result=await (await send(`${base}/api/account/sender/resolve`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email})})).json() as {email:string;identityId:string|null;authority?:string};
+    if(result.email!==email||(result.identityId!==null&&(!result.identityId||typeof result.identityId!=='string'))||(result.authority!==undefined&&result.authority!=='verified'&&!(result.authority==='upstream'&&result.identityId===null)))throw new Error('Invalid sender response');
+    return result.identityId;
+   },
    mint:async(subject,to)=>{const result=await (await send(`${base}/api/track/open`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({subject,to})})).json() as {token:string;url:string};if(typeof result.token!=='string'||typeof result.url!=='string'||!/^https?:\/\//i.test(result.url))throw new Error('Invalid tracking response');return result;},
    bind:async(token,emailId)=>(await send(`${base}/api/track/open/${encodeURIComponent(token)}`,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({emailId})})).ok,
   });

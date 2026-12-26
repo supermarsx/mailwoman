@@ -1,6 +1,6 @@
 import {CAP_CALENDARS,CAP_TASKS,CAP_NOTES,CAP_CONTACTS} from '../api/pim-types.ts';
 import type {Client} from '../api/client.ts';
-import {CAP_CORE,CAP_MAIL,type Email,type EmailBodyPart,type JmapSession} from '../api/jmap-types.ts';
+import {CAP_CORE,CAP_MAIL,CAP_SUBMISSION,type Email,type EmailBodyPart,type JmapSession} from '../api/jmap-types.ts';
 import {READER_PROPERTIES,listHeaderProperties,responseFor} from '../api/jmap.ts';
 import {apiFetch} from '../api/http.ts';
 import {preferenceAccountIsCurrent,type PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
@@ -65,7 +65,10 @@ function inlineParts(root:EmailBodyPart|undefined):EmailBodyPart[]{
 
 async function synchronizePim(client:Client,accountId:string,session:JmapSession,signal:AbortSignal,current:()=>boolean,room:()=>Promise<boolean>):Promise<void>{
  const get=async(type:string,using:string[])=>{if(!current()||!await room())return;await client.jmap({using,methodCalls:[[`${type}/get`,{accountId,ids:null},'sync-collections']]},{signal,pace:'background'});};
- await get('Mailbox',[CAP_CORE,CAP_MAIL]);await get('Identity',[CAP_CORE,CAP_MAIL]);
+ await get('Mailbox',[CAP_CORE,CAP_MAIL]);
+ // Match the composer's Identity/get profile. The generic collection omits
+ // server-provided senders, leaving bare-login accounts unable to queue mail.
+ if(current()&&await room())await client.jmap({using:[CAP_CORE,CAP_MAIL,CAP_SUBMISSION],methodCalls:[['Identity/get',{accountId,ids:null},'sync-collections']]},{signal,pace:'background',composeIdentities:true});
  const families:[string,string,string[]][]=[['Calendar',CAP_CALENDARS,[]],['AddressBook',CAP_CONTACTS,[]],['ContactGroup',CAP_CONTACTS,[]],['CalendarEvent',CAP_CALENDARS,[]],['Task',CAP_TASKS,[CAP_CALENDARS]],['Note',CAP_NOTES,[]],['ContactCard',CAP_CONTACTS,[]]];
  for(const [type,capability,extra] of families){
   if(!current()||!await room())return;

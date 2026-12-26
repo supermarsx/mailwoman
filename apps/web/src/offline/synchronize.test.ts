@@ -28,6 +28,7 @@ it.each([
  const client={session:async()=>session,jmap} as unknown as Client;
  const policy:SyncPolicy={headersWindow:'all',bodies:scenario.bodies,attachments:scenario.attachments};
  await synchronizeOffline(client,owner,policy,signal);
+ expect(jmap).toHaveBeenCalledWith(expect.objectContaining({methodCalls:[['Identity/get',{accountId:owner.id,ids:null},'sync-collections']]}),{signal,pace:'background',composeIdentities:true});
  const calls=jmap.mock.calls.flatMap(([request])=>request.methodCalls);
  const headers=calls.find(call=>call[2]==='sync-headers')![1],body=calls.find(call=>call[2]==='sync-bodies')![1];
  expect(headers['mailwomanBodyUse']).toBe(false);expect(body['mailwomanBodyUse']).toBe(false);

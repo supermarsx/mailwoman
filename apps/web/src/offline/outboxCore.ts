@@ -93,6 +93,8 @@ export interface MovePayload {
   previousClassification?: SpamClassification;
 }
 export interface SendPayload {
+  /** A cached From profile that needs server authorization before replay. */
+  resolveSender?: boolean;
   accountId: Id;
   draft: DraftInput;
   /** Record opens (t29-e12): the token is minted and its image appended when
@@ -371,6 +373,7 @@ async function withQueueLock<T>(task: () => Promise<T>, unavailable: T): Promise
 
 /** The open-tracking calls a replayed tracked send makes (a test seam). */
 export interface DrainTracking {
+  resolveSender?(email: string, signal?: AbortSignal): Promise<string | null>;
   mint(subject: string, to: string[]): Promise<TrackingToken>;
   bind(token: string, emailId: string): Promise<boolean>;
 }
@@ -397,12 +400,27 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
       let request: JmapRequest;
       let token: string | null = null;
       const send = item.type === 'send' ? (item.payload as SendPayload) : null;
+      // Resolve before any upload, tracking side effect or submission. Preserve
+      // the prepared envelope across retries with the same idempotency key.
+      let draft = send?.draft;
+      if (send?.resolveSender && !item.preparedRequest) {
+        if (!tracking.resolveSender) throw new Error('Sender verification unavailable');
+        const identityId = await tracking.resolveSender(send.draft.from.email, signal);
+        if (!active()) break;
+        draft = {...send.draft};
+        delete draft.identityId;
+        if (identityId !== null) draft.identityId = identityId;
+      }
       if(item.preparedRequest){request=item.preparedRequest;token=item.trackingToken??null;}
       else if (send !== null && send.track === true) {
-        const tracked = await withTrackingPixel(send.draft, (subject, to) => tracking.mint(subject, to));
+        const tracked = await withTrackingPixel(draft!, (subject, to) => tracking.mint(subject, to));
         request = sendEnvelope(send.accountId, tracked.draft);
         token = tracked.token;
         item.preparedRequest=request;item.trackingToken=token;await store.put(item);
+      } else if (send?.resolveSender) {
+        request = sendEnvelope(send.accountId, draft!);
+        item.preparedRequest = request;
+        await store.put(item);
       } else {
         request = outboundToRequest(item);
       }
