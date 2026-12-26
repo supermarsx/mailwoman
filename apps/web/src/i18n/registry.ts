@@ -54,7 +54,9 @@ observeWebPerformance(trimLocales);
 export function retainedLocales():Locale[]{return [...bundlesByLocale.keys()];}
 
 // The reactive fallback chain of bundles for the ACTIVE locale, [active, en].
-// A fresh array reference is published on every mutation so Solid re-runs `t`.
+// A locale switch or a seed can replace existing strings. Lazy catalogs only
+// append definitions. Keep fully resolved labels off that hot update path.
+const [catalogChanged, notifyCatalog] = createSignal(undefined, { equals: false });
 const [chain, setChain] = createSignal<FluentBundle[]>([]);
 const [activeLocale, setActiveLocaleSignal] = createSignal<Locale>(SOURCE_LOCALE);
 
@@ -88,7 +90,7 @@ export function setActiveLocale(locale: Locale): void {
  * Register a parsed `.ftl` source into a locale's bundle. Idempotent-ish: Fluent
  * ignores duplicate message ids already present (first definition wins) and
  * reports them in the returned errors, which we swallow — a module loaded twice
- * is a no-op, not a crash. Publishes the chain if the target locale is live.
+ * is a no-op, not a crash. Notifies unresolved labels if the locale is live.
  */
 export function registerResource(locale: Locale, source: string): void {
   const bundle = bundleFor(locale);
@@ -96,7 +98,10 @@ export function registerResource(locale: Locale, source: string): void {
   // Junk/parse errors are non-fatal: a malformed line is skipped, the rest of
   // the catalog still loads. Duplicate-id "overrides" are expected on re-load.
   void errors;
-  if (fallbackChain(activeLocale()).includes(locale)) publishChain();
+  if (fallbackChain(activeLocale()).includes(locale)) {
+    if (chain().length === 0) publishChain();
+    else notifyCatalog();
+  }
   trimLocales();
 }
 
@@ -115,6 +120,9 @@ export function rawT(id: string, args?: TArgs): string {
       if (message?.value != null) {
         const errors: Error[] = [];
         const out = bundle.formatPattern(message.value, args, errors);
+        // Retry fallback translations and patterns referencing as-yet unloaded
+        // terms. A successful primary translation cannot be overridden.
+        if (bundle !== bundles[0] || errors.length) catalogChanged();
         // Pseudo-locale build only (MW_I18N_PSEUDO=1); Vite replaces the constant
         // with `false` otherwise and drops the branch. The typeof guard keeps code
         // loaded outside Vite (Playwright importing src/) from throwing.
@@ -122,6 +130,7 @@ export function rawT(id: string, args?: TArgs): string {
       }
     }
   }
+  catalogChanged();
   return id;
 }
 
