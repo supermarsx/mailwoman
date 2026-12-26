@@ -297,8 +297,7 @@ fn ledger_id() -> String {
 /// Append a decision to the ledger.
 pub(crate) async fn record(
     store: &Store,
-    account_id: &str,
-    domain: &str,
+    (account_id, domain): (&str, &str),
     purpose_id: &str,
     decision: &str,
     version: i64,
@@ -346,8 +345,7 @@ pub(crate) async fn withdraw(
         .map_or((1, "consent".to_string()), |c| (c.version, c.basis.clone()));
     record(
         &state.store,
-        account_id,
-        domain,
+        (account_id, domain),
         purpose_id,
         "withdrawn",
         version,
@@ -549,8 +547,7 @@ async fn own_decide(
     // previous state, and a withdrawal always succeeds.
     if let Err(e) = record(
         &state.store,
-        &subject.account_id,
-        &subject.domain,
+        (&subject.account_id, &subject.domain),
         &purpose_id,
         &req.decision,
         c.version,
@@ -592,8 +589,7 @@ pub(crate) async fn mirror_analytics(
         let decision = if now_on { "granted" } else { "withdrawn" };
         if let Err(e) = record(
             &state.store,
-            &subject.account_id,
-            &subject.domain,
+            (&subject.account_id, &subject.domain),
             id,
             decision,
             c.version,
@@ -854,8 +850,7 @@ mod tests {
         assert!(allowed(&store, &acct, "push").await);
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "push",
             "withdrawn",
             1,
@@ -870,8 +865,7 @@ mod tests {
         );
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "push",
             "granted",
             1,
@@ -890,8 +884,7 @@ mod tests {
         );
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "push",
             "granted",
             2,
@@ -922,8 +915,7 @@ mod tests {
         assert!(crate::push_relay::processing_allowed(&store, &acct).await);
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "push",
             "withdrawn",
             1,
@@ -959,8 +951,7 @@ mod tests {
         );
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "openTracking",
             "granted",
             1,
@@ -972,8 +963,7 @@ mod tests {
         assert!(!crate::open_tracking::paused(&store, &acct).await);
         record(
             &store,
-            &acct,
-            "example.test",
+            (&acct, "example.test"),
             "openTracking",
             "withdrawn",
             1,

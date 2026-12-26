@@ -9,6 +9,7 @@
 //!   [`crate::scope_mw::proxy::client_ip`]) is loopback, private, link-local or
 //!   unique-local (`internal-only`, the default); or additionally, in mode
 //!   `allowlist`, inside one of `security.health.networks`.
+//!
 //! Public access uses an in-memory policy refreshed by the server's probe worker.
 //! A missing, invalidated, or expired snapshot grants no public access.
 //!

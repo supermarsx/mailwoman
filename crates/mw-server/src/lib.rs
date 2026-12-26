@@ -1295,11 +1295,13 @@ pub async fn build_app_with_sso_mock_and_info(
     .await
 }
 
+type EngineFactory = Box<dyn FnOnce(&Store) -> Arc<mw_engine::Engine> + Send>;
+
 async fn build_app_inner(
     config: AppConfig,
     v6config: V6Config,
     sso_source: sso::SsoProviderSource,
-    engine_factory: Option<Box<dyn FnOnce(&Store) -> Arc<mw_engine::Engine> + Send>>,
+    engine_factory: Option<EngineFactory>,
     product_build_info: ProductBuildInfo,
 ) -> anyhow::Result<(Router, PushHandle)> {
     tls::install_crypto_provider();
@@ -6019,12 +6021,11 @@ async fn static_handler(
     if head {
         if response.status() == StatusCode::OK
             && !response.headers().contains_key(header::CONTENT_LENGTH)
+            && let Some(len) = axum::body::HttpBody::size_hint(response.body()).exact()
         {
-            if let Some(len) = axum::body::HttpBody::size_hint(response.body()).exact() {
-                response
-                    .headers_mut()
-                    .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
-            }
+            response
+                .headers_mut()
+                .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
         }
         *response.body_mut() = Body::empty();
     }

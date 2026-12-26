@@ -470,14 +470,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+type StoredGroup = Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError>;
+
 /// A group handed to its own task (see `WriteBehind::store_group`).
 struct Orphan {
     batch: Vec<Arc<Pending>>,
     /// `stale_epoch` taken before the task's database read (N3).
     epoch: u64,
-    task: tokio::task::JoinHandle<
-        Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError>,
-    >,
+    task: tokio::task::JoinHandle<StoredGroup>,
 }
 /// Keeps a group whose caller is cancelled mid-wait for the next drain.
 struct OrphanGuard<'a> {

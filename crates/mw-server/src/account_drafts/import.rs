@@ -137,11 +137,13 @@ pub(super) async fn import(
     }
 }
 
+type ImportedDraft = (EditorState, Vec<(String, Vec<u8>)>);
+
 fn project(
     mut email: mw_mime::Email,
     bytes: Vec<Vec<u8>>,
     identity: &str,
-) -> Result<(EditorState, Vec<(String, Vec<u8>)>), &'static str> {
+) -> Result<ImportedDraft, &'static str> {
     if bytes.iter().map(Vec::len).sum::<usize>() > MAX_BYTES {
         return Err("draftImportTooLarge");
     }

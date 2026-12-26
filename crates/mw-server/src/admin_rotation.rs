@@ -180,14 +180,13 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
     if let Some((new_token, absolute)) = rotate(&state, &token).await {
         let new_token = zeroize::Zeroizing::new(new_token);
         let mut values = cookies(&state, &new_token, absolute);
-        if let (Some(capture), Some(issued_headers)) = (capture, issued_headers.as_ref()) {
-            if let Some((marker, issued)) = capture
+        if let (Some(capture), Some(issued_headers)) = (capture, issued_headers.as_ref())
+            && let Some((marker, issued)) = capture
                 .issued(&state, issued_headers, &new_token, absolute)
                 .await
-            {
-                response.extensions_mut().insert(marker);
-                values = issued;
-            }
+        {
+            response.extensions_mut().insert(marker);
+            values = issued;
         }
         for v in values {
             response.headers_mut().append(header::SET_COOKIE, v);

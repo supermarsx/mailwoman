@@ -670,8 +670,7 @@ async fn geo_gate(
     state.admin_probe.lock().force_block(
         key,
         signal,
-        until,
-        strike,
+        (until, strike),
         geo::REASON,
         now_ms,
         &policy.limits,

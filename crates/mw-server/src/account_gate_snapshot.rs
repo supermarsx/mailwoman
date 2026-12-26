@@ -51,8 +51,7 @@ impl PublishedGateInputs {
         directory: &PublishedDirectoryInputs,
         listed: bool,
     ) -> AccountGate {
-        let mut gate = AccountGate::default();
-        gate.disabled = self
+        let disabled = self
             .domain_states
             .iter()
             .any(|enabled| *enabled == Some(false) || (enabled.is_none() && listed))
@@ -60,6 +59,10 @@ impl PublishedGateInputs {
                 .addresses
                 .iter()
                 .any(|address| directory.held.contains(address));
+        let mut gate = AccountGate {
+            disabled,
+            password_change_required: false,
+        };
         for flags in &self.flags {
             gate.disabled |= flags.disabled;
             gate.password_change_required |= flags.force_password_change;
@@ -218,7 +221,7 @@ impl Prepared {
 
     /// Shares the exact ordered gate evaluator. The snapshot's policy inputs
     /// must have been resolved at its fresh revision before calling this seam.
-    pub(crate) fn from_native(
+    pub(crate) fn evaluate_native(
         self,
         store: &Store,
         snapshot: &mw_store::native_admission_snapshot::NativeAdmissionSnapshot,

@@ -180,10 +180,10 @@ pub(super) struct Ticket {
 }
 impl Drop for Ticket {
     fn drop(&mut self) {
-        if !self.keep {
-            if let Ok(mut m) = self.service.receipts.lock() {
-                m.remove(&self.digest);
-            }
+        if !self.keep
+            && let Ok(mut m) = self.service.receipts.lock()
+        {
+            m.remove(&self.digest);
         }
     }
 }
@@ -287,40 +287,27 @@ impl Capture {
         token: &str,
         absolute: i64,
     ) -> Option<(IssuedCookies, Vec<axum::http::HeaderValue>)> {
-        let Some((actor, fingerprint, expected_origin)) =
+        let (actor, fingerprint, expected_origin) =
             self.service.receipts.lock().ok().and_then(|m| {
                 m.get(&self.digest)
                     .map(|r| (r.actor.clone(), r.grants, r.origin.clone()))
-            })
-        else {
-            return None;
-        };
+            })?;
         if origin(headers) != Some(expected_origin.as_str()) {
             return None;
         }
-        if let Ok(map) = self.service.receipts.lock() {
-            if let Some(r) = map.get(&self.digest) {
-                r.retired.store(true, Ordering::Release);
-            }
+        if let Ok(map) = self.service.receipts.lock()
+            && let Some(r) = map.get(&self.digest)
+        {
+            r.retired.store(true, Ordering::Release);
         }
         let grant = Grant {
             token: token.into(),
             absolute,
         };
-        if fresh(state, headers, &grant, &actor, fingerprint)
-            .await
-            .is_none()
-        {
-            return None;
-        }
+        fresh(state, headers, &grant, &actor, fingerprint).await?;
         // Two fresh resolutions straddle the issuer's async policy/session work;
         // neither the old identity nor cached grants authorize a new receipt.
-        if fresh(state, headers, &grant, &actor, fingerprint)
-            .await
-            .is_none()
-        {
-            return None;
-        }
+        fresh(state, headers, &grant, &actor, fingerprint).await?;
         let Ok(bytes) = serde_json::to_vec(&grant).map(Zeroizing::new) else {
             return None;
         };
@@ -336,9 +323,7 @@ impl Capture {
         let Ok(mut map) = self.service.receipts.lock() else {
             return None;
         };
-        let Some(receipt) = map.get_mut(&self.digest) else {
-            return None;
-        };
+        let receipt = map.get_mut(&self.digest)?;
         receipt.retired.store(true, Ordering::Release);
         receipt.ready = Some(Ready {
             ciphertext,

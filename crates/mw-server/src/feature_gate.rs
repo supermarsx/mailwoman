@@ -857,9 +857,9 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
     let jmap_api = method == Method::POST && path == "/jmap/api";
     let layout = method == Method::PUT && path == "/api/accounts/layout";
     let mut needs = Needs {
-        features: rest_features(&method, &path),
-        native: subject_wide(&path) && native_bearer(req.headers()),
-        protocol: protocol_path(&path),
+        features: rest_features(&method, path),
+        native: subject_wide(path) && native_bearer(req.headers()),
+        protocol: protocol_path(path),
         link_limit: method == Method::POST && path == "/api/accounts/link",
         ..Default::default()
     };
@@ -1090,7 +1090,7 @@ async fn check_inner(
             .find(|v| v.key == key)
             .map(|v| &v.value),
     };
-    check_feature_lookup(&features, &get)?;
+    check_feature_lookup(&features, get)?;
     if needs.protocol && session.jmap_url == "engine" {
         let allowed = get("access.protocols").and_then(Value::as_array);
         // A policy that cannot be read as a list never locks anyone out.
@@ -1117,7 +1117,7 @@ async fn check_inner(
             check_protocol_kind(allowed, kind)?;
         }
     }
-    check_required_lookup(&needs.required, &get)?;
+    check_required_lookup(&needs.required, get)?;
     let limit = |key: &str| get(key).and_then(Value::as_u64).filter(|n| *n > 0);
     if needs.link_limit
         && let Some(max) = limit("limit.linked_mailboxes")

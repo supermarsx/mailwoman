@@ -69,8 +69,7 @@ async fn record(
     day: i64,
     outcome: &str,
     latency: i64,
-    input: u64,
-    output: u64,
+    (input, output): (u64, u64),
     estimated: bool,
 ) {
     let bucket = BUCKETS
@@ -144,8 +143,7 @@ impl Observation {
             self.day,
             outcome,
             self.started.elapsed().as_millis().min(i64::MAX as u128) as i64,
-            input.unwrap_or(self.input),
-            output.unwrap_or(self.output),
+            (input.unwrap_or(self.input), output.unwrap_or(self.output)),
             input.is_none() || output.is_none(),
         )
         .await;
@@ -172,8 +170,7 @@ impl Drop for Observation {
                     day,
                     "cancelled",
                     latency,
-                    input,
-                    output,
+                    (input, output),
                     true,
                 )
                 .await;
@@ -395,8 +392,7 @@ mod tests {
             day,
             "completed",
             600001,
-            0,
-            0,
+            (0, 0),
             false,
         )
         .await;

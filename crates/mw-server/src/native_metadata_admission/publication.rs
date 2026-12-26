@@ -510,10 +510,10 @@ impl Worker {
         }
     }
     pub(super) fn invalidate(&self, cookie: &str, needs: &Needs) {
-        if let Some(selector) = selector(needs) {
-            if let Ok(mut memory) = self.memory.try_lock() {
-                memory.entries.remove(&key(cookie, &selector));
-            }
+        if let Some(selector) = selector(needs)
+            && let Ok(mut memory) = self.memory.try_lock()
+        {
+            memory.entries.remove(&key(cookie, &selector));
         }
     }
     pub(super) fn get(&self, cookie: &str, needs: &Needs) -> Option<Arc<Published>> {

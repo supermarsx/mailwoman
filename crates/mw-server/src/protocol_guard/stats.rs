@@ -67,7 +67,8 @@ pub(crate) fn snapshot(config: &Config) -> Value {
 /// At most one audit row per class and source a minute, and a bounded map, so a
 /// scanner cannot turn the audit log into a write amplifier.
 pub(crate) fn audit_due(class: Class, source: Option<IpAddr>) -> bool {
-    static SEEN: Mutex<Option<HashMap<(Class, Option<IpAddr>), Instant>>> = Mutex::new(None);
+    type AuditTimes = HashMap<(Class, Option<IpAddr>), Instant>;
+    static SEEN: Mutex<Option<AuditTimes>> = Mutex::new(None);
     let mut guard = SEEN.lock().unwrap_or_else(|p| p.into_inner());
     let map = guard.get_or_insert_with(HashMap::new);
     let now = Instant::now();

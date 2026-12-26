@@ -427,13 +427,15 @@ pub(crate) async fn rollup(store: &Store, now: i64) -> Result<u64, StoreError> {
 
 // ── reading ─────────────────────────────────────────────────────────────────────
 
+type MetricGroup = (&'static str, fn(&str) -> bool);
+
 /// How one console source is read: its metric prefix, the unit divisor from the
 /// stored value to the shown one, whether it is a counter, and its groups.
 struct Source {
     prefix: &'static str,
     divisor: f64,
     counter: bool,
-    groups: &'static [(&'static str, fn(&str) -> bool)],
+    groups: &'static [MetricGroup],
 }
 
 fn source(name: &str) -> Option<Source> {

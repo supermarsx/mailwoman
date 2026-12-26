@@ -91,7 +91,7 @@ pub(super) fn stale_on_error<'a>(
     tier: &'a Arc<ImageTier>,
     key: &'a super::CacheKey,
     max_stale_secs: u64,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, Bytes)>> + Send + 'a>> {
+) -> futures_util::future::BoxFuture<'a, Option<(String, Bytes)>> {
     Box::pin(async move {
         if max_stale_secs == 0 {
             return None;

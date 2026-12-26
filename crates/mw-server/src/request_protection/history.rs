@@ -197,18 +197,18 @@ impl Ring {
                         classes.len() - 1
                     }
                 };
-                for k in 0..3 {
-                    classes[slot].1[k] += u64::from(row[k]);
+                for (total, &count) in classes[slot].1.iter_mut().zip(row) {
+                    *total += u64::from(count);
                 }
             }
-            for k in 0..3 {
-                tiers[k] += u64::from(b.tiers[k]);
+            for (total, &count) in tiers.iter_mut().zip(&b.tiers) {
+                *total += u64::from(count);
             }
-            for k in 0..6 {
-                rules[k] += u64::from(b.rules[k]);
+            for (total, &count) in rules.iter_mut().zip(&b.rules) {
+                *total += u64::from(count);
             }
-            for k in 0..4 {
-                action_points[at][k] = action_points[at][k].saturating_add(b.actions[k]);
+            for (point, count) in action_points[at].iter_mut().zip(b.actions) {
+                *point = point.saturating_add(count);
             }
         }
         classes.sort_by(|a, b| {

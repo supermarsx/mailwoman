@@ -654,16 +654,16 @@ async fn operator_control(
     let Some(path) = request_path.strip_prefix(&admin) else {
         return false;
     };
-    let capability = if method == axum::http::Method::GET
+    let capability = if (method == axum::http::Method::GET
         && matches!(
             path,
             "/bans/protection"
                 | "/bans/protection/subjects"
                 | "/bans/protection/events"
                 | "/bans/protection/policy"
-        ) {
-        Capability::BansRead
-    } else if method == axum::http::Method::POST && path == "/bans/protection/simulate" {
+        ))
+        || (method == axum::http::Method::POST && path == "/bans/protection/simulate")
+    {
         Capability::BansRead
     } else if method == axum::http::Method::PUT && path == "/bans/protection/policy" {
         Capability::SettingsWrite

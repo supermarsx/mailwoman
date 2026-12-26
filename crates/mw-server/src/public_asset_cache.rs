@@ -326,13 +326,17 @@ struct Stamp {
     len: u64,
     modified: SystemTime,
 }
+type AssetReceiver = watch::Receiver<Option<Result<Option<Prepared>, Busy>>>;
+
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
     Some(Stamp {
         len: meta.len(),
         modified: meta.modified().ok()?,
     })
-    .filter(|_| meta.is_file())
 }
 struct Entry {
     value: Prepared,
@@ -807,16 +811,13 @@ impl Cache {
                 s.clock = s.clock.saturating_add(1);
                 let clock = s.clock;
                 if s.config.enabled {
-                    if let Some(entry) = s.entries.get_mut(&key) {
-                        if entry
-                            .expires
-                            .map_or(true, |expires| expires > Instant::now())
-                        {
-                            entry.touched = clock;
-                            let value = entry.value.clone();
-                            s.stats.hits = s.stats.hits.saturating_add(1);
-                            return Ok(Some(value));
-                        }
+                    if let Some(entry) = s.entries.get_mut(&key)
+                        && entry.expires.is_none_or(|expires| expires > Instant::now())
+                    {
+                        entry.touched = clock;
+                        let value = entry.value.clone();
+                        s.stats.hits = s.stats.hits.saturating_add(1);
+                        return Ok(Some(value));
                     }
                     if let Some(old) = s.entries.remove(&key) {
                         s.bytes = s.bytes.saturating_sub(old.value.charge);
@@ -915,7 +916,7 @@ impl Cache {
         queued: Option<OwnedSemaphorePermit>,
         preload: bool,
         previous: Option<(Prepared, Stamp)>,
-    ) -> (watch::Receiver<Option<Result<Option<Prepared>, Busy>>>, Job) {
+    ) -> (AssetReceiver, Job) {
         let (sender, receiver) = watch::channel(None);
         let flight = Arc::new(Flight { result: sender });
         s.pending.insert(key.clone(), flight.clone());

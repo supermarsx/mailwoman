@@ -364,7 +364,7 @@ fn evaluate_inputs_touch(
     } else {
         let (session_names, account_names) = names_for(snapshot, state, &session)?;
         for names in [&session_names, &account_names] {
-            let gate = unsupported(prepared(&session.account_id, names)?.from_native(
+            let gate = unsupported(prepared(&session.account_id, names)?.evaluate_native(
                 &state.store,
                 snapshot,
                 global_listed,
@@ -855,68 +855,68 @@ pub(crate) async fn try_dispatch(
     let mut first = None;
     let mut published_current = false;
     let mut observed_published = false;
-    if crate::request_inputs::snapshot::published_inputs(state) && publication_enabled() {
-        if let Some(worker) = &state.native_publication {
-            #[cfg(test)]
-            test_control::wait(test_control::Stage::BeforePublishedLookup, &id).await;
-            // After outer guards consumed published inputs a miss below refuses
-            // the request, so a lookup must not lose a race for the mutex.
-            let entry = if crate::published_guard_context::consumed() {
-                worker.get_consumed(&id, &deferred.0)
-            } else {
-                worker.get(&id, &deferred.0)
-            };
-            if let Some(entry) = entry {
-                observed_published = true;
-                // t34: a reused (mirror-certified) fence that fails any check is
-                // never acted on; the same checks then run on a fresh fence.
-                let mut allow_reuse = true;
-                while let Ok(Some((fence, reused))) =
-                    observe_published_guard(state, &id, &entry, &deferred.0, None, allow_reuse)
-                        .await
+    if crate::request_inputs::snapshot::published_inputs(state)
+        && publication_enabled()
+        && let Some(worker) = &state.native_publication
+    {
+        #[cfg(test)]
+        test_control::wait(test_control::Stage::BeforePublishedLookup, &id).await;
+        // After outer guards consumed published inputs a miss below refuses
+        // the request, so a lookup must not lose a race for the mutex.
+        let entry = if crate::published_guard_context::consumed() {
+            worker.get_consumed(&id, &deferred.0)
+        } else {
+            worker.get(&id, &deferred.0)
+        };
+        if let Some(entry) = entry {
+            observed_published = true;
+            // t34: a reused (mirror-certified) fence that fails any check is
+            // never acted on; the same checks then run on a fresh fence.
+            let mut allow_reuse = true;
+            while let Ok(Some((fence, reused))) =
+                observe_published_guard(state, &id, &entry, &deferred.0, None, allow_reuse).await
+            {
+                #[cfg(test)]
+                if !reused {
+                    test_control::record_fence();
+                }
+                let revision_matches = fence
+                    .primary_policy_revision(&state.store)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|revision| {
+                        revision.scope() == deferred.1.scope()
+                            && revision.number().is_some()
+                            && revision.number() == deferred.1.number()
+                    });
+                published_current = false;
+                if revision_matches
+                    && entry.matches(&fence)
+                    && crate::published_guard_context::verify_source(&fence)
                 {
-                    #[cfg(test)]
-                    if !reused {
-                        test_control::record_fence();
-                    }
-                    let revision_matches = fence
-                        .primary_policy_revision(&state.store)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|revision| {
-                            revision.scope() == deferred.1.scope()
-                                && revision.number().is_some()
-                                && revision.number() == deferred.1.number()
-                        });
-                    published_current = false;
-                    if revision_matches
-                        && entry.matches(&fence)
-                        && crate::published_guard_context::verify_source(&fence)
-                    {
-                        published_current = true;
-                        if let Ok(loaded) = evaluate_inputs(
-                            state,
-                            &entry.snapshot,
-                            &deferred.0,
-                            Some(&entry),
-                            Some(&fence),
-                        ) {
-                            first = Some(loaded);
-                            published = Some(entry.clone());
-                            break;
-                        }
-                    }
-                    if !reused {
+                    published_current = true;
+                    if let Ok(loaded) = evaluate_inputs(
+                        state,
+                        &entry.snapshot,
+                        &deferred.0,
+                        Some(&entry),
+                        Some(&fence),
+                    ) {
+                        first = Some(loaded);
+                        published = Some(entry.clone());
                         break;
                     }
-                    allow_reuse = false;
                 }
+                if !reused {
+                    break;
+                }
+                allow_reuse = false;
             }
-            // A contended nonblocking lookup is just a miss. It must not evict
-            // an otherwise current entry once the memory mutex becomes free.
-            if observed_published && !published_current {
-                worker.invalidate(&id, &deferred.0);
-            }
+        }
+        // A contended nonblocking lookup is just a miss. It must not evict
+        // an otherwise current entry once the memory mutex becomes free.
+        if observed_published && !published_current {
+            worker.invalidate(&id, &deferred.0);
         }
     }
     let first = match first {
@@ -981,7 +981,7 @@ pub(crate) async fn try_dispatch(
     };
     // Keep the original permit -> connector mutex ordering. Helpers run BEFORE
     // the final read, so any newly introduced await cannot stale the last fence.
-    if let Err(response) = crate::feature_jmap::admit(state, &first.session, &request).await {
+    if let Err(response) = crate::feature_jmap::admit(state, &first.session, request).await {
         return Some(response);
     }
     let mut checked = Value::clone(request);
@@ -1146,7 +1146,7 @@ pub(crate) async fn try_dispatch(
     test_control::record_dispatch();
     let dispatch = state.engine.as_ref()?.handle_jmap_with_sieve(
         &final_source.session.account_id,
-        &request,
+        request,
         None,
     );
     #[cfg(feature = "sql-shape-diagnostics")]

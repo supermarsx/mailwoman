@@ -281,8 +281,7 @@ impl McpEngineBackend {
                 let folder = self.folder_for_role(account, role).await?;
                 self.query_page(
                     account,
-                    "Email/query",
-                    "Email/get",
+                    ("Email/query", "Email/get"),
                     json!({"inMailbox":folder}),
                     Some(MESSAGE_FIELDS),
                     args,
@@ -310,8 +309,7 @@ impl McpEngineBackend {
             OutboxList => {
                 self.query_page(
                     account,
-                    "EmailSubmission/query",
-                    "EmailSubmission/get",
+                    ("EmailSubmission/query", "EmailSubmission/get"),
                     json!({"undoStatus":"pending"}),
                     None,
                     args,
@@ -373,8 +371,7 @@ impl McpEngineBackend {
             NotesList => {
                 self.query_page(
                     account,
-                    "Note/query",
-                    "Note/get",
+                    ("Note/query", "Note/get"),
                     Value::Null,
                     None,
                     args,
@@ -995,8 +992,7 @@ impl McpEngineBackend {
     async fn query_page(
         &self,
         account: &str,
-        query: &str,
-        get: &str,
+        (query, get): (&str, &str),
         filter: Value,
         fields: Option<&[&str]>,
         args: &Value,

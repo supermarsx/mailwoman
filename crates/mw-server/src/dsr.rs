@@ -431,8 +431,7 @@ fn code_hash(id: &str, code: &str) -> String {
 /// Put a message in the requester's inbox (best effort, in the background).
 fn notice(
     state: &AppState,
-    row: &DsrRow,
-    body: &Body,
+    (row, body): (&DsrRow, &Body),
     policy: &Policy,
     subject: &str,
     description: &str,
@@ -571,8 +570,7 @@ async fn approve(
             event(state, &row.id, actor, "approved", json!({"next": "queued"})).await;
             notice(
                 state,
-                row,
-                body,
+                (row, body),
                 policy,
                 "Your data export is being prepared",
                 "Your request for a copy of your data was approved. You will find it under Settings > Privacy & data when it is ready.",
@@ -600,8 +598,7 @@ async fn approve(
             .await;
             notice(
                 state,
-                row,
-                body,
+                (row, body),
                 policy,
                 "Your erasure request is scheduled",
                 &format!(
@@ -888,8 +885,7 @@ async fn create(
         let text = policy.text("dsr.text.confirmation", &body.locale);
         notice(
             state,
-            &row,
-            &body,
+            (&row, &body),
             policy,
             "Confirm your data request",
             &format!(
@@ -1982,8 +1978,7 @@ async fn admin_reject(
     .await;
     notice(
         &state,
-        &row,
-        &body,
+        (&row, &body),
         &policy,
         "Your data request was not carried out",
         &format!("Your {} request was rejected. Reason: {reason}", row.kind),
@@ -2046,8 +2041,7 @@ async fn admin_extend(
     .await;
     notice(
         &state,
-        &row,
-        &body,
+        (&row, &body),
         &policy,
         "Your data request needs more time",
         &format!(
@@ -2094,8 +2088,7 @@ async fn admin_complete(
     .await;
     notice(
         &state,
-        &row,
-        &body,
+        (&row, &body),
         &policy,
         "Your data request is complete",
         &format!("Your {} request was completed. Outcome: {note}", row.kind),
@@ -2470,10 +2463,10 @@ pub(crate) async fn work_one(state: &AppState, id: &str) {
         Ok(())
     }
     .await;
-    if let Err(f) = outcome {
-        if f.code != "changed" {
-            tracing::warn!("data request {id}: {}", f.detail);
-        }
+    if let Err(f) = outcome
+        && f.code != "changed"
+    {
+        tracing::warn!("data request {id}: {}", f.detail);
     }
 }
 
@@ -2592,8 +2585,7 @@ async fn run_export(
     .await;
     notice(
         state,
-        row,
-        body,
+        (row, body),
         policy,
         "Your data export is ready",
         "Your data export is ready. Download it from Settings > Privacy & data. You will be asked for your password.",
@@ -2623,8 +2615,7 @@ async fn run_erasure(
     // thing put there.
     notice(
         state,
-        row,
-        body,
+        (row, body),
         policy,
         "Your account data is being erased",
         "Your erasure request is being carried out. Mail kept on your mail provider's server is not deleted by this server.",
