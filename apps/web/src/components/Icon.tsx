@@ -242,7 +242,7 @@ const PATHS: Record<Exclude<IconName, ExtraIconName>, () => JSX.Element> = {
   image: () => <path d="M1 1 H15 V15 H1 Z M1 12 L5 8 L9 12 L12 7 L15 10 M4 4 H6" {...S} />,
   // Present in every movable folder. One path avoids inserting six circles
   // per row in a second pass when the optional glyph bundle arrives.
-  grip: () => <path d="M5.5 3.5h0m5 0h0M5.5 8h0m5 0h0M5.5 12.5h0m5 0h0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>,
+  grip: () => <path d="M5.5 3.5h0m5 0h0M5.5 8h0m5 0h0M5.5 12.5h0m5 0h0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>,
   folder: () => <path d="M1 3 H6 L8 5 H15 V14 H1 Z" {...S} />,
   file: () => <path d="M3 1 H10 L14 5 V15 H3 Z M10 1 V5 H14" {...S} />,
   star: () => <path d="M8 1 L10 6 H15 L11 9 L13 15 L8 12 L3 15 L5 9 L1 6 H6 Z" {...S} fill="currentColor" />,
