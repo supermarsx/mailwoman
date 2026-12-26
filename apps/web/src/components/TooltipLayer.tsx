@@ -131,31 +131,57 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
   onMount(() => {
     // Adopt titles before hover, including non-control badges and disabled
     // controls. Keeping native title attributes causes duplicate browser hints.
-    const adopt = (root: ParentNode) => {
-      const elements = [...root.querySelectorAll<HTMLElement>('[title]')];
-      if (isElement(root) && root.hasAttribute('title')) elements.push(root);
-      for (const element of elements) {
-        if (!(isElement(element)) || element.closest(excluded)) continue;
-        const title = element.getAttribute('title') ?? '';
-        // A title-only icon control must retain its accessible name after the
-        // native tooltip attribute is removed. Do not override visible labels.
-        if (title && element.matches('button,a[href],[role="button"]') && !element.textContent?.trim() && !element.hasAttribute('aria-label') && !element.hasAttribute('aria-labelledby')) element.setAttribute('aria-label', title);
-        element.setAttribute('data-tooltip-title', title);
-        element.removeAttribute('title');
-      }
+    const adopt = (element: HTMLElement) => {
+      const title = element.getAttribute('title');
+      if (title === null || element.closest(excluded)) return;
+      // Preserve the accessible name of title-only icon controls.
+      if (title && !element.hasAttribute('aria-label') && !element.hasAttribute('aria-labelledby') && element.matches('button,a[href],[role="button"]') && !element.textContent?.trim()) element.setAttribute('aria-label', title);
+      element.setAttribute('data-tooltip-title', title);
+      element.removeAttribute('title');
     };
-    adopt(scopeDocument);
+    const scan = (root: ParentNode) => {
+      for (const element of root.querySelectorAll<HTMLElement>('[title]')) adopt(element);
+    };
+    scan(scopeDocument);
     const observer = new MutationObserver(records => {
+      const roots = new Set<HTMLElement>();
       for (const record of records) {
-        if (record.type === 'attributes' && isElement(record.target)) adopt(record.target);
-        for (const node of record.addedNodes) if (isElement(node)) adopt(node);
+        if (record.type === 'attributes') {
+          // Removing a native title during adoption also queues a mutation.
+          // Neither that removal nor an aria-label change warrants a subtree scan.
+          const element = record.target;
+          if (!isElement(element) || !element.isConnected || element.ownerDocument !== scopeDocument) continue;
+          if (record.attributeName === 'title') adopt(element);
+          else if (record.attributeName === 'data-tooltip' && record.oldValue === 'off') roots.add(element);
+        } else {
+          for (const node of record.addedNodes) {
+            if (isElement(node) && node.isConnected && node.ownerDocument === scopeDocument) roots.add(node);
+          }
+        }
+      }
+      // A folder list may arrive as thousands of separate sibling insertions.
+      // Combine complete batches, without revisiting old rows on a single insert.
+      if (roots.size > 1) {
+        const counts = new Map<HTMLElement, number>();
+        for (const root of roots) {
+          const parent = root.parentElement;
+          if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+        }
+        for (const [parent, count] of counts) if (count > 1 && count === parent.childElementCount) roots.add(parent);
+      }
+      for (const root of roots) {
+        let parent = root.parentElement;
+        while (parent && !roots.has(parent)) parent = parent.parentElement;
+        if (parent) continue;
+        adopt(root);
+        if (root.firstElementChild) scan(root);
       }
       if (target) {
         if (!target.isConnected) hide();
         else { const description = tooltipDescription(target); if (description) { setText(description); schedulePosition(); } else hide(); }
       }
     });
-    observer.observe(scopeDocument.body, {subtree:true,childList:true,attributes:true,attributeFilter:['title','data-tooltip','aria-label']});
+    observer.observe(scopeDocument.body, {subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['title','data-tooltip','aria-label']});
     const over = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') lastPointer = { x: event.clientX, y: event.clientY };
       if (event.pointerType === 'touch' || stillSincePress(event)) return;

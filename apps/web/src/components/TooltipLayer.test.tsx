@@ -83,6 +83,50 @@ it('dismisses click-through keyboard help when the pointer crosses its visible b
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
+it('adopts a batch of nested folder controls once and never scans descendants for label updates', async () => {
+  render(() => <><section aria-label="Folders" /><TooltipLayer /></>);
+  const list = screen.getByRole('region', {name:'Folders'});
+  const scan = vi.spyOn(Element.prototype, 'querySelectorAll');
+  onTestFinished(() => scan.mockRestore());
+  const scans = () => scan.mock.calls.filter(([selector]) => selector === '[title]').length;
+  const rows = Array.from({length: 50}, (_, index) => {
+    const row = document.createElement('div');
+    list.append(row);
+    const button = document.createElement('button');
+    button.title = 'Folder ' + index;
+    button.append(document.createElement('span'));
+    row.append(button);
+    return button;
+  });
+  await settle();
+  expect(scans()).toBe(1);
+  for (const [index, button] of rows.entries()) {
+    expect(button).toHaveAttribute('aria-label', 'Folder ' + index);
+    expect(button).not.toHaveAttribute('title');
+    button.setAttribute('aria-label', 'Updated folder ' + index);
+    button.title = 'Read folder ' + index;
+  }
+  await settle();
+  expect(scans()).toBe(1);
+  expect(rows[0]).toHaveAccessibleName('Updated folder 0');
+  fireEvent.focusIn(rows[0]!);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Read folder 0');
+});
+
+it('leaves removed subtrees alone and adopts existing titles when a parent opts back in', async () => {
+  render(() => <><section data-tooltip="off"><button title="Native only" /></section><TooltipLayer /></>);
+  const button = screen.getByRole('button');
+  const removed = document.createElement('span');
+  removed.title = 'Removed';
+  document.body.append(removed);
+  removed.remove();
+  button.parentElement!.removeAttribute('data-tooltip');
+  await settle();
+  expect(removed).toHaveAttribute('title', 'Removed');
+  expect(button).not.toHaveAttribute('title');
+  expect(button).toHaveAccessibleName('Native only');
+});
+
 it('adopts non-control and newly added titles without native duplicates and updates visible text',async()=>{
   render(()=><><span title="Unread messages">12</span><TooltipLayer/></>);
   const badge=screen.getByText('12');
