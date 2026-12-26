@@ -105,6 +105,10 @@ impl History {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+
     pub fn len(&self) -> usize {
         self.samples.len()
     }
@@ -220,8 +224,8 @@ impl History {
                 let entry = class_cols.entry(name).or_default();
                 let find = |s: &Sample| s.classes.iter().find(|c| c.0 == *name).copied();
                 let (pa, pb) = (find(a), find(b));
-                let picks: [fn((&'static str, u64, u64, u64)) -> u64; 3] =
-                    [|c| c.1, |c| c.2, |c| c.3];
+                type Counter = fn((&'static str, u64, u64, u64)) -> u64;
+                let picks: [Counter; 3] = [|c| c.1, |c| c.2, |c| c.3];
                 for (slot, pick) in picks.into_iter().enumerate() {
                     entry[slot].push(match (pa, pb) {
                         (Some(x), Some(y)) => delta(pick(x), pick(y)),

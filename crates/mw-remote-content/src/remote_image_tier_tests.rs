@@ -134,7 +134,7 @@ fn etag(b: &[u8]) -> String {
 
 fn put(t: &ImageTier, url: &str, acct: &str, bytes: Vec<u8>, now: u64) {
     let e = etag(&bytes);
-    t.put_at("direct", url, acct, Context::Open, &e, bytes, now);
+    t.put_at(url, acct, Context::Open, &e, bytes, now);
 }
 
 /// Six images that each outscore a lightly used one: new, then hit six times, so
@@ -264,15 +264,12 @@ fn files_round_trip_and_corruption_is_rejected() {
         (head.len, head.created, head.expires, head.hits),
         (100, 1, 2, 3.5)
     );
-    assert_eq!(
-        decode_file(&f, 100, |p| etag(p)).unwrap().as_ref(),
-        &body[..]
-    );
+    assert_eq!(decode_file(&f, 100, etag).unwrap().as_ref(), &body[..]);
     let mut bad = f.clone();
     *bad.last_mut().unwrap() ^= 1;
-    assert!(decode_file(&bad, 100, |p| etag(p)).is_none());
-    assert!(decode_file(&f[..f.len() - 1], 100, |p| etag(p)).is_none());
-    assert!(decode_file(&f, 99, |p| etag(p)).is_none());
+    assert!(decode_file(&bad, 100, etag).is_none());
+    assert!(decode_file(&f[..f.len() - 1], 100, etag).is_none());
+    assert!(decode_file(&f, 99, etag).is_none());
     assert!(parse_head(b"garbage\n").is_none());
     assert!(parse_head(b"no newline").is_none());
 }
@@ -358,14 +355,14 @@ fn a_disk_hit_reads_the_file_and_promotes_into_ram_above_the_threshold() {
     };
     assert_eq!((n.as_str(), size), (name.as_str(), 1000));
     let file = io.read(&name).unwrap();
-    let body = decode_file(&file, size, |p| etag(p)).unwrap();
+    let body = decode_file(&file, size, etag).unwrap();
     assert_eq!(body.as_ref(), &png(3, 1000)[..]);
     let promoted_before = t.stats(NOW + 300).counters.promotions;
     assert!(
         t.finish(
             "direct",
             "https://a/p.png",
-            Some(file[file.len() - 1000 - 0..].to_vec()),
+            Some(file[file.len() - 1000..].to_vec()),
             NOW + 310
         )
         .is_some()
@@ -415,7 +412,6 @@ async fn the_async_lookup_serves_from_disk_and_survives_a_missing_file() {
     let t = Arc::new(tier_with(&io, cfg()));
     let now = now_ms();
     t.put_at(
-        "direct",
         "https://a/l.png",
         "acct",
         Context::Open,
@@ -432,7 +428,6 @@ async fn the_async_lookup_serves_from_disk_and_survives_a_missing_file() {
     for i in 0..6u64 {
         let url = format!("https://a/h{i}.png");
         t.put_at(
-            "direct",
             &url,
             "acct",
             Context::Open,
@@ -878,7 +873,7 @@ fn the_real_filesystem_backend_writes_atomically_with_hash_names_and_cleans_up()
     let body = png(5, 321);
     io.write_atomic(&name, &encode_file(&body, &etag(&body), 1, 2, 0.0))
         .unwrap();
-    assert_eq!(io.read(&name).unwrap().len() > 321, true);
+    assert!(io.read(&name).unwrap().len() > 321);
     let listed = io.list(100).unwrap();
     assert_eq!(listed.len(), 1, "no temp file is left behind");
     assert_eq!(listed[0].name, name);

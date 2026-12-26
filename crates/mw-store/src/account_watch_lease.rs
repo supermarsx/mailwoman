@@ -244,7 +244,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             store
-                .account_watch_states(&[account.clone()])
+                .account_watch_states(std::slice::from_ref(&account))
                 .await
                 .unwrap()[0]
                 .email,

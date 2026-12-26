@@ -2085,18 +2085,9 @@ impl ImageTier {
         self.lock().probe(key_hash(route, url), ctx, now)
     }
     #[cfg(test)]
-    fn put_at(
-        &self,
-        route: &str,
-        url: &str,
-        account: &str,
-        ctx: Context,
-        etag: &str,
-        png: Vec<u8>,
-        now: u64,
-    ) {
+    fn put_at(&self, url: &str, account: &str, ctx: Context, etag: &str, png: Vec<u8>, now: u64) {
         self.lock().put(
-            key_hash(route, url),
+            key_hash("direct", url),
             account_hash(account),
             ctx,
             etag.into(),
