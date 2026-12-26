@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { observeBanWrites } from './admin/observeBanWrites.ts';
 
 /**
  * Deploy guard (t30-e2): the admin panel of an installation made by `deploy.sh`,
@@ -48,6 +49,7 @@ test.describe('admin panel on a deployed installation', () => {
     expect(ADMIN_PASSWORD, 'MW_ADMIN_PASSWORD must be set').not.toBe('');
 
     // ── sign in through the form ────────────────────────────────────────────
+    const writes = observeBanWrites(page);
     await page.goto(`${BASE}${ADMIN}`);
     const loginForm = page.getByRole('form', { name: 'Admin sign in' });
     await expect(loginForm).toBeVisible();
@@ -84,14 +86,14 @@ test.describe('admin panel on a deployed installation', () => {
     await page.getByLabel('Reason', { exact: true }).fill('deploy guard');
     // The first POST answers 403 step_up_required and opens the proof dialog;
     // the client repeats it once the password is confirmed.
-    const saved = page.waitForResponse(
-      (r) => r.url().endsWith(`${ADMIN}/bans`) && r.request().method() === 'POST' && r.ok(),
-    );
     await page.getByRole('button', { name: 'Save IP ban' }).click();
     const proof = page.getByRole('dialog', { name: 'Confirm it is you' });
     await proof.getByRole('textbox', { name: 'Password', exact: true }).fill(ADMIN_PASSWORD);
     await proof.getByRole('button', { name: 'Confirm and continue' }).click();
-    expect((await saved).status(), 'the UI write carries X-CSRF-Token and is stored').toBe(204);
+    await expect.poll(() => writes).toEqual([
+      { method: 'POST', path: `${ADMIN}/bans`, csrf: true, status: 403 },
+      { method: 'POST', path: `${ADMIN}/bans`, csrf: true, status: 204 },
+    ]);
     await expect(page).toHaveURL(/#\/security\/bans$/);
 
     const unban = page.getByRole('button', { name: `Unban ${ip}` });
@@ -112,8 +114,7 @@ test.describe('admin panel on a deployed installation', () => {
     await expect(page.getByRole('form', { name: 'Admin sign in' })).toHaveCount(0);
 
     // Sign-out is a write too.
-    await page.getByRole('button', { name: /^Account menu for/ }).click();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('form', { name: 'Admin sign in' })).toBeVisible();
     expect((await page.request.get(`${BASE}${ADMIN}/session`)).status(), 'the session ended on the server').toBe(401);
   });

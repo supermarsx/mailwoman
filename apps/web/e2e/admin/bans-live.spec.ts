@@ -1,7 +1,9 @@
 import { test, expect } from '../csrf.ts';
 import { ADMIN } from './admin-path.ts';
+import { observeBanWrites } from './observeBanWrites.ts';
 
 test('IP bans use a dedicated guarded editor and searchable expiry table @phone', async ({ page }) => {
+  const writes = observeBanWrites(page);
   await page.goto(ADMIN);
   await page.getByLabel('Admin username').fill('root');
   await page.getByLabel('Password', { exact: true }).fill('hunter2');
@@ -22,12 +24,14 @@ test('IP bans use a dedicated guarded editor and searchable expiry table @phone'
   await page.getByLabel('Reason', { exact: true }).fill('Browser acceptance fixture');
   await page.getByLabel("Expiry (this device's local time)").fill('2099-01-01T12:00');
   await page.screenshot({ path: test.info().outputPath('ban-editor.png'), fullPage: true });
-  const saved = page.waitForResponse(response => response.url().endsWith(`${ADMIN}/bans`) && response.request().method() === 'POST' && response.ok());
   await page.getByRole('button', { name: 'Save IP ban' }).click();
   const proof = page.getByRole('dialog', { name: 'Confirm it is you' });
   await proof.getByRole('textbox', { name: 'Password', exact: true }).fill('hunter2');
   await proof.getByRole('button', { name: 'Confirm and continue' }).click();
-  expect((await saved).status()).toBe(204);
+  await expect.poll(() => writes).toEqual([
+    { method: 'POST', path: `${ADMIN}/bans`, csrf: true, status: 403 },
+    { method: 'POST', path: `${ADMIN}/bans`, csrf: true, status: 204 },
+  ]);
   await expect(page).toHaveURL(/#\/security\/bans$/);
   await page.getByRole('searchbox', { name: 'Search IP bans' }).fill(ip);
   const table = page.getByRole('table', { name: 'IP ban list' });
@@ -37,9 +41,8 @@ test('IP bans use a dedicated guarded editor and searchable expiry table @phone'
   await expect(page.getByRole('button', { name: `Unban ${ip}` })).toBeVisible();
   await page.getByRole('table', { name: 'IP ban list' }).scrollIntoViewIfNeeded();
   await page.getByRole('heading', { name: 'IP ban list', exact: true }).locator('..').screenshot({ path: test.info().outputPath('ban-table.png') });
-  const removed = page.waitForResponse(response => response.url().endsWith(`${ADMIN}/bans/${ip}`) && response.request().method() === 'DELETE' && response.ok());
   await page.getByRole('button', { name: `Unban ${ip}` }).click();
-  expect((await removed).status()).toBe(204);
+  await expect.poll(() => writes.at(-1)).toEqual({ method: 'DELETE', path: `${ADMIN}/bans/${ip}`, csrf: true, status: 204 });
   await expect(page.getByRole('button', { name: `Unban ${ip}` })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
