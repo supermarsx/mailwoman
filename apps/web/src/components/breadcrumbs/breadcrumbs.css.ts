@@ -57,6 +57,10 @@ const linkStates = {
   ':focus-visible': { outline: `${vars.a11y.focusRingWidth} solid ${vars.a11y.focusRingColor}`, outlineOffset: '2px' },
 } as const;
 globalStyle(`${item} a`, linkBase);
+// The custom accent is tuned for the theme surface, not the user's high-contrast canvas.
+globalStyle(`${item} a ${label}, ${linkButton} ${label}`, {
+  '@media': { '(forced-colors: active)': { color: 'LinkText' } },
+});
 for (const [state, rule] of Object.entries(linkStates)) {
   globalStyle(`${item} a${state}`, rule);
   globalStyle(`${linkButton}${state}`, rule);
