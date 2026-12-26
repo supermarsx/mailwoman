@@ -38,12 +38,30 @@ Local Chromium medians in milliseconds, with the settings bootstrap seed supplie
 
 Idle module prefetch substantially reduced the time to the first settings control in this fixture. File downloads alone left heavy work on the click path. Measure the extra idle CPU, memory and bandwidth on mobile and check how often users actually open settings before changing the default.
 
+## Follow-up on large folder trees
+
+We repeated the production Chromium fixture with 2,000 folders, the seeded bootstrap and 150 ms of simulated API latency. Both builds include the skeleton fix above. Each number is the median of three measured runs after two warm-ups. Other builds ran on the same host, so these numbers describe this workload and should be reproduced on an idle host before setting budgets.
+
+| Scenario | Earlier build, ms | Updated build, ms |
+| --- | ---: | ---: |
+| Cold navigation to clickable tree | 4,217 | 1,904 |
+| Cold navigation to painted messages | 18,244 | 2,869 |
+| Reload to painted messages | 11,578 | 3,156 |
+| First linked mailbox click to painted messages | 5,239 | 3,019 |
+| Repeat switch within two minutes to painted messages | 4,289 | 2,066 |
+
+Cold-load long tasks fell from 59 to 6. The first attempt at the updated switch run hit Chromium ERR_NO_BUFFER_SPACE before the app loaded. The separate switch rerun completed all five iterations.
+
+The updated build creates folder actions on demand, reuses badge descriptions, limits tooltip scans and separates drag bindings from tree selection. A resolved primary-language message no longer subscribes to unrelated catalog loads. Late loading of a six-circle grip icon had caused 2,340 additional SVG mutations in the 500-folder fixture. A single path now renders with each draggable row. In the 500- and 2,000-folder DOM tests, an equal list caused zero mutations, one badge update touched one row and a selection change touched two. These runs precede the offline storage changes.
+
+Compare existing builds by setting `MW_SIDEBAR_PERF_SKIP_BUILD=1` and `MW_SIDEBAR_PERF_DIST` to each build directory in turn. Use a separate output directory per build.
+
 ## Next work in priority order
 
 1. **Keep the real folder tree cheap.** The cold seeded run grew from 676 to 2,626 DOM additions and from 4 to 31 long tasks. In `apps/web/src/screens/Mailbox.tsx`, the loop over `sectionRows` mounts every expanded row, with its own reactive state and handlers. Prototype mounting a viewport plus overscan, using the existing ID indexes. Preserve tree keyboard traversal, focus, typeahead, selection, drag targets, pinned rows, locked order and unread totals. Capture a trace without the test observer before attributing layout costs to individual components. Repeat cold, warm and linked tests at both sizes.
 2. **Batch upstream refresh work.** In `crates/mw-imap/src/sync.rs` the full flag comparison path returns existing UIDs. The sync loop in `crates/mw-engine/src/engine.rs` looks up each stable ID and reads the stored message separately. 10,000 unchanged known UIDs can imply 20,000 sequential lookups. Compare flags in bounded batches by account, folder, UIDVALIDITY and UID. Keep concurrent flag edits and resets safe. Measure query count against mailbox size for full and incremental sync independently. The same engine lists and upserts folders even on a single-folder refresh. Index the previous names once and avoid writes when the upstream counters and metadata are unchanged.
 3. **Keep refreshed pages reusable.** Fixed the redundant reader invalidation and switched fallback refreshes to a private, append-only snapshot and a single set of seen IDs. On Node 24.14.1, `node scripts/perf/query-refresh.mjs` measured median assembly time over 11 samples with 50 rows per page. For 500 rows it went from 0.097 to 0.096 ms, for 5,000 from 2.455 to 0.441 ms and for 20,000 from 95.194 to 1.043 ms. These measurements exclude server time and rendering. A 5,000-row list at 50 rows per request can still take 100 serial page reads. Prioritize the visible range before rebuilding deeper pages.
-4. **Take draft recovery off the startup path.** `mail.ts` waits for `hydrateDrafts` after identity verification. `drafts-store.ts` and `offline/vault.ts` read and decrypt draft data across accounts. Load an account-scoped metadata index first, then recover the selected content on demand. Coalesce queued saves per account and draft while preserving delete, send and logout ordering. Test multiple windows, interrupted edits and large drafts.
+4. **Take draft recovery off the startup path.** Mailbox discovery now overlaps draft recovery after identity verification. The shell still waits for recovery before showing a restored editor. `drafts-store.ts` and `offline/vault.ts` read and decrypt draft data across accounts. Load an account-scoped metadata index first, then recover the selected content on demand. Coalesce queued saves per account and draft while preserving delete, send and logout ordering. Test multiple windows, interrupted edits and large drafts.
 5. **Parse MIME once and bound attachment work.** The extension projection in `crates/mw-engine/src/jmap.rs` computes receipt and delivery reports alongside inline parts when just one is requested. Gate individual properties, share the parse and measure CPU on HTML, nested messages and large attachments. The download path in `crates/mw-server/src/lib.rs` materializes the blob before byte admission. Reserve decode capacity earlier and measure peak memory for parallel downloads.
 6. **Limit search recovery cost.** With an incomplete projection, `crates/mw-engine/src/search_fallback.rs` collects account IDs and builds a temporary index. Stream IDs by keyset and track rebuilds, queue time and peak memory during repair. Any reuse must respect account isolation, index revision and deletion.
 7. **Separate transport wait from mailbox work.** In `engine_mode.rs` measure the per-account connector lock on warm requests, preserving immediate credential and policy checks. In proxy mode measure connection reuse before pooling clients by validated destination and policy. Security settings additionally requested session alerts twice in the local fixture. Check for overlapping identical reads before sharing an in-flight response. Avoid caching revocation decisions.
