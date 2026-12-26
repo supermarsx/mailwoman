@@ -12,6 +12,7 @@
 //   MW_SIDEBAR_PERF_ITERATIONS  measured iterations per scenario, default 15 (after 2 warm-ups)
 //   MW_SIDEBAR_PERF_LATENCY     injected delay per endpoint in ms, default 150
 //   MW_SIDEBAR_PERF_ORDER       "reverse" runs the tests in the opposite order
+//   MW_SIDEBAR_PERF_DIST        use an existing production bundle with SKIP_BUILD
 //   MW_SIDEBAR_PERF_SKIP_BUILD  "1" reuses the build in .orchestration/sidebar-perf-chromium
 //
 // Two clocks are recorded for every sample and compared:
@@ -29,7 +30,9 @@ const ITERATIONS=Number(process.env['MW_SIDEBAR_PERF_ITERATIONS']??15),WARMUPS=2
 const LATENCY=Number(process.env['MW_SIDEBAR_PERF_LATENCY']??150);
 const OUT=process.env['MW_SIDEBAR_PERF_OUT'];
 const REVERSE=process.env['MW_SIDEBAR_PERF_ORDER']==='reverse';
-const BUILD_DIR='.orchestration/sidebar-perf-chromium';
+// An explicit existing build lets comparisons run without rebuilding either checkout.
+// Keep build cleanup restricted to the test's own default output directory.
+const BUILD_DIR=(process.env['MW_SIDEBAR_PERF_SKIP_BUILD'] && process.env['MW_SIDEBAR_PERF_DIST']) || '.orchestration/sidebar-perf-chromium';
 // How long one wait may take. A first switch to a 2,000-folder mailbox takes longer than 20 s on the code this was written against.
 const WAIT_MS=120_000;
 

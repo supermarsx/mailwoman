@@ -1,5 +1,5 @@
 import {CreateFolderDialog,CleanupFolderDialog} from './FolderMaintenance.tsx';
-import {createSignal,onCleanup,onMount,Show,type JSX} from 'solid-js';
+import {createSignal,getOwner,onCleanup,onMount,runWithOwner,Show,type JSX} from 'solid-js';
 import {useApp} from '../state/context.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -31,20 +31,48 @@ import {isPropertiesShortcut,openFolderProperties} from './properties/host.tsx';
 import {folderDialogEnabled} from './properties/policy.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('folder-dnd'); void loadCatalog('properties');
+void loadCatalog('folder-select');void loadCatalog('folder-tabs');void loadCatalog('empty-folder');
+void loadCatalog('retention');void loadCatalog('rename-folder');
 export function FolderContextMenu(props:{box:Mailbox;layout?:FolderLayout;/** ARIA tree attributes for the row (role, level, selected, expanded, roving tabindex), spread on the row element. */treeItem?:Record<string,string|number|boolean|undefined>;children:JSX.Element;onOpen:()=>void;onOpenTab?:()=>void;onHidden?:()=>void;onSettings:()=>void;/** Opens Settings > Retention with a rule started for this folder. */onRetention?:()=>void;onShare:()=>void;canShare:()=>boolean;onProbe:()=>void;/** Nesting level in the folder tree (0: top). */depth?:number;/** Folders picked with the marquee; a menu opened on one of several offers bulk actions. */selection?:()=>ReadonlySet<string>;/** Drag-and-drop binding of the row (the shared folder arrangement). */dnd?:{rowProps:(id:string)=>Record<string,unknown>;dropVars:(id:string)=>Record<string,string>};/** Why the folder cannot be dragged, shown as a tooltip on the row. */lockHint?:()=>string|undefined;/** Opens the Move-to dialog of the folder arrangement; absent when arranging is off. */onArrange?:()=>void}):JSX.Element {
- const [creating,setCreating]=createSignal(false),[cleaning,setCleaning]=createSignal(false);
- const app=useApp();const [empty,setEmpty]=createSignal(false);const [deleting,setDeleting]=createSignal(false);const [deletingTree,setDeletingTree]=createSignal(false),[transfer,setTransfer]=createSignal<'copy'|'move'|null>(null);const ability=useEmptyAbility(),canEmpty=useCanEmpty();
+ const app=useApp(),ability=useEmptyAbility(),renameContext=useRenameContext();
  const snapshotOnly=()=>!app.folderTreeVerified();
- const renameContext=useRenameContext(),canRename=useCanRename();const [renaming,setRenaming]=createSignal<'inline'|'dialog'|null>(null);let row:HTMLDivElement|undefined;
- // Ask for the empty-folder and rename abilities now, so the first menu opened already has them.
- onMount(()=>{const properties=(event:KeyboardEvent)=>{if(snapshotOnly()||!isPropertiesShortcut(event)||!folderDialogEnabled()||!row?.contains(document.activeElement))return;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box)return;event.preventDefault();openFolderProperties(box);};row?.addEventListener('keydown',properties);onCleanup(()=>row?.removeEventListener('keydown',properties));void loadCatalog('folder-select');void loadCatalog('folder-tabs');void loadCatalog('empty-folder');void loadCatalog('retention');void loadCatalog('rename-folder');ability();renameContext();});
+ let row:HTMLDivElement|undefined;
+ // Preload the same abilities for immediate keyboard and pointer access. The
+ // expensive action state belongs only to rows the user interacts with.
+ onMount(()=>{ability();renameContext();});
+ const owner=getOwner();
+ const [actions,setActions]=createSignal<ReturnType<typeof createFolderActions>>();
+ function activate(){
+  const current=actions();
+  if(current)return current;
+  // Event handlers run outside Solid's owner. Tie dialogs, menu effects and
+  // shortcut registrations to this row, including when its account switches.
+  const next=runWithOwner(owner,createFolderActions)!;
+  setActions(next);
+  return next;
+ }
+ function onKeyDown(event:KeyboardEvent):void {
+  if(actions()?.renaming()==='inline')return;
+  if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
+   props.onProbe();
+   activate().context.keydown(event);
+  }else if(!snapshotOnly()&&isPropertiesShortcut(event)&&folderDialogEnabled()&&row?.contains(document.activeElement)){
+   const box=app.mailboxes().find(value=>value.id===props.box.id);
+   if(box){event.preventDefault();openFolderProperties(box);}
+  }
+ }
+ function createFolderActions(){
+ const client=createConfiguredClient();
+ const [creating,setCreating]=createSignal(false),[cleaning,setCleaning]=createSignal(false);
+ const [empty,setEmpty]=createSignal(false),[deleting,setDeleting]=createSignal(false),[deletingTree,setDeletingTree]=createSignal(false),[transfer,setTransfer]=createSignal<'copy'|'move'|null>(null);
+ const canEmpty=useCanEmpty(),canRename=useCanRename();
+ const [renaming,setRenaming]=createSignal<'inline'|'dialog'|null>(null);
  // Rename (t65): inline in the list, a modal on phones and in the compact rail.
  function startRename():void {const box=app.mailboxes().find(value=>value.id===props.box.id);if(snapshotOnly()||!box||!canRename(box)||renaming())return;setRenaming(prefersRenameDialog(row)?'dialog':'inline');}
  function endRename():void {setRenaming(null);queueMicrotask(()=>row?.querySelector<HTMLElement>('.sidebar__box')?.focus());}
  // F2 on a focused folder; every other surface declines so the key does what it did.
  useActions({renameFolder:()=>{if(snapshotOnly()||!row||!row.contains(document.activeElement)||renaming())return false;const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box||!canRename(box))return false;startRename();return true;}});
  async function selectThen(run:()=>void):Promise<void>{const owner=preferenceAccount();if(!owner)return;await app.selectMailbox(props.box.id);if(preferenceAccountIsCurrent(owner)&&app.selectedMailboxId()===props.box.id)run();}
- const client=createConfiguredClient();
  function loadActivity():void {const owner=preferenceAccount(),accountId=app.accountId();if(!owner||!accountId)return;void loadFolderActivity(client,accountId,app.mailboxes().filter(value=>!value.role&&value.mailwomanSearchQuery===undefined).map(value=>value.id),()=>preferenceAccountIsCurrent(owner)&&app.accountId()===accountId);}
  const context=createContextMenu({preferenceKey:'folder',label:()=>props.box.name,scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${props.box.id}`,actions:()=>{
   const owner=preferenceAccount();if(!owner||owner.id!==app.accountId())return [];
@@ -121,5 +149,26 @@ export function FolderContextMenu(props:{box:Mailbox;layout?:FolderLayout;/** AR
   return rows;
  },onError:()=>app.showToast('error',t('mail-context-failed'))});
  onCleanup(observePreferenceAccount(()=>{setDeletingTree(false);setTransfer(null);context.close(false);setEmpty(false);setRenaming(null);setDeleting(false);setCreating(false);setCleaning(false);}));
- return <div ref={row} {...(props.treeItem??{})} {...(props.dnd?.rowProps(props.box.id)??{})} class={css.folderRow} style={{'--folder-depth':String(props.depth??0),...(props.dnd?.dropVars(props.box.id)??{})}} title={props.lockHint?.()} data-handles={accountUiPreferences().folderGrabHandles??'hover'} data-context-open={context.isOpen()?'true':undefined} classList={{[renameCss.editing]:renaming()==='inline'}} onContextMenu={e=>{if(renaming()==='inline')return;props.onProbe();context.open(e);}} onKeyDown={e=>{if(renaming()==='inline')return;if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))props.onProbe();context.keydown(e);}}><Show when={props.dnd&&props.dnd.rowProps(props.box.id).draggable===true}><span class={dndCss.handle} data-testid="folder-grab-handle" aria-hidden="true" title={t('folder-dnd-handle-hint')}><Icon name="grip"/></span></Show>{props.children}<Show when={creating()}><CreateFolderDialog parentId={props.box.id} onClose={()=>setCreating(false)}/></Show><Show when={cleaning()}><CleanupFolderDialog box={props.box} onClose={()=>setCleaning(false)}/></Show><Show when={renaming()==='inline'&&renameContext()}>{value=><FolderRenameField box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onDone={endRename}/>}</Show>{context.menu()}<Show when={deletingTree()&&renameContext()}>{value=><DeleteTreeDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onClose={()=>setDeletingTree(false)}/>}</Show><Show when={transfer()}>{mode=><TransferDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} mode={mode()} onClose={()=>setTransfer(null)}/>}</Show><Show when={deleting()&&renameContext()}>{value=><DeleteFolderDialog box={props.box} context={value()} onClose={()=>{setDeleting(false);queueMicrotask(()=>row?.querySelector<HTMLElement>('.sidebar__box')?.focus());}}/>}</Show><Show when={renaming()==='dialog'&&renameContext()}>{value=><RenameFolderDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onClose={endRename}/>}</Show><Show when={empty()&&ability()}>{value=><EmptyFolderDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} ability={value()} onClose={()=>setEmpty(false)}/>}</Show></div>;
+ return {context,renaming,dialogs: <>
+  <Show when={creating()}><CreateFolderDialog parentId={props.box.id} onClose={()=>setCreating(false)}/></Show>
+  <Show when={cleaning()}><CleanupFolderDialog box={props.box} onClose={()=>setCleaning(false)}/></Show>
+  <Show when={renaming()==='inline'&&renameContext()}>{value=><FolderRenameField box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onDone={endRename}/>}</Show>
+  {context.menu()}
+  <Show when={deletingTree()&&renameContext()}>{value=><DeleteTreeDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onClose={()=>setDeletingTree(false)}/>}</Show>
+  <Show when={transfer()}>{mode=><TransferDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} mode={mode()} onClose={()=>setTransfer(null)}/>}</Show>
+  <Show when={deleting()&&renameContext()}>{value=><DeleteFolderDialog box={props.box} context={value()} onClose={()=>{setDeleting(false);queueMicrotask(()=>row?.querySelector<HTMLElement>('.sidebar__box')?.focus());}}/>}</Show>
+  <Show when={renaming()==='dialog'&&renameContext()}>{value=><RenameFolderDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} context={value()} onClose={endRename}/>}</Show>
+  <Show when={empty()&&ability()}>{value=><EmptyFolderDialog box={app.mailboxes().find(item=>item.id===props.box.id)??props.box} ability={value()} onClose={()=>setEmpty(false)}/>}</Show>
+ </>};
+ }
+ return <div ref={row} {...(props.treeItem??{})} {...(props.dnd?.rowProps(props.box.id)??{})} class={css.folderRow} style={{'--folder-depth':String(props.depth??0),...(props.dnd?.dropVars(props.box.id)??{})}} title={props.lockHint?.()} data-handles={accountUiPreferences().folderGrabHandles??'hover'}
+  data-context-open={actions()?.context.isOpen()?'true':undefined}
+  classList={{[renameCss.editing]:actions()?.renaming()==='inline'}}
+  onFocusIn={()=>activate()}
+  onContextMenu={event=>{if(actions()?.renaming()==='inline')return;props.onProbe();activate().context.open(event);}}
+  onKeyDown={onKeyDown}>
+  <Show when={props.dnd&&props.dnd.rowProps(props.box.id).draggable===true}><span class={dndCss.handle} data-testid="folder-grab-handle" aria-hidden="true" title={t('folder-dnd-handle-hint')}><Icon name="grip"/></span></Show>
+  {props.children}
+  {actions()?.dialogs}
+ </div>;
 }
