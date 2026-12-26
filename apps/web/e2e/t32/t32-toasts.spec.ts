@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { composeSelf, drawerButton, engineLogin, enginePhoneLogin, sidebarInbox } from '../helpers.ts';
+import { composeSelf, drawerButton, engineLogin, enginePhoneLogin, sidebarInbox, useMailboxHttp } from '../helpers.ts';
 
 /**
  * The shared toasts in a real browser (t32 f39, user request 2026-10-25: "saved
@@ -22,6 +22,13 @@ import { composeSelf, drawerButton, engineLogin, enginePhoneLogin, sidebarInbox 
  */
 
 test.describe.configure({ mode: 'serial' });
+// Browser offline emulation does not reliably disconnect existing sockets.
+// Exercise the real network failure and recovery through the HTTP fallback.
+async function loginForOfflineTest(page: Page, phone = false): Promise<void> {
+  await useMailboxHttp(page);
+  if (phone) await enginePhoneLogin(page);
+  else await engineLogin(page);
+}
 
 const toastWith = (page: Page, text: string | RegExp): Locator => page.locator('.toast', { hasText: text });
 
@@ -83,7 +90,7 @@ test.describe('toasts at 1440x900', () => {
   test('auto-dismiss, pause on hover and focus, close button and Escape', async ({ page }) => {
     test.slow();
     const refused = watchCsp(page);
-    await engineLogin(page);
+    await loginForOfflineTest(page);
 
     const back = await backOnline(page);
     await expect(back).toHaveAttribute('role', 'status');
@@ -156,7 +163,7 @@ test.describe('toasts at 1440x900', () => {
   });
 
   test('right to left: the toast sits at the bottom left', async ({ page }) => {
-    await engineLogin(page);
+    await loginForOfflineTest(page);
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
     const back = await backOnline(page);
     const b = await box(back);
@@ -166,7 +173,7 @@ test.describe('toasts at 1440x900', () => {
 
   test('forced colours keep the border and the icon', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
-    await engineLogin(page);
+    await loginForOfflineTest(page);
     const back = await backOnline(page);
     const border = await back.evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -180,7 +187,7 @@ test.describe('toasts at 1440x900', () => {
   });
 
   test('reduced motion drops the slide; full motion keeps it', async ({ page }) => {
-    await engineLogin(page);
+    await loginForOfflineTest(page);
     const moving = await backOnline(page);
     expect(await moving.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');
     await moving.getByRole('button', { name: 'Close notification' }).click();
@@ -196,7 +203,7 @@ test.describe('toasts at 390x844', () => {
   test('top, full width, closes from its button, and no page scroll', async ({ page }) => {
     test.slow();
     const refused = watchCsp(page);
-    await enginePhoneLogin(page);
+    await loginForOfflineTest(page, true);
     const back = await backOnline(page, true);
     const b = await box(back);
     // At the top, under the top bar: the menu button and Compose stay reachable.
@@ -211,7 +218,7 @@ test.describe('toasts at 390x844', () => {
   });
 
   test('right to left at phone width stays full width', async ({ page }) => {
-    await enginePhoneLogin(page);
+    await loginForOfflineTest(page, true);
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
     const back = await backOnline(page, true);
     const b = await box(back);
