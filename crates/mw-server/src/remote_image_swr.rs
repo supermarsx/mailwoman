@@ -87,7 +87,7 @@ pub(crate) fn counters() -> Counters {
 /// Boxed: the request handlers hold this future across other awaits, and in a debug
 /// build an inline copy of it enlarges their state machines enough to matter on a
 /// 2 MiB test-thread stack.
-pub(crate) fn stale_on_error<'a>(
+pub(super) fn stale_on_error<'a>(
     tier: &'a Arc<ImageTier>,
     key: &'a super::CacheKey,
     max_stale_secs: u64,
@@ -137,7 +137,7 @@ pub(crate) fn in_progress() -> usize {
 }
 
 /// Everything a background revalidation needs; owned, because it outlives the request.
-pub(crate) struct Revalidate {
+struct Revalidate {
     pub state: AppState,
     pub policy: crate::remote_policy::PrivacyPolicy,
     pub route_id: String,
@@ -159,7 +159,7 @@ pub(crate) struct Revalidate {
 /// the request handlers' futures grew those futures past a debug test thread stack.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn spawn_for(
+pub(super) fn spawn_for(
     state: &AppState,
     policy: &crate::remote_policy::PrivacyPolicy,
     route_id: &str,

@@ -882,6 +882,7 @@ fn connect_locks() -> &'static Mutex<ConnectLocks> {
 }
 
 /// (entries in the map, of which held or awaited) for diagnostics and tests.
+#[cfg(test)]
 pub(crate) fn connect_lock_entries() -> (usize, usize) {
     let locks = connect_locks()
         .lock()
@@ -1158,91 +1159,10 @@ struct BackendTransport {
     auth_policy: Option<mw_net::PasswordAuthPolicy>,
 }
 
-/// Dial + authenticate the account backend for a stored account row.
-/// t63 item 0: how long a request waits for its account to be connected:
-/// the connect and greeting bounds plus up to 5 s (35 s by default). A connection that takes longer
-/// continues in the background (one per account) and the request is answered
-/// "not ready, retry" instead of holding its worker, and no JMAP permit is
-/// taken until the account is ready.
+#[cfg(test)]
 pub(crate) fn ensure_wait() -> Duration {
     let t = mw_net::upstream_timeouts();
     t.connect + t.greeting + t.greeting.min(Duration::from_secs(5))
-}
-
-/// Outcome of [`ensure_account_for_request`].
-#[derive(Debug)]
-pub(crate) enum EnsureError {
-    /// Still connecting after [`ensure_wait`]; continues in the background.
-    NotReady,
-    /// The account cannot be used (the original error).
-    Failed(String),
-}
-impl std::fmt::Display for EnsureError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotReady => f.write_str("account still connecting"),
-            Self::Failed(error) => f.write_str(error),
-        }
-    }
-}
-
-/// [`ensure_account`] for a request, bounded by [`ensure_wait`]. The common
-/// case (already registered) runs inline exactly as before.
-pub(crate) async fn ensure_account_for_request(
-    engine: &Arc<Engine>,
-    account_id: &str,
-) -> Result<(), EnsureError> {
-    match tokio::time::timeout(ensure_wait(), ensure_account(engine, account_id)).await {
-        Ok(result) => result.map_err(EnsureError::Failed),
-        Err(_) => {
-            connect_in_background(engine, account_id);
-            Err(EnsureError::NotReady)
-        }
-    }
-}
-
-/// Finish connecting `account_id` without a waiting request (at most one task
-/// per account; the connect lock still serialises it with everyone else).
-fn connect_in_background(engine: &Arc<Engine>, account_id: &str) {
-    static RUNNING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    let running = RUNNING.get_or_init(Default::default);
-    if !running
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .insert(account_id.to_owned())
-    {
-        return;
-    }
-    let engine = engine.clone();
-    let account = account_id.to_owned();
-    tokio::spawn(async move {
-        if let Err(error) = ensure_account(&engine, &account).await {
-            tracing::warn!("background connect of {account} failed: {error}");
-        }
-        running
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .remove(&account);
-    });
-}
-
-/// The answer to a request whose account is still connecting: 503, retry.
-pub(crate) fn not_ready_response() -> axum::response::Response {
-    use axum::response::IntoResponse;
-    let mut response = (
-        axum::http::StatusCode::SERVICE_UNAVAILABLE,
-        axum::Json(serde_json::json!({"error": "the mail server is not answering yet; retry shortly", "code": "upstreamNotReady"})),
-    )
-        .into_response();
-    response.headers_mut().insert(
-        axum::http::header::RETRY_AFTER,
-        axum::http::HeaderValue::from_static("5"),
-    );
-    response.headers_mut().insert(
-        axum::http::header::CACHE_CONTROL,
-        axum::http::HeaderValue::from_static("no-store"),
-    );
-    response
 }
 
 /// t63 item 0: per upstream host, consecutive connection failures (connect,
@@ -1311,6 +1231,7 @@ fn record_upstream(kind: AccountKind, host: &str, port: u16, failed: bool) {
 }
 
 /// (hosts tracked, hosts held back now) for diagnostics and tests.
+#[cfg(test)]
 pub(crate) fn upstream_breaker_counts() -> (usize, usize) {
     let breakers = breakers()
         .lock()

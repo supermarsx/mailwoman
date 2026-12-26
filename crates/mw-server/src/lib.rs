@@ -149,6 +149,9 @@ pub mod assist;
 pub mod directory;
 mod jmap_discovery;
 mod jmap_limits;
+#[cfg(test)]
+#[path = "../tests/common/mock_mail.rs"]
+mod mock_mail;
 pub mod nextcloud;
 mod nextcloud_accounts;
 mod nextcloud_config;
@@ -166,6 +169,9 @@ pub mod plugins;
 mod primary_identity;
 mod private_etag;
 mod provider_oauth;
+#[cfg(test)]
+#[path = "../../mw-store/src/test_db.rs"]
+mod test_db;
 // V7 MOUNT/WIRE (plan §3 e14): builds + injects the five V7 extensions, backs the
 // host-service seams, and the extra endpoints. Owned by e14.
 pub mod v7_mount;
@@ -266,10 +272,17 @@ mod user_lifecycle;
 // mailbox-import + webcal sync driver (e10, W18). e10 owns the `mod` lines + the
 // merges in `router()`; the module bodies are owned by e6/e18/e10 respectively.
 mod account_drafts;
+// The upstream ActiveSync prototype currently has only fixture consumers.
+// Keep its protocol tests compiled without linking unused transports into the host.
+#[cfg(test)]
 mod active_sync_oauth;
+#[cfg(test)]
 mod active_sync_upstream;
+#[cfg(test)]
 mod active_sync_upstream_backend;
+#[cfg(test)]
 mod active_sync_upstream_policy;
+#[cfg(test)]
 mod active_sync_upstream_send;
 pub mod image_proxy;
 pub mod import_routes;

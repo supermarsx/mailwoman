@@ -2,7 +2,7 @@
 //! analytics/OIDC documents. Cache budgets cover retained owned payload bytes,
 //! not response lifetimes or total process RSS. All disk work stays off Tokio.
 use axum::{
-    body::{Body, Bytes},
+    body::Bytes,
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };

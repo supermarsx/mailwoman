@@ -15,11 +15,6 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../mw-store/src/test_db.rs"]
-mod test_db;
-
 #[derive(Clone)]
 enum Mode {
     Complete,
@@ -812,7 +807,7 @@ mod tests {
     async fn mounted_enrollment_routes_require_primary_auth_csrf_and_bound_configuration() {
         use mw_store::{AccountKind, Credentials, NewAccount, PluginRow, ServerKey, Store};
         const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-        let db = test_db::unique_dir("provider-oauth-http")
+        let db = crate::test_db::unique_dir("provider-oauth-http")
             .join("db.sqlite")
             .to_string_lossy()
             .into_owned();

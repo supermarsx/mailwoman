@@ -33,13 +33,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
-pub(crate) const BASES: [&str; 4] = [
-    "consent",
-    "legitimateInterest",
-    "contract",
-    "legalObligation",
-];
-
 /// How a purpose is enforced.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Enforce {

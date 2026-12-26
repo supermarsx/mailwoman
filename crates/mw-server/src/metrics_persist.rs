@@ -124,10 +124,6 @@ impl Recorder {
         })
     }
 
-    pub(crate) fn instance(&self) -> &str {
-        &self.instance
-    }
-
     fn slot<R>(
         &self,
         now: i64,
@@ -192,6 +188,7 @@ impl Recorder {
     }
 
     /// Rows that changed since they were last written.
+    #[cfg(test)]
     fn dirty_rows(&self) -> Vec<MetricRow> {
         self.dirty().into_iter().map(|(_, row)| row).collect()
     }

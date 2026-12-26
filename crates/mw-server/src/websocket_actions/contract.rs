@@ -84,6 +84,20 @@ pub(super) fn get() -> &'static Contract {
         ))
         .expect("static action contract JSON");
         assert!(value.schema == 1 && value.protocol == "mailwoman-actions-v1");
+        assert_eq!(value.admin.endpoint_suffix, "/actions");
+        assert_eq!(value.ack["actionOutcomeField"], "actionOutcome");
+        assert_eq!(
+            value.ack["outcomes"],
+            serde_json::json!(["notDispatched", "completed", "unknown"])
+        );
+        assert!(
+            value
+                .webmail
+                .http_required
+                .iter()
+                .chain(&value.admin.http_required)
+                .all(|rule| !rule.reason.is_empty())
+        );
         assert!((1..=8).contains(&value.webmail.max_in_flight) && value.admin.max_in_flight == 1);
         assert!(
             value.limits.frame_bytes <= 2 * 1024 * 1024

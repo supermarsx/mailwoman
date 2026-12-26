@@ -141,11 +141,6 @@ impl TwofaState {
         map.insert(token, entry);
     }
 
-    /// Pending second-factor logins held now (diagnostics, tests).
-    pub(crate) fn pending_logins(&self) -> usize {
-        self.pending.lock().map(|map| map.len()).unwrap_or(0)
-    }
-
     /// Redeem a pending login exactly once (removes it) — used on SUCCESS so the
     /// challenge and credentials cannot be reused.
     fn take_pending(&self, token: &str) -> Option<PendingLogin> {

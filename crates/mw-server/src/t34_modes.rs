@@ -48,6 +48,7 @@ pub const ACCOUNTING_FLUSH_BUDGET: Duration = Duration::from_secs(5);
 pub struct Modes {
     pub(crate) guard: snapshot::Mode,
     /// The guard snapshot is on (`bounded`), on either backend.
+    #[cfg(test)]
     pub(crate) guard_live: bool,
     /// The database is PostgreSQL.
     pub(crate) postgres: bool,
@@ -89,6 +90,7 @@ pub(crate) fn validate_from(
         var("MW_GUARD_SNAPSHOT").as_deref(),
         var("MW_GUARD_SNAPSHOT_MAX_STALENESS_MS").as_deref(),
     )?;
+    #[cfg(test)]
     let guard_live = !matches!(guard, snapshot::Mode::Off);
 
     let index = if engine {
@@ -136,6 +138,7 @@ pub(crate) fn validate_from(
 
     Ok(Modes {
         guard,
+        #[cfg(test)]
         guard_live,
         postgres,
         index,
@@ -327,7 +330,8 @@ impl Held {
             Ok(()) => true,
             Err(incomplete) => {
                 tracing::warn!(
-                    "request-protection accounting: shutdown flush incomplete ({incomplete:?}); the queued observations are lost"
+                    remaining = incomplete.remaining,
+                    "request-protection accounting: shutdown flush incomplete; the queued observations are lost"
                 );
                 false
             }

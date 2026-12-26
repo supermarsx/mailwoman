@@ -16,10 +16,6 @@ use mw_store::{ServerKey, Store, WebauthnCredentialRow};
 use super::{RequireAdminStepUp, RequireStepUp, action};
 use crate::{AppConfig, HardeningConfig, SecurityConfig, ServerMode, V6Config, build_app_full};
 
-#[allow(dead_code)]
-#[path = "../tests/common/mock_mail.rs"]
-mod security_mock_mail;
-
 const KEY_HEX: &str = "4b1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const ADMIN_USER: &str = "root";
 const ADMIN_PASS: &str = "hunter2-step-up";
@@ -843,7 +839,7 @@ async fn remembered_device_skips_login_factor_but_factor_change_revokes_it() {
 async fn passwordless_engine_uses_sealed_credentials_and_requires_uv_once() {
     let user = "passkey@example.org";
     let password = "sealed-upstream-password";
-    let pop = security_mock_mail::MockPop3::start(user, password).await;
+    let pop = crate::mock_mail::MockPop3::start(user, password).await;
     let dir = std::env::temp_dir().join(format!("mw-passwordless-{}", unique()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html><title>test</title>").unwrap();

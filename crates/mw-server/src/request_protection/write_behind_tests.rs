@@ -733,7 +733,7 @@ async fn idle_cache_is_bounded_and_rereads_after_one_interval() {
     deferred
         .probe_decision("client", "probe-path:10.0.0.1", &p, 1000)
         .await;
-    assert!(deferred.status().loads >= loads + 1);
+    assert!(deferred.status().loads > loads);
 }
 
 #[tokio::test]

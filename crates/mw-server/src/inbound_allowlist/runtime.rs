@@ -72,6 +72,7 @@ impl Snapshot {
     }
 }
 impl Runtime {
+    #[cfg(test)]
     pub async fn admit(
         self: &Arc<Self>,
         store: &mw_store::Store,
@@ -80,7 +81,7 @@ impl Runtime {
     ) -> Result<bool, ()> {
         self.admit_at(store, admin, ip, None).await
     }
-    /// [`Self::admit`] with the request's shared settings revision (t50hp).
+    /// Admit using the request's shared settings revision (t50hp).
     /// The configuration parsed at that exact revision (0123: every change of
     /// this key bumps it) is reused only when it equals the runtime snapshot,
     /// the same rule as the published-input arm; otherwise it is read fresh.

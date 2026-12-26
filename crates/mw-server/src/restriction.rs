@@ -242,12 +242,6 @@ fn notify(state: &AppState, account: &str, locale: &str, subject: &str, descript
     });
 }
 
-/// Whether `scope` is paused for the account. The one call the enforcement
-/// points use.
-pub(crate) async fn blocks(store: &mw_store::Store, account_id: &str, scope: &str) -> bool {
-    store.restriction_blocks(account_id, scope).await
-}
-
 fn view(r: &RestrictionRow) -> Value {
     let at = now();
     json!({

@@ -26,7 +26,7 @@ macro_rules! phases {
     ($($variant:ident => $label:literal),+ $(,)?) => {
         #[derive(Clone, Copy)]
         pub(crate) enum Phase { $($variant),+ }
-        const LABELS: &[&str] = &[$($label),+];
+        const PHASES: &[(Phase, &str)] = &[$((Phase::$variant, $label)),+];
         #[cfg(feature = "sql-shape-diagnostics")]
         impl Phase {
             fn query_phase(self) -> mw_store::pool_telemetry::shapes::Phase {
@@ -87,7 +87,7 @@ struct Counts {
 static QUERIES: LazyLock<Mutex<mw_store::pool_telemetry::QuerySnapshot>> =
     LazyLock::new(|| Mutex::new(Default::default()));
 static COUNTERS: LazyLock<Vec<Counts>> =
-    LazyLock::new(|| LABELS.iter().map(|_| Counts::default()).collect());
+    LazyLock::new(|| PHASES.iter().map(|_| Counts::default()).collect());
 struct Frame {
     children: Mutex<Vec<(Instant, Instant)>>,
     overflow: AtomicU64,
@@ -205,6 +205,7 @@ async fn measure_enabled<T: Send>(phase: Phase, operation: BoxFuture<'_, T>) -> 
 }
 
 /// A leaf response-building phase. This never introduces a suspension after an authority check.
+#[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
 pub(crate) fn measure_sync<T>(phase: Phase, operation: impl FnOnce() -> T) -> T {
     if !enabled() {
         return operation();
@@ -222,7 +223,7 @@ pub(crate) fn measure_sync<T>(phase: Phase, operation: impl FnOnce() -> T) -> T 
 /// Concurrent snapshots are approximate. Drain fixture requests before taking a
 /// final snapshot; self time subtracts the UNION of measured child intervals.
 pub fn snapshot() -> Value {
-    json!({"enabled":enabled(),"units":"microseconds","selfTime":"inclusive minus union of measured child intervals; uninstrumented work remains in self time","responseBoundary":"response construction, excluding streaming body drain","queries":*QUERIES.lock().unwrap_or_else(|p|p.into_inner()),"queryBoundary":"q() statements/BEGIN and central acquisitions; query elapsed includes acquisition; direct SQLx statements and detached tasks excluded","phases":LABELS.iter().zip(COUNTERS.iter()).map(|(label,count)|json!({"phase":label,"inclusive":count.inclusive.json(),"self":count.self_time.json(),"selfUnavailable":count.self_unavailable.load(Ordering::Relaxed)})).collect::<Vec<_>>()})
+    json!({"enabled":enabled(),"units":"microseconds","selfTime":"inclusive minus union of measured child intervals; uninstrumented work remains in self time","responseBoundary":"response construction, excluding streaming body drain","queries":*QUERIES.lock().unwrap_or_else(|p|p.into_inner()),"queryBoundary":"q() statements/BEGIN and central acquisitions; query elapsed includes acquisition; direct SQLx statements and detached tasks excluded","phases":PHASES.iter().zip(COUNTERS.iter()).map(|((_,label),count)|json!({"phase":label,"inclusive":count.inclusive.json(),"self":count.self_time.json(),"selfUnavailable":count.self_unavailable.load(Ordering::Relaxed)})).collect::<Vec<_>>()})
 }
 /// Reset only when no fixture request is in flight. This is not a production
 /// telemetry interface and is intentionally not exposed over HTTP.

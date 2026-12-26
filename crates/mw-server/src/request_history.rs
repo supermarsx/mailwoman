@@ -155,23 +155,6 @@ impl Recorder {
         memory.touch(time);
         memory.buckets.values().cloned().collect()
     }
-    /// Record one finished request. `path` is relative to the deploy prefix; it is
-    /// read only for a counted 404, and only in its redacted form.
-    pub(crate) fn record_response(
-        &self,
-        status: u16,
-        micros: u64,
-        method: &axum::http::Method,
-        path: &str,
-    ) {
-        let missing = redacted_not_found(status, method, path);
-        self.record_at(
-            now(),
-            status,
-            micros,
-            missing.as_ref().map(|(m, p)| (*m, p.as_str())),
-        );
-    }
     pub(crate) fn record_at(
         &self,
         time: i64,

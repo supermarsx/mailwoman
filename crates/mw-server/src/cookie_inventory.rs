@@ -27,6 +27,7 @@ pub(crate) struct Entry {
     /// How long it is kept, in English; always `lifetime.text()`.
     pub duration: &'static str,
     /// The lifetime the text above is rendered from.
+    #[cfg(test)]
     pub lifetime: Lifetime,
     /// Whether the server sets the cookie `HttpOnly`, so page script cannot read it. Always false for
     /// browser storage, which has no such flag.
@@ -112,6 +113,7 @@ const fn e(
         category,
         purpose,
         duration: lifetime.text(),
+        #[cfg(test)]
         lifetime,
         http_only: false,
         party: "first",

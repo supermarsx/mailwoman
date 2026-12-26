@@ -170,12 +170,6 @@ pub(crate) fn owner_share() -> usize {
     (budget() / 16).max(MAX_STORED_BODY)
 }
 
-/// (records, kept answer bytes) for diagnostics.
-pub(crate) fn ledger_size() -> (usize, usize) {
-    let ledger = ledger().lock().unwrap_or_else(|e| e.into_inner());
-    (ledger.slots.len(), ledger.bytes)
-}
-
 fn ledger() -> &'static Mutex<Ledger> {
     static LEDGER: OnceLock<Mutex<Ledger>> = OnceLock::new();
     LEDGER.get_or_init(Mutex::default)

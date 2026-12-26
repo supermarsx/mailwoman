@@ -9,15 +9,6 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../tests/common/mock_mail.rs"]
-mod mock_mail;
-#[cfg(test)]
-#[allow(dead_code)]
-#[path = "../../mw-store/src/test_db.rs"]
-mod test_db;
-
 fn origin(state: &AppState, headers: &HeaderMap, extensions: &Extensions) -> Option<String> {
     let base = state.external.base_url(headers, extensions)?;
     let url = reqwest::Url::parse(&base).ok()?;
@@ -157,8 +148,8 @@ mod tests {
         use crate::{AppConfig, SecurityConfig, ServerMode};
         use mw_store::{DomainConfigRow, ServerKey, Store};
         const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-        let mail = mock_mail::MockPop3::start("alice@example.org", "testpass").await;
-        let db = test_db::unique_dir("jmap-discovery-http")
+        let mail = crate::mock_mail::MockPop3::start("alice@example.org", "testpass").await;
+        let db = crate::test_db::unique_dir("jmap-discovery-http")
             .join("db.sqlite")
             .to_string_lossy()
             .into_owned();
@@ -280,6 +271,8 @@ mod tests {
             .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
         assert_eq!(answer["methodResponses"][0][0], "Mailbox/get");
         assert_eq!(answer["methodResponses"][1][0], "Email/query");
+        assert!(mail.logins_accepted() > 0);
+        assert_eq!(mail.logins_refused(), 0);
         let invalid = client
             .get(discovery)
             .bearer_auth("invalid-token")

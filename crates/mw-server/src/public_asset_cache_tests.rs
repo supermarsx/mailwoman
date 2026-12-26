@@ -1,5 +1,6 @@
 //! Real filesystem loads and deterministic blocking-worker ownership, not timing races.
 use super::*;
+use axum::body::Body;
 use axum::http::{HeaderMap, Method};
 use std::sync::{
     Condvar,
