@@ -1,4 +1,4 @@
-import {createEffect, createSignal, on, onCleanup, onMount, type Accessor} from 'solid-js';
+import {createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor} from 'solid-js';
 
 interface ScrollChromeOptions {
   root: () => HTMLElement | undefined;
@@ -6,6 +6,8 @@ interface ScrollChromeOptions {
   active: Accessor<boolean>;
   scope: Accessor<unknown>;
   parentViewport?: string;
+  /** List views already report restored anchors through seed(). */
+  trackedOffsets?: boolean;
   onDirection?: (down: boolean) => void;
   onFit?: () => void;
 }
@@ -15,6 +17,10 @@ type ScrollViewport = HTMLElement | 'frame';
 /** Observe actual scroll offsets from this pane and its authenticated reader frame.
  * Each viewport accumulates its own movement; short direction changes cancel out. */
 export function createMobileScrollChrome(options: ScrollChromeOptions) {
+  // The pane visibility accessor also reads mailbox and preference state.
+  // Those dependencies can change while the pane remains active.
+  const active = createMemo(options.active);
+  const scope = createMemo(options.scope);
   const [hidden, setHidden] = createSignal(false);
   const [engaged, setEngaged] = createSignal(false);
   const positions = new Map<ScrollViewport, {y: number; travel: number; extent?: number; fitExtent?: number}>();
@@ -24,20 +30,28 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
   let revealed = false;
   const extent = (node: HTMLElement) => Math.max(0, node.scrollHeight - node.clientHeight);
   function seed(node: HTMLElement) { positions.set(node, {y: node.scrollTop, travel: 0, extent: extent(node)}); }
-  function reset() {
-    positions.clear();
+  function reset(tracked = false) {
+    if (tracked) {
+      // Reuse the last observed list offset. Reading scrollTop and scrollHeight
+      // while the list is being replaced forces synchronous layout.
+      for (const [source, previous] of positions) {
+        if (source === 'frame' || !source.isConnected) positions.delete(source);
+        else positions.set(source, {y: previous.y, travel: 0});
+      }
+    } else positions.clear();
     compactedBy = undefined;
     setHidden(false);
     setEngaged(false);
     lastChange = -Infinity;
     revealed = false;
+    if (tracked || !active()) return;
     const root = options.root();
     if (root?.matches(options.selector)) seed(root);
     root?.querySelectorAll<HTMLElement>(options.selector).forEach(seed);
     if (parent) seed(parent);
   }
   function observe(y: number, source: ScrollViewport, frameExtent?: number) {
-    if (!options.active() || !Number.isFinite(y)) return;
+    if (!active() || !Number.isFinite(y)) return;
     y = Math.max(0, y); // iOS rubber-band scrolling can skip zero.
     const previous = positions.get(source) ?? {y: 0, travel: 0};
     const max = source === 'frame' ? frameExtent : extent(source);
@@ -85,8 +99,9 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
     lastChange = performance.now();
     options.onDirection?.(down);
   }
-  createEffect(on(options.scope, reset));
-  createEffect(on(options.active, reset));
+  // onMount owns initial measurement, including the parent viewport.
+  createEffect(on(scope, () => reset(options.trackedOffsets), {defer:true}));
+  createEffect(on(active, () => reset(), {defer:true}));
   onMount(() => {
     const root = options.root();
     if (!root) return;
@@ -94,10 +109,10 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
     reset();
     const scroll = (event: Event) => {
       const target = event.target;
-      if (target instanceof HTMLElement && (root.matches(options.selector) ? target === root : target.matches(options.selector))) observe(target.scrollTop, target);
+      if (active() && target instanceof HTMLElement && (root.matches(options.selector) ? target === root : target.matches(options.selector))) observe(target.scrollTop, target);
     };
     const parentScroll = (event: Event) => {
-      if (parent && event.target === parent && parent.contains(root)) observe(parent.scrollTop, parent);
+      if (active() && parent && event.target === parent && parent.contains(root)) observe(parent.scrollTop, parent);
     };
     root.addEventListener('scroll', scroll, true);
     parent?.addEventListener('scroll', parentScroll);

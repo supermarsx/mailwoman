@@ -1609,6 +1609,7 @@ export function MailboxScreen(): JSX.Element {
   const listChrome=createMobileScrollChrome({
     root:()=>shellElement,
     selector:'.mail-pane .list__scroll',
+    trackedOffsets:true,
     active:()=>listVisible()&&settings()['ui.workspace.hideListBarsOnScroll']?.value!==false,
     scope:()=>JSON.stringify([app.accountId(),app.selectedMailboxId(),app.search(),app.layout()]),
   });

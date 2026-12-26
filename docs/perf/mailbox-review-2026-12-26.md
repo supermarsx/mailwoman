@@ -56,6 +56,14 @@ The updated build creates folder actions on demand, reuses badge descriptions, l
 
 Compare existing builds by setting `MW_SIDEBAR_PERF_SKIP_BUILD=1` and `MW_SIDEBAR_PERF_DIST` to each build directory in turn. Use a separate output directory per build.
 
+### Smaller trees and cached folder clicks
+
+The smaller seeded fixtures also painted messages earlier. At 50 folders the cold median went from 1,804 to 1,530 ms and reload from 906 to 858 ms. At 500 folders cold went from 6,379 to 2,494 ms and reload from 2,376 to 1,682 ms. Cached clicks were slower in that comparison, which prompted a separate Chromium CPU profile.
+
+For the focused comparison, alternate two memory-cached folders in the 500-folder fixture within one page. Discard two warm-ups and compare medians of 12 clicks with CPU profiling active in both builds. Synchronous click work fell from 93 to 31 ms and click to painted rows from 124 to 65 ms. The latter includes browser scheduling. Host load varied between runs.
+
+The list now avoids writing a redundant zero scroll position and reuses observed offsets when the folder changes. The scroll controls only remeasure when their active state actually changes. Time zone resolution is shared within a synchronous render. These measurements cover the combined changes and exclude network misses.
+
 ## Next work in priority order
 
 1. **Keep the real folder tree cheap.** The cold seeded run grew from 676 to 2,626 DOM additions and from 4 to 31 long tasks. In `apps/web/src/screens/Mailbox.tsx`, the loop over `sectionRows` mounts every expanded row, with its own reactive state and handlers. Prototype mounting a viewport plus overscan, using the existing ID indexes. Preserve tree keyboard traversal, focus, typeahead, selection, drag targets, pinned rows, locked order and unread totals. Capture a trace without the test observer before attributing layout costs to individual components. Repeat cold, warm and linked tests at both sizes.

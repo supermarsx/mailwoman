@@ -681,18 +681,19 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // Load-time measurement (perf/clientTiming.ts): folder open starts here, the list reports its state.
   createEffect(on(() => app.selectedMailboxId(), () => noteFolderSelected(), { defer: true }));
   createEffect(() => noteMailboxList(app.listLoading(), rows().length));
+  function resetListPosition(): void {
+    // All scroll and anchor paths keep the virtual window's offset in sync.
+    // Even writing zero to an already aligned list can force layout while a
+    // folder's rows are being replaced. The second reset must be a no-op.
+    if (scroller && scrollTop() !== 0) scroller.scrollTop = 0;
+    setScrollTop(0);
+    setCursor(0);
+  }
   createEffect(on(app.listLoading, (busy, previous) => {
-    if (!busy && previous) {
-      setScrollTop(0); setCursor(0);
-      if (scroller) scroller.scrollTop = 0;
-    }
+    if (!busy && previous) resetListPosition();
   }));
-  // t120: a folder click whose rows are in memory never shows the loading state,
-  // so the reset above does not see it; every first-page load is counted instead.
-  createEffect(on(() => (app.firstPageEpoch as (() => number) | undefined)?.() ?? 0, () => {
-    setScrollTop(0); setCursor(0);
-    if (scroller) scroller.scrollTop = 0;
-  }, { defer: true }));
+  // A folder click whose rows are in memory never shows the loading state.
+  createEffect(on(() => (app.firstPageEpoch as (() => number) | undefined)?.() ?? 0, resetListPosition, { defer: true }));
   // After the reset above: a restored anchor lands once its rows are in.
   createEffect(on(() => props.restoreAnchor?.() ?? null, (id) => { if (id !== null) { pendingAnchor = id; queueMicrotask(applyAnchor); } }));
   createEffect(on([rows, app.listLoading], () => { if (pendingAnchor !== null) queueMicrotask(applyAnchor); }));

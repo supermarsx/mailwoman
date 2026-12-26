@@ -71,3 +71,25 @@ it('seeds a restored list offset without reporting downward scroll',()=>{
  fireEvent.scroll(root);
  expect(screen.getByText('compact')).toBeInTheDocument();
 });
+
+it('reuses tracked list offsets without measuring layout on a folder change',()=>{
+ let root:HTMLDivElement|undefined;
+ const [scope,setScope]=createSignal('inbox');
+ render(()=>{
+  const state=createMobileScrollChrome({root:()=>root,selector:'.list',active:()=>scope()!=='hidden',scope,trackedOffsets:true});
+  return <div ref={root} class="list"><output>{state.hidden()?'compact':'expanded'}</output></div>;
+ });
+ const list=root!;
+ const height=vi.fn(()=>500);
+ Object.defineProperty(list,'scrollHeight',{get:height});
+ list.scrollTop=100;fireEvent.scroll(list);
+ expect(screen.getByText('compact')).toBeInTheDocument();
+ height.mockClear();
+ setScope('sent');
+ expect(height).not.toHaveBeenCalled();
+ expect(screen.getByText('expanded')).toBeInTheDocument();
+ list.scrollTop=105;fireEvent.scroll(list);
+ expect(screen.getByText('expanded')).toBeInTheDocument();
+ list.scrollTop=130;fireEvent.scroll(list);
+ expect(screen.getByText('compact')).toBeInTheDocument();
+});
