@@ -1490,7 +1490,14 @@ async fn planner_route_statements(hot: &Hot, backend: &str) {
             legacy(true);
             let (old, before) = hot.warm(&hot.a, calls.clone()).await;
             legacy(false);
-            let (new, after) = hot.warm(&hot.a, calls).await;
+            hot.send(&hot.a, calls.clone()).await;
+            // Force a real trigger check on the second warm-up. Otherwise the
+            // five-second stamp cache can expire during the measured request
+            // after unrelated shapes, adding a cold catalog read at random.
+            crate::query_plan::UNCACHED_PROJECTION_CHECK.with(|flag| flag.set(true));
+            hot.send(&hot.a, calls.clone()).await;
+            crate::query_plan::UNCACHED_PROJECTION_CHECK.with(|flag| flag.set(false));
+            let (new, after) = counted(&hot.threads, hot.send(&hot.a, calls)).await;
             assert_eq!(
                 new["methodResponses"][0][0],
                 json!("Email/query"),
