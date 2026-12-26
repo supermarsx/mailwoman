@@ -11,13 +11,12 @@
 // `AdminSection` union is untouched — `index.tsx` layers this in with a
 // `twofaActive` signal, exactly like `rethreadActive`. It reads/writes e3's
 // separate `GET|POST /admin/2fa/policy` surface via `TwofaPolicyApi` (not the
-// frozen `AdminApi`); the optional `AdminApi` is used only to suggest managed
-// domains in the add form.
+// frozen `AdminApi`); the optional `AdminApi` lists managed domains and aliases.
 //
 // WCAG 2.2 AA: every control is labelled. "Saved" and a failed save are toasts
 // (Feedback, t32 f39): role="status" / role="alert".
 
-import { createResource, createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createMemo, createResource, createSignal, For, Show, onMount, type JSX } from 'solid-js';
 import { createHttpAdminApi, type AdminApi } from '../../state/slices/admin.ts';
 import {
   createHttpTwofaPolicyApi,
@@ -32,7 +31,7 @@ import * as settingsCss from '../Settings/styles.css.ts';
 export interface TwoFactorPolicyProps {
   /** The 2FA-policy client. Defaults to the same-origin admin client; tests mock it. */
   policy?: TwofaPolicyApi;
-  /** Lists managed domains for the add-form suggestions. Defaults to the admin client. */
+  /** Lists managed domains for the policy table. Defaults to the admin client. */
   api?: AdminApi;
 }
 
@@ -49,7 +48,7 @@ export function TwoFactorPolicy(props: TwoFactorPolicyProps): JSX.Element {
   // load (the page skeleton, so no made-up "off" is shown); after that the last
   // rows stay while they reload.
   const rows = () => rowsResource.latest;
-  // Managed domains for the add-form datalist (best-effort; empty on error).
+  // Managed domains without an existing policy still get a row.
   const [domains] = createResource(async () => {
     try {
       return [...new Set((await adminApi.listDomains()).flatMap(d=>[d.name,...(d.aliases??[])]).map(name=>name.trim().toLowerCase()).filter(Boolean))].sort();
@@ -63,12 +62,18 @@ export function TwoFactorPolicy(props: TwoFactorPolicyProps): JSX.Element {
   const [saved, setSaved] = createSignal(false);
 
   /** The global row (or a synthetic default when none has been set yet). */
-  const globalRow = (): TwofaPolicyRow => {
+  const globalRow = createMemo((): TwofaPolicyRow => {
     const found = (rows() ?? []).find((r) => r.scopeKind === 'global');
     return found ?? { scopeKind: 'global', scopeValue: '', require2fa: false };
-  };
-  /** The per-domain rows, sorted by domain for a stable list. */
-  const domainRows = (): TwofaPolicyRow[] => [...new Set([...(domains.latest??[]),...(rows()??[]).filter(row=>row.scopeKind==='domain').map(row=>row.scopeValue)])].sort().map(domain=>(rows()??[]).find(row=>row.scopeKind==='domain'&&row.scopeValue===domain)??{scopeKind:'domain',scopeValue:domain,require2fa:false});
+  });
+  // Use the domain string as the DOM key across refetches. Looking up each
+  // policy by key also avoids scanning all policies for each managed domain.
+  const requirements = createMemo(() => new Map(
+    (rows() ?? []).filter(row => row.scopeKind === 'domain').map(row => [row.scopeValue, row.require2fa] as const),
+  ));
+  const domainNames = createMemo(() => [...new Set([
+    ...(domains.latest ?? []), ...requirements().keys(),
+  ])].sort());
 
   async function upsert(scopeKind: 'global' | 'domain', scopeValue: string, require2fa: boolean): Promise<void> {
     if(saving())return;setSaving(true);
@@ -114,7 +119,7 @@ export function TwoFactorPolicy(props: TwoFactorPolicyProps): JSX.Element {
       <div class={css.card}>
         <h3 class={`${css.heading} ${css.subHeading}`}>{t('admin-2fa-domains-heading')}</h3>
         <Show
-          when={domainRows().length > 0}
+          when={domainNames().length > 0}
           fallback={<p class={css.note}>{t('admin-2fa-domains-empty')}</p>}
         >
           <div class={css.tableWrap}>
@@ -126,18 +131,20 @@ export function TwoFactorPolicy(props: TwoFactorPolicyProps): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                <For each={domainRows()}>
-                  {(row) => (
+                <For each={domainNames()}>
+                  {(domain) => (
                     <tr data-testid="admin-2fa-domain-row">
-                      <td><bdi>{row.scopeValue}</bdi></td>
+                      <td><bdi>{domain}</bdi></td>
                       <td>
                         <input
                           type="checkbox"
                           class={settingsCss.checkbox}
-                          disabled={saving()||globalRow().require2fa}
-                          checked={row.require2fa||globalRow().require2fa}
-                          aria-label={t('admin-2fa-require-for', { domain: row.scopeValue })}
-                          onChange={(e) => void upsert('domain', row.scopeValue, e.currentTarget.checked)}
+                          disabled={globalRow().require2fa}
+                          aria-disabled={saving() || globalRow().require2fa}
+                          checked={globalRow().require2fa || requirements().get(domain) === true}
+                          aria-label={t('admin-2fa-require-for', { domain })}
+                          onClick={event => { if (saving()) event.preventDefault(); }}
+                          onChange={(e) => void upsert('domain', domain, e.currentTarget.checked)}
                         />
                       </td>
                     </tr>

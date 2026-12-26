@@ -4,7 +4,7 @@ import { TwoFactorPolicy } from './TwoFactorPolicy.tsx';
 import type { TwofaPolicyApi, TwofaPolicyInput, TwofaPolicyRow } from './twofaPolicy.ts';
 import type { AdminApi, Domain } from '../../state/slices/admin.ts';
 
-// Only `listDomains` feeds the add-form datalist; the rest are inert stubs.
+// Only `listDomains` feeds the policy table; the rest are inert stubs.
 function makeAdminApi(domains: Domain[]): AdminApi {
   const api: Partial<AdminApi> = { listDomains: async () => domains };
   return api as AdminApi;
@@ -79,10 +79,15 @@ describe('admin require-two-factor policy (DQ2)', () => {
     render(() => <TwoFactorPolicy policy={api} api={makeAdminApi(DOMAINS)} />);
     await waitFor(() => expect(screen.getByLabelText('Require two-factor for example.com')).toBeChecked());
 
-    fireEvent.change(screen.getByLabelText('Require two-factor for example.com'), { target: { checked: false } });
+    const control = screen.getByLabelText('Require two-factor for example.com');
+    control.focus();
+    fireEvent.change(control, { target: { checked: false } });
     await waitFor(() =>
       expect(set).toHaveBeenCalledWith({ scopeKind: 'domain', scopeValue: 'example.com', require2fa: false }),
     );
+    await waitFor(() => expect(control).toHaveAttribute('aria-disabled', 'false'));
+    expect(screen.getByLabelText('Require two-factor for example.com')).toBe(control);
+    expect(control).toHaveFocus();
   });
 
   it('surfaces an honest error when a save fails', async () => {

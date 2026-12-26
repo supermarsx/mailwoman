@@ -237,7 +237,9 @@ interface CheckOpts {
 async function checkControl(page: Page, control: Locator, name: string, opts: CheckOpts = {}): Promise<string[]> {
   const problems: string[] = [];
   const say = (p: string) => problems.push(`${name}: ${p}`);
-  await control.scrollIntoViewIfNeeded();
+  // A provisional editor can be replaced when its settings arrive. Resolve
+  // the locator again if that happens while Playwright waits for stable layout.
+  await expect(async () => control.scrollIntoViewIfNeeded()).toPass({ timeout: 10_000 });
   await expect(control, `${name} visible`).toBeVisible();
   const g = await geometry(control);
 
@@ -278,11 +280,18 @@ async function checkControl(page: Page, control: Locator, name: string, opts: Ch
 
   // Mouse: the box toggles; the label text toggles.
   const before = g.checked;
-  const shotOff = await control.screenshot();
+  // Loading the screen's localized field definitions can replace the original
+  // node during font readiness. Reacquire only the image, never replay a click.
+  const capture = async (): Promise<Buffer> => {
+    let image!: Buffer;
+    await expect(async () => { image = await control.screenshot(); }).toPass({ timeout: 10_000 });
+    return image;
+  };
+  const shotOff = await capture();
   await control.click();
   await page.waitForTimeout(150);
   if ((await control.isChecked()) === before) say('clicking the box did not toggle it');
-  const shotOn = await control.screenshot();
+  const shotOn = await capture();
   const changed = await pixelDiff(page.context(), shotOff, shotOn);
   if (changed < 0.08) say(`checked and unchecked look the same (${(changed * 100).toFixed(1)}% of pixels differ)`);
   await control.click();
@@ -580,20 +589,21 @@ test.describe('checkboxes in the admin console', () => {
     await adminSignIn(page);
     await adminSection(page, 'Users');
     const main = page.getByRole('main');
-    if ((await main.getByRole('table').count()) === 0) {
+    const userRows = main.getByTestId('users-table').locator('tbody tr[data-row]');
+    if ((await (await page.request.get('/admin/users')).json()).length === 0) {
       // An empty list links to the provisioning form (users/+new), which stays
       // open after a provision; the list is the section's own page.
-      await main.getByRole('link', { name: 'Provision user' }).click();
+      await main.getByTestId('users-empty').getByRole('link', { name: 'Provision user' }).click();
       await main.getByRole('textbox', { name: 'Username' }).fill('t32h12user');
       await main.getByRole('textbox', { name: 'Domain' }).fill('example.org');
       await main.getByRole('button', { name: 'Provision user' }).click();
+      await expect(main.getByRole('textbox', { name: 'Username' })).toHaveValue('');
       await page.goto('/admin#/users');
     }
-    const table = main.getByRole('table');
-    await expect(table).toBeVisible();
+    await expect(userRows.first()).toBeVisible();
     // The per-account flags moved from the table to the account's own page
     // (users/<id>, Users.tsx); the table links to it.
-    await table.getByRole('link').first().click();
+    await userRows.first().getByRole('link').first().click();
     await page.getByRole('tab', { name: 'Security', exact: true }).click(); // the flags live in the account's Security tab
     const flags = main.getByRole('checkbox', { name: /^Zero-access for/ }).first();
     await expect(flags).toBeVisible();
@@ -608,16 +618,29 @@ test.describe('checkboxes in the admin console', () => {
   test('require two-factor: deployment and new domain rule', async ({ page }) => {
     const csp = watchCsp(page);
     await adminSignIn(page);
-    // The two-factor policy is on the Security centre's overview tab (SecurityCenter.tsx).
-    await adminSection(page, 'Security centre');
-    const main = page.getByRole('main');
-    const problems: string[] = [];
-    // Turning the deployment-wide requirement on would make every sign-in enrol a factor.
-    problems.push(...(await checkControl(page, main.getByTestId('admin-2fa-global'), 'whole deployment', { toggle: false })));
-    problems.push(...(await checkControl(page, main.getByRole('checkbox', { name: 'Require two-factor for this domain' }), 'domain rule', { labelText: true })));
-    problems.push(...(await targetSize(page)), ...(await everyBoxOnItsRow(page, new URL(page.url()).hash || new URL(page.url()).pathname)));
-    expect(problems).toEqual([]);
-    expect(csp, 'inline-style CSP violations').toEqual([]);
+    // Rules are now table rows for managed domains. Exercise a disabled fixture
+    // domain so toggling its policy cannot change any user's sign-in.
+    const domain = `checkbox-${Date.now()}.example.test`;
+    const endpoint = `/admin/domains/${domain}`;
+    const created = await page.request.put(endpoint, { data: { enabled: false, upstream: { version: 2, backends: [] } } });
+    expect(created.ok(), await created.text()).toBe(true);
+    try {
+      await adminSection(page, 'Security centre');
+      const main = page.getByRole('main');
+      await main.getByRole('link', { name: 'Two-factor & sign-in requirements', exact: true }).click();
+      const problems: string[] = [];
+      // Turning the deployment-wide requirement on would make every sign-in enrol a factor.
+      problems.push(...(await checkControl(page, main.getByTestId('admin-2fa-global'), 'whole deployment', { toggle: false })));
+      const rule = main.getByTestId('admin-2fa-domain-row').filter({ hasText: domain }).getByRole('checkbox');
+      await expect(rule).toHaveAccessibleName(/Require two-factor for/);
+      problems.push(...(await checkControl(page, rule, 'domain rule')));
+      problems.push(...(await targetSize(page)), ...(await everyBoxOnItsRow(page, new URL(page.url()).hash || new URL(page.url()).pathname)));
+      expect(problems).toEqual([]);
+      expect(csp, 'inline-style CSP violations').toEqual([]);
+    } finally {
+      const detail = await page.request.get(endpoint);
+      expect((await page.request.delete(endpoint, { headers: { 'if-match': detail.headers()['etag']! } })).ok()).toBe(true);
+    }
   });
 
   test('AI assistant capabilities, UI plugins and egress', async ({ page }) => {
@@ -626,7 +649,8 @@ test.describe('checkboxes in the admin console', () => {
     const main = page.getByRole('main');
     const problems: string[] = [];
     await adminSection(page, 'AI assistant');
-    problems.push(...(await checkControl(page, main.getByRole('checkbox', { name: 'Summarize' }), 'assist capability', { labelText: true })));
+    const summarize = main.getByRole('checkbox', { name: 'Summarize', exact: true });
+    problems.push(...(await checkControl(page, summarize, 'assist capability', { labelText: true })));
     problems.push(...(await checkControl(page, main.getByRole('checkbox', { name: 'Allow attachments to be sent' }), 'assist ceiling', { labelText: true })));
     problems.push(...(await targetSize(page)), ...(await everyBoxOnItsRow(page, new URL(page.url()).hash || new URL(page.url()).pathname)));
     await adminSection(page, 'UI plugins');
