@@ -5,7 +5,8 @@ import type {SenderIcon} from './catalog.ts';
 // first download: it loads on the first lookup, or earlier through `loadSenderIcons()`. Until it
 // is in, lookups find nothing and are not remembered; `senderIconsReady()` is a signal, so a
 // Solid computation that did a lookup runs again once the list is in (as brands/registry.ts).
-let domains:readonly {domain:string;icon:SenderIcon}[]=[];
+const exactDomains=new Map<string,SenderIcon>();
+const parentDomains=new Map<string,SenderIcon>();
 const [ready,setReady]=createSignal(false);
 const [settled,setSettled]=createSignal(false);
 let listLoad:Promise<readonly SenderIcon[]>|undefined;
@@ -13,7 +14,12 @@ let listLoad:Promise<readonly SenderIcon[]>|undefined;
 /** Load the icon list once. A failed load can be retried by calling again. */
 export function loadSenderIcons():Promise<readonly SenderIcon[]> {
  listLoad??=import('./all.ts').then(({ALL_SENDER_ICONS})=>{
-  domains=ALL_SENDER_ICONS.flatMap(icon=>icon.domains.map(domain=>({domain,icon}))).sort((a,b)=>b.domain.length-a.domain.length);
+  // Preserve catalogue order for ties, including exact-only entries that
+  // share a domain with a later entry accepting subdomains.
+  for(const icon of ALL_SENDER_ICONS)for(const domain of icon.domains){
+   if(!exactDomains.has(domain))exactDomains.set(domain,icon);
+   if(icon.includeSubdomains!==false&&!parentDomains.has(domain))parentDomains.set(domain,icon);
+  }
   iconMemo.clear();
   setReady(true);
   setSettled(true);
@@ -58,5 +64,12 @@ function matchSenderIcon(address:string):SenderIcon|undefined {
  if(at<=0||at!==normalized.lastIndexOf('@'))return;
  const domain=normalized.slice(at+1);
  if(!domain.includes('.')||!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(domain)||domain.includes('..'))return;
- return domains.find(entry=>domain===entry.domain||(entry.icon.includeSubdomains!==false&&domain.endsWith(`.${entry.domain}`)))?.icon;
+ const exact=exactDomains.get(domain);
+ if(exact)return exact;
+ // Walk whole labels, most specific first, even for an unknown sender.
+ for(let dot=domain.indexOf('.');dot>=0;dot=domain.indexOf('.',dot+1)){
+  const icon=parentDomains.get(domain.slice(dot+1));
+  if(icon)return icon;
+ }
+ return undefined;
 }

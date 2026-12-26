@@ -11,7 +11,17 @@ import {BRANDS} from '../../brands/registry.generated.ts';
 import {senderDomainIcon} from './match.ts';
 import {loadSenderIcons} from './match.ts';
 // The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
-await Promise.all([loadSenderIcons()]);
+const catalogue=await loadSenderIcons();
+
+it('preserves longest matching suffix and catalogue order for all bundled domains',()=>{
+ const entries=catalogue.flatMap(icon=>icon.domains.map(domain=>({domain,icon}))).sort((a,b)=>b.domain.length-a.domain.length);
+ for(const {domain} of entries){
+  for(const host of [domain,`a.b.${domain}`,`x${domain}`,`${domain}.example`]){
+   const expected=host.includes('.')?entries.find(entry=>host===entry.domain||(entry.icon.includeSubdomains!==false&&host.endsWith(`.${entry.domain}`)))?.icon:undefined;
+   expect(senderDomainIcon(`person@${host}`),host).toBe(expected);
+  }
+ }
+});
 
 it('matches the new bundled marks on the actual sender lookup and rejects suffix spoofs',()=>{
  for(const icon of [...CONSUMER_ICONS,...ENTERPRISE_ICONS,...HEALTH_INDUSTRY_ICONS,...INFRASTRUCTURE_ICONS]){
