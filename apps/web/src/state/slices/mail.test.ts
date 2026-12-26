@@ -2571,7 +2571,7 @@ it('starts mailbox discovery during recovery but keeps the shell gated until dra
   const mail=createMailSlice({client,showToast:vi.fn()});
   const boot=mail.init();
   try {
-   await vi.waitFor(()=>expect(jmap.mock.calls.some(([request])=>request.methodCalls.some(call=>call[0]==='Mailbox/get'))).toBe(true));
+   await vi.waitFor(()=>expect(jmap.mock.calls.some(([request])=>(request as JmapRequest).methodCalls.some(call=>call[0]==='Mailbox/get'))).toBe(true));
    expect(mail.authChecked()).toBe(false);
    resume();
    await boot;
