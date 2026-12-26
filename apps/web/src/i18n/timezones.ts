@@ -18,8 +18,15 @@ export function supportedTimeZones(): string[] {
   const api=Intl as typeof Intl & {supportedValuesOf?:(key:string)=>string[]};
   return [...new Set(['UTC',localTimeZone(),...(api.supportedValuesOf?.('timeZone')??[])])].sort();
 }
+// A single list render can format hundreds of dates. Resolve once per
+// synchronous batch, without pinning a device zone across system changes.
+let displayZone: {value: unknown; zone: string} | undefined;
 export function displayTimeZone(value: unknown): string {
-  return typeof value === 'string' && value !== 'local' && validTimeZone(value) ? value : localTimeZone();
+  if (displayZone && displayZone.value === value) return displayZone.zone;
+  if (!displayZone) queueMicrotask(() => { displayZone = undefined; });
+  const zone = typeof value === 'string' && value !== 'local' && validTimeZone(value) ? value : localTimeZone();
+  displayZone = {value, zone};
+  return zone;
 }
 
 /** Resolve a wall-clock value without guessing through a DST gap or overlap.

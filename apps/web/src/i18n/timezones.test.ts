@@ -1,5 +1,5 @@
-import {describe,it,expect} from 'vitest';
-import {validTimeZone,wallTimeCandidates} from './timezones.ts';
+import {describe,it,expect,vi} from 'vitest';
+import {displayTimeZone,validTimeZone,wallTimeCandidates} from './timezones.ts';
 describe('explicit time zones',()=>{
   it('validates zones without treating an address or offset as a location',()=>{
     expect(validTimeZone('Europe/Lisbon')).toBe(true);expect(validTimeZone('UTC')).toBe(true);
@@ -15,4 +15,17 @@ describe('explicit time zones',()=>{
     expect(wallTimeCandidates('2026-02-30T12:00','UTC')).toEqual([]);
     expect(wallTimeCandidates('2011-12-30T12:00','Pacific/Apia')).toEqual([]);
   });
+});
+
+it('shares a local zone lookup only within the current render',async()=>{
+ const resolve=vi.spyOn(Intl.DateTimeFormat.prototype,'resolvedOptions');
+ try{
+  const zone=displayTimeZone('local');
+  for(let i=0;i<100;i++)expect(displayTimeZone('local')).toBe(zone);
+  expect(resolve).toHaveBeenCalledTimes(1);
+  await Promise.resolve();
+  expect(displayTimeZone('local')).toBe(zone);
+  expect(resolve).toHaveBeenCalledTimes(2);
+  expect(displayTimeZone('Europe/Lisbon')).toBe('Europe/Lisbon');
+ } finally {resolve.mockRestore();}
 });
