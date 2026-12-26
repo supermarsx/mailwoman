@@ -28,7 +28,7 @@ import { Icon } from './Icon.tsx';
 import {MailSelectionBar} from './MailSelectionBar.tsx';
 import * as barCss from './selectionBar.css.ts';
 import type {ComposeInitial} from './compose/reply.ts';
-import { createMemo, createSignal, createEffect, on, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createMemo, createSignal, createEffect, createComputed, on, For, onCleanup, Show, type JSX } from 'solid-js';
 import { useApp } from '../state/context.ts';
 import { t, isolate, formatNumber } from '../i18n/index.ts';
 import {displayText} from '../i18n/presentation.ts';
@@ -682,18 +682,17 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   createEffect(on(() => app.selectedMailboxId(), () => noteFolderSelected(), { defer: true }));
   createEffect(() => noteMailboxList(app.listLoading(), rows().length));
   function resetListPosition(): void {
-    // All scroll and anchor paths keep the virtual window's offset in sync.
-    // Even writing zero to an already aligned list can force layout while a
-    // folder's rows are being replaced. The second reset must be a no-op.
-    if (scroller && scrollTop() !== 0) scroller.scrollTop = 0;
+    // The browser may not yet have dispatched a pending scroll event.
+    if (scroller) scroller.scrollTop = 0;
     setScrollTop(0);
     setCursor(0);
   }
   createEffect(on(app.listLoading, (busy, previous) => {
     if (!busy && previous) resetListPosition();
   }));
-  // A folder click whose rows are in memory never shows the loading state.
-  createEffect(on(() => (app.firstPageEpoch as (() => number) | undefined)?.() ?? 0, resetListPosition, { defer: true }));
+  // Cached pages skip the loading state. Reset before render effects start
+  // replacing rows so the scroll write doesn't flush their pending layout.
+  createComputed(on(() => (app.firstPageEpoch as (() => number) | undefined)?.() ?? 0, resetListPosition, { defer: true }));
   // After the reset above: a restored anchor lands once its rows are in.
   createEffect(on(() => props.restoreAnchor?.() ?? null, (id) => { if (id !== null) { pendingAnchor = id; queueMicrotask(applyAnchor); } }));
   createEffect(on([rows, app.listLoading], () => { if (pendingAnchor !== null) queueMicrotask(applyAnchor); }));
@@ -779,6 +778,10 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   function maybeLoadMore(prefetch = false): void {
     const scope = pagingScope();
     if (pagingDisposed || autoFillPaused() || autoRequest?.scope === scope || !app.online() || app.loadingMore() || app.listLoading() || app.loadMoreFailed?.() === true) return;
+    // A cached first page can already contain the entire folder. Reading
+    // clientHeight here flushes layout before the browser paints the new rows.
+    // Keep measuring partial windows, including jumps back from the final page.
+    if (!app.hasMore() && rangeOffset() === 0 && scrollTop() === 0) return;
     const host = scroller ?? listHost;
     // Hidden retained lists have no viewport to fill, including scroll events
     // delivered by a layout change while the list is hidden.
