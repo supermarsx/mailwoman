@@ -254,6 +254,14 @@ export async function disableSigninCooldown(factory: APIRequest, baseURL: string
   }
 }
 
+// HTTP interception belongs to the page. A shared network worker has its
+// own socket outside Playwright's page routes. Use the tab leader fallback
+// only in fixtures that must observe or modify an HTTP JMAP response.
+export async function useMailboxHttp(page: Page): Promise<void> {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'SharedWorker'); });
+  await page.routeWebSocket(url => url.pathname.endsWith('/jmap/actions'), socket => socket.close());
+}
+
 /**
  * Log in through the real UI and wait until the mailbox shell is ready.
  * Each spec calls this so tests stay independent (fresh session per test).

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, settingsSurface, sidebarInbox } from './helpers.ts';
+import { useMailboxHttp, login, settingsSurface, sidebarInbox } from './helpers.ts';
 
 // t32-h6: in proxy mode every JMAP method goes to the upstream, and the in-repo
 // mock (like third-party JMAP servers) does not implement `ServerMetadata/get`.
@@ -8,6 +8,7 @@ import { login, settingsSurface, sidebarInbox } from './helpers.ts';
 
 test.describe('settings against an upstream without Mailwoman extensions', () => {
   test('opening Settings keeps the mailbox and contains the missing ServerMetadata/get', async ({ page }) => {
+    await useMailboxHttp(page);
     await login(page);
 
     await page.getByRole('button', { name: 'Settings' }).click();
@@ -31,7 +32,7 @@ test.describe('settings against an upstream without Mailwoman extensions', () =>
 
     // Close Settings: the mailbox shell is still there. Settings is a workspace
     // tab now (24fb6149), closed by its own button rather than Escape.
-    await dialog.getByRole('button', { name: 'Close settings' }).click();
+    await page.getByRole('button', { name: 'Close Settings', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: 'Compose' })).toBeVisible();
     await expect(sidebarInbox(page)).toBeVisible();

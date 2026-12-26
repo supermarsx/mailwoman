@@ -1,7 +1,7 @@
 import { test, expect, type ConsoleMessage, type Page, type Response, type TestInfo } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { login, messageRow } from './helpers.ts';
+import { useMailboxHttp, login, messageRow } from './helpers.ts';
 import { buildEmbeddedFontPdf, buildEncryptedPdf, buildLargePdf, buildPdf, buildScannedPdf } from './pdf-fixtures.ts';
 
 export { buildPdf };
@@ -62,6 +62,7 @@ function capture(page: Page): Capture {
 }
 
 async function openAttachment(page: Page): Promise<ReturnType<Page['getByRole']>> {
+  await useMailboxHttp(page);
   await login(page);
   await messageRow(page, 'Lunch tomorrow?').click();
   const bar = page.getByTestId('reader-attachments-bar');
