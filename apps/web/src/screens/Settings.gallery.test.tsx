@@ -19,15 +19,17 @@ import type { AppState } from '../state/store.ts';
 
 // The signed-in sections, replaced by stubs: only the boundary test below
 // renders them (the others have no signed-in account), and one of them fails.
+let passwordAvailable = false;
 vi.mock('../modules/passwd/index.ts', () => ({
   PasswordChange: () => {
-    throw new Error('password policy did not load');
+    if (!passwordAvailable) throw new Error('password policy did not load');
+    return <p>password section</p>;
   },
 }));
 vi.mock('../modules/apikeys/index.ts', () => ({
   ApiKeys: () => <p>api and mcp keys section</p>,
 }));
-vi.mock('./Settings/index.ts', () => ({ AccountSettings: () => <p>account section</p> }));
+vi.mock('./Settings/AccountSettings.tsx', () => ({ AccountSettings: () => <p>account section</p> }));
 // Keep this boundary test independent of the security centre's network resources.
 vi.mock('./Settings/SecurityCenter.tsx', () => ({ SecurityCenter: (props: {password: import('solid-js').JSX.Element}) => <>{props.password}</> }));
 vi.mock('../modules/rules/index.ts', () => ({ RulesSettings: () => <p>rules section</p> }));
@@ -378,11 +380,16 @@ describe('the signed-in sections', () => {
   afterEach(() => {stopAppearanceSync();suspendAccountPreferences();});
 
   it('a section that fails to load shows its own error and leaves the rest of the dialog', async () => {
-    renderSettings(true);
+    passwordAvailable = false;
+    const {container} = renderSettings(true);
     await vi.waitFor(() => expect(card('Paper')).toBeInTheDocument());
-    // The failing section is replaced by an error with a retry (t32-h6)…
-    expect(screen.getByRole('alert')).toHaveTextContent(/.+/);
-    expect(screen.getByTestId('async-retry')).toBeInTheDocument();
+    // SecurityCenter is lazy. The gallery can be ready before its password
+    // section mounts, and unrelated sections must not satisfy this assertion.
+    const security = within(container.querySelector<HTMLElement>('[data-settings-section="security"]')!);
+    const alert = await security.findByRole('alert');
+    expect(alert).toHaveTextContent(/.+/);
+    const retry = within(alert).getByTestId('async-retry');
+    expect(retry).toBeInTheDocument();
     // …and every other section, the appearance controls included, still renders.
     for (const text of [
       'account section',
@@ -390,8 +397,15 @@ describe('the signed-in sections', () => {
       'api and mcp keys section',
       'metadata section',
     ]) {
-      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByText(text, {selector: 'p'})).toBeInTheDocument();
     }
-    expect(screen.getByRole('group', { name: 'Accent' })).toBeInTheDocument();
+    const accent = container.querySelector('[role="group"][aria-labelledby="settings-accent"]');
+    expect(accent).toHaveAccessibleName('Accent');
+    expect(accent).toBeVisible();
+
+    passwordAvailable = true;
+    fireEvent.click(retry);
+    expect(await security.findByText('password section')).toBeInTheDocument();
+    expect(security.queryByRole('alert')).toBeNull();
   }, 20_000); // the legacy dialog mounts every section's toolbar at once (its MutationObserver costs ~1.5s in jsdom)
 });
