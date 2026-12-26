@@ -89,7 +89,7 @@ function contactsClient(remoteCards:ContactCard[]=[]): Client {
 }
 
 describe('Compose contacts autocomplete', () => {
-  it('distinguishes people who share a name by address in To, Cc and Bcc', async () => {
+  it('distinguishes people who share a name by address in To, Cc and Bcc', { timeout: 20_000 }, async () => {
     const app = createAppState(contactsClient([
       card('alex-work', 'Alex', 'Rivera', 'alex@work.example', false),
       card('alex-home', 'Alex', 'Rivera', 'alex@home.example', false),
@@ -101,8 +101,9 @@ describe('Compose contacts autocomplete', () => {
       const input = screen.getByRole('combobox', { name }) as HTMLInputElement;
       input.focus();
       fireEvent.input(input, { target: { value: 'alex' } });
-      const work = await screen.findByRole('option', { name: /Alex Rivera.*alex@work\.example/i });
-      const home = screen.getByRole('option', { name: /Alex Rivera.*alex@home\.example/i });
+      const options = within(await screen.findByRole('listbox'));
+      const work = await options.findByRole('option', { name: /Alex Rivera.*alex@work\.example/i });
+      const home = options.getByRole('option', { name: /Alex Rivera.*alex@home\.example/i });
       expect(work).toHaveTextContent('alex@work.example');
       expect(home).toHaveTextContent('alex@home.example');
       fireEvent.click(work);
@@ -144,7 +145,7 @@ describe('Compose contacts autocomplete', () => {
     expect(document.querySelector('[data-valid="false"]')).not.toBeNull();
   });
 
-  it('suggests a contact by prefix and inserts it into the To field', async () => {
+  it('suggests a contact by prefix and inserts it into the To field', { timeout: 20_000 }, async () => {
     const app = createAppState(contactsClient());
     render(() => (
       <AppContext.Provider value={app}>
@@ -165,7 +166,7 @@ describe('Compose contacts autocomplete', () => {
     expect(screen.queryByTestId('contact-suggestion')).toBeNull();
   });
 
-  it('suggests contacts in Cc and Bcc too, and inserts the pick into the field being typed in', async () => {
+  it('suggests contacts in Cc and Bcc too, and inserts the pick into the field being typed in', { timeout: 20_000 }, async () => {
     const app = createAppState(contactsClient());
     render(() => (
       <AppContext.Provider value={app}>

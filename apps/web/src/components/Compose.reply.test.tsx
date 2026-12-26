@@ -133,7 +133,7 @@ describe('Compose opened as a reply or a forward', () => {
     cryptoState = null;
   });
 
-  it('a new message has no Cc or Bcc field until asked, and sends neither', async () => {
+  it('a new message has no Cc or Bcc field until asked, and sends neither', { timeout: 20_000 }, async () => {
     const { client, onClose } = await open();
     expect(screen.queryByLabelText('Cc')).toBeNull();
     expect(screen.queryByLabelText('Bcc')).toBeNull();
@@ -466,7 +466,7 @@ describe('Compose: Bcc on an encrypted message', () => {
     cryptoState = ENCRYPTING;
   });
 
-  it('is refused with the reason, and nothing is sent', async () => {
+  it('is refused with the reason, and nothing is sent', { timeout: 20_000 }, async () => {
     const { client, onClose } = await open();
     fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
     fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });

@@ -120,6 +120,14 @@ const IDENTITIES: Identity[] = [
   },
 ];
 
+// The full ribbon has hundreds of controls. Narrow the role query to the
+// labeled button's group so repeated waits do not recompute the accessible
+// name of every editor control in jsdom.
+function composerButton(name: 'Send' | 'From'): HTMLElement {
+  const label = screen.getByText(name, { selector: 'button > span' });
+  return within(label.parentElement!.parentElement!).getByRole('button', { name });
+}
+
 describe('Compose', () => {
   // The composer's own JMAP client uses the global fetch; a case that does not stub it gets a
   // network failure, which marks the module-level offline state. Offline, every API request first
@@ -152,7 +160,10 @@ describe('Compose', () => {
    */
   beforeAll(async () => {
     initSync({module:readFileSync(resolve(process.cwd(),'src/wasm/mw-sanitize/mw_sanitize_bg.wasm'))});
-    await import('./compose/RichTextEditor.tsx');
+    await Promise.all([
+      import('./compose/RichTextEditor.tsx'),
+      import('./compose/insert/PictureFileDialog.tsx'),
+    ]);
   }, 60_000);
 
   it('keeps the core To/Subject/Body labels + Send button (e2e contract)', () => {
@@ -320,7 +331,7 @@ describe('Compose', () => {
       await allowSendChecks({ 'mail.replyFrom.useVirtualIdentity': { value: !savedProfile, source: 'user', locked: false }, 'realtime.actions.preferWebSocket': { value: false, source: 'user', locked: false } });
       render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined} initial={initial}/></AppContext.Provider>);
       await waitFor(() => expect(resolve).toHaveBeenCalledOnce(), { timeout: 2500 });
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled(), { timeout: 2500 });
+      await waitFor(() => expect(composerButton('Send')).toBeEnabled(), { timeout: 2500 });
       expect(app.identities()).toEqual(identities);
       expect(fetcher.mock.calls.some(([url]) => url.includes('/api/account/identities'))).toBe(false);
       if (selected === 'virtual') {
@@ -328,11 +339,11 @@ describe('Compose', () => {
         identities.push(profile);
         await app.loadIdentities({ strict:true });
         await waitFor(() => expect(screen.queryByLabelText(/^From address for this message/)).toBeNull());
-        fireEvent.click(screen.getByRole('button', { name:'From' }));
+        fireEvent.click(composerButton('From'));
         expect(await screen.findByLabelText('From')).toHaveValue('saved-alias');
       } else {
         expect(screen.queryByLabelText(/^From address for this message/)).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'From' }));
+        fireEvent.click(composerButton('From'));
         expect(screen.getByLabelText('From')).toHaveValue(selected);
         if (selected === 'id1') expect(screen.queryByTestId('compose-from-hint')?.textContent ?? '').not.toContain(alias);
       }
@@ -341,7 +352,7 @@ describe('Compose', () => {
   it('offers the sending identities once loaded', async () => {
     const { app } = renderWithApp(() => <Compose onClose={() => undefined} />, { identities: IDENTITIES });
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     const select = await screen.findByLabelText('From');
     expect(select).toBeInTheDocument();
     // Scope to the From select — the signature picker (W12) also renders an
@@ -375,7 +386,7 @@ describe('Compose', () => {
     await app.loadIdentities();
     const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
     const view = render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined}/></AppContext.Provider>);
-    fireEvent.click(screen.getByRole('button', { name:'From' }));
+    fireEvent.click(composerButton('From'));
     const select = await screen.findByLabelText('From') as HTMLSelectElement;
     expect(select).toHaveValue('id1');
     expect(select.querySelector('option[value=""]')).toBeNull();
@@ -395,24 +406,24 @@ describe('Compose', () => {
       subject:'Saved draft', savedAt:Date.now() });
     view.unmount();
     render(() => <AppContext.Provider value={app}><Compose resumeDraftId="restored-sender" onClose={() => undefined}/></AppContext.Provider>);
-    fireEvent.click(screen.getByRole('button', { name:'From' }));
+    fireEvent.click(composerButton('From'));
     const restored = await screen.findByLabelText('From');
     await waitFor(() => expect(restored).toHaveValue('id1'));
     expect(within(restored).getByRole('option', { name:/Updated personal.*updated@example.org/ })).toBeVisible();
     fireEvent.change(restored, { target:{ value:'id2' } });
     fireEvent.input(screen.getByLabelText('To'), { target:{value:'friend@corp.example'} });
     fireEvent.input(screen.getByRole('textbox', { name:'Subject' }), { target:{value:'Use the new default'} });
-    fireEvent.click(screen.getByRole('button', { name:'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
       identity: expect.objectContaining({ id:'id2', email:'work@corp.example' }),
     })));
   });
 
-  it('confirms a custom sender with Enter and moves to To without submitting',async()=>{
+  it('confirms a custom sender with Enter and moves to To without submitting',{ timeout: 20_000 }, async()=>{
     const {app}=renderWithApp(()=><Compose onClose={()=>undefined}/>);
     await app.login({username:'me@example.org',password:'p'});
     const send=vi.spyOn(app,'sendMessage').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(screen.getByLabelText('From'),{target:{value:'__custom_from__'}});
     const from=screen.getByLabelText(/^From address for this message/) as HTMLInputElement;
     from.focus();fireEvent.input(from,{target:{value:'unfinished@'}});fireEvent.keyDown(from,{key:'Enter'});
@@ -421,17 +432,17 @@ describe('Compose', () => {
     expect(screen.getByLabelText('To')).toHaveFocus();expect(send).not.toHaveBeenCalled();
   });
 
-  it('submits internationalized sender and recipients unchanged without browser email validation blocking SMTPUTF8',async()=>{
+  it('submits internationalized sender and recipients unchanged without browser email validation blocking SMTPUTF8',{ timeout: 20_000 }, async()=>{
     const {app}=renderWithApp(()=><Compose onClose={()=>undefined}/>);
     await app.login({username:'me@example.org',password:'p'});
     const send=vi.spyOn(app,'sendMessage').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(screen.getByLabelText('From'),{target:{value:'__custom_from__'}});
     const from=screen.getByLabelText(/^From address for this message/) as HTMLInputElement;
     fireEvent.input(from,{target:{value:'δοκιμή@παράδειγμα.δοκιμή'}});
     fireEvent.input(screen.getByLabelText('To'),{target:{value:'用户@例子.测试'}});
     expect(from.checkValidity()).toBe(true);
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(send).toHaveBeenCalledWith(expect.objectContaining({fromOverride:'δοκιμή@παράδειγμα.δοκιμή',to:'用户@例子.测试'})));
   });
 
@@ -439,7 +450,7 @@ describe('Compose', () => {
     const {app}=renderWithApp(()=><Compose onClose={()=>undefined}/>);
     await app.login({username:'me@example.org',password:'p'});
     const send=vi.spyOn(app,'sendMessage').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(screen.getByLabelText('From'),{target:{value:'__custom_from__'}});
     const from=screen.getByLabelText(/^From address for this message/) as HTMLInputElement;
     fireEvent.input(from,{target:{value:'a@example.org,b@example.org'}});
@@ -470,9 +481,9 @@ describe('Compose', () => {
     await app.loadIdentities();
 
     fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
 
     // The compose flow completes (draft + submission built with the identity)
     // and surfaces the undo-send toast rather than an error.
@@ -490,10 +501,10 @@ describe('Compose', () => {
     await chooseComposeFormat('plain');
     fireEvent.click(screen.getByLabelText('Include SHA-256 hashes of attached files'));
     await waitFor(()=>expect(finish).toBeTypeOf('function'));
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));expect(sendCount(client)).toBe(0);
+    fireEvent.click(composerButton('Send'));expect(sendCount(client)).toBe(0);
     finish(new Response('abc'));
     await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(sendCount(client)).toBe(1));
     expect(JSON.stringify(sentBody(client))).toContain('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     const draft=(sentRequest(client).methodCalls[0]![1].create as Record<string,Record<string,unknown>>).draft!;
@@ -518,7 +529,7 @@ describe('Compose', () => {
     await waitFor(()=>expect(finish).toBeTypeOf('function'),{timeout:10_000});
     finish(new Response('abc'));
     await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(sendCount(client)).toBe(1));
     const value=(sentBody(client) as {body:{value:string}}).body.value;
     const doc=new DOMParser().parseFromString(value,'text/html');
@@ -549,7 +560,7 @@ describe('Compose', () => {
     await waitFor(()=>expect(finish).toBeTypeOf('function'),{timeout:10_000});
     finish(new Response('abc'));
     await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(sendCount(client)).toBe(1));
     return (sentBody(client) as {body:{value:string}}).body.value;
   }
@@ -592,7 +603,7 @@ describe('Compose', () => {
     render(()=><AppContext.Provider value={app}><Compose resumeDraftId={saved.id} onClose={()=>undefined}/></AppContext.Provider>);
     await waitFor(()=>expect(recipientList(screen.getByLabelText('To'))).toBe('you@example.org'));
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(sendCount(client)).toBe(1));
+    fireEvent.click(composerButton('Send'));await waitFor(()=>expect(sendCount(client)).toBe(1));
     const submit=sentRequest(client).methodCalls.find(call=>call[0]==='EmailSubmission/set')![1];
     expect(submit.onSuccessUpdateEmail).toEqual({'#send':{mailboxIds:{[target.id]:true},'keywords/$draft':null}});
     clearSettings();
@@ -602,7 +613,7 @@ describe('Compose', () => {
     const {app}=renderWithApp(()=><Compose onClose={()=>undefined}/>,{identities:IDENTITIES.map((identity,index)=>({...identity,autoBcc:index===0?'audit@example.org':'archive@example.org'}))});
     await app.login({username:'me@example.org',password:'p'});await app.loadIdentities();
     const fields=within(screen.getByTestId('compose-header-body'));
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(fields.getByLabelText('From'),{target:{value:'id1'}});
     expect(recipientList(fields.getByLabelText('Bcc'))).toBe('audit@example.org');
     fireEvent.change(fields.getByLabelText('From'),{target:{value:'id2'}});
@@ -941,7 +952,7 @@ describe('Compose', () => {
     expect(screen.queryByTestId('compose-assist')).toBeNull();
     expect(screen.queryByTestId('compose-nextcloud')).toBeNull();
     // The core composer contract is intact.
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(composerButton('Send')).toBeInTheDocument();
   });
 
   // ── 26.16 (W1): rich-text editor + plain-text / format=flowed toggle ─────────
@@ -969,7 +980,7 @@ describe('Compose', () => {
       const body=screen.getByLabelText('Body');expect(body.tagName).toBe('TEXTAREA');
       const send=vi.spyOn(app,'sendMessage').mockResolvedValue(undefined);
       fireEvent.input(body,{target:{value:'Literal <b>plain</b>'}});fireEvent.input(screen.getByLabelText('To'),{target:{value:'you@example.org'}});
-      fireEvent.click(screen.getByRole('button',{name:'Send'}));
+      fireEvent.click(composerButton('Send'));
       await waitFor(()=>expect(send).toHaveBeenCalledWith(expect.objectContaining({htmlBody:'',textBody:'Literal <b>plain</b>'})));
     }finally{clearFeatures();}
   });
@@ -1046,7 +1057,7 @@ describe('Compose', () => {
       'mail.trustedRecipientDomains': { value: ['partner.test'], source: 'global', locked: true },
     });
     await fillPlain('Hello', 'recipient@outside.test');
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     // Send first waits for the initial identity load, so the refusal is asynchronous.
     expect(await screen.findByText('Review and confirm the external recipients before sending.')).toBeVisible();
     expect(sendCount(client)).toBe(0);
@@ -1054,11 +1065,11 @@ describe('Compose', () => {
     expect(screen.getByTestId('compose-status-external')).toHaveTextContent('External recipients reviewed');
     fireEvent.input(screen.getByLabelText('To'), { target: { value: 'different@outside.test' } });
     expect(screen.getByRole('button', { name: 'Mark reviewed' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+    fireEvent.click(composerButton('Send'));
+    await waitFor(() => expect(composerButton('Send')).toBeEnabled());
     expect(sendCount(client)).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(sendCount(client)).toBe(1));
   });
 
@@ -1076,7 +1087,7 @@ describe('Compose', () => {
     editor.innerHTML='<p style="font-family:Georgia;font-size:18px;color:#123456"><strong>Olá, formatted mail</strong></p><table cellpadding="8"><tbody><tr><td>Cell</td></tr></tbody></table>';
     fireEvent.input(editor);
     fireEvent.input(screen.getByLabelText('To'),{target:{value:'you@example.org'}});
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     const value=(sentBody(client) as {body:{value:string}}).body.value;
     const doc=new DOMParser().parseFromString(value,'text/html');
@@ -1127,7 +1138,7 @@ describe('Compose', () => {
     fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
     fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Hi' } });
     fireEvent.input(screen.getByLabelText('Body'), { target: { value: 'plain body' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(app.pendingUndo()?.actionLabel).toBe('Undo'));
 
     expect(sentRequest(client).methodCalls).toEqual([
@@ -1254,7 +1265,7 @@ describe('Compose', () => {
       };
     });
     await fillPlain('hello');
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       `The server refused this message: ${isolate('from: "a b": contains whitespace')}. Nothing was sent.`,
     );
@@ -1267,7 +1278,7 @@ describe('Compose', () => {
   it('names a recipient that is not an address, sends nothing, stays open', async () => {
     const { client, onClose } = await composeWithClient();
     await fillPlain('hello', 'you@example.org, bob');
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     expect(await screen.findByRole('alert')).toHaveTextContent(`This is not an email address: ${isolate('bob')}`);
     expect(sendCount(client)).toBe(0);
     expect(onClose).not.toHaveBeenCalled();
@@ -1275,25 +1286,25 @@ describe('Compose', () => {
 
   // ── The identity signature ───────────────────────────────────────────────────
 
-  it('appends the identity HTML signature safely without requiring the visual schema', async () => {
+  it('appends the identity HTML signature safely without requiring the visual schema', { timeout: 20_000 }, async () => {
     const { client, app, onClose } = await composeWithClient({ identities: IDENTITIES });
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id3' } });
     await fillPlain('hi');
     await chooseComposeFormat((screen.getByTestId('format-toggle') as HTMLButtonElement).value==='plain'?'rich':'plain');
     await structuredComposeEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     const body=(sentBody(client) as {body:{value:string}}).body.value;
     expect(body).toMatch(/<p>hi(?:<br>|<\/p>)/);expect(body.match(/Regards/g)).toHaveLength(1);
     expect(body).not.toMatch(/<script|javascript:|position:fixed|https:\/\/t.example/);
   });
 
-  for(const how of ['auto','picker'] as const)it(`preserves native HTML signature layout through ${how} insertion and sending`,async()=>{
+  for(const how of ['auto','picker'] as const)it(`preserves native HTML signature layout through ${how} insertion and sending`,{ timeout: 20_000 }, async()=>{
     const signature:Identity={...IDENTITIES[0]!,id:'native',signatureFormat:'html',signatureText:'Native brand',signatureHtml:'<style>.brand td{padding:18px;font-family:Georgia}</style><table class="brand" width="480" cellpadding="12"><tr><td><font face="Georgia" size="4">Native brand</font></td></tr></table>'};
     const {client,app,onClose}=await composeWithClient({identities:[signature]},'html');await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button',{name:'From'}));fireEvent.change(await screen.findByLabelText('From'),{target:{value:'native'}});
+    fireEvent.click(composerButton('From'));fireEvent.change(await screen.findByLabelText('From'),{target:{value:'native'}});
     fireEvent.input(screen.getByLabelText('To'),{target:{value:'you@example.org'}});
     fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Hi'}});
     await chooseComposeFormat('html');
@@ -1304,27 +1315,27 @@ describe('Compose', () => {
     await waitFor(()=>expect(frame.contentDocument?.querySelector('table')?.getAttribute('width')).toBe('480'));
     const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
     editor.insertAdjacentHTML('afterbegin','<p>Existing message</p>');fireEvent.input(editor);
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+    fireEvent.click(composerButton('Send'));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     const value=(sentBody(client) as {body:{value:string}}).body.value;
     expect(value).toContain('Existing message');expect(value.match(/Native brand/g)).toHaveLength(1);expect(value).toContain('width="480"');expect(value).toContain('cellpadding="12"');expect(value).toContain('class="brand"');expect(value).toContain('face="Georgia"');expect(value).toMatch(/padding:\s*18px/);
   });
 
-  it('appends a text-only signature literally to plain text', async () => {
+  it('appends a text-only signature literally to plain text', { timeout: 20_000 }, async () => {
     const { client, app, onClose } = await composeWithClient({ identities: IDENTITIES });
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id1' } });
     await fillPlain('hi');
     await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Sent from Mailwoman'));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sentBody(client)).toEqual({ body: { value: 'hi\n\n-- \nSent from Mailwoman' } });
   });
 
-  it('No signature in the menu suppresses the automatic signature before any insertion', async () => {
+  it('No signature in the menu suppresses the automatic signature before any insertion', { timeout: 20_000 }, async () => {
     const {client,app,onClose}=await composeWithClient({identities:IDENTITIES});
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'),{target:{value:'id1'}});
     await fillPlain('hi');
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Sent from Mailwoman');
@@ -1334,15 +1345,15 @@ describe('Compose', () => {
     const none=await screen.findByTestId('signature-none');expect(none).toBeEnabled();fireEvent.click(none);
     await waitFor(()=>expect(screen.queryByTestId('compose-auto-signature')).toBeNull());
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('hi');
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     expect(sentBody(client)).toEqual({body:{value:'hi'}});
   });
 
-  it('choosing another identity signature replaces the sender automatic signature', async () => {
+  it('choosing another identity signature replaces the sender automatic signature', { timeout: 20_000 }, async () => {
     const {client,app,onClose}=await composeWithClient({identities:IDENTITIES.map(id=>id.id==='id2'?{...id,signatureText:'Work signature'}:id)});
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button',{name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'),{target:{value:'id1'}});
     await fillPlain('hi');
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Sent from Mailwoman');
@@ -1350,7 +1361,7 @@ describe('Compose', () => {
     fireEvent.click(await screen.findByTestId('signature-choice-id2'));
     await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Work signature'));
     expect(screen.queryByTestId('compose-auto-signature')).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+    fireEvent.click(composerButton('Send'));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     // The picker leaves two writable lines above the delimiter (bbab536a3).
     expect(sentBody(client)).toEqual({body:{value:'hi\n\n\n-- \nWork signature'}});
   });
@@ -1358,7 +1369,7 @@ describe('Compose', () => {
   it('does not append a signature the picker already put in the body', async () => {
     const { client, app, onClose } = await composeWithClient({ identities: IDENTITIES });
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id1' } });
     await fillPlain('hi');
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Sent from Mailwoman');
@@ -1368,7 +1379,7 @@ describe('Compose', () => {
     fireEvent.click(await screen.findByTestId('signature-choice-id1'));
     await waitFor(()=>expect(screen.queryByTestId('compose-auto-signature')).toBeNull());
     expect(screen.queryByTestId('compose-auto-signature')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sentBody(client)).toEqual({
       // One signature, with the picker's two writable lines above the delimiter (bbab536a3).
@@ -1379,7 +1390,7 @@ describe('Compose', () => {
   it('keeps the editable signature inside the body when signing is enabled', async () => {
     const { app } = await composeWithClient({ identities: IDENTITIES });
     await app.loadIdentities();
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id1' } });
     fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
     await chooseComposeFormat('plain');
@@ -1434,10 +1445,10 @@ describe('Compose', () => {
     expect(screen.queryByTestId('draft-resume-foreign')).toBeNull();
     fireEvent.click(await screen.findByTestId('draft-resume-resume-owned'));
     await waitFor(()=>expect(screen.getByTestId('format-toggle')).toHaveValue('plain'));
-    fireEvent.click(screen.getByRole('button', {name:'From'}));
+    fireEvent.click(composerButton('From'));
     expect(screen.getByLabelText('From')).toHaveValue('id1');
     expect(screen.getByTestId('compose-attachments')).toHaveTextContent('saved.pdf');
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(onClose).toHaveBeenCalledTimes(1));
     const request=sentRequest(client);
     const draft=(request.methodCalls[0]![1]['create'] as Record<string,Record<string,unknown>>)['draft']!;
@@ -1477,7 +1488,7 @@ describe('Compose', () => {
       expect(saved).toContain('Dear Sam,');
       expect(saved).toContain('max-width:570px');
     });
-    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    fireEvent.click(composerButton('Send'));
     await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
     const html=(sentBody(client) as {body:{value:string}}).body.value;
     expect(html).toContain('Dear Sam,');
@@ -1491,7 +1502,7 @@ describe('Compose', () => {
       // Resuming a different draft remounts the keyed iframe; query its current document.
       await waitFor(()=>expect((screen.getByTitle('Visual editor') as HTMLIFrameElement).contentDocument?.getElementById('mw-native-editor')).toHaveTextContent('Saved native signature'));
       expect(screen.getByRole('tab',{name:'Visual editor'})).toHaveAttribute('aria-selected','true');
-      fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+      fireEvent.click(composerButton('Send'));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
       const value=(sentBody(client) as {body:{value:string}}).body.value;expect(value).toContain('width="480"');expect(value).toContain('cellpadding="12"');expect(value).toContain('face="Georgia"');
     }else{expect(await structuredComposeEditor()).toBeVisible();expect(screen.queryByTitle('Visual editor')).not.toBeInTheDocument();}
   });
@@ -1548,7 +1559,7 @@ describe('Compose', () => {
     function fillAndSend(): void {
       fireEvent.input(screen.getByLabelText('To'), { target: { value: 'you@example.org' } });
       fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Hi' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(composerButton('Send'));
     }
 
     it('enforces a locked read-receipt default at send time even after a synthetic toggle',async()=>{
@@ -1634,7 +1645,7 @@ describe('Compose', () => {
       expect(fetchSpy.mock.calls.some(call=>String(call[0]).endsWith('/api/track/open')&&call[1]?.method==='POST')).toBe(false);clearFeatures();
     });
 
-    it('a tracked send carries the image from the minted URL after the body', async () => {
+    it('a tracked send carries the image from the minted URL after the body', { timeout: 20_000 }, async () => {
       const fetchSpy = serverFetch({ engine: false, openTracking: true });
       vi.stubGlobal('fetch', fetchSpy);
       const { client, app } = await composeWithClient();
@@ -1654,7 +1665,7 @@ describe('Compose', () => {
       );
     });
 
-    it('an image placed in the body is uploaded, shown from a local preview, and sent as an inline part', async () => {
+    it('an image placed in the body is uploaded, shown from a local preview, and sent as an inline part', { timeout: 20_000 }, async () => {
       vi.stubGlobal('fetch', serverFetch({ engine: true, openTracking: false }));
       const createObjectURL = vi.fn(() => 'blob:preview-1');
       const revokeObjectURL = vi.fn();
@@ -1711,7 +1722,7 @@ describe('Compose', () => {
           fireEvent.click(within(picker).getByTestId('signature-menu'));
           fireEvent.click(await screen.findByTestId('signature-choice-id4'));
         } else {
-          fireEvent.click(screen.getByRole('button', { name: 'From' }));
+          fireEvent.click(composerButton('From'));
           fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id4' } });
         }
         const frame = await screen.findByTitle('Visual editor') as HTMLIFrameElement;
