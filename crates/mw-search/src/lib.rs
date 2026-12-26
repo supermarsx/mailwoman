@@ -986,8 +986,7 @@ impl Index {
         if let Some(terms) = &doc.mime_search {
             td.add_text(f.keywords, mime_metadata::COVERAGE);
             for term in terms.iter().map(String::as_str).filter(|term| {
-                term.starts_with(mime_metadata::PREFIX)
-                    && *term != mime_metadata::COVERAGE
+                term.starts_with(mime_metadata::PREFIX) && *term != mime_metadata::COVERAGE
             }) {
                 td.add_text(f.keywords, term);
             }

@@ -328,7 +328,10 @@ async fn real_sensitive_user_routes_refuse_before_mutation_and_key_mint_retries(
     assert_eq!(status, 403, "{body}");
     assert_eq!(body["action"], "apiKeyCreate");
     assert_eq!(server.store().await.list_api_keys().await.unwrap().len(), 1);
-    assert_eq!(alert_details(&server, "apiKeyCreated").await, [json!({"alert":"apiKeyCreated"})]);
+    assert_eq!(
+        alert_details(&server, "apiKeyCreated").await,
+        [json!({"alert":"apiKeyCreated"})]
+    );
 }
 
 #[tokio::test]

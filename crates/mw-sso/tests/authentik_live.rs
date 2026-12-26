@@ -28,7 +28,9 @@ async fn authentik_browser_login() {
         }),
         claim_map: ClaimMap {
             require_mailbox_email: true,
-            mailbox_all_groups: std::env::var("MW_AUTHENTIK_TEST_GROUP").into_iter().collect(),
+            mailbox_all_groups: std::env::var("MW_AUTHENTIK_TEST_GROUP")
+                .into_iter()
+                .collect(),
             ..Default::default()
         },
         secret: Some(

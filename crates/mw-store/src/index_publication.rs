@@ -14,7 +14,9 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 mod journal;
-pub use journal::{IndexJournalEntry, IndexJournalMode, MAX_INDEX_JOURNAL_BATCH, PgIndexJournalLease};
+pub use journal::{
+    IndexJournalEntry, IndexJournalMode, MAX_INDEX_JOURNAL_BATCH, PgIndexJournalLease,
+};
 
 pub const MAX_PUBLICATION_ACCOUNTS: usize = 64;
 pub const MAX_PUBLICATION_MESSAGES: usize = 4096;

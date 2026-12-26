@@ -172,9 +172,9 @@ pub mod v7_mount;
 // V8 SSO (26.9, t9-e3): the `/api/sso/*` login routes over the frozen `mw-sso`
 // `SsoLogin` trait + the `/admin/sso` config CRUD. Additive; the password `/api/login`
 // path is byte-unchanged. Mounted by `router()` below.
+mod admin_oidc;
 pub mod admin_sso;
 mod federated_logout;
-mod admin_oidc;
 mod scim;
 pub mod sso;
 // t10 (26.10) deferred-tail additive route modules (plan §3): the UI plugin
@@ -3408,7 +3408,9 @@ async fn engine_login(
             Ok(None) => {
                 engine_mode::engine_login(engine, server_url, &body.username, &body.password).await
             }
-            Err(_) => Err(domain_provider::policy_failed("upstream-provider-selection")),
+            Err(_) => Err(domain_provider::policy_failed(
+                "upstream-provider-selection",
+            )),
         }
     })
     .await;
@@ -4078,7 +4080,11 @@ async fn jmap_api(
             .await;
         if !headless_key {
             prefs_routes::proxy_identity_profiles::project_native_compose_response(
-                &state, &session, &headers, &request, &mut response,
+                &state,
+                &session,
+                &headers,
+                &request,
+                &mut response,
             )
             .await;
         }

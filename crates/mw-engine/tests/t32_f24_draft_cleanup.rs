@@ -417,9 +417,11 @@ async fn a_composed_draft_is_appended_to_the_server_drafts_folder() {
         "{resp}"
     );
     assert_eq!(h.imap.count("Drafts"), 1);
-    assert!(h.imap.folders.lock().unwrap()["Drafts"][0]
-        .flags
-        .contains(&Flag::Seen));
+    assert!(
+        h.imap.folders.lock().unwrap()["Drafts"][0]
+            .flags
+            .contains(&Flag::Seen)
+    );
     assert!(
         h.imap.expunged().is_empty(),
         "nothing is removed before a send"
@@ -447,9 +449,11 @@ async fn a_send_filed_into_sent_leaves_no_copy_in_drafts() {
         assert_eq!(folder["totalEmails"], total, "{role} total");
         assert_eq!(folder["unreadEmails"], 0, "{role} unread");
     }
-    assert!(h.imap.folders.lock().unwrap()["Sent"][0]
-        .flags
-        .contains(&Flag::Seen));
+    assert!(
+        h.imap.folders.lock().unwrap()["Sent"][0]
+            .flags
+            .contains(&Flag::Seen)
+    );
 
     let draft_uid = 1; // the first APPEND of this server
     assert_eq!(h.imap.expunged(), vec![("Drafts".to_string(), draft_uid)]);

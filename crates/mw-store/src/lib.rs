@@ -84,13 +84,13 @@ pub mod privacy;
 pub mod rc_handles;
 pub mod request_metrics;
 pub mod retention_archive;
+pub mod scim;
 pub mod scrub;
 pub mod signin_admission;
 mod smtp_policy_cache;
 pub mod usage;
 pub mod user_directory;
 pub mod user_lifecycle;
-pub mod scim;
 pub mod user_pim_retention;
 pub mod user_retention;
 pub use security_center::{

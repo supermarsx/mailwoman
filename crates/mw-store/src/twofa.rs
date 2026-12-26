@@ -104,7 +104,8 @@ impl Store {
         account_id: &str,
         secret: &[u8],
     ) -> Result<bool, StoreError> {
-        self.write_totp_secret(account_id, secret, false, false).await
+        self.write_totp_secret(account_id, secret, false, false)
+            .await
     }
 
     async fn write_totp_secret(
@@ -162,10 +163,8 @@ impl Store {
         pending: &TotpSecret,
         step: i64,
     ) -> Result<bool, StoreError> {
-        let changed = q(
-            "UPDATE totp_secrets SET confirmed = 1, last_step = ?2
-             WHERE account_id = ?1 AND sealed_secret = ?3 AND confirmed = 0",
-        )
+        let changed = q("UPDATE totp_secrets SET confirmed = 1, last_step = ?2
+             WHERE account_id = ?1 AND sealed_secret = ?3 AND confirmed = 0")
         .bind(&pending.account_id)
         .bind(step)
         .bind(pending.sealed_snapshot.as_slice())
@@ -435,13 +434,15 @@ impl Store {
             .await?;
         let now = Utc::now().to_rfc3339();
         for hash in code_hashes {
-            q("INSERT INTO recovery_codes (account_id, code_hash, used, created_at)
-               VALUES (?1, ?2, 0, ?3)")
-                .bind(account_id)
-                .bind(hash)
-                .bind(&now)
-                .execute_tx(&mut tx)
-                .await?;
+            q(
+                "INSERT INTO recovery_codes (account_id, code_hash, used, created_at)
+               VALUES (?1, ?2, 0, ?3)",
+            )
+            .bind(account_id)
+            .bind(hash)
+            .bind(&now)
+            .execute_tx(&mut tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -656,9 +657,15 @@ mod tests {
     async fn rotating_recovery_codes_rolls_back_if_the_new_set_cannot_be_written() {
         let s = store().await;
         s.add_recovery_codes("a1", &["old".into()]).await.unwrap();
-        assert!(s.replace_recovery_codes("a1", &["bad".into(), "bad".into()]).await.is_err());
+        assert!(
+            s.replace_recovery_codes("a1", &["bad".into(), "bad".into()])
+                .await
+                .is_err()
+        );
         assert_eq!(s.list_unused_recovery_codes("a1").await.unwrap(), ["old"]);
-        s.replace_recovery_codes("a1", &["fresh".into()]).await.unwrap();
+        s.replace_recovery_codes("a1", &["fresh".into()])
+            .await
+            .unwrap();
         assert_eq!(s.list_unused_recovery_codes("a1").await.unwrap(), ["fresh"]);
     }
 
