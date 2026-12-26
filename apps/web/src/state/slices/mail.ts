@@ -3670,7 +3670,6 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // session ended, so wait it out. Only a 401 below is the signed-out answer.
       const user = await retryWhileUnreachable(() => client.me());
       markAccountVerified('boot');
-      await draftsReady;
       primaryIdentity=user;
       setPrimaryMailboxAuthority(user.storageAuthority);
       void rememberSuccessfulSigninIfAllowed(user.username);
@@ -3678,10 +3677,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       setAccountId(user.accountId);
       activateAccountPreferences(user.accountId,user.storageAuthority);
       setListLoading(!mustChangePassword(user));
-      const opening = loadMailFor(user);
+      // Fetch the verified account's mailbox while local draft recovery finishes.
+      // Keep the shell gated so a restored editor always sees its saved draft.
+      // Observe an early request failure immediately, then surface it below.
+      const opening = loadMailFor(user).then(() => ({ok:true as const}), error => ({ok:false as const,error}));
+      await draftsReady;
       setAuthChecked(true);
       try {
-        await opening;
+        const outcome=await opening;
+        if(!outcome.ok)throw outcome.error;
       } finally {
         if (pageSource() === null) setListLoading(false);
       }

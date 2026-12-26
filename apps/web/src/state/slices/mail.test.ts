@@ -13,6 +13,7 @@ import { clearSettings, loadSettings, type Fetcher } from '../../api/settings.ts
 import type { SliceContext } from './context.ts';
 import { isolate } from '../../i18n/index.ts';
 import {toast as toastStore,toasts} from '../../components/toast/toast.ts';
+import * as draftStore from '../../components/compose/drafts-store.ts';
 import { listDrafts, saveDraft } from '../../components/compose/drafts-store.ts';
 import type { Client, Me } from '../../api/client.ts';
 import {
@@ -2558,5 +2559,23 @@ it.each(['offline','network'] as const)('reports an actual submission failure by
   const send=mail.sendMessage({to:'you@example.org',subject:'Hi',htmlBody:'hello',holdSeconds:0});
   if(reason==='offline')await expect(send).rejects.toBe(failure);
   else await expect(send).rejects.toMatchObject({code:'outcomeUnknown'});
+ });
+});
+
+it('starts mailbox discovery during recovery but keeps the shell gated until drafts are ready',async()=>{
+ const {client,jmap}=makeClient(()=>[email('a')]);
+ let resume!:()=>void;
+ const blocked=new Promise<void>(resolve=>{resume=resolve;});
+ const hydrate=vi.spyOn(draftStore,'hydrateDrafts').mockReturnValueOnce(blocked);
+ await createRoot(async dispose=>{
+  const mail=createMailSlice({client,showToast:vi.fn()});
+  const boot=mail.init();
+  try {
+   await vi.waitFor(()=>expect(jmap.mock.calls.some(([request])=>request.methodCalls.some(call=>call[0]==='Mailbox/get'))).toBe(true));
+   expect(mail.authChecked()).toBe(false);
+   resume();
+   await boot;
+   expect(mail.authChecked()).toBe(true);
+  } finally {resume();hydrate.mockRestore();dispose();}
  });
 });
