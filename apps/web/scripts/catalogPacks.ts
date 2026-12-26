@@ -53,7 +53,7 @@ export const ADMIN_PACK_NAMESPACES_LOADED_OUTSIDE_ADMIN: readonly string[] = ['a
  * Two admin console sections' namespaces (breach alerts, domain backends: each loaded by its
  * own section only) are here too, so the admin pack keeps room under its cap.
  */
-export const EXTRA_NAMESPACES: readonly string[] = ['admin-breaches', 'admin-domain-backends', 'about', 'account-activity', 'apikeys', 'attachment-preview', 'client-errors', 'data-requests', 'keys', 'labels', 'mail-transfer', 'notes', 'original-html-settings', 'packages', 'passwd', 'regional', 'resilience', 'search-scope', 'settings-transfer', 'tasks'];
+export const EXTRA_NAMESPACES: readonly string[] = ['admin-breaches', 'admin-domain-backends', 'about', 'account-activity', 'apikeys', 'client-errors', 'data-requests', 'keys', 'mail-transfer', 'original-html-settings', 'packages', 'passwd', 'resilience', 'settings-transfer'];
 
 const adminSet = new Set(ADMIN_NAMESPACES);
 const extraSet = new Set(EXTRA_NAMESPACES);
@@ -172,7 +172,12 @@ export function buildPacks(sources: LocaleSources): Pack[] {
         // First-column comments are source documentation, not Fluent patterns.
         // Build identical packs from LF and CRLF checkouts while preserving
         // Fluent multiline whitespace and closing braces.
-        files[namespace]=merged.get(namespace)!.split(/\r?\n/).filter(line=>!line.startsWith('#')).join('\n');
+        files[namespace]=merged.get(namespace)!.split(/\r?\n/).filter(line=>!line.startsWith('#'))
+          // Spaces around a message's first equals sign are Fluent syntax,
+          // never part of the pattern. Leave indented continuations alone.
+          .map(line=>line.replace(/^(-?[a-zA-Z][a-zA-Z0-9_-]*) += */, '$1=')).join('\n')
+          // Blank lines between entries are separators. Keep those inside patterns.
+          .replace(/\n\n+(?=[-a-zA-Z])/g, '\n').replace(/\n+$/, '');
       }
       packs.push({locale, kind, files});
     }
