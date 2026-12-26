@@ -43,6 +43,7 @@ DATA_VOLUME=
 CADDY_IMAGE=caddy:2.11.7-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
 CADDY_ID=
 CADDY_PROTOCOLS='h1 h2 h3'
+CADDY_BIND=
 ACME_CA=
 ACME_CA_ROOT=
 MEMORY_LIMIT=
@@ -479,7 +480,7 @@ read_config() {
     # empty unless this file sets them, never left over from a file read earlier.
     # An older file with a PostgreSQL volume can omit its major only when it is 16.
     if [[ ${file##*/} == deploy.env ]]; then
-        STACK=single; POSTGRES_MAJOR=16; POSTGRES_IMAGE=$POSTGRES_16_IMAGE; VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2; PROXY_NETWORK=; ACME_CA=; ACME_CA_ROOT=; MEMORY_LIMIT=; CPU_LIMIT=; SIGNATURE_IDENTITY=; SIGNATURE_ISSUER=; UPSTREAM_DEFAULT=; IMAGE_REPOSITORY=
+        CADDY_BIND=; STACK=single; POSTGRES_MAJOR=16; POSTGRES_IMAGE=$POSTGRES_16_IMAGE; VALKEY_IMAGE=valkey/valkey:8@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2; PROXY_NETWORK=; ACME_CA=; ACME_CA_ROOT=; MEMORY_LIMIT=; CPU_LIMIT=; SIGNATURE_IDENTITY=; SIGNATURE_ISSUER=; UPSTREAM_DEFAULT=; IMAGE_REPOSITORY=
         BACKUP_KEEP=; BACKUP_KEEP_DAYS=; BACKUP_RECIPIENT=; BACKUP_HOOK=; BACKUP_TARGETS_FILE=; ALERT_HOOK=
     elif [[ ${file##*/} == release.env ]]; then
         # Written before the image digest was recorded: render falls back to IMAGE_ID.
@@ -492,7 +493,7 @@ read_config() {
         [[ $seen != *"|$key|"* ]] || die "Duplicate $key in $file"
         seen+="$key|"
         case "$key" in
-            STACK|POSTGRES_MAJOR|POSTGRES_IMAGE|VALKEY_IMAGE|POSTGRES_VOLUME|PROJECT|EXPOSURE|DOMAIN|PUBLIC_URL|PORT|MODE|PROXY_PREFIX|PROXY_NETWORK|CADDY_IMAGE|CADDY_PROTOCOLS|ACME_CA|ACME_CA_ROOT|MEMORY_LIMIT|CPU_LIMIT|SIGNATURE_IDENTITY|SIGNATURE_ISSUER|UPSTREAM_DEFAULT|IMAGE_REPOSITORY|BACKUP_KEEP|BACKUP_KEEP_DAYS|BACKUP_RECIPIENT|BACKUP_HOOK|BACKUP_TARGETS_FILE|ALERT_HOOK|IMAGE_ID|IMAGE_DIGEST|DATA_VOLUME|CADDY_ID)
+            STACK|POSTGRES_MAJOR|POSTGRES_IMAGE|VALKEY_IMAGE|POSTGRES_VOLUME|PROJECT|EXPOSURE|DOMAIN|PUBLIC_URL|PORT|MODE|PROXY_PREFIX|PROXY_NETWORK|CADDY_IMAGE|CADDY_PROTOCOLS|CADDY_BIND|ACME_CA|ACME_CA_ROOT|MEMORY_LIMIT|CPU_LIMIT|SIGNATURE_IDENTITY|SIGNATURE_ISSUER|UPSTREAM_DEFAULT|IMAGE_REPOSITORY|BACKUP_KEEP|BACKUP_KEEP_DAYS|BACKUP_RECIPIENT|BACKUP_HOOK|BACKUP_TARGETS_FILE|ALERT_HOOK|IMAGE_ID|IMAGE_DIGEST|DATA_VOLUME|CADDY_ID)
                 printf -v "$key" '%s' "$value" ;;
             *) die "Unknown setting $key in $file" ;;
         esac
@@ -513,6 +514,7 @@ validate_config() {
     ((b <= 255 && c <= 255 && (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168)))) || die "Proxy subnet must be a private /24"
     PROXY_PREFIX=$a.$b.$c
     [[ $CADDY_IMAGE =~ ^[a-zA-Z0-9][a-zA-Z0-9./_:@-]+$ ]] || die "Invalid Caddy image reference"
+    [[ -z $CADDY_BIND || $CADDY_BIND == 127.0.0.1 ]] || die "CADDY_BIND must be empty or 127.0.0.1"
     case "$CADDY_PROTOCOLS" in 'h1'|'h1 h2'|'h1 h2 h3') ;; *) die "CADDY_PROTOCOLS must be h1, h1 h2, or h1 h2 h3" ;; esac
     case "$EXPOSURE" in
         local) [[ -z $DOMAIN && $PUBLIC_URL == "http://localhost:$PORT" ]] || die "Local URL must be http://localhost:$PORT" ;;
@@ -591,6 +593,7 @@ BACKUP_HOOK=$BACKUP_HOOK
 BACKUP_TARGETS_FILE=$BACKUP_TARGETS_FILE
 ALERT_HOOK=$ALERT_HOOK
 EOF
+    if [[ -n ${CADDY_BIND:-} ]]; then printf 'CADDY_BIND=%s\n' "$CADDY_BIND"; fi
 }
 
 # Legacy releases omitted POSTGRES_MAJOR and always used the PostgreSQL 16 layout.
@@ -1233,6 +1236,7 @@ services:
 EOF
     if [[ $EXPOSURE == caddy ]]; then
         [[ $CADDY_ID =~ ^sha256:[0-9a-f]{64}$ ]] || die "Invalid Caddy image ID"
+        local bind_prefix=${CADDY_BIND:+$CADDY_BIND:}
         # Another ACME directory (a staging endpoint or a private CA) and the root
         # that signs its TLS certificate become Caddy global options. The Caddyfile
         # and that root travel in the Compose file as environment values, so a
@@ -1262,7 +1266,7 @@ EOF
     cap_add: [NET_BIND_SERVICE]
     pids_limit: 128
     tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
-    ports: ['80:80/tcp', '443:443/tcp'$(if [[ $CADDY_PROTOCOLS == *h3* ]]; then printf ", '443:443/udp'"; fi)]
+    ports: ['${bind_prefix}80:80/tcp', '${bind_prefix}443:443/tcp'$(if [[ $CADDY_PROTOCOLS == *h3* ]]; then printf ", '%s443:443/udp'" "$bind_prefix"; fi)]
     volumes: ['caddy_data:/data', 'caddy_config:/config']
     environment:
 $caddy_env
@@ -2003,7 +2007,7 @@ case "$ACTION" in
             CADDY_ID=$(docker image inspect --format '{{.Id}}' "$CADDY_IMAGE")
         fi
         if $MIGRATE_STACK; then
-            docker run --rm "$IMAGE_ID" migrate-store --help | grep -q -- --complete || die "This image cannot perform complete migration; rebuild it first"
+            docker run --rm "$IMAGE_ID" migrate-store --help | grep -- --complete >/dev/null || die "This image cannot perform complete migration; rebuild it first"
         fi
         stack_prepare
         ensure_proxy_network

@@ -430,6 +430,9 @@ JSON
 
     run init --project "$PROJECT" --domain "$domain" --proxy-prefix "$subnet" \
         || fail "deploy.sh init failed: $(tail -n 5 "$STATE/deploy.log")"
+    # Host curl uses 127.0.0.1. Do not claim other interfaces (in particular
+    # 127.0.0.2:443, which the hosted runner's outbound proxy can occupy).
+    printf '\nCADDY_BIND=127.0.0.1\n' >> "$STATE/deploy.env"
     sed -i -e 's|^ACME_CA=.*|ACME_CA=https://pebble:14000/dir|' \
         -e "s|^ACME_CA_ROOT=.*|ACME_CA_ROOT=$STATE/acme-directory-root.pem|" "$STATE/deploy.env"
     grep -qx 'ACME_CA=https://pebble:14000/dir' "$STATE/deploy.env" || fail 'deploy.env has no ACME_CA key to set'

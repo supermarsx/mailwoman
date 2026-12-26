@@ -305,6 +305,7 @@ The state directory is `.deploy.local` beside the script, or the path given with
 | `PROXY_NETWORK` | Docker network for `network` exposure. | empty |
 | `CADDY_IMAGE` | Caddy image. | `caddy:2.11.7-alpine`, pinned by digest |
 | `CADDY_PROTOCOLS` | `h1`, `h1 h2` or `h1 h2 h3`. | `h1 h2 h3` |
+| `CADDY_BIND` | Leave empty for public access. Set to `127.0.0.1` for local tests with a private ACME server. This limits the published TCP and UDP ports to loopback. | empty |
 | `ACME_CA`, `ACME_CA_ROOT` | Another ACME directory and its root certificate, for Caddy only (below). | empty |
 | `MEMORY_LIMIT` | App container memory limit, such as `1g` or `768m`. Empty means no limit. | `4g` |
 | `CPU_LIMIT` | App container CPU limit, such as `2` or `1.5`. Empty means no limit. | `4` |
