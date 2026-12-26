@@ -2,6 +2,8 @@
 
 Tune a running installation, understand common request paths, or work on build and bundle size.
 
+- [Mailbox performance review, 26 December 2026](./mailbox-review-2026-12-26.md)
+
 ## Deploy and operate
 
 - [Performance modes](../admin/performance-modes.md)

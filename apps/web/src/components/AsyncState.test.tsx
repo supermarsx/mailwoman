@@ -243,6 +243,12 @@ describe('a boundary contains a surface that throws while rendering', () => {
 // t71: the sidebar's folder placeholders are folder rows (the row's own class,
 // so its padding and line box), one live status, decorative shapes.
 describe('AsyncPending variant="folders"', () => {
+  it('bounds decorative rows when switching away from a large mailbox', () => {
+    const { container } = render(() => <AsyncPending variant="folders" rows={2000} quiet message="Loading folders" />);
+    expect(container.querySelectorAll('[data-folder-skeleton]')).toHaveLength(64);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
   it('draws the given number of folder-row placeholders under one status', () => {
     const { container } = render(() => <AsyncPending variant="folders" rows={4} quiet message="Loading folders" />);
     const rows = container.querySelectorAll('[data-skeleton="folders"] [data-folder-skeleton]');

@@ -146,7 +146,7 @@ export function AsyncPending(props: {
           </div>}</For>
         </div></Show>
         <Show when={props.variant==='folders'}><div aria-hidden="true" class={loading.folderSkeletons} data-skeleton="folders">
-          <For each={Array.from({length:props.rows??6},(_,index)=>index)}>{(index)=> <div class="sidebar__box" data-folder-skeleton>
+          <For each={Array.from({length:Math.min(props.rows??6,64)},(_,index)=>index)}>{(index)=> <div class="sidebar__box" data-folder-skeleton>
             <span class={loading.folderSkeletonIcon}/><span class={`sidebar__box-name ${loading.folderSkeletonName}`}><span class={loading.folderSkeletonLine} style={{'max-inline-size':`${[54,70,46,62,38,58][index%6]}%`}}/>{'​'}</span>
           </div>}</For>
         </div></Show>

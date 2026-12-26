@@ -207,9 +207,12 @@ export function resetBootSplashForTests(): void {
 export function alignPulse(el: Element): void {
   if (typeof el.getAnimations !== 'function') return;
   try {
-    for (const animation of el.getAnimations({ subtree: true })) {
-      if (animation.effect?.getTiming().iterations === Infinity) animation.startTime = 0;
-    }
+    // Seeking invalidates animation styles. Finish timing reads before any
+    // writes to avoid a style flush per placeholder on large mailbox switches.
+    const pulses = el.getAnimations({ subtree: true }).filter(
+      animation => animation.effect?.getTiming().iterations === Infinity,
+    );
+    for (const animation of pulses) animation.startTime = 0;
   } catch {
     /* an engine that refuses to seek a CSS animation keeps its own phase */
   }

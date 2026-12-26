@@ -7,6 +7,7 @@ import {
   BOOT_ADMIN_SESSION_KEY,
   BOOT_GEOMETRY_KEY,
   BOOT_SESSION_KEY,
+  alignPulse,
   bootSplashActive,
   rememberAdminBootSession,
   rememberAdminLoginCard,
@@ -17,6 +18,18 @@ import {
 } from './bootSplash.ts';
 
 const root = document.documentElement;
+
+it('reads every timing before seeking only the infinite pulses', () => {
+  const calls: string[] = [];
+  const animations = [Infinity, 1, Infinity].map((iterations, i) => ({
+    effect: { getTiming() { calls.push(`read ${i}`); return { iterations }; } },
+    set startTime(value: number) { calls.push(`seek ${i} to ${value}`); },
+  }));
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'getAnimations', { value: () => animations });
+  alignPulse(el);
+  expect(calls).toEqual(['read 0', 'read 1', 'read 2', 'seek 0 to 0', 'seek 2 to 0']);
+});
 
 function mountSplash(): HTMLElement {
   const el = document.createElement('div');

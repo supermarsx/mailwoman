@@ -1593,8 +1593,8 @@ export function MailboxScreen(): JSX.Element {
     onCleanup(off);
   });
 
-  // Folder placeholders: as many as the last folder list had, so a mailbox
-  // switch does not move what sits below the folders (t71).
+  // Match short lists to keep the controls below them stable. AsyncPending
+  // bounds long lists so off-screen placeholders do not delay the switch.
   const [folderRows,setFolderRows]=createSignal(6);
   createEffect(()=>{
     if(sidebarPreferencesPending()||app.mailboxes().length===0)return;
