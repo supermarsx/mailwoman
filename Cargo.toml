@@ -129,7 +129,7 @@ thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-ammonia = "4.1.9"
+ammonia = "4.1.11"
 rust-embed = { version = "8", features = ["include-exclude"] }
 mime_guess = "2"
 clap = { version = "4", features = ["derive", "env"] }
@@ -228,7 +228,7 @@ zeroize = { version = "1.9", features = ["derive"] }
 # ISC, pure-Rust MaxMind-DB reader (no C / no -sys). LINKED into mw-engine as of
 # 26.13 (t13 E5) for BYO GeoIP/ASN `.mmdb` enrichment of the Received chain; only
 # the reader ships — the DB stays admin-supplied. See deny.toml 26.13 note.
-maxminddb = "0.29"
+maxminddb = "0.31"
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 web-sys = "0.3"

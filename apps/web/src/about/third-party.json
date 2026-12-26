@@ -2,7 +2,7 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "6b6092ed5100d199029bbaa1b701bcb381bcefc4f5f81a3cabae028326e3f884",
+    "cargoLock": "dcc00848d80beaae5f0ec19695d5586f7f04078c6a9df8f052eaea0874a1ffe4",
     "mediaWasmLock": "cf0d3b5a90c5cda8130b3592ef65c466dfe32f8cf63a93b9c64ffb08cf5616d3",
     "pnpmLock": "4696c098cca1e40e38e5864c3251ee28d7bac1c5d8f8bfa127c96a8a54f00e5b"
   },
@@ -336,7 +336,7 @@
     {
       "kind": "crate",
       "name": "ammonia",
-      "version": "4.1.9",
+      "version": "4.1.11",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-ammonia/ammonia",
       "texts": [
@@ -2154,7 +2154,7 @@
     {
       "kind": "crate",
       "name": "cranelift-assembler-x64",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -2169,7 +2169,7 @@
     {
       "kind": "crate",
       "name": "cranelift-bforest",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2185,7 +2185,7 @@
     {
       "kind": "crate",
       "name": "cranelift-bitset",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2201,7 +2201,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2217,7 +2217,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen-shared",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2233,7 +2233,7 @@
     {
       "kind": "crate",
       "name": "cranelift-control",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2249,7 +2249,7 @@
     {
       "kind": "crate",
       "name": "cranelift-entity",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2265,7 +2265,7 @@
     {
       "kind": "crate",
       "name": "cranelift-frontend",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2281,7 +2281,7 @@
     {
       "kind": "crate",
       "name": "cranelift-native",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -3263,7 +3263,7 @@
     {
       "kind": "crate",
       "name": "ecdsa",
-      "version": "0.17.0",
+      "version": "0.17.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/signatures",
       "homepage": "https://github.com/RustCrypto/signatures/tree/master/ecdsa",
@@ -3403,7 +3403,7 @@
     {
       "kind": "crate",
       "name": "elliptic-curve",
-      "version": "0.14.1",
+      "version": "0.14.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/traits",
       "texts": [
@@ -5954,6 +5954,23 @@
     },
     {
       "kind": "crate",
+      "name": "libloading",
+      "version": "0.7.4",
+      "licence": "ISC",
+      "repository": "https://github.com/nagisa/rust_libloading",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "bbf1ea3140c4d068"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "libm",
       "version": "0.2.16",
       "licence": "MIT",
@@ -6324,7 +6341,7 @@
     {
       "kind": "crate",
       "name": "maxminddb",
-      "version": "0.29.0",
+      "version": "0.31.0",
       "licence": "ISC",
       "repository": "https://github.com/oschwald/maxminddb-rust",
       "texts": [
@@ -8316,7 +8333,7 @@
     {
       "kind": "crate",
       "name": "pulley-interpreter",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/pulley",
       "texts": [
@@ -12484,7 +12501,7 @@
     {
       "kind": "crate",
       "name": "wasmtime",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12500,7 +12517,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-environ",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12516,7 +12533,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-component-util",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12532,7 +12549,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-core",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -12547,7 +12564,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-cranelift",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12563,7 +12580,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-fiber",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12579,7 +12596,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-jit-debug",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12595,7 +12612,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-jit-icache-coherence",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12611,7 +12628,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-unwinder",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12627,7 +12644,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-wasi",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12643,7 +12660,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-wasi-io",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -14997,22 +15014,6 @@
         {
           "file": "LICENSE-MIT",
           "id": "de3911c2d98c8bd2"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "libloading",
-      "version": "0.7.4",
-      "licence": "ISC",
-      "repository": "https://github.com/nagisa/rust_libloading",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "bbf1ea3140c4d068"
         }
       ],
       "artifacts": [
@@ -18960,7 +18961,7 @@
     {
       "kind": "crate",
       "name": "cranelift-assembler-x64-meta",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -18975,7 +18976,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen-meta",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -18991,7 +18992,7 @@
     {
       "kind": "crate",
       "name": "cranelift-isle",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/cranelift/isle",
       "texts": [
@@ -19007,7 +19008,7 @@
     {
       "kind": "crate",
       "name": "cranelift-srcgen",
-      "version": "0.137.4",
+      "version": "0.137.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -20110,7 +20111,7 @@
     {
       "kind": "crate",
       "name": "pulley-macros",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/pulley/macros",
       "texts": [
@@ -21220,7 +21221,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-component-macro",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -21236,7 +21237,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-versioned-export-macros",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -21252,7 +21253,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-wit-bindgen",
-      "version": "50.0.4",
+      "version": "50.0.5",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
