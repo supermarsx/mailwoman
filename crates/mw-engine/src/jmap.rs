@@ -179,6 +179,14 @@ pub fn session_json(account_id: &str, username: &str) -> Value {
     })
 }
 
+struct EmailUpdate<'a> {
+    row: Option<mw_store::Message>,
+    move_coordinates: Option<mw_store::MessageMoveCoordinates>,
+    mailbox_names: &'a mut HashMap<String, String>,
+    pending_flags: &'a mut Vec<(String, String)>,
+    defer_index: bool,
+}
+
 impl Engine {
     /// Handle one JMAP `Request` (RFC 8620 §3.3) and produce the `Response`,
     /// resolving `#`-prefixed result references before dispatching each call.
@@ -2612,13 +2620,12 @@ impl Engine {
         // only when the request names it, and never computed here.
         if let Some(auth) = verified_list_auth {
             Self::apply_auth(&mut assembled, &auth);
-        } else if requests_list_auth(args) {
-            if let Err(e) = self
+        } else if requests_list_auth(args)
+            && let Err(e) = self
                 .fill_auth(account_id, &mut assembled, &auth_sources, posture)
                 .await
-            {
-                return server_fail(&e);
-            }
+        {
+            return server_fail(&e);
         }
 
         // `list` is positional against the request: a repeated id is answered
@@ -2846,17 +2853,16 @@ impl Engine {
             .flatten()
             .map(|message| (message.stable_id.clone(), message.cache_revision.clone()))
             .collect();
-        if let Some(source) = &fill.prepared_source {
-            if source.descriptor().account() != account_id
+        if let Some(source) = &fill.prepared_source
+            && (source.descriptor().account() != account_id
                 || msgs.iter().flatten().any(|message| {
                     !source
                         .matches_owned_cache_revision(&message.stable_id, &message.cache_revision)
-                })
-            {
-                return Err(EngineError::Protocol(
-                    "prepared compact source changed; use ordinary reader".into(),
-                ));
-            }
+                }))
+        {
+            return Err(EngineError::Protocol(
+                "prepared compact source changed; use ordinary reader".into(),
+            ));
         }
         let cache_postures = match row_posture {
             // Every row is owned by `account_id`, so this one entry covers them.
@@ -3372,10 +3378,10 @@ impl Engine {
             // Resolve fallback rows before mutation so only this account's
             // accepted source IDs enter bounded publication admission.
             for id in &update_ids {
-                if !rows.contains_key(id) {
-                    if let Ok(row) = self.current_owned_message(account_id, id).await {
-                        rows.insert(id.clone(), row);
-                    }
+                if !rows.contains_key(id)
+                    && let Ok(row) = self.current_owned_message(account_id, id).await
+                {
+                    rows.insert(id.clone(), row);
                 }
             }
             // One index publication admits at most `max_batch_documents`
@@ -3539,12 +3545,14 @@ impl Engine {
                             rt,
                             id,
                             patch,
-                            rows.remove(id),
-                            move_coordinates,
-                            &mut mailbox_names,
-                            &mut pending_flags,
-                            shared_moves
-                                || publication.as_ref().is_some_and(|ticket| ticket.deferred()),
+                            EmailUpdate {
+                                row: rows.remove(id),
+                                move_coordinates,
+                                mailbox_names: &mut mailbox_names,
+                                pending_flags: &mut pending_flags,
+                                defer_index: shared_moves
+                                    || publication.as_ref().is_some_and(|ticket| ticket.deferred()),
+                            },
                         )
                         .await
                     {
@@ -4025,12 +4033,15 @@ impl Engine {
         rt: &AccountRuntime,
         id: &str,
         patch: &Value,
-        row: Option<mw_store::Message>,
-        move_coordinates: Option<mw_store::MessageMoveCoordinates>,
-        mailbox_names: &mut HashMap<String, String>,
-        pending_flags: &mut Vec<(String, String)>,
-        defer_index: bool,
+        update: EmailUpdate<'_>,
     ) -> Result<Option<IndexPatch>> {
+        let EmailUpdate {
+            row,
+            move_coordinates,
+            mailbox_names,
+            pending_flags,
+            defer_index,
+        } = update;
         let msg = match row {
             Some(msg) => msg,
             None => self.current_owned_message(account_id, id).await?,
@@ -4039,9 +4050,6 @@ impl Engine {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
         let mut touched = false;
-        let mut new_flags: Option<Vec<Flag>> = None;
-        let mut new_pinned: Option<bool> = None;
-        let mut new_follow_up: Option<bool> = None;
 
         // Keywords arrive as a whole `keywords` object, which replaces the set,
         // and/or as RFC 8620 §5.3 patch paths `keywords/<kw>` (`true` sets,
@@ -4097,7 +4105,6 @@ impl Engine {
                 } else {
                     pending_flags.push((id.to_string(), flags_json));
                 }
-                new_flags = Some(stored);
                 touched = true;
             }
         }
@@ -4120,8 +4127,6 @@ impl Engine {
                 meta.follow_up_at = v.as_str().map(str::to_string);
             }
             if meta != previous_meta {
-                new_follow_up = Some(meta.follow_up_at.is_some());
-                new_pinned = Some(meta.pinned);
                 self.store().upsert_message_meta(id, &meta).await?;
                 touched = true;
             }
@@ -4148,9 +4153,6 @@ impl Engine {
         // batch's change row, because `move_email` recorded its own.
         Ok((touched || move_state.is_some()).then(|| IndexPatch {
             stable_id: id.to_string(),
-            flags: new_flags,
-            pinned: new_pinned,
-            follow_up: new_follow_up,
             move_state,
         }))
     }
@@ -5634,13 +5636,12 @@ impl Engine {
         let (filed, copy_id, mut problem) = self
             .file_after_send(account_id, rt, email_id, sent, on_success.as_ref())
             .await;
-        if let Some(copy_id) = copy_id.as_deref() {
-            if let Err(e) = self
+        if let Some(copy_id) = copy_id.as_deref()
+            && let Err(e) = self
                 .link_submission_sent_copy(row, &claim, stored.as_deref(), copy_id)
                 .await
-            {
-                tracing::warn!("submission {sub_id}: could not link the Sent copy: {e}");
-            }
+        {
+            tracing::warn!("submission {sub_id}: could not link the Sent copy: {e}");
         }
         let metadata = stored
             .as_deref()
@@ -6306,11 +6307,13 @@ impl Engine {
                 rt,
                 email_id,
                 &rest,
-                Some(msg),
-                None,
-                &mut names,
-                &mut pending_flags,
-                false,
+                EmailUpdate {
+                    row: Some(msg),
+                    move_coordinates: None,
+                    mailbox_names: &mut names,
+                    pending_flags: &mut pending_flags,
+                    defer_index: false,
+                },
             )
             .await?;
             let written = self.store().set_flags_batch(&pending_flags).await?;
@@ -8146,13 +8149,12 @@ const SERVER_FAIL_TEXT: &str = "the server could not complete this request";
 /// conflict the client caused, not a server fault: `invalidArguments`. Every
 /// other failure keeps the generic [`set_error`] mapping.
 fn submission_update_error(e: &EngineError) -> Value {
-    if let EngineError::Protocol(m) = e {
-        if m.ends_with("and cannot be canceled")
+    if let EngineError::Protocol(m) = e
+        && (m.ends_with("and cannot be canceled")
             || m.ends_with("and cannot be released")
-            || m.ends_with("and cannot be rescheduled")
-        {
-            return json!({ "type": "invalidArguments", "description": m });
-        }
+            || m.ends_with("and cannot be rescheduled"))
+    {
+        return json!({ "type": "invalidArguments", "description": m });
     }
     set_error(e)
 }
@@ -9124,6 +9126,7 @@ fn now_rfc3339() -> String {
 ///   own client created it (`kind: "apiKey"`, `name`: the key's prefix), else
 ///   `null`. Kept after a release, so the Outbox can still say where a sent
 ///   message came from.
+///
 /// The instant a pending submission becomes due (RFC 3339), mirroring the
 /// dispatcher: `sendAt` when set, else `createdAt + holdSeconds`.
 fn submission_due_at(row: &SubmissionRow) -> Option<String> {

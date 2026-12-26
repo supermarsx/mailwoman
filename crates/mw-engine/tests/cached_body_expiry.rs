@@ -424,7 +424,7 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
             .search()
             .search(&mw_search::parse_query("body:remote").unwrap(), 10)
             .unwrap(),
-        [id.clone()]
+        std::slice::from_ref(&id)
     );
     assert_eq!(
         engine.search().account_address_doc_count(&account).unwrap(),

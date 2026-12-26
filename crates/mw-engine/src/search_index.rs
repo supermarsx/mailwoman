@@ -340,6 +340,74 @@ pub(crate) fn match_nothing(sort: Sort) -> SearchQuery {
     }
 }
 
+/// Whether this filter needs punctuation-preserving parsed-address terms.
+pub(crate) fn needs_address_terms(filter: &EmailFilter) -> bool {
+    fn has(expr: &Expr) -> bool {
+        match expr {
+            Expr::Clause(Clause::SelfAddress(_) | Clause::Address { .. }) => true,
+            Expr::Clause(Clause::Wildcard { field, value }) => {
+                matches!(
+                    field,
+                    mw_search::TextField::From
+                        | mw_search::TextField::To
+                        | mw_search::TextField::Cc
+                        | mw_search::TextField::All
+                ) && value.contains('@')
+            }
+            Expr::And(items) | Expr::Or(items) => items.iter().any(has),
+            Expr::Not(inner) => has(inner),
+            _ => false,
+        }
+    }
+    filter
+        .text
+        .as_deref()
+        .and_then(|text| mw_search::parse_query(text).ok())
+        .is_some_and(|query| has(&query.expr))
+}
+
+pub(crate) fn filters_on_attachments(filter: &EmailFilter) -> bool {
+    fn contains_attachment(expr: &Expr) -> bool {
+        match expr {
+            Expr::Clause(Clause::HasAttachment(_)) => true,
+            Expr::And(items) | Expr::Or(items) => items.iter().any(contains_attachment),
+            Expr::Not(inner) => contains_attachment(inner),
+            _ => false,
+        }
+    }
+    filter.has_attachment.is_some()
+        || filter
+            .text
+            .as_deref()
+            .and_then(|text| mw_search::parse_query(text).ok())
+            .is_some_and(|query| contains_attachment(&query.expr))
+}
+
+/// A single sender-domain term and SQL metadata can be evaluated from headers.
+pub(crate) fn is_sender_domain_filter(filter: &EmailFilter) -> bool {
+    let Some(text) = &filter.text else {
+        return false;
+    };
+    let mut metadata = filter.clone();
+    metadata.text = None;
+    !needs_content_index(&metadata)
+        && mw_search::parse_query(text)
+            .is_ok_and(|query| matches!(query.expr, Expr::Clause(Clause::FromDomain(_))))
+}
+
+pub(crate) fn needs_content_index(filter: &EmailFilter) -> bool {
+    filter.text.is_some()
+        || filter.from.is_some()
+        || filter.to.is_some()
+        || filter.cc.is_some()
+        || filter.subject.is_some()
+        || filter.body.is_some()
+        || filter.filename.is_some()
+        || filter.has_attachment.is_some()
+        || filter.has_calendar.is_some()
+        || filter.calendar_end_after.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -577,72 +645,4 @@ mod tests {
         assert!(hits(&["mb-b", "mb-c"], None, text("report")).is_empty());
         assert!(hits(&["mb-b"], None, text("in:mb-a")).is_empty());
     }
-}
-
-/// Whether this filter needs punctuation-preserving parsed-address terms.
-pub(crate) fn needs_address_terms(filter: &EmailFilter) -> bool {
-    fn has(expr: &Expr) -> bool {
-        match expr {
-            Expr::Clause(Clause::SelfAddress(_) | Clause::Address { .. }) => true,
-            Expr::Clause(Clause::Wildcard { field, value }) => {
-                matches!(
-                    field,
-                    mw_search::TextField::From
-                        | mw_search::TextField::To
-                        | mw_search::TextField::Cc
-                        | mw_search::TextField::All
-                ) && value.contains('@')
-            }
-            Expr::And(items) | Expr::Or(items) => items.iter().any(has),
-            Expr::Not(inner) => has(inner),
-            _ => false,
-        }
-    }
-    filter
-        .text
-        .as_deref()
-        .and_then(|text| mw_search::parse_query(text).ok())
-        .is_some_and(|query| has(&query.expr))
-}
-
-pub(crate) fn filters_on_attachments(filter: &EmailFilter) -> bool {
-    fn contains_attachment(expr: &Expr) -> bool {
-        match expr {
-            Expr::Clause(Clause::HasAttachment(_)) => true,
-            Expr::And(items) | Expr::Or(items) => items.iter().any(contains_attachment),
-            Expr::Not(inner) => contains_attachment(inner),
-            _ => false,
-        }
-    }
-    filter.has_attachment.is_some()
-        || filter
-            .text
-            .as_deref()
-            .and_then(|text| mw_search::parse_query(text).ok())
-            .is_some_and(|query| contains_attachment(&query.expr))
-}
-
-/// A single sender-domain term and SQL metadata can be evaluated from headers.
-pub(crate) fn is_sender_domain_filter(filter: &EmailFilter) -> bool {
-    let Some(text) = &filter.text else {
-        return false;
-    };
-    let mut metadata = filter.clone();
-    metadata.text = None;
-    !needs_content_index(&metadata)
-        && mw_search::parse_query(text)
-            .is_ok_and(|query| matches!(query.expr, Expr::Clause(Clause::FromDomain(_))))
-}
-
-pub(crate) fn needs_content_index(filter: &EmailFilter) -> bool {
-    filter.text.is_some()
-        || filter.from.is_some()
-        || filter.to.is_some()
-        || filter.cc.is_some()
-        || filter.subject.is_some()
-        || filter.body.is_some()
-        || filter.filename.is_some()
-        || filter.has_attachment.is_some()
-        || filter.has_calendar.is_some()
-        || filter.calendar_end_after.is_some()
 }

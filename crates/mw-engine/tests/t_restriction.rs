@@ -255,21 +255,8 @@ fn rule(name: &str, conditions: Value) -> Value {
     })
 }
 
-fn thread_only() -> Value {
-    json!([{ "type": "thread", "op": "is", "value": "T1" }])
-}
-
 fn subject_report() -> Value {
     json!([{ "type": "subject", "op": "contains", "value": "report" }])
-}
-
-fn assert_invalid_conditions(set_error: &Value) {
-    assert_eq!(set_error["type"], "invalidProperties", "{set_error}");
-    assert_eq!(
-        set_error["properties"],
-        json!(["conditions"]),
-        "{set_error}"
-    );
 }
 
 // ── tests ────────────────────────────────────────────────────────────────────

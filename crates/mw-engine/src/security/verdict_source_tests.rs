@@ -105,7 +105,7 @@ async fn foreign_cached_verdict_is_uniform_not_found_and_mixed_ids_stay_scoped()
     assert_eq!(own["notFound"], json!(["absent"]));
     let rows = engine
         .store()
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap();
     let source_rows = std::collections::HashMap::from([(
@@ -126,7 +126,7 @@ async fn foreign_cached_verdict_is_uniform_not_found_and_mixed_ids_stay_scoped()
     engine.store().set_flags(&id, "[]").await.unwrap();
     let fresh = engine
         .store()
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap();
     let fresh = std::collections::HashMap::from([(
@@ -193,7 +193,7 @@ async fn zero_access_and_deleted_sources_cannot_reuse_cached_or_computed_verdict
     let (source, raw) = engine.raw_for_email(&a, &id).await.unwrap();
     let source_rows = engine
         .store()
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap();
     let source_rows = std::collections::HashMap::from([(

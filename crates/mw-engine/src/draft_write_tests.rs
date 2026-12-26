@@ -658,7 +658,7 @@ async fn indexing_completes_after_return(pg: bool) {
 
     gate.release.notify_one();
     assert!(
-        indexed(&search, &id, Duration::from_secs(10)).await,
+        indexed(search, &id, Duration::from_secs(10)).await,
         "indexed after the owner was released"
     );
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);

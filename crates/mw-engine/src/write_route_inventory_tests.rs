@@ -545,7 +545,7 @@ async fn write_route_pg_cost() {
     let started = std::time::Instant::now();
     for n in 0..200usize {
         let id = &ids[n % ids.len()];
-        let on = (n / ids.len()) % 2 == 0;
+        let on = (n / ids.len()).is_multiple_of(2);
         let r = hot.send(&a, vec![json!(["Email/set", {"accountId": a, "update": {id.clone(): {"keywords/$seen": if on { json!(true) } else { Value::Null }}}}, "s"])]).await;
         assert!(
             method_responses(&r)[0][1]["updated"].get(id).is_some(),
@@ -558,7 +558,7 @@ async fn write_route_pg_cost() {
     let started = std::time::Instant::now();
     for n in 0..100usize {
         let id = &ids[n % ids.len()];
-        let to = if (n / ids.len()) % 2 == 0 {
+        let to = if (n / ids.len()).is_multiple_of(2) {
             &sent
         } else {
             &inbox

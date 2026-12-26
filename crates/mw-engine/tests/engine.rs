@@ -178,12 +178,11 @@ impl AccountBackend for FakeBackend {
         cursor: &SyncCursor,
     ) -> Result<MailboxDelta> {
         let held = { self.held_sync.lock().unwrap().clone() };
-        if let Some((name, gate)) = held {
-            if name == mbox.name {
+        if let Some((name, gate)) = held
+            && name == mbox.name {
                 gate.entered.notify_one();
                 gate.release.notified().await;
             }
-        }
         let uidnext_from = match cursor {
             SyncCursor::UidWindow { uidnext, .. } => *uidnext,
             _ => 1,

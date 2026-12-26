@@ -1121,7 +1121,7 @@ mod tests {
         let request = serde_json::json!({"filter":{"subject":"Current membership"}});
         assert_eq!(
             engine.query_ids(&account, &request).await.unwrap(),
-            [id.clone()]
+            std::slice::from_ref(&id)
         );
 
         let repaired = engine.reconcile_search_index().await.unwrap().unwrap();
@@ -1174,7 +1174,7 @@ mod tests {
         for query in ["body:ordinary", text] {
             assert_eq!(
                 engine.query_ids(&account, &find(query)).await.unwrap(),
-                [id.clone()],
+                std::slice::from_ref(&id),
                 "{query}"
             );
         }
@@ -1194,7 +1194,7 @@ mod tests {
         ] {
             assert_eq!(
                 engine.query_ids(&account, &find(query)).await.unwrap(),
-                [id.clone()],
+                std::slice::from_ref(&id),
                 "{query}"
             );
         }

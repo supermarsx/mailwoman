@@ -1463,15 +1463,17 @@ async fn stale_index_folders_are_not_read() {
         acct.folder("Work").to_owned(),
     );
     let rows = w.rows(acct).await;
-    let mut moved = 0u32;
-    for r in rows.iter().filter(|r| r.mailbox == inbox).take(4) {
-        let to = if moved % 2 == 0 { &archive } else { &work };
+    for (moved, r) in (0u32..).zip(rows.iter().filter(|r| r.mailbox == inbox).take(4)) {
+        let to = if moved.is_multiple_of(2) {
+            &archive
+        } else {
+            &work
+        };
         w.engine
             .store()
             .relocate_message(&r.id, to, 700_000 + moved, 1)
             .await
             .unwrap();
-        moved += 1;
     }
     let now = w.rows(acct).await;
     let old = id_set(&query(&w, acct, json!({"inMailbox": inbox, "text": "alpha OR bravo OR charlie OR delta OR echo OR foxtrot"}), true).await);

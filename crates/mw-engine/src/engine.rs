@@ -29,150 +29,50 @@ use crate::backend::{
 };
 use crate::change::{ChangeOp, ChangeType, StateChange};
 use crate::mapping::{
-    cached_flags_match, cursor_from_json, cursor_to_json, flags_to_json, flags_to_keywords,
-    initial_cursor, role_to_store,
+    cached_flags_match, cursor_from_json, cursor_to_json, flags_to_json, initial_cursor,
+    role_to_store,
 };
-use crate::search_index;
 use crate::thread::{self, Message as ThreadMessage};
 
-/// What one `Email/set` update changed about a message, as far as the search
-/// index is concerned (26.20 `t22-e3s`).
-///
-/// `None` means "this update did not touch that field", which is what lets
-/// [`Engine::reindex_messages`] patch the indexed document instead of re-reading
-/// the message: a keywords-only patch must not have to load `message_meta` to
-/// discover a `pinned` value it did not change.
+/// Changed email and its state if its move already recorded the change.
+/// Search publication reloads authoritative fields from the store.
 pub(crate) struct IndexPatch {
     pub(crate) stable_id: String,
-    /// The full flag set now stored for the message, if the update wrote flags.
-    pub(crate) flags: Option<Vec<crate::backend::Flag>>,
-    /// The pinned state now stored, if the update wrote engine-local metadata.
-    pub(crate) pinned: Option<bool>,
-    /// Active reminder presence, when an engine-local metadata patch wrote it.
-    pub(crate) follow_up: Option<bool>,
-    /// Email state committed by the relocation, if the patch moved the message.
-    ///
-    /// Such an id still needs its keywords patched into the index — `move_email`
-    /// re-keys only the mailbox via [`mw_search::Index::relocate`], which
-    /// reconstructs from the stored `doc_json` and therefore preserves whatever
-    /// keywords the document already had. But it must **not** contribute the
-    /// batch's change-log row, because `move_email` already recorded its own.
     pub(crate) move_state: Option<u64>,
-}
-
-impl IndexPatch {
-    fn apply(&self, doc: &mut mw_search::IndexDoc) {
-        let reminder = doc
-            .keywords
-            .iter()
-            .any(|keyword| keyword == mw_search::KW_FOLLOWUP_ACTIVE);
-        let derived: Vec<String> = doc
-            .keywords
-            .iter()
-            .filter(|keyword| {
-                keyword.starts_with("$mw-mention:")
-                    || keyword.starts_with("$list:")
-                    || keyword.starts_with("$supersedes:")
-                    || keyword.as_str() == mw_search::KW_PRIORITY_HIGH
-                    || keyword.as_str() == mw_search::KW_PRIORITY_LOW
-            })
-            .cloned()
-            .collect();
-        if let Some(flags) = &self.flags {
-            doc.keywords = flags_to_keywords(flags).into_keys().collect();
-        }
-        doc.keywords
-            .retain(|keyword| keyword != mw_search::KW_FOLLOWUP_ACTIVE);
-        if self.flags.is_some() {
-            doc.keywords.extend(derived);
-        }
-        if self.follow_up.unwrap_or(reminder) {
-            doc.keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
-        }
-        if let Some(pinned) = self.pinned {
-            doc.pinned = pinned;
-        }
-    }
 }
 
 #[cfg(test)]
 mod followup_index_patch_tests {
-    use super::IndexPatch;
+    use crate::index_publication::current_keywords;
+
     #[test]
     fn flag_updates_preserve_reminder_and_mentions_while_metadata_updates_can_clear_reminder() {
-        let mut doc = mw_search::IndexDoc {
-            keywords: vec![
-                mw_search::KW_FOLLOWUP_ACTIVE.into(),
-                "$mw-mention:alice@example.org".into(),
-                "$seen".into(),
-            ],
-            ..Default::default()
-        };
-        IndexPatch {
-            stable_id: "id".into(),
-            flags: Some(vec![]),
-            pinned: None,
-            follow_up: None,
-            move_state: None,
-        }
-        .apply(&mut doc);
-        assert_eq!(
-            doc.keywords,
-            vec![
-                "$mw-mention:alice@example.org",
-                mw_search::KW_FOLLOWUP_ACTIVE
-            ]
-        );
-        IndexPatch {
-            stable_id: "id".into(),
-            flags: None,
-            pinned: None,
-            follow_up: Some(false),
-            move_state: None,
-        }
-        .apply(&mut doc);
-        assert_eq!(doc.keywords, vec!["$mw-mention:alice@example.org"]);
-        IndexPatch {
-            stable_id: "id".into(),
-            flags: None,
-            pinned: None,
-            follow_up: Some(true),
-            move_state: None,
-        }
-        .apply(&mut doc);
-        assert!(
-            doc.keywords
-                .iter()
-                .any(|value| value == mw_search::KW_FOLLOWUP_ACTIVE)
-        );
+        let mention = "$mw-mention:alice@example.org";
+        let initial = vec![
+            mw_search::KW_FOLLOWUP_ACTIVE.into(),
+            mention.into(),
+            "$seen".into(),
+        ];
+        let updated = current_keywords(&initial, &[], true);
+        assert!(updated.iter().any(|kw| kw == mention));
+        assert!(updated.iter().any(|kw| kw == mw_search::KW_FOLLOWUP_ACTIVE));
+        assert_eq!(updated.len(), 2);
+        let cleared = current_keywords(&updated, &[], false);
+        assert_eq!(cleared, vec![mention]);
+        assert_eq!(current_keywords(&cleared, &[], true), updated);
     }
+
     #[test]
     fn flag_updates_preserve_priority_list_and_supersedes_index_only_keywords() {
-        let mut doc = mw_search::IndexDoc {
-            keywords: vec![
-                mw_search::KW_PRIORITY_HIGH.into(),
-                "$list:news.example".into(),
-                "$supersedes:old@example.org".into(),
-                "$seen".into(),
-            ],
-            ..Default::default()
-        };
-        IndexPatch {
-            stable_id: "id".into(),
-            flags: Some(vec![]),
-            pinned: None,
-            follow_up: None,
-            move_state: None,
-        }
-        .apply(&mut doc);
-        assert_eq!(
-            doc.keywords,
-            vec![
-                mw_search::KW_PRIORITY_HIGH,
-                "$list:news.example",
-                "$supersedes:old@example.org"
-            ]
-        );
+        let mut expected = vec![
+            mw_search::KW_PRIORITY_HIGH.to_owned(),
+            "$list:news.example".into(),
+            "$supersedes:old@example.org".into(),
+        ];
+        let mut initial = expected.clone();
+        initial.push("$seen".into());
+        expected.sort();
+        assert_eq!(current_keywords(&initial, &[], false), expected);
     }
 }
 
@@ -2018,27 +1918,6 @@ impl Engine {
         Ok(erased)
     }
 
-    /// Remove every search-index document of `account_id` (one commit; none
-    /// when the account has no document). Called when a write finds the account
-    /// zero-access, so documents indexed before the posture changed do not
-    /// outlive it.
-    pub(crate) async fn drop_account_from_index(&self, account_id: &str) {
-        self.search_ram.forget(account_id);
-        self.prepared_mail.clear_account(account_id);
-        match self
-            .publish_current_index(
-                account_id,
-                vec![],
-                crate::index_publication::PublicationMode::Reconcile,
-            )
-            .await
-        {
-            Ok(_) => {}
-            Err(e) => tracing::warn!(
-                "search index: removing the documents of zero-access account {account_id} failed: {e}"
-            ),
-        }
-    }
     pub(crate) async fn publish_current_index(
         &self,
         account: &str,
@@ -2055,59 +1934,6 @@ impl Engine {
         ticket.submit(ids, mode)?.await
     }
 
-    /// Best-effort reconciliation through the ordered owner. Acknowledgement
-    /// follows query-visible publication; independent requests may share a commit.
-    pub(crate) async fn reindex_message(&self, stable_id: &str) {
-        if let Err(e) = self.try_reindex_message(stable_id).await {
-            tracing::warn!("re-index of {stable_id} failed: {e}");
-        }
-    }
-
-    /// Reconcile current owned rows, not queued field patches. Publication may
-    /// be shared across requests; failures remain best-effort and observable.
-    pub(crate) async fn reindex_messages(&self, patches: &[IndexPatch]) {
-        let ids: Vec<_> = patches
-            .iter()
-            .map(|patch| patch.stable_id.clone())
-            .collect();
-        let rows = match self.store.get_messages(&ids).await {
-            Ok(rows) => rows,
-            Err(error) => {
-                tracing::warn!("index source lookup deferred: {error}");
-                return;
-            }
-        };
-        let mut groups: HashMap<String, Vec<String>> = HashMap::new();
-        for message in rows.into_iter().flatten() {
-            groups
-                .entry(message.account_id)
-                .or_default()
-                .push(message.stable_id);
-        }
-        for (account, ids) in groups {
-            if let Err(error) = self
-                .publish_current_index(
-                    &account,
-                    ids,
-                    crate::index_publication::PublicationMode::Reconcile,
-                )
-                .await
-            {
-                tracing::warn!("index publication deferred: {error}");
-            }
-        }
-    }
-
-    async fn try_reindex_message(&self, stable_id: &str) -> Result<()> {
-        let message = self.store.get_message(stable_id).await?;
-        self.publish_current_index(
-            &message.account_id,
-            vec![stable_id.into()],
-            crate::index_publication::PublicationMode::Reconcile,
-        )
-        .await?;
-        Ok(())
-    }
     /// Rebuild a message's [`mw_search::IndexDoc`] from the store. Costs four
     /// statements per message (row, envelope, body, meta), which is why the
     /// batched path above avoids it when the index can supply the document.
@@ -2136,8 +1962,8 @@ impl Engine {
             match &msg.blob_ref {
                 Some(blob) => match self.store.get_body(blob).await? {
                     Some(raw) => (
-                        search_index::attachment_filenames(&raw),
-                        search_index::attachment_text(&raw),
+                        crate::search_index::attachment_filenames(&raw),
+                        crate::search_index::attachment_text(&raw),
                         crate::calendar_hint::calendar_hint(&raw),
                         crate::focus::list_signal(&raw),
                         crate::focus::list_id_keyword(&raw),
@@ -2148,7 +1974,7 @@ impl Engine {
                 None => (Vec::new(), String::new(), None, None, None, None),
             };
         let mut keywords: Vec<String> =
-            flags_to_keywords(&crate::mapping::flags_from_json(&msg.flags_json))
+            crate::mapping::flags_to_keywords(&crate::mapping::flags_from_json(&msg.flags_json))
                 .into_keys()
                 .collect();
         keywords.extend(list_keyword);
@@ -2161,7 +1987,7 @@ impl Engine {
         if meta.follow_up_at.is_some() {
             keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
         }
-        Ok(search_index::build_index_doc(
+        Ok(crate::search_index::build_index_doc(
             stable_id,
             &msg.account_id,
             &msg.mailbox_id,

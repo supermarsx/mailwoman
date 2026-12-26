@@ -87,7 +87,11 @@ fn message(i: u64, words: &mut Words) -> Vec<u8> {
     let mut body = String::new();
     while body.len() < 2_000 {
         body.push_str(&words.word());
-        body.push(if words.next() % 12 == 0 { '\n' } else { ' ' });
+        body.push(if words.next().is_multiple_of(12) {
+            '\n'
+        } else {
+            ' '
+        });
     }
     format!(
         "Message-ID: <m5-{i}@example.test>\r\nFrom: Sender {s} <sender{s}@example.test>\r\nTo: me@example.test\r\nSubject: {subj}\r\nDate: Wed, 01 Jul 2026 09:00:00 +0000\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n",

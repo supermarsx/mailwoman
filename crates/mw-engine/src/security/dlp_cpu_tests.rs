@@ -36,7 +36,7 @@ async fn owned_outgoing_preserves_allocation_exact_bytes_recipients_and_detector
     let bytes = value.raw.clone();
     let recipients = value.rcpt_to.clone();
     let oracle = scan(
-        &vec![rule("block")],
+        &[rule("block")],
         &input_from_raw(&bytes, Some(&recipients)).unwrap(),
     );
     let (WorkInput::Outgoing(value), verdicts) = inspect_owned(&store, WorkInput::Outgoing(value))
@@ -101,7 +101,7 @@ async fn continuously_changing_policy_and_malformed_policy_fail_closed() {
             let count = count.clone();
             Box::pin(async move {
                 let n = count.fetch_add(1, Ordering::SeqCst);
-                policy(&writer, if n % 2 == 0 { "block" } else { "warn" }).await;
+                policy(&writer, if n.is_multiple_of(2) { "block" } else { "warn" }).await;
             })
         }),
     );
@@ -127,8 +127,10 @@ async fn reserved_capacity_is_bounded_even_when_visible_content_is_empty() {
     let store = Store::open_in_memory(mw_store::ServerKey::generate())
         .await
         .unwrap();
-    let mut input = DlpInput::default();
-    input.body = String::with_capacity(MAX_INSPECT_BYTES + 2 * 1024 * 1024);
+    let input = DlpInput {
+        body: String::with_capacity(MAX_INSPECT_BYTES + 2 * 1024 * 1024),
+        ..Default::default()
+    };
     assert!(matches!(
         inspect_owned(&store, WorkInput::Inline(input)).await,
         Err(DlpError::InputUnavailable)

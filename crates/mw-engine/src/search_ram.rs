@@ -224,6 +224,26 @@ impl SearchRam {
     }
 }
 
+impl Engine {
+    pub fn attach_search_ram_policy(&self, policy: Arc<dyn SearchRamPolicySource>) {
+        let _ = self.search_ram.policy.set(policy);
+    }
+
+    pub(crate) async fn resident_search_index(&self, account: &str) -> Option<Arc<Index>> {
+        self.search_index_dir()?;
+        let copy = self
+            .search_ram
+            .index(account, self.search_handle(), &self.index_publisher)?;
+        if self.index_paused(account).await {
+            self.search_ram.forget(account);
+            return None;
+        }
+        self.index_publisher
+            .ram_projection_current(account, &copy.proof)
+            .then(|| copy.index.clone())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,25 +304,5 @@ mod tests {
         assert!(cache.index("owned", index, publisher).is_none());
         drop(ticket);
         assert!(cache.index("owned", index, publisher).is_none());
-    }
-}
-
-impl Engine {
-    pub fn attach_search_ram_policy(&self, policy: Arc<dyn SearchRamPolicySource>) {
-        let _ = self.search_ram.policy.set(policy);
-    }
-
-    pub(crate) async fn resident_search_index(&self, account: &str) -> Option<Arc<Index>> {
-        self.search_index_dir()?;
-        let copy = self
-            .search_ram
-            .index(account, self.search_handle(), &self.index_publisher)?;
-        if self.index_paused(account).await {
-            self.search_ram.forget(account);
-            return None;
-        }
-        self.index_publisher
-            .ram_projection_current(account, &copy.proof)
-            .then(|| copy.index.clone())
     }
 }

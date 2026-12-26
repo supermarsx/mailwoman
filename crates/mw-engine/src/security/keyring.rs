@@ -479,7 +479,7 @@ impl Engine {
         account_id: &str,
         rt: Option<&AccountRuntime>,
         args: &Value,
-        mut context: Option<&mut crate::sieve_jmap::SieveContext>,
+        context: Option<&mut crate::sieve_jmap::SieveContext>,
     ) -> Value {
         let old_state = self
             .crypto_type_state(account_id, ChangeType::MailRule)
@@ -561,7 +561,7 @@ impl Engine {
             {
                 return json!({"type":"stateMismatch"});
             }
-            if let Some(context) = context.as_deref_mut() {
+            if let Some(context) = context {
                 if let Err(error) = self
                     .persist_managed_rules(account_id, &rules, context)
                     .await

@@ -796,7 +796,6 @@ pub(crate) fn plan(
     // Nested metadata in a one-folder query: every SQL condition is narrowed
     // to that folder (the whole index expression is ANDed with it, so the
     // answer is the same and the id sets are smaller).
-    let mut nodes = nodes;
     if let Scope::Folder(mb) = scope {
         for node in &mut nodes {
             narrow(node, mb);

@@ -180,7 +180,7 @@ fn content(n: u32) -> Content {
         from: format!(
             "s{}@{}",
             n % 5,
-            if n % 3 == 0 {
+            if n.is_multiple_of(3) {
                 "other.invalid"
             } else {
                 "fixture.invalid"

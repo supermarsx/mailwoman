@@ -262,7 +262,7 @@ async fn post_validation_source_change_is_repaired_before_query_visible_ack() {
                 mw_search::Expr::Clause(mw_search::Clause::Keyword("$seen".into())),
             ])
         ),
-        [f.id.clone()]
+        std::slice::from_ref(&f.id)
     );
     assert!(
         ids(
@@ -1271,7 +1271,7 @@ async fn same_id_metadata_and_attachment_coalesce_and_recover_both_obligations()
                 100
             )
             .unwrap(),
-        [f.id.clone()]
+        std::slice::from_ref(&f.id)
     );
 
     let hold = gate(&f.engine, PublicationTestPhase::BeforeExecution);
@@ -1457,7 +1457,7 @@ async fn metadata_date_changes_use_zero_for_invalid_and_current_mime_when_cleare
                     100
                 )
                 .unwrap(),
-            [id.clone()]
+            std::slice::from_ref(&id)
         );
     }
     drained(&f.engine).await;
@@ -1598,7 +1598,7 @@ async fn proven_content_reconcile_keeps_orthogonal_attachment_obligation_through
                 .search()
                 .search(&mw_search::parse_query(query).unwrap(), 100)
                 .unwrap(),
-            [id.clone()]
+            std::slice::from_ref(&id)
         );
         assert_eq!(
             f.engine

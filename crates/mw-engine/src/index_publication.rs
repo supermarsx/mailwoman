@@ -1641,6 +1641,7 @@ impl PublicationTicket {
         }
         Ok(())
     }
+    #[cfg(test)]
     pub(crate) fn track_metadata_ids(&mut self, ids: Vec<String>) -> Result<()> {
         self.track_ids(ids)?;
         self.state.as_mut().unwrap().tracked_mode = PublicationMode::Metadata;
@@ -1678,10 +1679,10 @@ impl PublicationTicket {
     }
     fn handoff(state: TicketState, kind: Kind) -> Result<PublicationWaiter> {
         let mut state = state;
-        if let Kind::Reconcile { ids, .. } = &kind {
-            if let Some(write) = &mut state.admission._projection_write {
-                write.touched(ids);
-            }
+        if let Kind::Reconcile { ids, .. } = &kind
+            && let Some(write) = &mut state.admission._projection_write
+        {
+            write.touched(ids);
         }
         let (tx, rx) = oneshot::channel();
         let core = state.admission.core.clone();
@@ -1728,12 +1729,12 @@ impl PublicationTicket {
 }
 impl Drop for PublicationTicket {
     fn drop(&mut self) {
-        if let Some(mut state) = self.state.take() {
-            if !state.tracked_ids.is_empty() {
-                let ids = std::mem::take(&mut state.tracked_ids);
-                let mode = state.tracked_mode;
-                let _ = Self::handoff(state, Kind::Reconcile { ids, mode });
-            }
+        if let Some(mut state) = self.state.take()
+            && !state.tracked_ids.is_empty()
+        {
+            let ids = std::mem::take(&mut state.tracked_ids);
+            let mode = state.tracked_mode;
+            let _ = Self::handoff(state, Kind::Reconcile { ids, mode });
         }
     }
 }
@@ -1776,7 +1777,7 @@ impl Core {
     }
     fn remember_dirty_as(&self, jobs: &[Job], force: Option<PublicationMode>) {
         for job in jobs {
-            let mode = force.unwrap_or_else(|| match job.kind {
+            let mode = force.unwrap_or(match job.kind {
                 Kind::Reconcile { mode, .. } => mode,
                 _ => PublicationMode::Rebuild,
             });
@@ -2568,13 +2569,12 @@ async fn attachment_flag(
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| error("attachment metadata flag is malformed"))
 }
-pub(crate) fn patch_current(
-    doc: &mut mw_search::IndexDoc,
-    message: &mw_store::Message,
-    meta: Option<&mw_store::StoredMeta>,
-) -> Result<bool> {
-    let derived: Vec<String> = doc
-        .keywords
+pub(crate) fn current_keywords(
+    existing: &[String],
+    flags: &[crate::backend::Flag],
+    follow_up: bool,
+) -> Vec<String> {
+    let derived: Vec<String> = existing
         .iter()
         .filter(|keyword| {
             keyword.starts_with("$mw-mention:")
@@ -2585,17 +2585,30 @@ pub(crate) fn patch_current(
         })
         .cloned()
         .collect();
-    let flags = serde_json::from_str::<Vec<crate::backend::Flag>>(&message.flags_json)
-        .map_err(|_| error("current source flags are malformed"))?;
-    let mut keywords: Vec<String> = crate::mapping::flags_to_keywords(&flags)
+    let mut keywords: Vec<String> = crate::mapping::flags_to_keywords(flags)
         .into_keys()
         .collect();
     keywords.extend(derived);
-    if meta.is_some_and(|meta| meta.follow_up_at.is_some()) {
+    if follow_up {
         keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
     }
     keywords.sort();
     keywords.dedup();
+    keywords
+}
+
+pub(crate) fn patch_current(
+    doc: &mut mw_search::IndexDoc,
+    message: &mw_store::Message,
+    meta: Option<&mw_store::StoredMeta>,
+) -> Result<bool> {
+    let flags = serde_json::from_str::<Vec<crate::backend::Flag>>(&message.flags_json)
+        .map_err(|_| error("current source flags are malformed"))?;
+    let keywords = current_keywords(
+        &doc.keywords,
+        &flags,
+        meta.is_some_and(|meta| meta.follow_up_at.is_some()),
+    );
     let pinned = meta.is_some_and(|meta| meta.pinned);
     let date = message.internaldate.as_deref().map_or(doc.date, |date| {
         chrono::DateTime::parse_from_rfc3339(date)

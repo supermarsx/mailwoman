@@ -549,9 +549,11 @@ impl Engine {
                             rt,
                             &me,
                             std::slice::from_ref(&organizer),
-                            method,
-                            &title_of(&answered),
-                            &ics,
+                            super::events::ItipPayload {
+                                method,
+                                title: &title_of(&answered),
+                                ics: &ics,
+                            },
                         )
                         .await
                         .is_ok();

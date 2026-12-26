@@ -18,6 +18,12 @@ use super::{
     set_error, wanted_ids,
 };
 
+pub(super) struct ItipPayload<'a> {
+    pub(super) method: &'a str,
+    pub(super) title: &'a str,
+    pub(super) ics: &'a str,
+}
+
 impl Engine {
     pub(super) async fn owned_event(&self, account_id: &str, id: &str) -> Result<Option<EventRow>> {
         let Some(row) = self.store().get_event(id).await? else {
@@ -867,9 +873,19 @@ impl Engine {
                     } else {
                         "REPLY"
                     };
-                    self.submit_itip(account_id, rt, &me, &[org], method, &title_of(&json), &ics)
-                        .await
-                        .is_ok()
+                    self.submit_itip(
+                        account_id,
+                        rt,
+                        &me,
+                        &[org],
+                        ItipPayload {
+                            method,
+                            title: &title_of(&json),
+                            ics: &ics,
+                        },
+                    )
+                    .await
+                    .is_ok()
                 }
                 Err(e) => {
                     tracing::warn!("iTIP answer not built: {e}");
@@ -936,10 +952,9 @@ impl Engine {
         rt: &AccountRuntime,
         from: &str,
         to: &[String],
-        method: &str,
-        title: &str,
-        ics: &str,
+        payload: ItipPayload<'_>,
     ) -> std::result::Result<(), String> {
+        let ItipPayload { method, title, ics } = payload;
         if !self
             .locally_authorized_sender(account_id, rt, from)
             .await
@@ -1184,9 +1199,11 @@ impl Engine {
                 rt,
                 from,
                 to,
-                method_name(method),
-                &title_of(event_json),
-                &ics,
+                ItipPayload {
+                    method: method_name(method),
+                    title: &title_of(event_json),
+                    ics: &ics,
+                },
             )
             .await;
     }
