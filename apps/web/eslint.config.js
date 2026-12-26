@@ -48,6 +48,10 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      // Other generated bundles, Vite's dependency cache and local benchmark output.
+      'dist-shell/**',
+      '.vite/**',
+      '.orchestration/**',
       'node_modules/**',
       // `e2e/**` is NOT ignored (t24-e13). The Playwright specs gate the product,
       // so leaving them the one unlinted, untypechecked TypeScript in the repo
