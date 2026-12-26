@@ -23,6 +23,8 @@ A build without `MW_BUILD_REVISION` (40 hex characters) fails. `deploy.sh` suppl
 
 Both images listen on `0.0.0.0:8080`, keep the database at `/data/mailwoman.db` and run `mailwoman healthcheck` as their health check.
 
+The `runtime-static` image stores large translation catalogs and admin manual JSON in their gzip files. Each original JSON path holds a small record with the decoded length and SHA-256 digest. Mailwoman checks both before serving the original bytes or retaining a catalog across upgrades. Keep these files together. For a separate static web server, use the regular `apps/web/dist` build.
+
 ### Helm chart
 
 `packaging/helm/mailwoman` deploys one server replica to Kubernetes 1.25 or newer.

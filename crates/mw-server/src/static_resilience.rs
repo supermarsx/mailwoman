@@ -312,7 +312,10 @@ pub(crate) fn current_build(web_dir: Option<&Path>) -> Vec<(String, Vec<u8>)> {
                     .filter_map(|e| {
                         let name = e.file_name().to_str()?.to_string();
                         retainable(&name)
-                            .then(|| std::fs::read(e.path()).ok().map(|bytes| (name, bytes)))
+                            .then(|| {
+                                crate::public_asset_cache::read_deployed(&e.path())
+                                    .map(|bytes| (name, bytes))
+                            })
                             .flatten()
                     })
                     .collect()

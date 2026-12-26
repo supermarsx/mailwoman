@@ -86,6 +86,67 @@ async fn get(cache: &Arc<Cache>, path: &str) -> Prepared {
 }
 
 #[tokio::test]
+async fn packed_json_serves_verified_identity_and_retains_original_catalogs() {
+    use sha2::{Digest, Sha256};
+
+    let (directory, cache) = fixture();
+    let root = directory.path();
+    let name = "catalog.en.app-ABC12345.json";
+    let path = format!("assets/{name}");
+    let manual = "assets/admin-manual/help-12345678.json";
+    let raw = format!(r#"{{"title":"{}"}}"#, "Welcome".repeat(512)).into_bytes();
+    let mut record = b"MWJSON1\0".to_vec();
+    record.extend_from_slice(&(raw.len() as u32).to_be_bytes());
+    record.extend_from_slice(&Sha256::digest(&raw));
+    let encoded = crate::public_asset_compression::prepare(&raw, true, 1024 * 1024, |_| None);
+    let gzip = encoded.gzip.unwrap().bytes;
+    let br = encoded.brotli.unwrap().bytes;
+    std::fs::create_dir_all(root.join("assets/admin-manual")).unwrap();
+    for asset in [path.as_str(), manual] {
+        let file = root.join(asset);
+        std::fs::write(&file, &record).unwrap();
+        std::fs::write(file.with_extension("json.gz"), &gzip).unwrap();
+        std::fs::write(file.with_extension("json.br"), &br).unwrap();
+        let prepared = get(&cache, asset).await;
+        assert_eq!(prepared.bytes.as_ref(), raw);
+        assert_eq!(prepared.etag, crate::asset_etag(&raw));
+        assert!(!prepared.encodings.gzip.unwrap().generated);
+        assert!(!prepared.encodings.brotli.unwrap().generated);
+    }
+    assert!(app_paths(&walk(root), None, "").contains(&path));
+    cache.apply(Config {
+        enabled: false,
+        compression_enabled: false,
+        preload: Preload::Off,
+        ..Config::default()
+    });
+    let uncached = get(&cache, &path).await;
+    assert_eq!(uncached.bytes.as_ref(), raw);
+    assert!(uncached.encodings.gzip.is_none() && uncached.encodings.brotli.is_none());
+    assert_eq!(
+        crate::static_resilience::current_build(Some(root)),
+        vec![(name.to_string(), raw.clone())]
+    );
+
+    let file = root.join(&path);
+    let sidecar = file.with_extension("json.gz");
+    std::fs::write(&sidecar, &gzip[..gzip.len() - 1]).unwrap();
+    assert!(read_deployed(&file).is_none());
+    std::fs::write(&sidecar, &gzip).unwrap();
+    record[12] ^= 1;
+    std::fs::write(&file, &record).unwrap();
+    assert!(read_deployed(&file).is_none());
+    record[12] ^= 1;
+    record[8..12].copy_from_slice(&128_u32.to_be_bytes());
+    std::fs::write(&file, &record).unwrap();
+    assert!(read_deployed(&file).is_none());
+    std::fs::remove_file(&file).unwrap();
+    assert!(read_deployed(&file).is_none());
+    std::fs::write(&file, b"{}").unwrap();
+    assert_eq!(read_deployed(&file).unwrap(), b"{}");
+}
+
+#[tokio::test]
 async fn same_key_singleflight_survives_waiter_cancellation_and_shares_bytes() {
     let (directory, cache) = fixture();
     std::fs::write(directory.path().join("entry.js"), b"one shared payload").unwrap();

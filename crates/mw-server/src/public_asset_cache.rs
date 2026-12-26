@@ -26,6 +26,42 @@ const MAX_DISCOVERY_BYTES: usize = 256 * 1024;
 /// Bounds for the build enumeration used by the "app" preload.
 const MAX_WALK_ENTRIES: usize = 50_000;
 const MAX_WALK_DEPTH: usize = 8;
+
+/// The scratch image keeps the canonical JSON name for preload and retention,
+/// replacing its duplicate bytes with a length and digest (packStaticJson.mjs).
+/// Only an explicit binary record opts in. A missing file never makes a stale
+/// sidecar authoritative. Called on the existing blocking asset workers.
+pub(crate) fn read_deployed(path: &Path) -> Option<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let bytes = std::fs::read(path).ok()?;
+    if path.extension().is_none_or(|ext| ext != "json") || !bytes.starts_with(b"MWJSON1\0") {
+        return Some(bytes);
+    }
+    let record: &[u8; 44] = bytes.as_slice().try_into().ok()?;
+    let size = u32::from_be_bytes(record[8..12].try_into().ok()?) as usize;
+    if !(45..=8 * 1024 * 1024).contains(&size) {
+        return None;
+    }
+    let gzip = path.with_extension("json.gz");
+    let meta = std::fs::symlink_metadata(&gzip).ok()?;
+    if !meta.is_file() || is_link(&meta) || meta.len() >= size as u64 {
+        return None;
+    }
+    let file = std::fs::File::open(gzip).ok()?;
+    let mut decoded = Vec::with_capacity(size);
+    // Read through the trailer (CRC) and reject trailing data or another
+    // member that expands past the declared identity length.
+    flate2::read::MultiGzDecoder::new(file.take(size as u64))
+        .take(size as u64 + 1)
+        .read_to_end(&mut decoded)
+        .ok()?;
+    if decoded.len() != size || Sha256::digest(&decoded)[..] != record[12..] {
+        return None;
+    }
+    Some(decoded)
+}
 /// The `en` app translation pack (`assets/catalog.en.app-<hash>.json`). The
 /// server has no default-locale setting, so `en`, the build's source locale,
 /// is the one preloaded; other locales and the admin packs fill on first use.
@@ -1009,7 +1045,7 @@ impl Job {
         }
         let raw: Cow<'static, [u8]> = match self.key.source {
             Source::Web => match &deployed {
-                Some(file) => Cow::Owned(std::fs::read(file).ok()?),
+                Some(file) => Cow::Owned(read_deployed(file)?),
                 None => mw_web_assets::web(&self.key.path)?,
             },
             Source::Pdf => {

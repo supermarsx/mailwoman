@@ -64,6 +64,11 @@ RUN find dist/pdfjs -type f ! -name '*.gz' ! -name '*.br' -delete \
            fs.unlinkSync(file); \
          }' {} +
 
+# Only the scratch image stores catalog/manual JSON in its gzip sidecar.
+# The original names remain as verified identity descriptors for discovery.
+FROM web-image AS web-static
+RUN node scripts/packStaticJson.mjs dist
+
 # ---------------------------------------------------------------------------
 # Rust inputs are isolated from web/docs/deploy changes. Docker images serve the
 # separately packaged SPA through the existing MW_WEB_DIR path; standalone Rust
@@ -300,7 +305,7 @@ COPY --from=build-musl /etc/mw-passwd /etc/passwd
 COPY --from=build-musl /etc/mw-group  /etc/group
 COPY --from=build-musl /out-musl/mailwoman /usr/local/bin/mailwoman
 COPY --from=build-musl /out-musl/mw-render /usr/local/bin/mw-render
-COPY --from=web-image /web/dist /usr/lib/mailwoman/web
+COPY --from=web-static /web/dist /usr/lib/mailwoman/web
 # Plugins are committed, read-only data files — take them from the musl build
 # context so the scratch image never depends on the glibc `build` stage.
 COPY --from=build-musl /src/plugins/dist /usr/lib/mailwoman/plugins
