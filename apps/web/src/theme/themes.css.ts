@@ -43,6 +43,10 @@ globalStyle(':root', { vars: legacyVars(THEMES.dark.color) });
 // contract variable, so it follows the active pack and the density overrides.
 globalStyle(':root', {
   vars: {
+    '--syntax-tag': 'light-dark(#07677f, #8bddeb)',
+    '--syntax-attribute': 'light-dark(#663598, #ceb5fa)',
+    '--syntax-value': 'light-dark(#236324, #b3e39f)',
+    '--syntax-entity': 'light-dark(#945011, #ffcb94)',
     '--radius-sm': vars.radius.sm,
     '--radius-md': vars.radius.md,
     '--radius-lg': vars.radius.lg,

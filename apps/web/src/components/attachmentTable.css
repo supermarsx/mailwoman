@@ -12,7 +12,7 @@
   color: var(--text-dim);
 }
 .attachment-search:focus-within { outline: 2px solid var(--focus); }
-.attachment-search input {
+.attachment-search input[type=search] {
   flex: 1;
   min-inline-size: 0;
   background: transparent;
@@ -45,7 +45,7 @@
   color: var(--text);
   border: var(--border-hair) solid var(--border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 0 1rem 3rem rgb(0 0 0 / 20%);
+  box-shadow: var(--elevation-3);
 }
 .attachment-table[data-many="true"] { block-size: min(80dvh, 42rem); }
 .attachment-table header h2 { flex: 1; margin: 0; font-size: 1.1rem; }

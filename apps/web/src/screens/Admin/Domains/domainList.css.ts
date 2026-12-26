@@ -20,7 +20,7 @@ export const search = style({
   minInlineSize: 0,
   margin: 0,
 });
-globalStyle(`${search} input`, { inlineSize: '100%', minInlineSize: 0 });
+globalStyle(`${search} input[type=search]`, { inlineSize: '100%', minInlineSize: 0 });
 globalStyle(`${search} > label`, { fontSize: '0.8rem', color: vars.color.textDim });
 
 export const createActions = style({

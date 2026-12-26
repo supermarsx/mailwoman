@@ -70,8 +70,9 @@ export const offlinePlainBody = style({
   transform: `scale(var(${zoomVar}, 1))`,
   transformOrigin: '0 0',
   overflow: 'auto',
-  background: '#fff',
-  color: '#1c1e21',
+  background: 'Canvas',
+  colorScheme: 'light',
+  color: 'CanvasText',
   selectors: {
     '&[data-color-mode=adaptive]': { background: vars.color.bg, color: vars.color.text },
     '&[data-color-mode=invert]': { filter: 'invert(1) hue-rotate(180deg)' },

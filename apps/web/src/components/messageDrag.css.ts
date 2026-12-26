@@ -18,7 +18,7 @@ export const folderArrival=style({
   position:'absolute',
   inset:0,
   pointerEvents:'none',
-  borderRadius:'inherit',
+  borderRadius:vars.radius.sm,
   background:`color-mix(in srgb, currentColor 12%, transparent)`,
   animation:`${highlight} calc(2 * ${vars.a11y.motionDurationSlow}) ease-out both`,
   selectors:{':root[data-reduced-motion] &':{display:'none'}},

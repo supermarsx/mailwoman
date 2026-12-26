@@ -14,7 +14,7 @@
   max-inline-size: var(--compose-letter-width);
   margin-inline: auto;
   box-sizing: border-box;
-  box-shadow: -1px 0 var(--border), 1px 0 var(--border);
+  border-inline: var(--border-hair) solid var(--border);
 }
 
 /* Message options */
