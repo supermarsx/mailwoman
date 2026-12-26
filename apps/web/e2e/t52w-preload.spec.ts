@@ -1,4 +1,4 @@
-import { expect, test, type APIRequest, type Page } from '@playwright/test';
+import { expect, test, type APIRequest, type Page } from './csrf.ts';
 import { ENGINE_ADMIN, engineLogin, postSignIn } from './helpers.ts';
 
 /**
@@ -74,7 +74,7 @@ const prefixed = new URL(process.env['PLAYWRIGHT_ENGINE_BASE_URL'] ?? 'http://lo
 test.describe('t52w boot preloads', () => {
   // The first visit: no service worker answers (it is checked in t52w-sw-tiers.spec.ts).
   test.use({ serviceWorkers: 'block' });
-  test('sign-in: the login chunk, the UI font and the translation pack, each requested once', async ({ page }) => {
+  test('first sign-in: the login chunk and translation pack load once without a speculative font', async ({ page }) => {
     const watched = await watch(page);
     await page.goto('./');
     await expect(page.locator('#login-username')).toBeVisible();
@@ -84,13 +84,24 @@ test.describe('t52w boot preloads', () => {
     for (const url of files.login) expect(watched.requests.get(url) ?? 0, url).toBe(1);
     for (const url of files.mail) expect(watched.requests.get(url) ?? 0, `no mailbox file before a session: ${url}`).toBe(0);
     const links = await preloads(page);
-    const font = links.filter((l) => l.as === 'font');
-    expect(font.map((l) => /\/assets\/(jost-latin-wght-normal)-/.exec(new URL(l.href).pathname)?.[1])).toEqual(['jost-latin-wght-normal']);
-    // The stylesheet asks for exactly the preloaded font URL (else it downloads twice).
-    expect(watched.requests.get(font[0]!.href), font[0]!.href).toBe(1);
+    expect(links.filter((l) => l.as === 'font')).toEqual([]);
     const pack = links.filter((l) => l.as === 'fetch');
     expect(pack.map((l) => /\/assets\/catalog\.([^.]+)\.app-/.exec(new URL(l.href).pathname)?.[1])).toEqual(['en']);
     for (const link of links) expect(watched.requests.get(link.href) ?? 0, link.href).toBe(1);
+    expect(watched.problems).toEqual([]);
+  });
+
+  test('a stored UI font is preloaded once and used by the sign-in screen', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('mw.boot.theme', JSON.stringify({ v: 1, theme: 'light', font: '"Jost Variable", sans-serif' }));
+    });
+    const watched = await watch(page);
+    await page.goto('./');
+    await expect(page.locator('#login-username')).toBeVisible();
+    await settle(page);
+    const font = (await preloads(page)).filter((l) => l.as === 'font');
+    expect(font.map((l) => /\/assets\/(jost-latin-wght-normal)-/.exec(new URL(l.href).pathname)?.[1])).toEqual(['jost-latin-wght-normal']);
+    expect(watched.requests.get(font[0]!.href), font[0]!.href).toBe(1);
     expect(watched.problems).toEqual([]);
   });
 
@@ -122,15 +133,16 @@ async function setGlobal(factory: APIRequest, baseURL: string, key: string, valu
     const current = await ctx.get(url);
     expect(current.status(), `GET ${url}`).toBe(200);
     const before = ((await current.json()) as { effective?: { value?: unknown } }).effective?.value;
-    const csrf = (await ctx.storageState()).cookies.find((c) => c.name === 'mw_csrf')?.value ?? '';
-    const put = await ctx.put(url, { headers: { 'if-match': current.headers()['etag'] ?? '', 'x-csrf-token': csrf }, data: { globalValue: value } });
-    expect(put.status(), `PUT ${url}`).toBe(200);
+    const put = await ctx.put(url, { headers: { 'if-match': current.headers()['etag'] ?? '' }, data: { globalValue: value } });
+    expect(put.status(), `PUT ${url}: ${await put.text()}`).toBe(200);
     return before;
   } finally { await ctx.dispose(); }
 }
 
 test.describe('t52w restored session', () => {
-  test.use({ serviceWorkers: 'block' });
+  // Idle fill waits for a controller before fetching. Blocking registration
+  // while exposing navigator.serviceWorker forces its 30 s recovery path.
+  test.use({ serviceWorkers: 'allow' });
   // A reload with a session sends the boot reads over the WebSocket action channel
   // (the CSRF cookie is readable before /api/me answers), and the account's
   // activation clears that channel. A read caught by it is sent over HTTP; before
@@ -146,6 +158,7 @@ test.describe('t52w restored session', () => {
       page.on('console', (message) => { if (/action channel changed|actionNotDispatched/i.test(message.text())) refused.push(message.text()); });
       await engineLogin(page);
       await expect(page.locator('.list__row').first()).toBeVisible();
+      await page.evaluate(async () => { await navigator.serviceWorker.ready; });
       // Every request, memory and disk cache hits included: the sign-in load above
       // already prefetched these files, so the reload may read them from the cache.
       const requested: string[] = [];
