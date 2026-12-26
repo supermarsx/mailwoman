@@ -299,3 +299,22 @@ common-toast-dismiss-all = تجاهل الكل
 common-toast-dismiss-all-label = إلغاء جميع الإشعارات
 
 common-module-assistant = مساعد الذكاء الاصطناعي
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = العودة إلى الرسالة
+
+common-message-preview-date = التاريخ
+
+common-message-preview-file-failed = لا يمكن فتح هذا الملف في المعاينة.
+
+common-message-preview-from = من
+
+common-message-preview-open-file = مفتوح { $name }
+
+common-message-preview-save-file = تحميل { $name }
+
+common-message-preview-show-formatted = رسالة منسقة
+
+common-message-preview-show-text = نص عادي
+
+common-message-preview-to = ل

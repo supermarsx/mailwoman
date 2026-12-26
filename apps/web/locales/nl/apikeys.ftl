@@ -125,3 +125,329 @@ apikeys-tool-tasks-write-desc = Taken maken of bijwerken.
 apikeys-tool-contacts-read-label = Contacten lezen
 apikeys-tool-contacts-read-desc = Contacten lezen.
 apikeys-surface-scripts-label = Sieve-scripts beheren
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+apikeys-access-heading = API en MCP-sleutels
+
+apikeys-access-intro = Beheer inloggegevens voor scripts, integraties en MCP-clients.
+
+apikeys-api-tools = API gereedschapsrechten
+
+apikeys-api-tools-help = Ontdek toegekende tools met GET /api/v1/tools en roep ze aan met POST /api/v1/tools/ gevolgd door de toolnaam. Voor gereedschapstoekenningen is toegang tot alle mappen vereist.
+
+apikeys-clear-filters = Filters wissen
+
+apikeys-column-expires = Verloopt
+
+apikeys-column-identity = Sleutel
+
+apikeys-column-last-used = Laatst gebruikt
+
+apikeys-column-permissions = Machtigingen
+
+apikeys-column-status = Status
+
+apikeys-date-unknown = Onbekend
+
+apikeys-empty-help = Maak een API-sleutel voor een script of integratie, of een MCP-sleutel voor een client die tools gebruikt.
+
+apikeys-filter-all = Alle sleutels
+
+apikeys-filter-all-statuses = Alle statussen
+
+apikeys-filter-api = API-toetsen
+
+apikeys-filter-mcp = MCP-sleutels
+
+apikeys-filter-status = Sleutelstatus
+
+apikeys-filter-type = Sleuteltype
+
+apikeys-list-error = Kan uw sleutels niet laden.
+
+apikeys-no-expiry = Geen vervaldatum
+
+apikeys-no-matches = Er zijn geen sleutels die overeenkomen met uw filters.
+
+apikeys-release-disclosure = Voor het vrijgeven van het Postvak IN is onbeheerd verzenden en goedkeuring van een beheerder vereist. Het kan e-mail verzenden die wacht op beoordeling.
+
+apikeys-results = Toont { $shown } van { $total } sleutels · { $active } actief
+
+apikeys-revoke-detail = Deze sleutel stopt onmiddellijk met werken. Elke klant die er gebruik van maakt, heeft een vervangende sleutel nodig.
+
+apikeys-revoke-key = Intrekken: { $name }
+
+apikeys-revoke-success = Sleutel ingetrokken.
+
+apikeys-revoke-title = { $name } intrekken?
+
+apikeys-search = Zoeksleutels
+
+apikeys-status-expired = Verlopen
+
+apikeys-status-inactive = Inactief
+
+apikeys-tool-attachments-download-desc = Lees een bijlage van maximaal 512 KiB onder het beleid voor postvakbijlagen.
+
+apikeys-tool-attachments-download-label = Download een bijlage
+
+apikeys-tool-attachments-forward-desc = Stuur één door het beleid goedgekeurde bijlage ter beoordeling door in Outbox.
+
+apikeys-tool-attachments-forward-label = Een bijlage in de wachtrij plaatsen
+
+apikeys-tool-attachments-list-desc = Lijst met namen van bijlagen, MIME-typen en formaten voor een bericht.
+
+apikeys-tool-attachments-list-label = Bijlagen vermelden
+
+apikeys-tool-calendar-list-desc = Maak een lijst van de agenda's van het account.
+
+apikeys-tool-calendar-list-label = Lijst kalenders
+
+apikeys-tool-contacts-books-desc = Vermeld de adresboeken van het account.
+
+apikeys-tool-contacts-books-label = Adresboeken vermelden
+
+apikeys-tool-contacts-delete-desc = Eén contact verwijderen op basis van ID.
+
+apikeys-tool-contacts-delete-label = Contactpersoon verwijderen
+
+apikeys-tool-contacts-export-desc = Exporteer benoemde contacten als vCard of CSV.
+
+apikeys-tool-contacts-export-label = Geselecteerde contacten exporteren
+
+apikeys-tool-contacts-write-desc = Maak of update één contactpersoon. Geef een contact-ID op om bij te werken.
+
+apikeys-tool-contacts-write-label = Contact opslaan
+
+apikeys-tool-count = { $count ->
+        [one] { $count } gereedschap
+       *[other] { $count } gereedschap
+    }
+
+apikeys-tool-drafts-discard-desc = Verplaats een niet-verzonden concept naar de prullenbak.
+
+apikeys-tool-drafts-discard-label = Gooi de tocht weg
+
+apikeys-tool-drafts-list-desc = Geef berichten weer in de map Concepten.
+
+apikeys-tool-drafts-list-label = Maak een lijst van concepten
+
+apikeys-tool-drafts-queue-desc = Verzend een concept naar Outbox ter beoordeling.
+
+apikeys-tool-drafts-queue-label = Bestaand concept in wachtrij plaatsen
+
+apikeys-tool-events-delete-desc = Verwijder een agendagebeurtenis of terugkerende reeks.
+
+apikeys-tool-events-delete-label = Evenement verwijderen
+
+apikeys-tool-events-write-desc = Bewaar een agenda-evenement zonder uitnodigingen te verzenden.
+
+apikeys-tool-events-write-label = Maak of bewerk een evenement
+
+apikeys-tool-folders-create-desc = Maak een gebruikersmap. Geef een ouder-ID op om deze te nesten.
+
+apikeys-tool-folders-create-label = Map maken
+
+apikeys-tool-folders-delete-desc = Verwijder een gebruikersmap en verwijder optioneel de berichten ervan.
+
+apikeys-tool-folders-delete-label = Gebruikersmap verwijderen
+
+apikeys-tool-folders-rename-desc = Hernoem één gebruikersmap.
+
+apikeys-tool-folders-rename-label = Hernoem map
+
+apikeys-tool-group-attachments = Bijlagen
+
+apikeys-tool-group-calendar = Kalender
+
+apikeys-tool-group-contacts = Contacten
+
+apikeys-tool-group-drafts = Concepten
+
+apikeys-tool-group-events = Evenementen
+
+apikeys-tool-group-folders = Gebruikersmappen
+
+apikeys-tool-group-keys = Sleutels
+
+apikeys-tool-group-messages = Berichten
+
+apikeys-tool-group-notes = Opmerkingen
+
+apikeys-tool-group-notifications = Meldingen
+
+apikeys-tool-group-outbox = Postvak UIT
+
+apikeys-tool-group-sent = Verzonden
+
+apikeys-tool-group-settings = Postbusinstellingen
+
+apikeys-tool-group-spam = Spam
+
+apikeys-tool-group-tasks = Taken
+
+apikeys-tool-group-templates = Sjablonen
+
+apikeys-tool-group-trash = Prullenbak
+
+apikeys-tool-keys-list-desc = Vermeld de API- en MCP-sleutellabels, openbare voorvoegsels en statusmetagegevens van het account.
+
+apikeys-tool-keys-list-label = Maak een lijst van de belangrijkste metadata
+
+apikeys-tool-keys-public-list-desc = Maak een lijst van vingerafdrukken en identiteitsmetagegevens van de cryptografische sleutels van het account.
+
+apikeys-tool-keys-public-list-label = Maak een lijst van identiteiten met publieke sleutels
+
+apikeys-tool-mail-archive-desc = Verplaats één bericht naar Archief.
+
+apikeys-tool-mail-archive-label = Bericht archiveren
+
+apikeys-tool-mail-delete-desc = Verwijder een bericht op ID en verwijder het uit alle mappen.
+
+apikeys-tool-mail-delete-label = E-mail definitief verwijderen
+
+apikeys-tool-mail-flag-desc = Zet de vlag op één bericht.
+
+apikeys-tool-mail-flag-label = Markeren of demarkeren
+
+apikeys-tool-mail-forward-desc = Berichttekst doorsturen ter beoordeling in Outbox. Originele bijlagen zijn weggelaten.
+
+apikeys-tool-mail-forward-label = Een bericht doorsturen in de wachtrij
+
+apikeys-tool-mail-mark-read-desc = Stel de leesstatus van één bericht in.
+
+apikeys-tool-mail-mark-read-label = Markeer als gelezen of ongelezen
+
+apikeys-tool-mail-move-desc = Verplaats één bericht naar een mailbox op map-ID.
+
+apikeys-tool-mail-move-label = Bericht verplaatsen
+
+apikeys-tool-mail-smart-archive-desc = Verplaats één bericht naar een beoordeelde Smart Archive-bestemming.
+
+apikeys-tool-mail-smart-archive-label = Pas Slim Archief toe
+
+apikeys-tool-mail-smart-archive-preview-desc = Stel bestemmingen voor uit de recente archiefgeschiedenis.
+
+apikeys-tool-mail-smart-archive-preview-label = Bekijk een voorbeeld van slim archief
+
+apikeys-tool-mailbox-settings-list-desc = Lees ondersteunde mailboxvoorkeuren, hun waardetypen en of ze kunnen worden gewijzigd.
+
+apikeys-tool-mailbox-settings-list-label = Mailboxinstellingen lezen
+
+apikeys-tool-mailbox-settings-write-desc = Update een ondersteunde voorkeur, zoals berichtvoorbeelden, citaatstijl of Smart Archive-gedrag.
+
+apikeys-tool-mailbox-settings-write-label = Postbusinstellingen wijzigen
+
+apikeys-tool-notes-list-desc = Lees de aantekeningen bij het account.
+
+apikeys-tool-notes-list-label = Lijst notities
+
+apikeys-tool-notes-write-desc = Maak of update één notitie. Geef een notitie-ID op om bij te werken.
+
+apikeys-tool-notes-write-label = Bewaar notitie
+
+apikeys-tool-notifications-list-desc = Lees meldingen van het meldingscentrum van het account.
+
+apikeys-tool-notifications-list-label = Meldingen weergeven
+
+apikeys-tool-notifications-mark-read-desc = Stel de leesstatus van één melding in.
+
+apikeys-tool-notifications-mark-read-label = Melding markeren als gelezen
+
+apikeys-tool-outbox-cancel-desc = Annuleer een in behandeling zijnde Outbox-inzending.
+
+apikeys-tool-outbox-cancel-label = Annuleer lopende indiening
+
+apikeys-tool-outbox-list-desc = Maak een lijst van in behandeling zijnde Outbox-inzendingen, inclusief vastgehouden e-mail.
+
+apikeys-tool-outbox-list-label = Lijst openstaande inzendingen
+
+apikeys-tool-outbox-release-desc = Geef een item vrij ter beoordeling en probeer het af te leveren.
+
+apikeys-tool-outbox-release-label = Vastgehouden post vrijgeven
+
+apikeys-tool-sensitive = Gevoelig
+
+apikeys-tool-sent-list-desc = Geef berichten weer in de map Verzonden.
+
+apikeys-tool-sent-list-label = Lijst met verzonden berichten
+
+apikeys-tool-spam-list-desc = Geef berichten weer in de map Ongewenste berichten.
+
+apikeys-tool-spam-list-label = Lijst met spam
+
+apikeys-tool-spam-mark-desc = Markeer één bericht als spam en verplaats het naar Ongewenst.
+
+apikeys-tool-spam-mark-label = Markeer als spam
+
+apikeys-tool-spam-not-spam-desc = Wis de spammarkering, markeer één bericht als geen spam en verplaats het naar Inbox.
+
+apikeys-tool-spam-not-spam-label = Markeer als geen spam
+
+apikeys-tool-templates-delete-desc = Verwijder een persoonlijk antwoordsjabloon op ID.
+
+apikeys-tool-templates-delete-label = Persoonlijke sjabloon verwijderen
+
+apikeys-tool-templates-list-desc = Lees de antwoordsjablonen die beschikbaar zijn voor dit account.
+
+apikeys-tool-templates-list-label = Lijstsjablonen
+
+apikeys-tool-templates-personal-list-desc = Lees uw persoonlijke antwoordsjablonen.
+
+apikeys-tool-templates-personal-list-label = Lees persoonlijke sjablonen
+
+apikeys-tool-templates-replace-personal-desc = Bewaar een complete persoonlijke sjablooncollectie. Een lege verzameling ruimt het op.
+
+apikeys-tool-templates-replace-personal-label = Vervang persoonlijke sjablonen
+
+apikeys-tool-templates-write-desc = Bewaar een titel en hoofdtekst voor één persoonlijk antwoordsjabloon.
+
+apikeys-tool-templates-write-label = Maak of bewerk een persoonlijk sjabloon
+
+apikeys-tool-trash-empty-desc = Verwijder permanent maximaal 100 beoordeelde prullenbakberichten per oproep.
+
+apikeys-tool-trash-empty-label = Prullenbak legen
+
+apikeys-tool-trash-list-desc = Geef berichten weer in de map Prullenbak.
+
+apikeys-tool-trash-list-label = Maak een lijst van verwijderde berichten
+
+apikeys-tool-trash-move-desc = Verplaats één bericht naar de prullenbak.
+
+apikeys-tool-trash-move-label = Verplaatsen naar prullenbak
+
+apikeys-tool-trash-restore-desc = Verplaats één verwijderd bericht naar Inbox.
+
+apikeys-tool-trash-restore-label = Herstellen uit de prullenbak
+
+apikeys-tool-warning-archive = Verplaatst het bericht uit de huidige mappen. Bevestig de bestemming.
+
+apikeys-tool-warning-calendar = Wijzigt agendagegevens. Bevestig eerst het evenement en de deelnemers.
+
+apikeys-tool-warning-delete-folder = Verwijdert permanent een map en kan de berichten ervan verwijderen. Bevestig de map en of u de inhoud ervan wilt verwijderen.
+
+apikeys-tool-warning-delete-mail = Verwijdert berichten permanent. Bevestig de exacte berichten voordat u de klant toestaat deze te verwijderen.
+
+apikeys-tool-warning-delete-record = Verwijdert een accountrecord. Bevestig eerst het exacte item.
+
+apikeys-tool-warning-export = Deelt contactgegevens met deze klant. Bevestig welke contacten u wilt exporteren.
+
+apikeys-tool-warning-release = Kan vastgehouden e-mail naar u verzenden zonder verdere beoordeling. Vereist goedkeuring van de beheerder.
+
+apikeys-tool-warning-settings = Verandert het gedrag van de mailbox. Bevestig de voorkeur en de nieuwe waarde ervan.
+
+apikeys-tool-warning-share = Zet potentieel privé-inhoud in de wachtrij. Bevestig de ontvangers en wat ze zullen ontvangen.
+
+apikeys-tool-warning-template-edit = Kan een persoonlijk sjabloon overschrijven. Bevestig eerst de sjabloon-ID en inhoud.
+
+apikeys-tool-warning-templates = Vervangt al uw persoonlijke sjablonen. Bevestig de nieuwe collectie voordat u deze opslaat.
+
+apikeys-tools-no-matches = Er zijn geen tools die overeenkomen met uw zoekopdracht.
+
+apikeys-tools-search = Zoek een hulpmiddel
+
+apikeys-type-api = API
+
+apikeys-type-mcp = MCP
+
+apikeys-unattended-approved = Onbeheerde verzending goedgekeurd

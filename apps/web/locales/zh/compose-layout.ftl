@@ -317,3 +317,42 @@ mo-threading = 对话标题
 mo-threading-locked = 您的管理员不允许更改对话标题。
 
 mo-threading-none = 此消息不是回复，因此没有回复或参考。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = 大胆
+
+layout-font-style-bold-italic = 粗斜体
+
+layout-font-style-italic = 斜体
+
+layout-font-style-light = 光
+
+layout-font-style-light-italic = 浅斜体
+
+layout-font-style-regular = 常规
+
+layout-letter = 信
+
+layout-letter-hint = 将您的消息放在表格中，该表格会缩小以适应较小的屏幕。
+
+layout-letter-width = 最大宽度
+
+settings-compose-font-help = 为每种消息选择默认系列、尺寸、样式和颜色。
+
+settings-compose-font-new = 新消息
+
+settings-compose-font-plain = 撰写和阅读纯文本
+
+settings-compose-font-plain-help = 此字体仅影响纯文本在 Mailwoman 中的显示。收件人可在自己的邮件应用中选择纯文本的显示方式。
+
+settings-compose-font-reply = 回复和转发
+
+settings-compose-font-reply-help = 单独保存回复字体之前，将使用新邮件的字体。
+
+settings-compose-font-save = 保存字体
+
+settings-compose-font-size = 尺寸（磅）
+
+settings-compose-font-style = 风格
+
+settings-compose-font-title = 消息字体

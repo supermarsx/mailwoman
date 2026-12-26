@@ -216,3 +216,40 @@ admin-retention-job-retention_archive = فحص الأرشيف
 admin-retention-job-retention_archive-what = تفحص ملفات الأرشيف وتزيل الأقدم من فئة الاحتفاظ الطويلة.
 admin-retention-job-gc_uploads = تنظيف الملفات المرفوعة
 admin-retention-job-gc_uploads-what = تزيل الملفات المرفوعة الأقدم من 30 يومًا التي لا يشير إليها أي مسودة محفوظة أو صورة جهة اتصال أو عملية إرسال.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = إنشاء قضية الأدلة
+
+admin-retention-evidence-create-confirm = تسجيل حالة لقطاعات الأرشيف المحددة. ستكون القضية والمجاميع الاختبارية مرئية لمسؤولي الأدلة العالمية.
+
+admin-retention-evidence-download-confirm = تحميل الأدلة من هذه القضية. يتم تسجيل التنزيل في سجل التدقيق.
+
+admin-retention-evidence-empty = لا توجد حالات أدلة
+
+admin-retention-evidence-failed = لا يمكن التحقق من بعض القطاعات.
+
+admin-retention-evidence-intro = حدد قطاعات الأرشيف لتسجيل البيانات الوصفية والمجاميع الاختبارية الخاصة بها في بيان الأدلة. لا يزال الاحتفاظ بالأرشيف الحالي والاحتجاز القانوني يحكم الملفات.
+
+admin-retention-evidence-loading = جارٍ تحميل حالات الأدلة…
+
+admin-retention-evidence-manifest = تحميل البيان
+
+admin-retention-evidence-match = جميع الشرائح تتطابق مع البيان.
+
+admin-retention-evidence-more = تحميل المزيد من الحالات
+
+admin-retention-evidence-reference = مرجع الحالة
+
+admin-retention-evidence-select = اختر { $store } شريحة { $sequence } للحصول على الأدلة
+
+admin-retention-evidence-selected = { $count } من 16 شريحة مختارة
+
+admin-retention-evidence-status-changed = تم تغيير المجموع الاختباري أو بيانات التعريف
+
+admin-retention-evidence-status-match = تم التحقق منه
+
+admin-retention-evidence-status-unavailable = غير متوفر أو غير قابل للقراءة
+
+admin-retention-evidence-title = حالات الأدلة
+
+admin-retention-evidence-verify = التحقق من الأدلة

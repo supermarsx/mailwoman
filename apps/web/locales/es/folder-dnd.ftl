@@ -216,3 +216,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Cancelar suscripción de { $count } carpetas
        *[other] Cancelar suscripción de { $count } carpetas
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Bloquear el orden de las carpetas de usuario
+
+folder-dnd-lock-position = Bloquear posición de carpeta
+
+folder-dnd-order-help = Mantenga la disposición actual de las carpetas. Desbloquéelo para mover u ordenar carpetas. Aparecen nuevas carpetas después de sus hermanos.
+
+folder-dnd-order-locked-hint = El orden de su carpeta está bloqueado. Desbloquéelo para reorganizar las carpetas.
+
+folder-dnd-position-heading = Posición
+
+folder-dnd-position-help = Mantenga esta carpeta en su lugar actual entre sus hermanas cuando ordene o reorganice otras carpetas.
+
+folder-dnd-position-locked-hint = La posición de esta carpeta está bloqueada.
+
+folder-dnd-problem-position-locked = Este movimiento cambiaría la posición de una carpeta bloqueada.
+
+folder-dnd-unlock-order = Desbloquear el orden de las carpetas de usuario
+
+folder-dnd-unlock-position = Desbloquear posición de carpeta

@@ -1891,3 +1891,44 @@ mail-draft-save-copy = Zapisz jako kopię
 mail-draft-save-copy-busy = Zapisywanie kopii…
 mail-draft-save-copy-done = Kopia zapisana. Edytujesz teraz kopię; oryginał zachowuje ostatnio zapisany stan.
 mail-draft-save-copy-failed = Kopia jest zapisana w tej przeglądarce, ale nie udało się jeszcze zapisać jej na koncie. Oryginalny szkic nie został zmieniony.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Oznacz tę wiadomość jako nie spam i przenieś ją do skrzynki odbiorczej.
+
+mail-compose-focus-show-controls = Pokaż elementy sterujące kompozytora
+
+mail-compose-html-preview-pane = Podgląd HTML
+
+mail-compose-html-split-preview = Podzielony podgląd
+
+mail-draft-discard-save-unconfirmed = Listonoszka nie mogła zweryfikować usunięcia z wersji roboczych konta. Twoja kopia odzyskiwania jest nadal dostępna.
+
+mail-draft-forget-browser = Usuń kopię przeglądarki
+
+mail-draft-preview-recovery = Kopia odzyskiwania
+
+mail-draft-removed = Ta wersja robocza została usunięta z wersji roboczych konta. Aby kontynuować edycję, zapisz go jako nową wersję roboczą.
+
+mail-related-forwards = Powiązani napastnicy
+
+mail-related-messages-more = Na tej liście osiągnięto limit zapisanych linków do wiadomości.
+
+mail-related-replies = Powiązane odpowiedzi
+
+mail-related-reply-drafts = Powiązane wersje robocze odpowiedzi
+
+mail-reply-draft-activity = Aktywność
+
+mail-show-list-chrome = Pokaż wyszukiwanie i działania
+
+mail-show-related-forwards = Pokaż powiązanych napastników
+
+mail-show-related-replies = Pokaż powiązane odpowiedzi
+
+mail-smart-archive-planning = Sprawdzam historię archiwizacji w Smart Archive…
+
+mail-toast-marked-not-spam = Oznaczono jako nie spam
+
+mail-toast-marked-not-spam-count = { $count } wiadomości oznaczonych jako niebędące spamem
+
+mail-toast-no-spam-recovery-inbox = Do oznaczania wiadomości jako niebędących spamem wymagana jest skrzynka odbiorcza, która przyjmuje wiadomości.

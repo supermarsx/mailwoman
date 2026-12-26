@@ -279,3 +279,6 @@ cfmt-underline-double = مزدوج
 cfmt-underline-thick = سميكة
 
 cfmt-underline-wavy = متموج
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = تم الحفظ كإعداد افتراضي لهذا النوع من الرسائل.

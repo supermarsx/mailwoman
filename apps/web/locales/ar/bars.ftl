@@ -34,3 +34,8 @@ settings-bars-mode-auto = إخفاء تلقائي
 mail-account-active = تم تسجيل الدخول باسم { $address }
 mail-account-linked-active = عرض صندوق البريد المرتبط { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = إخفاء البحث والإجراءات السريعة عند التمرير لأسفل
+
+settings-bars-hide-list-bars-on-scroll-help = قم بالتمرير لأعلى في قائمة الرسائل لإعادة عناصر التحكم.

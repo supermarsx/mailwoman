@@ -1160,3 +1160,58 @@ admin-session-linked-removed = Accès à la boîte aux lettres liée · Compte d
 admin-session-linked-restricted = Accès à la boîte aux lettres liée · origine non affichée (pas d'accès à ce compte)
 
 admin-egress-class-system_mail = Activer les e-mails (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Cela met fin aux sessions Mailwoman actives du compte et bloque les futures connexions jusqu'à ce qu'un administrateur lève le blocage.
+
+admin-session-block-account-done = Connexions Mailwoman bloquées pour { $account }.
+
+admin-session-block-account-title = Bloquer les connexions pour { $account } ?
+
+admin-session-block-account-unavailable = Ce compte est déjà bloqué ou n'est plus actif.
+
+admin-session-block-ip = Bloquer IP { $ip }
+
+admin-session-block-ip-body = Cela bloque les requêtes d'application provenant de cette adresse sur tous les domaines, y compris les requêtes des sessions actives. Toute personne partageant cette adresse peut perdre l'accès, y compris vous.
+
+admin-session-block-ip-day = 1 jour
+
+admin-session-block-ip-done = IP { $ip } bloqué.
+
+admin-session-block-ip-duration = Durée du blocage
+
+admin-session-block-ip-hour = 1 heure
+
+admin-session-block-ip-quarter-hour = 15 minutes
+
+admin-session-block-ip-title = Bloquer IP { $ip } ?
+
+admin-session-block-ip-week = 7 jours
+
+admin-sso-authentik-copy = Copier { $field }
+
+admin-sso-authentik-copy-error = Sélectionnez l'adresse et copiez-la manuellement.
+
+admin-sso-authentik-discovery = Configuration OpenIDURL
+
+admin-sso-authentik-launch = Lancement de l'application URL
+
+admin-sso-authentik-paste = Vous pouvez également coller l'émetteur OIDC de l'application, les métadonnées de découverte URL ou SAML URL pour le protocole sélectionné.
+
+admin-sso-authentik-scim = SCIM socle URL
+
+admin-sso-mailbox-access = Exigences de connexion à la boîte aux lettres
+
+admin-sso-mailbox-access-help = Les deux listes s'appliquent lors de la connexion, y compris pour les utilisateurs provisionnés. Les listes vides n'ajoutent aucune restriction. Ces règles n'accordent jamais l'accès administrateur.
+
+admin-sso-mailbox-all = Membre de chaque groupe
+
+admin-sso-mailbox-any = Membre d'au moins un groupe
+
+admin-sso-mailbox-email = Exiger une boîte aux lettres mappée
+
+admin-sso-mailbox-email-help = Refusez la connexion si la réclamation par courrier électronique est manquante ou incomplète. Cela empêche le recours au nom d'utilisateur, au sujet ou au NameID.
+
+admin-sso-mailbox-groups-help = Entrez un nom de groupe exact et sensible à la casse à la fois. Envoyez plusieurs groupes en tant que valeurs distinctes dans la revendication mappée.
+
+admin-sso-mailbox-groups-invalid = Utilisez jusqu'à 64 noms de 1 à 256 caractères chacun, sans caractères de contrôle.

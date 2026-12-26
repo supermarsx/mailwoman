@@ -317,3 +317,42 @@ mo-threading = Заголовки бесіди
 mo-threading-locked = Ваш адміністратор не дозволяє змінювати заголовки розмов.
 
 mo-threading-none = Це повідомлення не є відповіддю, тому воно не має In-Reply-To або посилань.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = жирний
+
+layout-font-style-bold-italic = Жирний курсив
+
+layout-font-style-italic = Курсив
+
+layout-font-style-light = світло
+
+layout-font-style-light-italic = Світлий курсив
+
+layout-font-style-regular = Регулярний
+
+layout-letter = лист
+
+layout-letter-hint = Відцентруйте ваше повідомлення в таблиці, яка зменшується, щоб відповідати невеликим екранам.
+
+layout-letter-width = Максимальна ширина
+
+settings-compose-font-help = Виберіть типову групу, розмір, стиль і колір для кожного типу повідомлення.
+
+settings-compose-font-new = Нові повідомлення
+
+settings-compose-font-plain = Складання та читання відкритого тексту
+
+settings-compose-font-plain-help = Цей шрифт змінює вигляд звичайного тексту в Mailwoman. Одержувачі вибирають, як відображати звичайний текст у власному поштовому додатку.
+
+settings-compose-font-reply = Відповідає та пересилає
+
+settings-compose-font-reply-help = Використовує шрифт нового повідомлення, доки ви не збережете окремий вибір.
+
+settings-compose-font-save = Зберегти шрифт
+
+settings-compose-font-size = Розмір (pt)
+
+settings-compose-font-style = Стиль
+
+settings-compose-font-title = Шрифти повідомлень

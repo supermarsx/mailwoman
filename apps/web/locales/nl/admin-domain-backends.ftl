@@ -128,3 +128,7 @@ backend-ews-workstation-help = Optionele naam voor de NTLM-handshake. Laat leeg 
 backend-ews-domain = Windows-domein (NTLM)
 backend-ews-domain-help = Verplicht NTLM-domein, los van de gebruikersnaamindeling. Maximaal 128 ASCII-letters, cijfers, punten, onderstrepingstekens of koppeltekens.
 
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+backend-ews-gssapi-help = Vereist systeem MIT GSSAPI op Linux. Voor NTLM installeert u het NTLM-mechanisme en voert u het Windows-domein in. Voor Kerberos gebruikt u de hostnaam van de Exchange-service en een bereikbare Kerberos-realm.
+
+backend-ews-gssapi-host = Gebruik de volledig gekwalificeerde DNS-naam van de Exchange-service voor GSSAPI-authenticatie.

@@ -305,3 +305,22 @@ common-toast-dismiss-all = Alles sluiten
 common-toast-dismiss-all-label = Verwijder alle meldingen
 
 common-module-assistant = AI-assistent
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = Terug naar bericht
+
+common-message-preview-date = Datum
+
+common-message-preview-file-failed = Dit bestand kan niet worden geopend in het voorbeeld.
+
+common-message-preview-from = Van
+
+common-message-preview-open-file = Open { $name }
+
+common-message-preview-save-file = Downloaden { $name }
+
+common-message-preview-show-formatted = Opgemaakt bericht
+
+common-message-preview-show-text = Platte tekst
+
+common-message-preview-to = Aan

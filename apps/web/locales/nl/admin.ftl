@@ -1197,3 +1197,58 @@ admin-session-linked-removed = Toegang tot gekoppelde mailbox · oorsprongsaccou
 admin-session-linked-restricted = Toegang tot gekoppelde mailbox · herkomst niet getoond (geen toegang tot dat account)
 
 admin-egress-class-system_mail = E-mail inschakelen (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Hiermee worden de actieve Mailwoman-sessies van het account beëindigd en worden toekomstige aanmeldingen geblokkeerd totdat een beheerder de blokkering opheft.
+
+admin-session-block-account-done = Aanmeldingen van mailwoman geblokkeerd voor { $account }.
+
+admin-session-block-account-title = Aanmeldingen voor { $account } blokkeren?
+
+admin-session-block-account-unavailable = Dit account is al geblokkeerd of niet langer actief.
+
+admin-session-block-ip = Blokkeer IP { $ip }
+
+admin-session-block-ip-body = Hierdoor worden applicatieverzoeken van dit adres voor alle domeinen geblokkeerd, inclusief verzoeken van actieve sessies. Iedereen die dit adres deelt, kan de toegang kwijtraken, ook jij.
+
+admin-session-block-ip-day = 1 dag
+
+admin-session-block-ip-done = IP { $ip } geblokkeerd.
+
+admin-session-block-ip-duration = Blokduur
+
+admin-session-block-ip-hour = 1 uur
+
+admin-session-block-ip-quarter-hour = 15 minuten
+
+admin-session-block-ip-title = IP { $ip } blokkeren?
+
+admin-session-block-ip-week = 7 dagen
+
+admin-sso-authentik-copy = Kopieer { $field }
+
+admin-sso-authentik-copy-error = Selecteer het adres en kopieer het handmatig.
+
+admin-sso-authentik-discovery = OpenID-configuratie URL
+
+admin-sso-authentik-launch = Applicatie starten URL
+
+admin-sso-authentik-paste = U kunt ook de OIDC-uitgever van de toepassing, ontdekking URL of SAML metagegevens URL voor het geselecteerde protocol plakken.
+
+admin-sso-authentik-scim = SCIM basis URL
+
+admin-sso-mailbox-access = Vereisten voor inloggen op postbus
+
+admin-sso-mailbox-access-help = Beide lijsten zijn van toepassing bij het inloggen, ook voor ingerichte gebruikers. Lege lijsten voegen geen beperkingen toe. Deze regels verlenen nooit beheerderstoegang.
+
+admin-sso-mailbox-all = Lid van elke groep
+
+admin-sso-mailbox-any = Lid van minimaal één groep
+
+admin-sso-mailbox-email = Een toegewezen mailbox-e-mail vereisen
+
+admin-sso-mailbox-email-help = Weiger aanmelding als de e-mailclaim ontbreekt of onvolledig is. Dit voorkomt terugvallen op de gebruikersnaam, het onderwerp of de NameID.
+
+admin-sso-mailbox-groups-help = Voer één exacte, hoofdlettergevoelige groepsnaam tegelijk in. Verzend meerdere groepen als afzonderlijke waarden in de toegewezen claim.
+
+admin-sso-mailbox-groups-invalid = Gebruik maximaal 64 namen van elk 1–256 tekens, zonder controletekens.

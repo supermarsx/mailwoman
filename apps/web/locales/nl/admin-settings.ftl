@@ -3469,3 +3469,79 @@ admin-settings-help-assistant-auto-translate-messages = Schakel dit in om geopen
 
 admin-settings-key-mail-compose-writing-background = Schrijfachtergrond in de editor
 admin-settings-help-mail-compose-writing-background = Stel de achtergrond in die gebruikers zien tijdens het schrijven van een concept. Thema volgen gebruikt de weergave van de app.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = Gebruik het nieuwe berichtlettertype
+
+admin-settings-help-compose-layout-plain-text-font = Het lettertype dat wordt gebruikt om platte tekst in Mailwoman samen te stellen of te lezen. Ontvangers kiezen hun eigen lettertype voor platte tekst.
+
+admin-settings-help-compose-layout-reply-font = Het startlettertype voor nieuwe tekst in antwoorden en doorgestuurde berichten. Geciteerde tekst behoudt de originele opmaak.
+
+admin-settings-help-mail-compose-auto-pairs = Sluit automatisch aanhalingstekens, haakjes, haakjes en accolades terwijl u typt.
+
+admin-settings-help-mail-compose-continue-lists = Start het volgende lijstitem wanneer u op Enter drukt.
+
+admin-settings-help-mail-compose-focus-on-typing = Verberg de kopteksten van de componist en de besturingselementen van de werkruimte terwijl u schrijft. Scroll naar boven om ze terug te brengen.
+
+admin-settings-help-mail-compose-formatting-context-menu = Open tekstbewerkings- en opmaakacties vanuit het contextmenu van de componist.
+
+admin-settings-help-mail-compose-letter-layout = Centreer nieuwe RTF-berichten in een responsieve tabel. Vergrendel deze waarde om de lay-outkeuze af te dwingen. Platte tekst blijft ongewijzigd.
+
+admin-settings-help-mail-compose-letter-width = Stel de maximale breedte in van 320 tot 960 pixels. De standaardwaarde is 600. Deze instelling schakelt de letteropmaak niet in.
+
+admin-settings-help-mail-compose-office-shortcuts = Gebruik sneltoetsen zoals Ctrl+B, Ctrl+I en Ctrl+U in rich text.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = Laat het postbusadres, de opgeslagen verzendidentiteiten en hun plus-aliassen buiten de ontvangers van Allen beantwoorden.
+
+admin-settings-help-mail-reply-from-use-virtual-identity = Gebruik een origineel afleveradres voor een antwoord als er geen opgeslagen profiel is en Mailwoman de verzendtoestemming kan verifiëren.
+
+admin-settings-help-mail-sender-restrictions = Toestaan van adressen die overeenkomen met een exact adres, exact domein of volledig adrespatroon. Een lege set volgt het stroomopwaartse beleid Verzenden als. Gebruik Gebruikers om het beleid voor een native mailbox aan te passen.
+
+admin-settings-help-ui-workspace-compact-tabs = Verklein de hoogte van de tabbladen in de werkruimte wanneer u een muis of trackpad gebruikt.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = Zoekopdrachten en snelle acties verbergen terwijl u door de berichtenlijst bladert. Scroll naar boven om ze opnieuw te tonen.
+
+admin-settings-key-compose-layout-plain-text-font = Lettertype met platte tekst
+
+admin-settings-key-compose-layout-reply-font = Lettertype voor beantwoorden en doorsturen
+
+admin-settings-key-mail-compose-auto-pairs = Volledige gepaarde interpunctie
+
+admin-settings-key-mail-compose-continue-lists = Ga verder met lijsten op Enter
+
+admin-settings-key-mail-compose-focus-on-typing = Concentreer u op het bericht terwijl u typt
+
+admin-settings-key-mail-compose-formatting-context-menu = Opmaak weergeven bij rechtermuisknop
+
+admin-settings-key-mail-compose-letter-layout = Gebruik standaard de letterindeling
+
+admin-settings-key-mail-compose-letter-width = Maximale letterbreedte (px)
+
+admin-settings-key-mail-compose-office-shortcuts = Gebruik opmaaksnelkoppelingen in Office-stijl
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = Sluit eigen adressen uit van Allen beantwoorden
+
+admin-settings-key-mail-reply-from-use-virtual-identity = Sta een tijdelijk antwoordadres toe
+
+admin-settings-key-mail-sender-restrictions = Beperkingen voor afzenders
+
+admin-settings-key-ui-workspace-compact-tabs = Kortere tabbladen in de werkruimte
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = Verberg de bedieningselementen van de berichtenlijst tijdens het scrollen
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = Toon een speciale knop Opstellen in het e-maillint.
+
+admin-settings-help-shortcuts-close-all-tabs = Sneltoets om alle geopende werkruimtetabbladen te sluiten.
+
+admin-settings-help-shortcuts-close-other-tabs = Sneltoets om het huidige werkruimtetabblad te behouden en de andere te sluiten.
+
+admin-settings-help-shortcuts-close-tab = Sneltoets om het geselecteerde werkruimtetabblad te sluiten.
+
+admin-settings-key-mail-show-ribbon-compose = Opstelknop op het lint
+
+admin-settings-key-shortcuts-close-all-tabs = Sluit alle tabbladen
+
+admin-settings-key-shortcuts-close-other-tabs = Sluit andere tabbladen
+
+admin-settings-key-shortcuts-close-tab = Sluit het actieve tabblad

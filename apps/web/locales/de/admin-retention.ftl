@@ -212,3 +212,40 @@ admin-retention-job-retention_archive = Archivprüfung
 admin-retention-job-retention_archive-what = Prüft die Archivdateien und entfernt die, die älter als die lange Aufbewahrungsklasse sind.
 admin-retention-job-gc_uploads = Upload-Bereinigung
 admin-retention-job-gc_uploads-what = Entfernt hochgeladene Dateien, die älter als 30 Tage sind und auf die kein gespeicherter Entwurf, kein Kontaktfoto und kein Versandauftrag verweist.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Beweisfall erstellen
+
+admin-retention-evidence-create-confirm = Erfassen Sie einen Fall für die ausgewählten Archivsegmente. Der Fall und die Prüfsummen sind für globale Beweisadministratoren sichtbar.
+
+admin-retention-evidence-download-confirm = Laden Sie Beweise aus diesem Fall herunter. Der Download wird im Audit-Log aufgezeichnet.
+
+admin-retention-evidence-empty = Keine Beweisfälle
+
+admin-retention-evidence-failed = Einige Segmente konnten nicht überprüft werden.
+
+admin-retention-evidence-intro = Wählen Sie Archivsegmente aus, um deren Metadaten und Prüfsummen in einem Beweismanifest aufzuzeichnen. Für die Dateien gelten weiterhin bestehende Aufbewahrungsfristen und gesetzliche Aufbewahrungspflichten.
+
+admin-retention-evidence-loading = Beweisfälle werden geladen…
+
+admin-retention-evidence-manifest = Laden Sie das Manifest herunter
+
+admin-retention-evidence-match = Alle Segmente stimmen mit dem Manifest überein.
+
+admin-retention-evidence-more = Laden Sie weitere Fälle
+
+admin-retention-evidence-reference = Fallreferenz
+
+admin-retention-evidence-select = Wählen Sie das Segment { $store } { $sequence } als Beweis aus
+
+admin-retention-evidence-selected = { $count } von 16 ausgewählten Segmenten
+
+admin-retention-evidence-status-changed = Prüfsumme oder Metadaten geändert
+
+admin-retention-evidence-status-match = Verifiziert
+
+admin-retention-evidence-status-unavailable = Nicht verfügbar oder nicht lesbar
+
+admin-retention-evidence-title = Beweisfälle
+
+admin-retention-evidence-verify = Beweise überprüfen

@@ -200,3 +200,96 @@ admin-user-tab-security = セキュリティ
 admin-user-tab-sessions = セッション
 
 admin-user-tabs-label = アカウントセクション
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = 1 行に 1 つの完全なアドレス (例: billing@example.org)。
+
+admin-senders-addresses = 正確なメールアドレス
+
+admin-senders-builder = ルールのプリセットとビルダー
+
+admin-senders-builder-add = ルールの追加
+
+admin-senders-builder-address = 正確なアドレスまたは共有エイリアス
+
+admin-senders-builder-domain = 正確なドメイン
+
+admin-senders-builder-domain-invalid = example.org などのドメインを入力します。
+
+admin-senders-builder-plus = アドレスのプラスタグ
+
+admin-senders-builder-template = ルールの種類
+
+admin-senders-builder-value = メールアドレス
+
+admin-senders-candidate-invalid = 完全な電子メール アドレスを入力します。
+
+admin-senders-confirm = { $account } の送信者ポリシーを保存しますか?
+
+admin-senders-confirm-help = メールボックスは、今後の送信にこのポリシーを使用します。
+
+admin-senders-domain-help = 1 行に 1 つの ASCII または Punycode ドメイン (例: example.org)。サブドメインには別のルールが必要です。
+
+admin-senders-domains = 正確なドメイン
+
+admin-senders-effective = アクティブなポリシー
+
+admin-senders-effective-upstream = アップストリームの送信者ポリシーが適用されます。
+
+admin-senders-empty = 少なくとも 1 つのアドレス、ドメイン、または式を追加するか、[上流の送信者のみをフォローする] を選択します。
+
+admin-senders-help = 必要に応じて、このメールボックスが使用できる差出人アドレスを制限します。メールボックスがどのアドレスとして送信できるかは、メール プロバイダーが決定します。
+
+admin-senders-locked = このメールボックスに対して上位レベルのポリシーがロックされています。これはメールボックスがオーバーライドされる前に適用されます。
+
+admin-senders-mode = メールボックスポリシー
+
+admin-senders-mode-inherit = サーバーまたはドメインのポリシーを継承する
+
+admin-senders-mode-restrict = 一致ルールに制限する
+
+admin-senders-mode-upstream = 上流の送信者のみをフォローする
+
+admin-senders-native-required = このメールボックスはプロキシ アカウントを使用します。設定でドメインまたはサーバーの送信者制限を構成します。
+
+admin-senders-pattern-help = 1 行に 1 つの大文字と小文字を区別しない式。これは、完全な From アドレス (例: billing[0-9]+@example[.]org) と一致する必要があります。
+
+admin-senders-patterns = 正規表現
+
+admin-senders-preset-domain = このメールボックス ドメインを追加します
+
+admin-senders-preset-mailbox = このメールボックスアドレスを追加します
+
+admin-senders-preset-plus = このメールボックスのプラスタグを追加します
+
+admin-senders-reset = 変更をリセットする
+
+admin-senders-review = 確認して保存する
+
+admin-senders-saved = 送信者ポリシーが保存されました。
+
+admin-senders-source-admin-user = メールボックスの上書き
+
+admin-senders-source-default = 組み込みのデフォルト
+
+admin-senders-source-domain = ドメインポリシー
+
+admin-senders-source-global = サーバーポリシー
+
+admin-senders-source-managed = 管理ポリシー
+
+admin-senders-test = Fromアドレスをテストする
+
+admin-senders-test-address = 送信元アドレスのサンプル
+
+admin-senders-test-fail = 提案された制限と一致しません。
+
+admin-senders-test-help = サーバーは未保存のルールをチェックします。一致はいずれかのルールを満たします。メールプロバイダーは、メールの送信時に送信者権限を引き続きチェックします。
+
+admin-senders-test-pass = 提案された制限と一致します。
+
+admin-senders-testing = 住所を確認中…
+
+admin-senders-too-many = 各リストには最大 64 個のルールを含めることができます。
+
+admin-user-tab-senders = 送信者の制限

@@ -216,3 +216,96 @@ admin-user-tab-security = Sécurité
 admin-user-tab-sessions = Séances
 
 admin-user-tabs-label = Sections du compte
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Une adresse complète par ligne, par exemple billing@example.org.
+
+admin-senders-addresses = Adresses e-mail exactes
+
+admin-senders-builder = Préréglages de règles et générateur
+
+admin-senders-builder-add = Ajouter une règle
+
+admin-senders-builder-address = Adresse exacte ou alias partagé
+
+admin-senders-builder-domain = Domaine exact
+
+admin-senders-builder-domain-invalid = Entrez un domaine tel que example.org.
+
+admin-senders-builder-plus = Plus des balises pour une adresse
+
+admin-senders-builder-template = Type de règle
+
+admin-senders-builder-value = Adresse e-mail
+
+admin-senders-candidate-invalid = Saisissez une adresse e-mail complète.
+
+admin-senders-confirm = Enregistrer la politique de l'expéditeur pour { $account } ?
+
+admin-senders-confirm-help = La boîte aux lettres utilisera cette stratégie pour les futurs envois.
+
+admin-senders-domain-help = Un domaine ASCII ou punycode par ligne, par exemple example.org. Les sous-domaines nécessitent des règles distinctes.
+
+admin-senders-domains = Domaines exacts
+
+admin-senders-effective = Politique active
+
+admin-senders-effective-upstream = La stratégie Envoyer en amont s’applique.
+
+admin-senders-empty = Ajoutez au moins une adresse, un domaine ou une expression, ou sélectionnez Suivre en amont Envoyer en tant que uniquement.
+
+admin-senders-help = Limitez éventuellement les adresses De que cette boîte aux lettres peut utiliser. Le fournisseur de messagerie décide toujours à quelles adresses la boîte aux lettres peut envoyer.
+
+admin-senders-locked = Une stratégie de niveau supérieur est verrouillée pour cette boîte aux lettres. Il s’applique avant les remplacements de boîte aux lettres.
+
+admin-senders-mode = Politique de boîte aux lettres
+
+admin-senders-mode-inherit = Hériter de la politique du serveur ou du domaine
+
+admin-senders-mode-restrict = Limiter aux règles de correspondance
+
+admin-senders-mode-upstream = Suivre en amont Envoyer en tant que uniquement
+
+admin-senders-native-required = Cette boîte aux lettres utilise un compte proxy. Configurez les restrictions de l'expéditeur pour son domaine ou pour le serveur dans Paramètres.
+
+admin-senders-pattern-help = Une expression insensible à la casse par ligne. Il doit correspondre à l'adresse complète de l'expéditeur, par exemple billing[0-9]+@example[.]org.
+
+admin-senders-patterns = Expressions régulières
+
+admin-senders-preset-domain = Ajouter ce domaine de boîte aux lettres
+
+admin-senders-preset-mailbox = Ajouter cette adresse de boîte aux lettres
+
+admin-senders-preset-plus = Ajouter les balises plus de cette boîte aux lettres
+
+admin-senders-reset = Réinitialiser les modifications
+
+admin-senders-review = Vérifier et enregistrer
+
+admin-senders-saved = Politique de l'expéditeur enregistrée.
+
+admin-senders-source-admin-user = Remplacement de la boîte aux lettres
+
+admin-senders-source-default = Valeur par défaut intégrée
+
+admin-senders-source-domain = Politique de domaine
+
+admin-senders-source-global = Politique du serveur
+
+admin-senders-source-managed = Politique gérée
+
+admin-senders-test = Tester une adresse De
+
+admin-senders-test-address = Exemple d'adresse d'expédition
+
+admin-senders-test-fail = Ne correspond pas aux restrictions proposées.
+
+admin-senders-test-help = Le serveur vérifie vos règles non enregistrées. Un match répond à n’importe quelle règle. Le fournisseur de messagerie vérifie toujours l’autorisation Envoyer en tant que lorsque le courrier est envoyé.
+
+admin-senders-test-pass = Correspond aux restrictions proposées.
+
+admin-senders-testing = Vérification de l'adresse…
+
+admin-senders-too-many = Chaque liste peut contenir jusqu'à 64 règles.
+
+admin-user-tab-senders = Restrictions de l'expéditeur

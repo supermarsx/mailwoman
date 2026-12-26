@@ -1401,3 +1401,42 @@ settings-compose-writing-background-help = Scegli lo sfondo visualizzato durante
 settings-compose-writing-background-theme = Segui il tema
 settings-compose-writing-background-light = Chiaro
 settings-compose-writing-background-dark = Scuro
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Punteggiatura completa abbinata
+
+settings-compose-auto-pairs-help = Chiudi automaticamente virgolette, parentesi graffe e parentesi graffe durante la digitazione.
+
+settings-compose-continue-lists = Continua gli elenchi su Invio
+
+settings-compose-continue-lists-help = Inizia l'elemento successivo dell'elenco quando si preme Invio.
+
+settings-compose-focus-on-typing = Concentrati sul messaggio durante la digitazione
+
+settings-compose-focus-on-typing-help = Nascondi le intestazioni del compositore e i controlli dell'area di lavoro mentre scrivi. Scorri verso l'alto per riportarli indietro.
+
+settings-compose-formatting-context-menu = Mostra la formattazione facendo clic con il tasto destro
+
+settings-compose-formatting-context-menu-help = Apri le azioni di modifica e formattazione del testo dal menu contestuale del compositore.
+
+settings-compose-letter-layout = Utilizza il layout delle lettere per impostazione predefinita
+
+settings-compose-letter-layout-help = Centrare i nuovi messaggi di testo RTF in una tabella adatta agli schermi più piccoli. Il testo normale rimane invariato.
+
+settings-compose-letter-width = Larghezza massima lettera (px)
+
+settings-compose-letter-width-help = Scegli una larghezza compresa tra 320 e 960 pixel. Il valore predefinito è 600.
+
+settings-compose-office-shortcuts = Utilizza scorciatoie di formattazione in stile Office
+
+settings-compose-office-shortcuts-help = Utilizza le scorciatoie da tastiera come Ctrl+B, Ctrl+I e Ctrl+U nel testo RTF.
+
+settings-kbd-action-closeAllTabs = Chiudi tutte le schede dell'area di lavoro
+
+settings-kbd-action-closeOtherTabs = Chiudi le altre schede dell'area di lavoro
+
+settings-kbd-action-closeTab = Chiudi la scheda dell'area di lavoro corrente
+
+settings-reply-all-exclude-own = Escludi i miei indirizzi da Rispondi a tutti
+
+settings-reply-all-exclude-own-help = Lascia fuori questo indirizzo di casella di posta, le sue identità di invio salvate e i relativi alias plus quando rispondi a tutti.

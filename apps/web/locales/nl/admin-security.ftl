@@ -688,3 +688,12 @@ admin-console-path-share-failed = Het adres kon niet worden gedeeld. Selecteer e
 admin-protect-rule-probe-path-mode = Herkende scanpaden
 admin-protect-rule-probe-path-mode-help = Handhaven blokkeert de bron bij de eerste herkende probe naar een CMS, webmail, serverconsole of gevoelig bestand. Onafhankelijk van bescherming tegen ongebruikelijke verzoeken. Bronuitzonderingen blijven gelden. Observeren registreert alleen; Uit schakelt de regel uit.
 admin-protect-rule-probe-path-mode-example = Een verzoek naar /wp-admin of /roundcube/installer blokkeert de bron direct.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = Komt in aanmerking voor roulatie bij een herstart op of na { $time }.
+
+admin-console-path-rotation-off = Geplande rotatie staat uit. Stel MW_ADMIN_PATH_ROTATION_HOURS in op de server om dit in te schakelen.
+
+admin-console-path-rotation-on = Rotatie-interval is { $hours } uur. Het adres roteert bij de eerste herstart nadat het interval is verstreken.
+
+admin-console-path-rotation-pinned = Geplande rotatie is uitgeschakeld terwijl MW_ADMIN_PATH dit adres vastzet.

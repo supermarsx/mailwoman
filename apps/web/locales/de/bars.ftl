@@ -34,3 +34,8 @@ settings-bars-mode-auto = Automatisch ausblenden
 mail-account-active = Angemeldet als { $address }
 mail-account-linked-active = Verknüpftes Postfach { $address } wird angezeigt
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Suche und Schnellaktionen beim Herunterscrollen ausblenden
+
+settings-bars-hide-list-bars-on-scroll-help = Scrollen Sie in der Nachrichtenliste nach oben, um die Steuerelemente wieder anzuzeigen.

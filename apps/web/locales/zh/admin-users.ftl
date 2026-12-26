@@ -200,3 +200,96 @@ admin-user-tab-security = 安全性
 admin-user-tab-sessions = 会议
 
 admin-user-tabs-label = 账户部分
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = 每行一个完整的地址，例如billing@example.org。
+
+admin-senders-addresses = 准确的电子邮件地址
+
+admin-senders-builder = 规则预设和构建器
+
+admin-senders-builder-add = 添加规则
+
+admin-senders-builder-address = 确切的地址或共享别名
+
+admin-senders-builder-domain = 精确域
+
+admin-senders-builder-domain-invalid = 输入一个域名，例如 example.org。
+
+admin-senders-builder-plus = 加上地址标签
+
+admin-senders-builder-template = 规则类型
+
+admin-senders-builder-value = 电子邮件地址
+
+admin-senders-candidate-invalid = 输入完整的电子邮件地址。
+
+admin-senders-confirm = 将发件人政策保存为{ $account }？
+
+admin-senders-confirm-help = 邮箱将使用此策略进行将来的发送。
+
+admin-senders-domain-help = 每行一个 ASCII 或 punycode 域，例如 example.org。子域需要单独的规则。
+
+admin-senders-domains = 精确域
+
+admin-senders-effective = 积极政策
+
+admin-senders-effective-upstream = 上游代理发送策略适用。
+
+admin-senders-empty = 添加至少一个地址、域或表达式，或选择仅跟随上游发送为。
+
+admin-senders-help = （可选）限制此邮箱可以使用的发件人地址。邮件提供商仍然决定邮箱可以发送的地址。
+
+admin-senders-locked = 此邮箱已锁定更高级别的策略。它在邮箱覆盖之前应用。
+
+admin-senders-mode = 邮箱政策
+
+admin-senders-mode-inherit = 继承服务器或域策略
+
+admin-senders-mode-restrict = 限制匹配规则
+
+admin-senders-mode-upstream = 跟随上游仅发送为
+
+admin-senders-native-required = 该邮箱使用代理帐户。在“设置”中为其域或服务器配置发件人限制。
+
+admin-senders-pattern-help = 每行一个不区分大小写的表达式。它必须匹配完整的发件人地址，例如 billing[0-9]+@example[.]org。
+
+admin-senders-patterns = 正则表达式
+
+admin-senders-preset-domain = 添加此邮箱域
+
+admin-senders-preset-mailbox = 添加此邮箱地址
+
+admin-senders-preset-plus = 添加此邮箱的加号标签
+
+admin-senders-reset = 重置更改
+
+admin-senders-review = 查看并保存
+
+admin-senders-saved = 发件人策略已保存。
+
+admin-senders-source-admin-user = 邮箱覆盖
+
+admin-senders-source-default = 内置默认值
+
+admin-senders-source-domain = 域名政策
+
+admin-senders-source-global = 服务器政策
+
+admin-senders-source-managed = 管理政策
+
+admin-senders-test = 测试发件人地址
+
+admin-senders-test-address = 示例发件人地址
+
+admin-senders-test-fail = 与建议的限制不符。
+
+admin-senders-test-help = 服务器会检查您未保存的规则。一场比赛符合任何一条规则。发送邮件时，邮件提供商仍会检查“代理发送”权限。
+
+admin-senders-test-pass = 符合建议的限制。
+
+admin-senders-testing = 正在检查地址...
+
+admin-senders-too-many = 每个列表最多可以包含 64 条规则。
+
+admin-user-tab-senders = 发件人限制

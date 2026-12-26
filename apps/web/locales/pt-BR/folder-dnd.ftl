@@ -225,3 +225,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Cancelou inscrição em { $count } pastas
        *[other] Cancelou inscrição em { $count } pastas
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Bloquear ordem das pastas do usuário
+
+folder-dnd-lock-position = Bloquear posição da pasta
+
+folder-dnd-order-help = Mantenha a organização atual das pastas. Desbloqueie-o para mover ou classificar pastas. Novas pastas aparecem depois de seus irmãos.
+
+folder-dnd-order-locked-hint = A ordem das suas pastas está bloqueada. Desbloqueie-o para reorganizar as pastas.
+
+folder-dnd-position-heading = Posição
+
+folder-dnd-position-help = Mantenha esta pasta em seu lugar atual entre suas irmãs ao classificar ou reorganizar outras pastas.
+
+folder-dnd-position-locked-hint = A posição desta pasta está bloqueada.
+
+folder-dnd-problem-position-locked = Essa mudança mudaria a posição de uma pasta bloqueada.
+
+folder-dnd-unlock-order = Desbloquear a ordem das pastas do usuário
+
+folder-dnd-unlock-position = Desbloquear posição da pasta

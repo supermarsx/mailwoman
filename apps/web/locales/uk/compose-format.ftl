@@ -279,3 +279,6 @@ cfmt-underline-double = подвійний
 cfmt-underline-thick = товстий
 
 cfmt-underline-wavy = хвилясті
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = Збережено як типове для цього типу повідомлення.

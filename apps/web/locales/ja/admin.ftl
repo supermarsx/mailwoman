@@ -1162,3 +1162,58 @@ admin-session-linked-removed = リンクされたメールボックスへのア�
 admin-session-linked-restricted = リンクされたメールボックスへのアクセス · 発信元が表示されない (そのアカウントへのアクセス権なし)
 
 admin-egress-class-system_mail = メールを有効にする (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = これにより、アカウントのアクティブな Mail Woman セッションが終了し、管理者がブロックを解除するまで今後のサインインがブロックされます。
+
+admin-session-block-account-done = { $account } の間、郵便配達員のサインインがブロックされました。
+
+admin-session-block-account-title = { $account } のサインインをブロックしますか?
+
+admin-session-block-account-unavailable = このアカウントはすでにブロックされているか、もうアクティブではありません。
+
+admin-session-block-ip = ブロック IP { $ip }
+
+admin-session-block-ip-body = これにより、アクティブなセッションからのリクエストを含め、すべてのドメインにわたってこのアドレスからのアプリケーション リクエストがブロックされます。あなたも含め、このアドレスを共有している人は誰でもアクセスできなくなる可能性があります。
+
+admin-session-block-ip-day = 1日
+
+admin-session-block-ip-done = IP { $ip } がブロックされました。
+
+admin-session-block-ip-duration = ブロック期間
+
+admin-session-block-ip-hour = 1時間
+
+admin-session-block-ip-quarter-hour = 15分
+
+admin-session-block-ip-title = IP { $ip } をブロックしますか?
+
+admin-session-block-ip-week = 7日間
+
+admin-sso-authentik-copy = { $field }をコピー
+
+admin-sso-authentik-copy-error = アドレスを選択し、手動でコピーします。
+
+admin-sso-authentik-discovery = OpenID 構成 URL
+
+admin-sso-authentik-launch = アプリケーション起動 URL
+
+admin-sso-authentik-paste = 選択したプロトコルのアプリケーションの OIDC 発行者、ディスカバリー URL または SAML メタデータ URL を貼り付けることもできます。
+
+admin-sso-authentik-scim = SCIM ベース URL
+
+admin-sso-mailbox-access = メールボックスのサインイン要件
+
+admin-sso-mailbox-access-help = どちらのリストも、プロビジョニングされたユーザーを含め、サインイン時に適用されます。空のリストには制限が追加されません。これらのルールでは管理者アクセスが許可されることはありません。
+
+admin-sso-mailbox-all = 各グループのメンバー
+
+admin-sso-mailbox-any = 少なくとも 1 つのグループのメンバー
+
+admin-sso-mailbox-email = マップされたメールボックス電子メールを要求する
+
+admin-sso-mailbox-email-help = 電子メールの要求が欠落しているか不完全な場合は、サインインを拒否します。これにより、ユーザー名、件名、または NameID へのフォールバックが防止されます。
+
+admin-sso-mailbox-groups-help = 大文字と小文字を区別して正確なグループ名を一度に 1 つ入力します。複数のグループを、マップされたクレーム内の個別の値として送信します。
+
+admin-sso-mailbox-groups-invalid = 制御文字を含まず、それぞれ 1 ～ 256 文字の名前を最大 64 個使用します。

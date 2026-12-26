@@ -210,3 +210,40 @@ admin-retention-job-retention_archive = Проверка архива
 admin-retention-job-retention_archive-what = Проверяет файлы архива и удаляет те, что старше длинного класса хранения.
 admin-retention-job-gc_uploads = Очистка загрузок
 admin-retention-job-gc_uploads-what = Удаляет загруженные файлы старше 30 дней, на которые не ссылается ни сохранённый черновик, ни фото контакта, ни отправка.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Создать дело о доказательствах
+
+admin-retention-evidence-create-confirm = Запишите случай для выбранных сегментов архива. Дело и контрольные суммы будут видны администраторам глобальных доказательств.
+
+admin-retention-evidence-download-confirm = Скачать доказательства по этому делу. Загрузка фиксируется в журнале аудита.
+
+admin-retention-evidence-empty = Дела без доказательств
+
+admin-retention-evidence-failed = Некоторые сегменты не удалось проверить.
+
+admin-retention-evidence-intro = Выберите сегменты архива, чтобы записать их метаданные и контрольные суммы в манифест доказательств. Файлы по-прежнему регулируются существующими условиями хранения архивов и юридическими запретами.
+
+admin-retention-evidence-loading = Загрузка дел с доказательствами…
+
+admin-retention-evidence-manifest = Скачать манифест
+
+admin-retention-evidence-match = Все сегменты соответствуют манифесту.
+
+admin-retention-evidence-more = Загрузить больше дел
+
+admin-retention-evidence-reference = Ссылка на дело
+
+admin-retention-evidence-select = Выберите сегмент { $store } { $sequence } для доказательства.
+
+admin-retention-evidence-selected = { $count } из 16 выбранных сегментов
+
+admin-retention-evidence-status-changed = Контрольная сумма или метаданные изменены.
+
+admin-retention-evidence-status-match = Проверено
+
+admin-retention-evidence-status-unavailable = Недоступно или нечитаемо
+
+admin-retention-evidence-title = Доказательные дела
+
+admin-retention-evidence-verify = Проверка доказательств

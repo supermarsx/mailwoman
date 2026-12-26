@@ -43,3 +43,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Gestoppt. { $done } von { $total } Nachrichten erledigt; { $remaining } noch in { $name }.
 empty-folder-refused = Gestoppt. { $done } von { $total } Nachrichten erledigt; der Mailserver hat { $refused } abgelehnt. { $remaining } noch in { $name }.
 empty-folder-failed = Das Leeren von { $name } wurde nach { $done } Nachrichten mit einem Fehler beendet. Der letzte Stapel wurde möglicherweise abgeschlossen, möglicherweise nicht; prüfen Sie den Ordner, bevor Sie es erneut versuchen.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Nachrichten in „{ $name }“ werden überprüft…

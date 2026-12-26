@@ -317,3 +317,42 @@ mo-threading = Заголовки разговоров
 mo-threading-locked = Ваш администратор не разрешает изменять заголовки разговоров.
 
 mo-threading-none = Это сообщение не является ответом, поэтому в нем нет сообщений «В ответе» или «Ссылки».
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Жирный
+
+layout-font-style-bold-italic = Жирный курсив
+
+layout-font-style-italic = Курсив
+
+layout-font-style-light = Свет
+
+layout-font-style-light-italic = Светлый курсив
+
+layout-font-style-regular = Обычный
+
+layout-letter = Письмо
+
+layout-letter-hint = Сосредоточьте свое сообщение в таблице, которая сжимается, чтобы соответствовать экранам меньшего размера.
+
+layout-letter-width = Максимальная ширина
+
+settings-compose-font-help = Выберите семейство, размер, стиль и цвет по умолчанию для каждого типа сообщений.
+
+settings-compose-font-new = Новые сообщения
+
+settings-compose-font-plain = Составление и чтение обычного текста
+
+settings-compose-font-plain-help = Этот шрифт меняет внешний вид обычного текста в Mail Woman. Получатели выбирают, как отображать простой текст в своем почтовом приложении.
+
+settings-compose-font-reply = Ответы и пересылки
+
+settings-compose-font-reply-help = Использует шрифт нового сообщения, пока вы не сохраните отдельный выбор.
+
+settings-compose-font-save = Сохранить шрифт
+
+settings-compose-font-size = Размер (пт)
+
+settings-compose-font-style = Стиль
+
+settings-compose-font-title = Шрифты сообщений

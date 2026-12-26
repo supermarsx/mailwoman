@@ -317,3 +317,42 @@ mo-threading = encabezados de conversación
 mo-threading-locked = Su administrador no permite cambiar los encabezados de las conversaciones.
 
 mo-threading-none = Este mensaje no es una respuesta, por lo que no tiene respuestas ni referencias.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Negrita
+
+layout-font-style-bold-italic = Negrita cursiva
+
+layout-font-style-italic = cursiva
+
+layout-font-style-light = Luz
+
+layout-font-style-light-italic = Cursiva ligera
+
+layout-font-style-regular = regular
+
+layout-letter = carta
+
+layout-letter-hint = Centre su mensaje en una mesa que se reduce para adaptarse a pantallas más pequeñas.
+
+layout-letter-width = Ancho máximo
+
+settings-compose-font-help = Elija la familia, el tamaño, el estilo y el color predeterminados para cada tipo de mensaje.
+
+settings-compose-font-new = Nuevos mensajes
+
+settings-compose-font-plain = Redactar y leer texto plano
+
+settings-compose-font-plain-help = Esta fuente cambia la apariencia del texto sin formato en Mailwoman. Los destinatarios eligen cómo mostrar el texto sin formato en su propia aplicación de correo.
+
+settings-compose-font-reply = Responde y reenvía
+
+settings-compose-font-reply-help = Utiliza la fuente de mensaje nuevo hasta que guarde una opción por separado.
+
+settings-compose-font-save = Guardar fuente
+
+settings-compose-font-size = Tamaño (pt)
+
+settings-compose-font-style = Estilo
+
+settings-compose-font-title = Fuentes de mensajes

@@ -34,3 +34,8 @@ settings-bars-mode-auto = Scomparsa automatica
 mail-account-active = Accesso effettuato come { $address }
 mail-account-linked-active = Visualizzazione della casella collegata { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Nascondi la ricerca e le azioni rapide durante lo scorrimento verso il basso
+
+settings-bars-hide-list-bars-on-scroll-help = Scorri verso l'alto nell'elenco dei messaggi per ripristinare i controlli.

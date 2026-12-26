@@ -248,3 +248,96 @@ admin-user-tab-security = Безопасность
 admin-user-tab-sessions = Сессии
 
 admin-user-tabs-label = Разделы аккаунта
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Один полный адрес в каждой строке, например billing@example.org.
+
+admin-senders-addresses = Точные адреса электронной почты
+
+admin-senders-builder = Предварительные настройки правил и конструктор
+
+admin-senders-builder-add = Добавить правило
+
+admin-senders-builder-address = Точный адрес или общий псевдоним
+
+admin-senders-builder-domain = Точный домен
+
+admin-senders-builder-domain-invalid = Введите домен, например example.org.
+
+admin-senders-builder-plus = Плюс теги для адреса
+
+admin-senders-builder-template = Тип правила
+
+admin-senders-builder-value = Адрес электронной почты
+
+admin-senders-candidate-invalid = Введите полный адрес электронной почты.
+
+admin-senders-confirm = Сохранить политику отправителя для { $account }?
+
+admin-senders-confirm-help = Почтовый ящик будет использовать эту политику для будущих отправок.
+
+admin-senders-domain-help = Один домен ASCII или punycode на строку, например example.org. Для субдоменов нужны отдельные правила.
+
+admin-senders-domains = Точные домены
+
+admin-senders-effective = Активная политика
+
+admin-senders-effective-upstream = Применяется политика исходящей отправки как.
+
+admin-senders-empty = Добавьте хотя бы один адрес, домен или выражение или выберите «Отправить только как».
+
+admin-senders-help = При желании можно ограничить адреса отправителей, которые может использовать этот почтовый ящик. Почтовый провайдер по-прежнему решает, на какие адреса почтовый ящик может отправлять сообщения.
+
+admin-senders-locked = Для этого почтового ящика заблокирована политика более высокого уровня. Оно применяется до переопределения почтового ящика.
+
+admin-senders-mode = Политика почтового ящика
+
+admin-senders-mode-inherit = Наследовать политику сервера или домена
+
+admin-senders-mode-restrict = Ограничение на соответствие правил
+
+admin-senders-mode-upstream = Следовать за восходящим потоком только «Отправить как»
+
+admin-senders-native-required = Этот почтовый ящик использует прокси-аккаунт. Настройте ограничения отправителей для своего домена или для сервера в Настройках.
+
+admin-senders-pattern-help = Одно выражение без учета регистра в строке. Он должен соответствовать полному адресу отправителя, например billing[0-9]+@example[.]org.
+
+admin-senders-patterns = Регулярные выражения
+
+admin-senders-preset-domain = Добавить этот домен почтового ящика
+
+admin-senders-preset-mailbox = Добавить этот адрес почтового ящика
+
+admin-senders-preset-plus = Добавить плюсовые теги этого почтового ящика
+
+admin-senders-reset = Сбросить изменения
+
+admin-senders-review = Просмотрите и сохраните
+
+admin-senders-saved = Политика отправителей сохранена.
+
+admin-senders-source-admin-user = Переопределение почтового ящика
+
+admin-senders-source-default = Встроенный по умолчанию
+
+admin-senders-source-domain = Политика домена
+
+admin-senders-source-global = Политика сервера
+
+admin-senders-source-managed = Управляемая политика
+
+admin-senders-test = Проверка адреса отправителя
+
+admin-senders-test-address = Образец с адреса
+
+admin-senders-test-fail = Не соответствует предложенным ограничениям.
+
+admin-senders-test-help = Сервер проверяет ваши несохраненные правила. Матч соответствует какому-либо одному правилу. Поставщик почты по-прежнему проверяет разрешение «Отправить как» при отправке почты.
+
+admin-senders-test-pass = Соответствует предложенным ограничениям.
+
+admin-senders-testing = Проверяем адрес…
+
+admin-senders-too-many = Каждый список может содержать до 64 правил.
+
+admin-user-tab-senders = Ограничения отправителей

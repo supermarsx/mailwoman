@@ -127,3 +127,8 @@ backend-ews-workstation = ワークステーション（任意）
 backend-ews-workstation-help = NTLMハンドシェイクで送信する任意の名前です。空欄で既定値を使用します。
 backend-ews-domain = Windowsドメイン（NTLM）
 backend-ews-domain-help = ユーザー名の書式とは別の、必須のNTLMドメインです。ASCII英字、数字、ピリオド、アンダースコア、ハイフンを128文字まで使用できます。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+backend-ews-gssapi-help = Linux ではシステム MIT GSSAPI が必要です。 NTLM の場合は、NTLM メカニズムをインストールし、Windows ドメインに入ります。 Kerberos の場合は、Exchange サービスのホスト名と到達可能な Kerberos レルムを使用します。
+
+backend-ews-gssapi-host = GSSAPI 認証には、Exchange サービスの完全修飾名 DNS を使用します。

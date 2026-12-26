@@ -1891,3 +1891,44 @@ mail-draft-save-copy = Сохранить как копию
 mail-draft-save-copy-busy = Сохранение копии…
 mail-draft-save-copy-done = Копия сохранена. Теперь вы редактируете копию; оригинал остаётся в последнем сохранённом состоянии.
 mail-draft-save-copy-failed = Копия сохранена в этом браузере, но пока не сохранена в вашей учётной записи. Исходный черновик не изменён.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Отметьте это сообщение как не спам и переместите его в папку «Входящие».
+
+mail-compose-focus-show-controls = Показать элементы управления композитором
+
+mail-compose-html-preview-pane = HTML предварительный просмотр
+
+mail-compose-html-split-preview = Разделенный предварительный просмотр
+
+mail-draft-discard-save-unconfirmed = Почтальонке не удалось подтвердить удаление черновиков из учетной записи. Ваша копия для восстановления все еще доступна.
+
+mail-draft-forget-browser = Удалить копию браузера
+
+mail-draft-preview-recovery = Восстановительная копия
+
+mail-draft-removed = Этот черновик был удален из черновиков аккаунта. Чтобы продолжить редактирование, сохраните его как новый черновик.
+
+mail-related-forwards = Связанные форварды
+
+mail-related-messages-more = В этом списке достигнут предел сохраненных ссылок на сообщения.
+
+mail-related-replies = Связанные ответы
+
+mail-related-reply-drafts = Связанные черновики ответов
+
+mail-reply-draft-activity = Деятельность
+
+mail-show-list-chrome = Показать поиск и действия
+
+mail-show-related-forwards = Показать связанные форварды
+
+mail-show-related-replies = Показать похожие ответы
+
+mail-smart-archive-planning = Проверка истории файлов для Smart Archive…
+
+mail-toast-marked-not-spam = Помечено как не спам
+
+mail-toast-marked-not-spam-count = { $count } сообщения, помеченные как не спам
+
+mail-toast-no-spam-recovery-inbox = Папка «Входящие», принимающая сообщения, необходима для пометки почты как не спам.

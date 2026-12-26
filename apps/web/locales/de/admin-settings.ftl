@@ -3475,3 +3475,79 @@ admin-settings-help-assistant-auto-translate-messages = Aktivieren Sie diese Opt
 
 admin-settings-key-mail-compose-writing-background = Schreibhintergrund im Nachrichteneditor
 admin-settings-help-mail-compose-writing-background = Legen Sie den Hintergrund beim Schreiben eines Entwurfs fest. Die Option App-Design verwenden passt ihn an das Erscheinungsbild der App an.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = Verwenden Sie die Schriftart für neue Nachrichten
+
+admin-settings-help-compose-layout-plain-text-font = Die Schriftart, die zum Verfassen oder Lesen von reinem Text in Mailwoman verwendet wird. Empfänger wählen ihre eigene Klartext-Schriftart.
+
+admin-settings-help-compose-layout-reply-font = Die Startschriftart für neuen Text in Antworten und Weiterleitungen. Zitierter Text behält die ursprüngliche Formatierung bei.
+
+admin-settings-help-mail-compose-auto-pairs = Schließen Sie Anführungszeichen, Klammern und geschweifte Klammern automatisch während der Eingabe.
+
+admin-settings-help-mail-compose-continue-lists = Starten Sie das nächste Listenelement, wenn Sie die Eingabetaste drücken.
+
+admin-settings-help-mail-compose-focus-on-typing = Blenden Sie die Composer-Kopfzeilen und Arbeitsbereichssteuerelemente aus, während Sie schreiben. Scrollen Sie nach oben, um sie zurückzubringen.
+
+admin-settings-help-mail-compose-formatting-context-menu = Öffnen Sie Textbearbeitungs- und Formatierungsaktionen über das Composer-Kontextmenü.
+
+admin-settings-help-mail-compose-letter-layout = Zentrieren Sie neue Rich-Text-Nachrichten in einer responsiven Tabelle. Sperren Sie diesen Wert, um die Layoutauswahl zu erzwingen. Der Klartext bleibt unverändert.
+
+admin-settings-help-mail-compose-letter-width = Stellen Sie die maximale Breite von 320 bis 960 Pixel ein. Der Standardwert ist 600. Diese Einstellung aktiviert kein Buchstabenlayout.
+
+admin-settings-help-mail-compose-office-shortcuts = Verwenden Sie Tastaturkürzel wie Strg+B, Strg+I und Strg+U in Rich Text.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = Belassen Sie die Postfachadresse, die gespeicherten Absenderidentitäten und deren Plus-Aliase aus den Antworten aller Empfänger.
+
+admin-settings-help-mail-reply-from-use-virtual-identity = Verwenden Sie für eine Antwort eine ursprüngliche Lieferadresse, wenn diese kein gespeichertes Profil hat und Mailwoman die Sendeberechtigung überprüfen kann.
+
+admin-settings-help-mail-sender-restrictions = Erlauben Sie Absenderadressen, die mit einer beliebigen exakten Adresse, exakten Domäne oder einem vollständigen Adressmuster übereinstimmen. Ein leerer Satz folgt der Upstream-Richtlinie „Senden als“. Verwenden Sie „Benutzer“, um die Richtlinie für ein natives Postfach anzupassen.
+
+admin-settings-help-ui-workspace-compact-tabs = Reduzieren Sie die Höhe der Arbeitsbereichsregisterkarten, wenn Sie eine Maus oder ein Trackpad verwenden.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = Blenden Sie Such- und Schnellaktionen aus, während Sie in der Nachrichtenliste nach unten scrollen. Scrollen Sie nach oben, um sie erneut anzuzeigen.
+
+admin-settings-key-compose-layout-plain-text-font = Nur-Text-Schriftart
+
+admin-settings-key-compose-layout-reply-font = Antwort- und Weiterleitungsschriftart
+
+admin-settings-key-mail-compose-auto-pairs = Vollständige gepaarte Interpunktion
+
+admin-settings-key-mail-compose-continue-lists = Listen mit Enter fortsetzen
+
+admin-settings-key-mail-compose-focus-on-typing = Konzentrieren Sie sich beim Tippen auf die Nachricht
+
+admin-settings-key-mail-compose-formatting-context-menu = Formatierung bei Rechtsklick anzeigen
+
+admin-settings-key-mail-compose-letter-layout = Verwenden Sie standardmäßig das Buchstabenlayout
+
+admin-settings-key-mail-compose-letter-width = Maximale Buchstabenbreite (px)
+
+admin-settings-key-mail-compose-office-shortcuts = Verwenden Sie Formatierungsverknüpfungen im Office-Stil
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = Eigene Adressen von „Allen antworten“ ausschließen
+
+admin-settings-key-mail-reply-from-use-virtual-identity = Erlauben Sie eine temporäre Antwortadresse
+
+admin-settings-key-mail-sender-restrictions = Absenderbeschränkungen
+
+admin-settings-key-ui-workspace-compact-tabs = Kürzere Arbeitsbereich-Registerkarten
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = Blenden Sie die Steuerelemente der Nachrichtenliste beim Scrollen aus
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = Zeigen Sie eine spezielle Schaltfläche „Verfassen“ im E-Mail-Menüband an.
+
+admin-settings-help-shortcuts-close-all-tabs = Tastenkombination zum Schließen aller geöffneten Arbeitsbereichsregisterkarten.
+
+admin-settings-help-shortcuts-close-other-tabs = Tastenkombination, um die aktuelle Arbeitsbereich-Registerkarte beizubehalten und die anderen zu schließen.
+
+admin-settings-help-shortcuts-close-tab = Tastenkombination zum Schließen der ausgewählten Arbeitsbereichsregisterkarte.
+
+admin-settings-key-mail-show-ribbon-compose = Schaltfläche „Verfassen“ im Menüband
+
+admin-settings-key-shortcuts-close-all-tabs = Schließen Sie alle Tabs
+
+admin-settings-key-shortcuts-close-other-tabs = Andere Tabs schließen
+
+admin-settings-key-shortcuts-close-tab = Aktive Registerkarte schließen

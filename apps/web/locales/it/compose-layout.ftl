@@ -317,3 +317,42 @@ mo-threading = Intestazioni di conversazione
 mo-threading-locked = L'amministratore non consente la modifica delle intestazioni delle conversazioni.
 
 mo-threading-none = Questo messaggio non è una risposta, quindi non ha In-Reply-To o riferimenti.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Grassetto
+
+layout-font-style-bold-italic = Grassetto corsivo
+
+layout-font-style-italic = Corsivo
+
+layout-font-style-light = Luce
+
+layout-font-style-light-italic = Corsivo chiaro
+
+layout-font-style-regular = Regolare
+
+layout-letter = Lettera
+
+layout-letter-hint = Centrare il messaggio in una tabella che si restringe per adattarsi a schermi più piccoli.
+
+layout-letter-width = Larghezza massima
+
+settings-compose-font-help = Scegli la famiglia, la dimensione, lo stile e il colore predefiniti per ogni tipo di messaggio.
+
+settings-compose-font-new = Nuovi messaggi
+
+settings-compose-font-plain = Composizione e lettura di testi semplici
+
+settings-compose-font-plain-help = Questo carattere modifica l'aspetto del testo normale in Mailwoman. I destinatari scelgono come visualizzare il testo normale nella propria app di posta.
+
+settings-compose-font-reply = Risposte e inoltri
+
+settings-compose-font-reply-help = Utilizza il carattere del nuovo messaggio finché non salvi una scelta separata.
+
+settings-compose-font-save = Salva carattere
+
+settings-compose-font-size = Taglia (pt)
+
+settings-compose-font-style = Stile
+
+settings-compose-font-title = Caratteri dei messaggi

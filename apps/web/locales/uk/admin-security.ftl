@@ -700,3 +700,12 @@ admin-console-path-share-failed = Не вдалося поділитися ад�
 admin-protect-rule-probe-path-mode = Відомі шляхи сканування
 admin-protect-rule-probe-path-mode-help = Застосування блокує джерело за першої розпізнаної перевірки CMS, вебпошти, консолі або конфіденційного файлу. Не залежить від захисту від незвичних запитів. Винятки джерел зберігаються. Спостереження лише записує події; Вимкнено вимикає правило.
 admin-protect-rule-probe-path-mode-example = Запит до /wp-admin або /roundcube/installer негайно блокує джерело.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = Підходить для ротації після перезапуску { $time } або пізніше.
+
+admin-console-path-rotation-off = Чергування за розкладом вимкнено. Встановіть MW_ADMIN_PATH_ROTATION_HOURS на сервері, щоб увімкнути його.
+
+admin-console-path-rotation-on = Інтервал ротації { $hours } годин. Адреса змінюється під час першого перезапуску після закінчення інтервалу.
+
+admin-console-path-rotation-pinned = Запланована ротація вимкнена, поки MW_ADMIN_PATH закріплює цю адресу.

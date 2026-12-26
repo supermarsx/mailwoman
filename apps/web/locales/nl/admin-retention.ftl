@@ -210,3 +210,40 @@ admin-retention-job-retention_archive = Archiefcontrole
 admin-retention-job-retention_archive-what = Controleert de archiefbestanden en verwijdert bestanden die ouder zijn dan de lange bewaarklasse.
 admin-retention-job-gc_uploads = Uploads opschonen
 admin-retention-job-gc_uploads-what = Verwijdert geüploade bestanden ouder dan 30 dagen waarnaar geen opgeslagen concept, contactfoto of verzending verwijst.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Bewijszaak creëren
+
+admin-retention-evidence-create-confirm = Registreer een casus voor de geselecteerde archiefsegmenten. De zaak en de controlesommen zullen zichtbaar zijn voor wereldwijde bewijsbeheerders.
+
+admin-retention-evidence-download-confirm = Download bewijsmateriaal uit deze zaak. De download wordt vastgelegd in het auditlogboek.
+
+admin-retention-evidence-empty = Geen bewijszaken
+
+admin-retention-evidence-failed = Sommige segmenten konden niet worden geverifieerd.
+
+admin-retention-evidence-intro = Selecteer archiefsegmenten om hun metagegevens en controlesommen vast te leggen in een bewijsmanifest. De bestaande archiefbewaring en wettelijke bewaarplichten zijn nog steeds van toepassing op de bestanden.
+
+admin-retention-evidence-loading = Bewijszaken laden...
+
+admin-retention-evidence-manifest = Manifest downloaden
+
+admin-retention-evidence-match = Alle segmenten komen overeen met het manifest.
+
+admin-retention-evidence-more = Laad meer cases
+
+admin-retention-evidence-reference = Casusreferentie
+
+admin-retention-evidence-select = Selecteer { $store } segment { $sequence } voor bewijs
+
+admin-retention-evidence-selected = { $count } van 16 geselecteerde segmenten
+
+admin-retention-evidence-status-changed = Checksum of metadata gewijzigd
+
+admin-retention-evidence-status-match = Geverifieerd
+
+admin-retention-evidence-status-unavailable = Niet beschikbaar of onleesbaar
+
+admin-retention-evidence-title = Bewijszaken
+
+admin-retention-evidence-verify = Bewijsmateriaal verifiëren

@@ -34,3 +34,8 @@ settings-bars-mode-auto = Ocultación automática
 mail-account-active = Sesión iniciada como { $address }
 mail-account-linked-active = Viendo el buzón vinculado { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Ocultar búsqueda y acciones rápidas al desplazarse hacia abajo
+
+settings-bars-hide-list-bars-on-scroll-help = Desplácese hacia arriba en la lista de mensajes para recuperar los controles.

@@ -154,3 +154,18 @@ domain-alias-editor-help = Os aliases herdam a configuração do domínio princi
 domain-alias-forbidden = Não tem permissão para alterar os aliases de domínio.
 
 domain-overview-accounts = Contas ligadas
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-login-test-egress = Ligações de saída
+
+domain-login-test-ews-grants = Verifique se o bridge-ews está aprovado, ativado e com acesso de back-end à rede e à conta.
+
+domain-login-test-ews-missing = A ponte EWS não está registada. Um administrador deve registar o bridge-ews, aprová-lo e conceder acesso de back-end à rede e à conta antes de o ativar.
+
+domain-login-test-ews-policy = Reveja a política do EWS
+
+domain-login-test-ews-register = Registar ponte EWS
+
+domain-login-test-ews-review = Verifique a ponte EWS, as permissões do recurso de caixa de correio e o acesso de saída ao Exchange. Pergunte a um administrador se não tiver acesso.
+
+domain-login-test-features = Permissões de recursos

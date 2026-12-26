@@ -212,3 +212,40 @@ admin-retention-job-retention_archive = Vérification de l'archive
 admin-retention-job-retention_archive-what = Vérifie les fichiers d'archive et supprime ceux qui dépassent la classe de conservation longue.
 admin-retention-job-gc_uploads = Nettoyage des téléversements
 admin-retention-job-gc_uploads-what = Supprime les fichiers téléversés de plus de 30 jours auxquels aucun brouillon enregistré, photo de contact ou envoi ne fait référence.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Créer un dossier de preuve
+
+admin-retention-evidence-create-confirm = Enregistrez un cas pour les segments d'archives sélectionnés. Le cas et les sommes de contrôle seront visibles pour les administrateurs de preuves mondiaux.
+
+admin-retention-evidence-download-confirm = Téléchargez les preuves de cette affaire. Le téléchargement est enregistré dans le journal d'audit.
+
+admin-retention-evidence-empty = Aucun cas de preuve
+
+admin-retention-evidence-failed = Certains segments n'ont pas pu être vérifiés.
+
+admin-retention-evidence-intro = Sélectionnez des segments d'archive pour enregistrer leurs métadonnées et sommes de contrôle dans un manifeste de preuves. La conservation des archives et les conservations légales existantes régissent toujours les fichiers.
+
+admin-retention-evidence-loading = Chargement des dossiers de preuve…
+
+admin-retention-evidence-manifest = Télécharger le manifeste
+
+admin-retention-evidence-match = Tous les segments correspondent au manifeste.
+
+admin-retention-evidence-more = Charger plus de cas
+
+admin-retention-evidence-reference = Référence du cas
+
+admin-retention-evidence-select = Sélectionnez { $store } segment { $sequence } pour preuve
+
+admin-retention-evidence-selected = { $count } sur 16 segments sélectionnés
+
+admin-retention-evidence-status-changed = Somme de contrôle ou métadonnées modifiées
+
+admin-retention-evidence-status-match = Vérifié
+
+admin-retention-evidence-status-unavailable = Indisponible ou illisible
+
+admin-retention-evidence-title = Cas de preuve
+
+admin-retention-evidence-verify = Vérifier les preuves

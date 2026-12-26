@@ -1392,3 +1392,42 @@ settings-compose-writing-background-help = 下書きの作成中に表示する�
 settings-compose-writing-background-theme = アプリのテーマに合わせる
 settings-compose-writing-background-light = ライト
 settings-compose-writing-background-dark = ダーク
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = 完全な句読点のペア
+
+settings-compose-auto-pairs-help = 入力時に引用符、括弧、括弧、中括弧を自動的に閉じます。
+
+settings-compose-continue-lists = Enter でリストを続行
+
+settings-compose-continue-lists-help = Enter キーを押すと、次のリスト項目が開始されます。
+
+settings-compose-focus-on-typing = 入力中はメッセージに集中してください
+
+settings-compose-focus-on-typing-help = 作成中はコンポーザーのヘッダーとワークスペース コントロールを非表示にします。上にスクロールして元に戻します。
+
+settings-compose-formatting-context-menu = 右クリックで書式設定を表示
+
+settings-compose-formatting-context-menu-help = コンポーザーのコンテキスト メニューからテキスト編集および書式設定アクションを開きます。
+
+settings-compose-letter-layout = デフォルトで文字レイアウトを使用する
+
+settings-compose-letter-layout-help = 新しいリッチ テキスト メッセージを、小さな画面に合わせて表の中央に配置します。プレーンテキストは変更されません。
+
+settings-compose-letter-width = 最大文字幅 (px)
+
+settings-compose-letter-width-help = 320 ～ 960 ピクセルの幅を選択します。デフォルトは 600 です。
+
+settings-compose-office-shortcuts = Office スタイルの書式設定ショートカットを使用する
+
+settings-compose-office-shortcuts-help = リッチ テキストでは、Ctrl+B、Ctrl+I、Ctrl+U などのキーボード ショートカットを使用します。
+
+settings-kbd-action-closeAllTabs = すべてのワークスペースタブを閉じます
+
+settings-kbd-action-closeOtherTabs = 他のワークスペースタブを閉じる
+
+settings-kbd-action-closeTab = 現在のワークスペースタブを閉じる
+
+settings-reply-all-exclude-own = 自分のアドレスを全員に返信から除外する
+
+settings-reply-all-exclude-own-help = 全員に返信するときは、このメールボックス アドレス、保存されている送信 ID、およびそれらのプラス エイリアスを省略します。

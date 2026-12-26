@@ -55,3 +55,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Зупинено. Оброблено повідомлень: { $done } із { $total }; у теці { $name } залишилося: { $remaining }.
 empty-folder-refused = Зупинено. Оброблено повідомлень: { $done } із { $total }; поштовий сервер відхилив: { $refused }. У теці { $name } залишилося: { $remaining }.
 empty-folder-failed = Очищення теки { $name } зупинено через помилку після { $done } повідомлень. Останній пакет міг бути виконаний або не виконаний; перевірте теку, перш ніж повторювати спробу.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Перевірка повідомлень у «{ $name }»…

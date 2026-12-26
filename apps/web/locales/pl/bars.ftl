@@ -34,3 +34,8 @@ settings-bars-mode-auto = Ukrywany automatycznie
 mail-account-active = Zalogowano jako { $address }
 mail-account-linked-active = Wyświetlana powiązana skrzynka { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Ukryj wyszukiwanie i szybkie działania podczas przewijania w dół
+
+settings-bars-hide-list-bars-on-scroll-help = Przewiń listę wiadomości w górę, aby przywrócić kontrolę.

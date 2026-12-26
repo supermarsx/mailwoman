@@ -1424,3 +1424,42 @@ settings-compose-writing-background-help = اختر الخلفية التي تر
 settings-compose-writing-background-theme = حسب المظهر
 settings-compose-writing-background-light = فاتحة
 settings-compose-writing-background-dark = داكنة
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = استكمال علامات الترقيم المقترنة
+
+settings-compose-auto-pairs-help = قم بإغلاق علامات الاقتباس والأقواس والأقواس والأقواس تلقائيًا أثناء الكتابة.
+
+settings-compose-continue-lists = متابعة القوائم على Enter
+
+settings-compose-continue-lists-help = ابدأ عنصر القائمة التالي عند الضغط على Enter.
+
+settings-compose-focus-on-typing = ركز على الرسالة أثناء الكتابة
+
+settings-compose-focus-on-typing-help = إخفاء رؤوس الملحن وعناصر التحكم في مساحة العمل أثناء الكتابة. قم بالتمرير لأعلى لإعادتهم.
+
+settings-compose-formatting-context-menu = إظهار التنسيق عند النقر بزر الماوس الأيمن
+
+settings-compose-formatting-context-menu-help = افتح إجراءات تحرير النص وتنسيقه من قائمة سياق الملحن.
+
+settings-compose-letter-layout = استخدم تخطيط الحروف بشكل افتراضي
+
+settings-compose-letter-layout-help = قم بتوسيط الرسائل النصية المنسقة الجديدة في جدول يناسب الشاشات الصغيرة. يبقى النص العادي دون تغيير.
+
+settings-compose-letter-width = الحد الأقصى لعرض الحروف (بكسل)
+
+settings-compose-letter-width-help = اختر عرضًا من 320 إلى 960 بكسل. الافتراضي هو 600.
+
+settings-compose-office-shortcuts = استخدم اختصارات التنسيق بنمط Office
+
+settings-compose-office-shortcuts-help = استخدم اختصارات لوحة المفاتيح مثل Ctrl+B، وCtrl+I، وCtrl+U في النص المنسق.
+
+settings-kbd-action-closeAllTabs = أغلق كافة علامات تبويب مساحة العمل
+
+settings-kbd-action-closeOtherTabs = أغلق علامات تبويب مساحة العمل الأخرى
+
+settings-kbd-action-closeTab = أغلق علامة تبويب مساحة العمل الحالية
+
+settings-reply-all-exclude-own = استبعاد عناويني من الرد على الكل
+
+settings-reply-all-exclude-own-help = اترك عنوان صندوق البريد هذا وهويات الإرسال المحفوظة والأسماء المستعارة الخاصة به عند الرد على الجميع.

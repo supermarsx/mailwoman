@@ -317,3 +317,42 @@ mo-threading = 会話ヘッダー
 mo-threading-locked = 管理者は会話ヘッダーの変更を許可していません。
 
 mo-threading-none = このメッセージは返信ではないため、In-Reply-To や References はありません。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = 太字
+
+layout-font-style-bold-italic = 太字斜体
+
+layout-font-style-italic = イタリック体
+
+layout-font-style-light = ライト
+
+layout-font-style-light-italic = 薄い斜体
+
+layout-font-style-regular = レギュラー
+
+layout-letter = 手紙
+
+layout-letter-hint = 小さい画面に合わせて縮小される表の中央にメッセージを配置します。
+
+layout-letter-width = 最大幅
+
+settings-compose-font-help = メッセージの種類ごとに、デフォルトのファミリー、サイズ、スタイル、色を選択します。
+
+settings-compose-font-new = 新しいメッセージ
+
+settings-compose-font-plain = プレーンテキストの作成と読み取り
+
+settings-compose-font-plain-help = このフォントは、Mailwooman でのプレーン テキストの外観を変更します。受信者は、自分のメール アプリでプレーン テキストを表示する方法を選択します。
+
+settings-compose-font-reply = 返信と転送
+
+settings-compose-font-reply-help = 別の選択を保存するまで、新規メッセージのフォントを使用します。
+
+settings-compose-font-save = フォントの保存
+
+settings-compose-font-size = サイズ(pt)
+
+settings-compose-font-style = スタイル
+
+settings-compose-font-title = メッセージフォント

@@ -684,3 +684,12 @@ admin-console-path-share-failed = Adresse konnte nicht geteilt werden. Bitte man
 admin-protect-rule-probe-path-mode = Bekannte Scan-Pfade
 admin-protect-rule-probe-path-mode-help = Durchsetzen sperrt die Quelle bereits beim ersten erkannten Zugriff auf fremde CMS, Webmail, Serverkonsolen oder vertrauliche Dateien. Unabhängig vom Schutz vor ungewöhnlichen Anfragen. Quellausnahmen gelten weiterhin. Beobachten protokolliert nur; Aus deaktiviert die Regel.
 admin-protect-rule-probe-path-mode-example = Eine Anfrage an /wp-admin oder /roundcube/installer sperrt die Quelle sofort.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = Berechtigt zur Rotation bei einem Neustart am oder nach { $time }.
+
+admin-console-path-rotation-off = Die geplante Rotation ist deaktiviert. Legen Sie MW_ADMIN_PATH_ROTATION_HOURS auf dem Server fest, um es zu aktivieren.
+
+admin-console-path-rotation-on = Das Rotationsintervall beträgt { $hours } Stunden. Die Adresse rotiert beim ersten Neustart nach Ablauf des Intervalls.
+
+admin-console-path-rotation-pinned = Die geplante Rotation ist deaktiviert, während MW_ADMIN_PATH diese Adresse anheftet.

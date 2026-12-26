@@ -225,3 +225,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Anulowano subskrypcję z { $count } folderów
        *[other] Anulowano subskrypcję { $count } folderów
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Zablokuj kolejność folderów użytkownika
+
+folder-dnd-lock-position = Zablokuj położenie folderu
+
+folder-dnd-order-help = Zachowaj bieżący układ folderów. Odblokuj, aby przenosić lub sortować foldery. Nowe foldery pojawiają się po ich rodzeństwie.
+
+folder-dnd-order-locked-hint = Twoja kolejność folderów jest zablokowana. Odblokuj, aby zmienić kolejność folderów.
+
+folder-dnd-position-heading = Pozycja
+
+folder-dnd-position-help = Zachowaj ten folder na swoim bieżącym miejscu wśród innych folderów podczas sortowania lub zmiany kolejności innych folderów.
+
+folder-dnd-position-locked-hint = Pozycja tego folderu jest zablokowana.
+
+folder-dnd-problem-position-locked = Ten ruch zmieniłby położenie zablokowanego folderu.
+
+folder-dnd-unlock-order = Odblokuj kolejność folderów użytkownika
+
+folder-dnd-unlock-position = Odblokuj pozycję folderu

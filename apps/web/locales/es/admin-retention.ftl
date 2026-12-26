@@ -212,3 +212,40 @@ admin-retention-job-retention_archive = Comprobación del archivo
 admin-retention-job-retention_archive-what = Comprueba los archivos del archivo y elimina los que superan la clase de retención larga.
 admin-retention-job-gc_uploads = Limpieza de subidas
 admin-retention-job-gc_uploads-what = Elimina los archivos subidos con más de 30 días a los que no hace referencia ningún borrador guardado, foto de contacto ni envío.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Crear caso de evidencia
+
+admin-retention-evidence-create-confirm = Registre un caso para los segmentos de archivo seleccionados. El caso y las sumas de verificación serán visibles para los administradores de pruebas globales.
+
+admin-retention-evidence-download-confirm = Descargue pruebas de este caso. La descarga se registra en el registro de auditoría.
+
+admin-retention-evidence-empty = Casos sin evidencia
+
+admin-retention-evidence-failed = Algunos segmentos no se pudieron verificar.
+
+admin-retention-evidence-intro = Seleccione segmentos de archivo para registrar sus metadatos y sumas de verificación en un manifiesto de evidencia. La retención de archivos existente y las retenciones legales aún rigen los archivos.
+
+admin-retention-evidence-loading = Cargando casos de evidencia...
+
+admin-retention-evidence-manifest = Descargar manifiesto
+
+admin-retention-evidence-match = Todos los segmentos coinciden con el manifiesto.
+
+admin-retention-evidence-more = Cargar más casos
+
+admin-retention-evidence-reference = Referencia del caso
+
+admin-retention-evidence-select = Seleccione { $store } segmento { $sequence } como evidencia
+
+admin-retention-evidence-selected = { $count } de 16 segmentos seleccionados
+
+admin-retention-evidence-status-changed = Suma de comprobación o metadatos cambiados
+
+admin-retention-evidence-status-match = Verificado
+
+admin-retention-evidence-status-unavailable = No disponible o ilegible
+
+admin-retention-evidence-title = Casos de evidencia
+
+admin-retention-evidence-verify = Verificar evidencia

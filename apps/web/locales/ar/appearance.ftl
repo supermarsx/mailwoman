@@ -256,3 +256,8 @@ appearance-preference-mail-messageListHighlight = { props-view-highlight }
 appearance-preference-mail-readingPane = { props-view-readingPane }
 appearance-preference-mail-messageListWidth = { props-view-listWidth }
 appearance-preference-mail-messageListHeight = { props-view-listHeight }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+appearance-preference-ui-workspace-compactTabs = علامات تبويب مساحة العمل المدمجة
+
+appearance-preference-workspace-compact-tabs-help = استخدم صفًا أقصر لعلامات تبويب مساحة العمل المفتوحة.

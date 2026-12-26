@@ -245,3 +245,24 @@ settings-folders-unsubscribed = { $count ->
         [many] تم إلغاء الاشتراك من { $count } مجلدا
        *[other] تم إلغاء الاشتراك من { $count } مجلد
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = قفل ترتيب مجلد المستخدم
+
+folder-dnd-lock-position = قفل موقف المجلد
+
+folder-dnd-order-help = احتفظ بترتيب المجلد الحالي. قم بإلغاء قفله لنقل المجلدات أو فرزها. تظهر المجلدات الجديدة بعد إخوتهم.
+
+folder-dnd-order-locked-hint = تم تأمين ترتيب المجلد الخاص بك. فتحه لإعادة ترتيب المجلدات.
+
+folder-dnd-position-heading = الموقف
+
+folder-dnd-position-help = احتفظ بهذا المجلد في مكانه الحالي بين أشقائه عند فرز المجلدات الأخرى أو إعادة ترتيبها.
+
+folder-dnd-position-locked-hint = تم قفل موضع هذا المجلد.
+
+folder-dnd-problem-position-locked = ستؤدي هذه الخطوة إلى تغيير موضع المجلد المقفل.
+
+folder-dnd-unlock-order = فتح ترتيب مجلد المستخدم
+
+folder-dnd-unlock-position = فتح موقف المجلد

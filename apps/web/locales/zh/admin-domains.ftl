@@ -133,3 +133,52 @@ domain-alias-editor-help = 别名继承父域名的配置。请输入完整的�
 domain-alias-forbidden = 你没有更改域名别名的权限。
 
 domain-overview-accounts = 已连接账户
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = 打开附件设置
+
+domain-attachments-scope = 测试 { $domain } 已保存的服务器和域附加规则。单个邮箱覆盖不在此预览范围内。
+
+domain-login-test-address = 邮箱地址
+
+domain-login-test-address-invalid = 输入此域中的完整邮箱地址或其配置的别名之一。
+
+domain-login-test-checking = 测试登录...
+
+domain-login-test-egress = 出站连接
+
+domain-login-test-ews-grants = 检查 Bridge-ews 是否已获得批准、启用并被授予网络和帐户后端访问权限。
+
+domain-login-test-ews-missing = EWS 桥未注册。管理员必须注册 Bridge-ews、批准它并授予网络和帐户后端访问权限，然后才能启用它。
+
+domain-login-test-ews-policy = 审查 EWS 政策
+
+domain-login-test-ews-register = 注册EWS桥
+
+domain-login-test-ews-review = 检查 EWS 桥、邮箱功能权限和对 Exchange 的出站访问。如果您没有访问权限，请询问管理员。
+
+domain-login-test-failed = { $protocol }服务器未完成身份验证检查。
+
+domain-login-test-features = 功能权限
+
+domain-login-test-help = 使用该域保存的上游检查密码。这测试加密的IMAP、POP3、JMAP或EWS身份验证。该检查不会创建 Mailwoman 帐户或会话，也不会保存密码。
+
+domain-login-test-password = 上游密码
+
+domain-login-test-policy = 当前策略拒绝{ $protocol }身份验证。
+
+domain-login-test-rejected = { $protocol } 服务器拒绝了凭据。
+
+domain-login-test-run = 测试登录
+
+domain-login-test-success = { $protocol } 服务器在 { $ms } 毫秒内接受了凭据。
+
+domain-login-test-timeout = { $protocol }服务器没有及时响应。
+
+domain-login-test-title = 测试帐户登录
+
+domain-login-test-tls = { $protocol } 无法建立可信的 TLS 连接。
+
+domain-login-test-unavailable = 在测试其登录之前，保存并启用该域支持的邮件后端。
+
+domain-login-test-unsupported = 此 { $protocol } 配置不支持受保护的密码检查。

@@ -1166,3 +1166,58 @@ admin-session-linked-removed = Accesso alla casella di posta collegata · Accoun
 admin-session-linked-restricted = Accesso alla casella di posta collegata · origine non mostrata (nessun accesso a quell'account)
 
 admin-egress-class-system_mail = Attiva email (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Ciò termina le sessioni Mailwoman attive dell'account e blocca gli accessi futuri finché un amministratore non rimuove il blocco.
+
+admin-session-block-account-done = Accesso alla postina bloccato per { $account }.
+
+admin-session-block-account-title = Bloccare gli accessi per { $account }?
+
+admin-session-block-account-unavailable = Questo account è già bloccato o non più attivo.
+
+admin-session-block-ip = Blocca IP { $ip }
+
+admin-session-block-ip-body = Ciò blocca le richieste di applicazioni da questo indirizzo in tutti i domini, comprese le richieste da sessioni attive. Chiunque condivida questo indirizzo può perdere l'accesso, incluso te.
+
+admin-session-block-ip-day = 1 giorno
+
+admin-session-block-ip-done = IP { $ip } bloccato.
+
+admin-session-block-ip-duration = Durata del blocco
+
+admin-session-block-ip-hour = 1 ora
+
+admin-session-block-ip-quarter-hour = 15 minuti
+
+admin-session-block-ip-title = Bloccare IP { $ip }?
+
+admin-session-block-ip-week = 7 giorni
+
+admin-sso-authentik-copy = Copia { $field }
+
+admin-sso-authentik-copy-error = Seleziona l'indirizzo e copialo manualmente.
+
+admin-sso-authentik-discovery = Configurazione OpenID URL
+
+admin-sso-authentik-launch = Lancio dell'applicazione URL
+
+admin-sso-authentik-paste = Puoi anche incollare l'emittente OIDC dell'applicazione, il rilevamento URL o i metadati SAML URL per il protocollo selezionato.
+
+admin-sso-authentik-scim = SCIM base URL
+
+admin-sso-mailbox-access = Requisiti di accesso alla casella di posta
+
+admin-sso-mailbox-access-help = Entrambi gli elenchi si applicano al momento dell'accesso, anche per gli utenti con provisioning. Gli elenchi vuoti non aggiungono restrizioni. Queste regole non concedono mai l'accesso come amministratore.
+
+admin-sso-mailbox-all = Membro di ogni gruppo
+
+admin-sso-mailbox-any = Membro di almeno un gruppo
+
+admin-sso-mailbox-email = Richiedi un'e-mail di casella di posta mappata
+
+admin-sso-mailbox-email-help = Rifiuta l'accesso se la richiesta email è mancante o incompleta. Ciò impedisce il fallback al nome utente, all'oggetto o al NameID.
+
+admin-sso-mailbox-groups-help = Inserisci un nome di gruppo esatto, con distinzione tra maiuscole e minuscole, alla volta. Invia più gruppi come valori separati nell'attestazione mappata.
+
+admin-sso-mailbox-groups-invalid = Utilizzare fino a 64 nomi da 1 a 256 caratteri ciascuno, senza caratteri di controllo.

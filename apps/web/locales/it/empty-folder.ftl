@@ -43,3 +43,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Interrotto. { $done } messaggi su { $total } completati; { $remaining } ancora in { $name }.
 empty-folder-refused = Interrotto. { $done } messaggi su { $total } completati; il server di posta ne ha rifiutati { $refused }. { $remaining } ancora in { $name }.
 empty-folder-failed = Lo svuotamento di { $name } si è interrotto con un errore dopo { $done } messaggi. L'ultimo lotto potrebbe essere stato completato oppure no; controlla la cartella prima di riprovare.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Controllo dei messaggi in “{ $name }”…

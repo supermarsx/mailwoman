@@ -216,3 +216,40 @@ admin-retention-job-retention_archive = 归档检查
 admin-retention-job-retention_archive-what = 检查归档文件，并删除早于长期保留类别的文件。
 admin-retention-job-gc_uploads = 上传清理
 admin-retention-job-gc_uploads-what = 删除超过 30 天且没有任何已保存草稿、联系人照片或发送引用的上传文件。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = 创建证据案例
+
+admin-retention-evidence-create-confirm = 记录所选存档段的案例。全球证据管理员可以看到案件和校验和。
+
+admin-retention-evidence-download-confirm = 下载本案的证据。下载记录在审核日志中。
+
+admin-retention-evidence-empty = 无证据案件
+
+admin-retention-evidence-failed = 某些片段无法验证。
+
+admin-retention-evidence-intro = 选择存档段以在证据清单中记录其元数据和校验和。现有的档案保留和法律保留仍然控制着这些文件。
+
+admin-retention-evidence-loading = 正在加载证据案例...
+
+admin-retention-evidence-manifest = 下载清单
+
+admin-retention-evidence-match = 所有段均与清单匹配。
+
+admin-retention-evidence-more = 加载更多案例
+
+admin-retention-evidence-reference = 案例参考
+
+admin-retention-evidence-select = 选择{ $store }段{ $sequence }作为证据
+
+admin-retention-evidence-selected = 已选择 16 个片段中的{ $count }
+
+admin-retention-evidence-status-changed = 校验和或元数据已更改
+
+admin-retention-evidence-status-match = 已验证
+
+admin-retention-evidence-status-unavailable = 不可用或不可读
+
+admin-retention-evidence-title = 证据案例
+
+admin-retention-evidence-verify = 核实证据

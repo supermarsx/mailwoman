@@ -43,3 +43,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Arrêté. { $done } messages traités sur { $total } ; { $remaining } restent dans { $name }.
 empty-folder-refused = Arrêté. { $done } messages traités sur { $total } ; le serveur de messagerie en a refusé { $refused }. { $remaining } restent dans { $name }.
 empty-folder-failed = Le vidage de { $name } s’est arrêté sur une erreur après { $done } messages. Le dernier lot a pu être terminé ou non ; vérifiez le dossier avant de réessayer.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Vérification des messages dans « { $name } »…

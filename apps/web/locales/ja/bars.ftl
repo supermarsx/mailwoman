@@ -34,3 +34,8 @@ settings-bars-mode-auto = 自動的に隠す
 mail-account-active = { $address } としてサインイン中
 mail-account-linked-active = リンクされたメールボックス { $address } を表示中
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = 下にスクロールすると検索とクイックアクションを非表示にします
+
+settings-bars-hide-list-bars-on-scroll-help = メッセージ リストを上にスクロールして、コントロールを元に戻します。

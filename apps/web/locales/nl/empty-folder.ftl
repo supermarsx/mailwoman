@@ -43,3 +43,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Gestopt. { $done } van { $total } berichten gedaan; { $remaining } nog in { $name }.
 empty-folder-refused = Gestopt. { $done } van { $total } berichten gedaan; de mailserver weigerde er { $refused }. { $remaining } nog in { $name }.
 empty-folder-failed = Het legen van { $name } is na { $done } berichten met een fout gestopt. De laatste batch is mogelijk wel of niet voltooid; controleer de map voordat u het opnieuw probeert.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Berichten controleren in “{ $name }”…

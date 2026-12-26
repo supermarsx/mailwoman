@@ -1746,3 +1746,44 @@ mail-draft-save-copy = コピーとして保存
 mail-draft-save-copy-busy = コピーを保存中…
 mail-draft-save-copy-done = コピーを保存しました。以降はコピーを編集します。元の下書きは最後に保存した状態のままです。
 mail-draft-save-copy-failed = コピーはこのブラウザーに保存されていますが、アカウントにはまだ保存できていません。元の下書きは変更されていません。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = このメッセージをスパムではないとしてマークし、受信箱に移動します。
+
+mail-compose-focus-show-controls = コンポーザーコントロールを表示
+
+mail-compose-html-preview-pane = HTML プレビュー
+
+mail-compose-html-split-preview = 分割プレビュー
+
+mail-draft-discard-save-unconfirmed = Mailウーマンはアカウントの下書きからの削除を確認できませんでした。リカバリ コピーはまだ利用可能です。
+
+mail-draft-forget-browser = ブラウザのコピーを削除する
+
+mail-draft-preview-recovery = リカバリコピー
+
+mail-draft-removed = このドラフトはアカウントの下書きから削除されました。編集を続けるには、新しいドラフトとして保存します。
+
+mail-related-forwards = 関連するフォワード
+
+mail-related-messages-more = このリストは、保存されたメッセージ リンクの制限に達しました。
+
+mail-related-replies = 関連する返信
+
+mail-related-reply-drafts = 関連する返信の下書き
+
+mail-reply-draft-activity = アクティビティ
+
+mail-show-list-chrome = 検索とアクションを表示する
+
+mail-show-related-forwards = 関連するフォワードを表示
+
+mail-show-related-replies = 関連する返信を表示
+
+mail-smart-archive-planning = スマート アーカイブのファイリング履歴を確認しています…
+
+mail-toast-marked-not-spam = スパムではないとしてマークされる
+
+mail-toast-marked-not-spam-count = { $count } メッセージがスパムではないとマークされています
+
+mail-toast-no-spam-recovery-inbox = メールをスパムではないとマークするには、メッセージを受け入れる受信トレイが必要です。

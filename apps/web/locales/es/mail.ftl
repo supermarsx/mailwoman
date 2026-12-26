@@ -1800,3 +1800,44 @@ mail-draft-save-copy = Guardar como copia
 mail-draft-save-copy-busy = Guardando copia…
 mail-draft-save-copy-done = Copia guardada. Ahora edita la copia; el original conserva su último estado guardado.
 mail-draft-save-copy-failed = La copia se conserva en este navegador, pero aún no se pudo guardar en su cuenta. El borrador original no ha cambiado.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Marca este mensaje como no spam y muévelo a la Bandeja de entrada.
+
+mail-compose-focus-show-controls = Mostrar controles del compositor
+
+mail-compose-html-preview-pane = HTML vista previa
+
+mail-compose-html-split-preview = Vista previa dividida
+
+mail-draft-discard-save-unconfirmed = La cartera no pudo verificar la eliminación de los borradores de la cuenta. Su copia de recuperación todavía está disponible.
+
+mail-draft-forget-browser = Eliminar copia del navegador
+
+mail-draft-preview-recovery = Copia de recuperación
+
+mail-draft-removed = Este borrador fue eliminado de los Borradores de la cuenta. Para seguir editando, guárdelo como un nuevo borrador.
+
+mail-related-forwards = Delanteros relacionados
+
+mail-related-messages-more = Esta lista alcanzó el límite de enlaces de mensajes guardados.
+
+mail-related-replies = Respuestas relacionadas
+
+mail-related-reply-drafts = Borradores de respuesta relacionados
+
+mail-reply-draft-activity = Actividad
+
+mail-show-list-chrome = Mostrar búsqueda y acciones
+
+mail-show-related-forwards = Mostrar delanteros relacionados
+
+mail-show-related-replies = Mostrar respuestas relacionadas
+
+mail-smart-archive-planning = Comprobando el historial de presentación de Smart Archive...
+
+mail-toast-marked-not-spam = Marcado como no spam
+
+mail-toast-marked-not-spam-count = { $count } mensajes marcados como no spam
+
+mail-toast-no-spam-recovery-inbox = Se requiere una bandeja de entrada que acepte mensajes para marcar el correo como no spam.

@@ -133,3 +133,52 @@ domain-alias-editor-help = Gli alias ereditano la configurazione del dominio pri
 domain-alias-forbidden = Non si dispone dell'autorizzazione per modificare gli alias di dominio.
 
 domain-overview-accounts = Account connessi
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Apri le impostazioni degli allegati
+
+domain-attachments-scope = Testa le regole del server salvato e del collegamento del dominio per { $domain }. Le sostituzioni delle singole cassette postali sono esterne a questa anteprima.
+
+domain-login-test-address = Indirizzo della casella di posta
+
+domain-login-test-address-invalid = Inserisci un indirizzo di casella di posta completo in questo dominio o uno dei suoi alias configurati.
+
+domain-login-test-checking = Test di accesso…
+
+domain-login-test-egress = Connessioni in uscita
+
+domain-login-test-ews-grants = Controlla che bridge-ews sia approvato, abilitato e che gli sia concesso l'accesso sia alla rete che al backend dell'account.
+
+domain-login-test-ews-missing = Il bridge EWS non è registrato. Un amministratore deve registrare bridge-ews, approvarlo e concedere l'accesso al backend dell'account e della rete prima di abilitarlo.
+
+domain-login-test-ews-policy = Esaminare la politica EWS
+
+domain-login-test-ews-register = Registra il bridge EWS
+
+domain-login-test-ews-review = Controlla il bridge EWS, le autorizzazioni delle funzionalità della cassetta postale e l'accesso in uscita a Exchange. Chiedi a un amministratore se non hai accesso.
+
+domain-login-test-failed = Il server { $protocol } non ha completato il controllo di autenticazione.
+
+domain-login-test-features = Autorizzazioni delle funzionalità
+
+domain-login-test-help = Controlla una password utilizzando l'upstream salvato per questo dominio. Verifica l'autenticazione crittografata IMAP, POP3, JMAP o EWS. Il controllo non crea alcun account o sessione Mailwoman e non salva alcuna password.
+
+domain-login-test-password = Password a monte
+
+domain-login-test-policy = L'autenticazione { $protocol } è stata rifiutata dalla politica attuale.
+
+domain-login-test-rejected = Il server { $protocol } ha rifiutato le credenziali.
+
+domain-login-test-run = Prova l'accesso
+
+domain-login-test-success = Il server { $protocol } ha accettato le credenziali in { $ms } ms.
+
+domain-login-test-timeout = Il server { $protocol } non ha risposto in tempo.
+
+domain-login-test-title = Prova l'accesso a un account
+
+domain-login-test-tls = { $protocol } non è riuscito a stabilire una connessione TLS attendibile.
+
+domain-login-test-unavailable = Salva e abilita un backend di posta supportato per questo dominio prima di testarne l'accesso.
+
+domain-login-test-unsupported = Questa configurazione { $protocol } non supporta il controllo della password protetta.

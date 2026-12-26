@@ -310,3 +310,22 @@ common-toast-dismiss-all = Скрыть все
 common-toast-dismiss-all-label = Отменить все уведомления
 
 common-module-assistant = ИИ-ассистент
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = Вернуться к сообщению
+
+common-message-preview-date = Дата
+
+common-message-preview-file-failed = Этот файл не удалось открыть в режиме предварительного просмотра.
+
+common-message-preview-from = От
+
+common-message-preview-open-file = Открыть { $name }
+
+common-message-preview-save-file = Скачать { $name }
+
+common-message-preview-show-formatted = Форматированное сообщение
+
+common-message-preview-show-text = Обычный текст
+
+common-message-preview-to = Чтобы

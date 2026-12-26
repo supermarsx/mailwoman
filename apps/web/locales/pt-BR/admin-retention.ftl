@@ -210,3 +210,40 @@ admin-retention-job-retention_archive = Verificação do arquivo
 admin-retention-job-retention_archive-what = Verifica os arquivos do arquivo morto e remove os mais antigos que a classe de retenção longa.
 admin-retention-job-gc_uploads = Limpeza de uploads
 admin-retention-job-gc_uploads-what = Remove arquivos enviados com mais de 30 dias aos quais nenhum rascunho salvo, foto de contato ou envio faz referência.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Criar caso de evidência
+
+admin-retention-evidence-create-confirm = Registre um caso para os segmentos de arquivo selecionados. O caso e as somas de verificação ficarão visíveis para administradores de evidências globais.
+
+admin-retention-evidence-download-confirm = Baixe as evidências deste caso. O download é registrado no log de auditoria.
+
+admin-retention-evidence-empty = Sem casos de evidência
+
+admin-retention-evidence-failed = Alguns segmentos não puderam ser verificados.
+
+admin-retention-evidence-intro = Selecione segmentos de arquivo para registrar seus metadados e somas de verificação em um manifesto de evidências. A retenção de arquivos e as retenções legais existentes ainda regem os arquivos.
+
+admin-retention-evidence-loading = Carregando casos de evidências…
+
+admin-retention-evidence-manifest = Baixar manifesto
+
+admin-retention-evidence-match = Todos os segmentos correspondem ao manifesto.
+
+admin-retention-evidence-more = Carregar mais casos
+
+admin-retention-evidence-reference = Referência de caso
+
+admin-retention-evidence-select = Selecione { $store } segmento { $sequence } para evidência
+
+admin-retention-evidence-selected = { $count } de 16 segmentos selecionados
+
+admin-retention-evidence-status-changed = Soma de verificação ou metadados alterados
+
+admin-retention-evidence-status-match = Verificado
+
+admin-retention-evidence-status-unavailable = Indisponível ou ilegível
+
+admin-retention-evidence-title = Casos de evidência
+
+admin-retention-evidence-verify = Verifique as evidências

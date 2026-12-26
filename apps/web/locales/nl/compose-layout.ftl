@@ -317,3 +317,42 @@ mo-threading = Gesprekskoppen
 mo-threading-locked = Uw beheerder staat het wijzigen van de gesprekskoppen niet toe.
 
 mo-threading-none = Dit bericht is geen antwoord en bevat dus geen In-Reply-To of verwijzingen.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Vet
+
+layout-font-style-bold-italic = Vet cursief
+
+layout-font-style-italic = Cursief
+
+layout-font-style-light = Licht
+
+layout-font-style-light-italic = Licht cursief
+
+layout-font-style-regular = Regelmatig
+
+layout-letter = Brief
+
+layout-letter-hint = Centreer uw bericht in een tabel die kleiner wordt zodat deze op kleinere schermen past.
+
+layout-letter-width = Maximale breedte
+
+settings-compose-font-help = Kies de standaardfamilie, maat, stijl en kleur voor elk soort bericht.
+
+settings-compose-font-new = Nieuwe berichten
+
+settings-compose-font-plain = Platte tekst opstellen en lezen
+
+settings-compose-font-plain-help = Dit lettertype verandert hoe platte tekst eruitziet in Mailwoman. Ontvangers kiezen hoe ze platte tekst weergeven in hun eigen mailapp.
+
+settings-compose-font-reply = Antwoorden en doorsturen
+
+settings-compose-font-reply-help = Gebruikt het nieuwe berichtlettertype totdat u een afzonderlijke keuze opslaat.
+
+settings-compose-font-save = Lettertype opslaan
+
+settings-compose-font-size = Grootte (pt)
+
+settings-compose-font-style = Stijl
+
+settings-compose-font-title = Berichtlettertypen

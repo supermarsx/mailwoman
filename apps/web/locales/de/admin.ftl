@@ -1160,3 +1160,58 @@ admin-session-linked-removed = Zugriff auf verknüpfte Postfächer · Ursprungsk
 admin-session-linked-restricted = Zugriff auf verknüpfte Postfächer · Herkunft nicht angezeigt (kein Zugriff auf dieses Konto)
 
 admin-egress-class-system_mail = E-Mail aktivieren (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Dadurch werden die aktiven Mailwoman-Sitzungen des Kontos beendet und zukünftige Anmeldungen blockiert, bis ein Administrator die Sperre aufhebt.
+
+admin-session-block-account-done = Mailwoman-Anmeldungen für { $account } gesperrt.
+
+admin-session-block-account-title = Anmeldungen für { $account } blockieren?
+
+admin-session-block-account-unavailable = Dieses Konto ist bereits gesperrt oder nicht mehr aktiv.
+
+admin-session-block-ip = Block IP { $ip }
+
+admin-session-block-ip-body = Dadurch werden Anwendungsanfragen von dieser Adresse in allen Domänen blockiert, einschließlich Anfragen von aktiven Sitzungen. Jeder, der diese Adresse teilt, kann den Zugriff verlieren, auch Sie.
+
+admin-session-block-ip-day = 1 Tag
+
+admin-session-block-ip-done = IP { $ip } gesperrt.
+
+admin-session-block-ip-duration = Blockdauer
+
+admin-session-block-ip-hour = 1 Stunde
+
+admin-session-block-ip-quarter-hour = 15 Minuten
+
+admin-session-block-ip-title = Block IP { $ip }?
+
+admin-session-block-ip-week = 7 Tage
+
+admin-sso-authentik-copy = Kopieren Sie { $field }
+
+admin-sso-authentik-copy-error = Wählen Sie die Adresse aus und kopieren Sie sie manuell.
+
+admin-sso-authentik-discovery = OpenID-Konfiguration URL
+
+admin-sso-authentik-launch = Anwendungsstart URL
+
+admin-sso-authentik-paste = Sie können auch den OIDC-Aussteller der Anwendung, die Discovery-Metadaten URL oder SAML URL für das ausgewählte Protokoll einfügen.
+
+admin-sso-authentik-scim = SCIM Basis URL
+
+admin-sso-mailbox-access = Anforderungen für die Mailbox-Anmeldung
+
+admin-sso-mailbox-access-help = Beide Listen gelten bei der Anmeldung, auch für bereitgestellte Benutzer. Leere Listen fügen keine Einschränkungen hinzu. Diese Regeln gewähren niemals Administratorzugriff.
+
+admin-sso-mailbox-all = Mitglied jeder Gruppe
+
+admin-sso-mailbox-any = Mitglied in mindestens einer Gruppe
+
+admin-sso-mailbox-email = Erfordert eine zugeordnete Postfach-E-Mail
+
+admin-sso-mailbox-email-help = Anmeldung ablehnen, wenn der E-Mail-Anspruch fehlt oder unvollständig ist. Dies verhindert ein Zurückgreifen auf den Benutzernamen, den Betreff oder die NameID.
+
+admin-sso-mailbox-groups-help = Geben Sie jeweils einen genauen Gruppennamen unter Berücksichtigung der Groß-/Kleinschreibung ein. Senden Sie mehrere Gruppen als separate Werte im zugeordneten Anspruch.
+
+admin-sso-mailbox-groups-invalid = Verwenden Sie bis zu 64 Namen mit jeweils 1–256 Zeichen, ohne Steuerzeichen.

@@ -317,3 +317,42 @@ mo-threading = Nagłówki konwersacji
 mo-threading-locked = Twój administrator nie zezwala na zmianę nagłówków konwersacji.
 
 mo-threading-none = Ta wiadomość nie jest odpowiedzią, więc nie zawiera odpowiedzi ani odwołań.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Odważne
+
+layout-font-style-bold-italic = Pogrubiona kursywa
+
+layout-font-style-italic = Kursywa
+
+layout-font-style-light = Światło
+
+layout-font-style-light-italic = Lekka kursywa
+
+layout-font-style-regular = Regularne
+
+layout-letter = List
+
+layout-letter-hint = Wyśrodkuj wiadomość w tabeli, która zmniejsza się, aby dopasować się do mniejszych ekranów.
+
+layout-letter-width = Maksymalna szerokość
+
+settings-compose-font-help = Wybierz domyślną rodzinę, rozmiar, styl i kolor dla każdego rodzaju wiadomości.
+
+settings-compose-font-new = Nowe wiadomości
+
+settings-compose-font-plain = Tworzenie i czytanie zwykłego tekstu
+
+settings-compose-font-plain-help = Ta czcionka zmienia wygląd zwykłego tekstu w Mailwoman. Odbiorcy wybierają sposób wyświetlania zwykłego tekstu we własnej aplikacji pocztowej.
+
+settings-compose-font-reply = Odpowiedzi i przesyłanie dalej
+
+settings-compose-font-reply-help = Używa czcionki nowej wiadomości, dopóki nie zapiszesz osobnego wyboru.
+
+settings-compose-font-save = Zapisz czcionkę
+
+settings-compose-font-size = Rozmiar (pt)
+
+settings-compose-font-style = Styl
+
+settings-compose-font-title = Czcionki wiadomości

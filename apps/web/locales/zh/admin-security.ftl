@@ -678,3 +678,12 @@ admin-console-path-share-failed = 无法分享地址。请选择并手动复制�
 admin-protect-rule-probe-path-mode = 已知扫描路径
 admin-protect-rule-probe-path-mode-help = 强制模式在首次识别到对 CMS、网页邮箱、服务器控制台或敏感文件的探测时立即封禁来源。独立于异常请求防护，仍遵守来源例外。观察模式仅记录，关闭则禁用此规则。
 admin-protect-rule-probe-path-mode-example = 请求 /wp-admin 或 /roundcube/installer 会立即封禁来源。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = 有资格在{ $time }或之后重新启动时轮换。
+
+admin-console-path-rotation-off = 预定轮换已关闭。在服务器上设置 MW_ADMIN_PATH_ROTATION_HOURS 以启用它。
+
+admin-console-path-rotation-on = 轮换间隔为{ $hours }小时。该地址在间隔结束后第一次重新启动时轮换。
+
+admin-console-path-rotation-pinned = 当 MW_ADMIN_PATH 固定此地址时，计划轮换将关闭。

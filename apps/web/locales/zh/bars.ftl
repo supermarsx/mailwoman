@@ -34,3 +34,8 @@ settings-bars-mode-auto = 自动隐藏
 mail-account-active = 已登录为 { $address }
 mail-account-linked-active = 正在查看关联邮箱 { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = 向下滚动时隐藏搜索和快速操作
+
+settings-bars-hide-list-bars-on-scroll-help = 在消息列表中向上滚动以恢复控件。

@@ -216,3 +216,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Annullata l'iscrizione da { $count } cartelle
        *[other] Annullata l'iscrizione da { $count } cartelle
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Blocca l'ordine delle cartelle utente
+
+folder-dnd-lock-position = Blocca la posizione della cartella
+
+folder-dnd-order-help = Mantieni la disposizione attuale delle cartelle. Sbloccalo per spostare o ordinare le cartelle. Le nuove cartelle vengono visualizzate dopo le rispettive sorelle.
+
+folder-dnd-order-locked-hint = L'ordine delle cartelle è bloccato. Sbloccalo per riorganizzare le cartelle.
+
+folder-dnd-position-heading = Posizione
+
+folder-dnd-position-help = Mantieni questa cartella nella sua posizione attuale tra i suoi fratelli quando ordini o riorganizzi altre cartelle.
+
+folder-dnd-position-locked-hint = La posizione di questa cartella è bloccata.
+
+folder-dnd-problem-position-locked = Questa mossa cambierebbe la posizione di una cartella bloccata.
+
+folder-dnd-unlock-order = Sblocca l'ordine delle cartelle utente
+
+folder-dnd-unlock-position = Sblocca la posizione della cartella

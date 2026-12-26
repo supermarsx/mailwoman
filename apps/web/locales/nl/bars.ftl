@@ -34,3 +34,8 @@ settings-bars-mode-auto = Automatisch verbergen
 mail-account-active = Ingelogd als { $address }
 mail-account-linked-active = Gekoppelde mailbox { $address } wordt bekeken
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Zoekopdrachten en snelle acties verbergen wanneer u naar beneden scrollt
+
+settings-bars-hide-list-bars-on-scroll-help = Blader omhoog in de berichtenlijst om de bedieningselementen terug te brengen.

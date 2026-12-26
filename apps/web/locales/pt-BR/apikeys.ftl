@@ -125,3 +125,330 @@ apikeys-tool-tasks-write-desc = Cria ou atualiza tarefas.
 apikeys-tool-contacts-read-label = Ler contatos
 apikeys-tool-contacts-read-desc = Lê contatos.
 apikeys-surface-scripts-label = Gerenciar scripts Sieve
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+apikeys-access-heading = API e chaves MCP
+
+apikeys-access-intro = Gerencie credenciais para scripts, integrações e clientes MCP.
+
+apikeys-api-tools = API permissões da ferramenta
+
+apikeys-api-tools-help = Descubra ferramentas concedidas com GET /api/v1/tools e chame-as com POST /api/v1/tools/ seguido do nome da ferramenta. As concessões de ferramentas exigem acesso a todas as pastas.
+
+apikeys-clear-filters = Limpar filtros
+
+apikeys-column-expires = Expira
+
+apikeys-column-identity = Chave
+
+apikeys-column-last-used = Usado pela última vez
+
+apikeys-column-permissions = Permissões
+
+apikeys-column-status = Estado
+
+apikeys-date-unknown = Desconhecido
+
+apikeys-empty-help = Crie uma chave API para um script ou integração, ou uma chave MCP para um cliente que usa ferramentas.
+
+apikeys-filter-all = Todas as chaves
+
+apikeys-filter-all-statuses = Todos os status
+
+apikeys-filter-api = Chaves API
+
+apikeys-filter-mcp = Chaves MCP
+
+apikeys-filter-status = Status da chave
+
+apikeys-filter-type = Tipo de chave
+
+apikeys-list-error = Não foi possível carregar suas chaves.
+
+apikeys-no-expiry = Sem vencimento
+
+apikeys-no-matches = Nenhuma chave corresponde aos seus filtros.
+
+apikeys-release-disclosure = A liberação da caixa de saída requer envio autônomo e aprovação do administrador. Ele pode transmitir mensagens que estão aguardando revisão.
+
+apikeys-results = Mostrando { $shown } de { $total } chaves · { $active } ativas
+
+apikeys-revoke-detail = Esta chave irá parar de funcionar imediatamente. Qualquer cliente que o utilize precisará de uma chave de substituição.
+
+apikeys-revoke-key = Revogar: { $name }
+
+apikeys-revoke-success = Chave revogada.
+
+apikeys-revoke-title = Revogar { $name }?
+
+apikeys-search = Chaves de pesquisa
+
+apikeys-status-expired = Expirado
+
+apikeys-status-inactive = Inativo
+
+apikeys-tool-attachments-download-desc = Leia um anexo de até 512 KiB de acordo com a política de anexos de caixa de correio.
+
+apikeys-tool-attachments-download-label = Baixe um anexo
+
+apikeys-tool-attachments-forward-desc = Encaminhe um anexo aprovado pela política para revisão na Caixa de saída.
+
+apikeys-tool-attachments-forward-label = Enfileirar um anexo para frente
+
+apikeys-tool-attachments-list-desc = Liste nomes de anexos, tipos MIME e tamanhos de uma mensagem.
+
+apikeys-tool-attachments-list-label = Listar anexos
+
+apikeys-tool-calendar-list-desc = Liste os calendários da conta.
+
+apikeys-tool-calendar-list-label = Listar calendários
+
+apikeys-tool-contacts-books-desc = Liste os catálogos de endereços da conta.
+
+apikeys-tool-contacts-books-label = Listar catálogos de endereços
+
+apikeys-tool-contacts-delete-desc = Exclua um contato por ID.
+
+apikeys-tool-contacts-delete-label = Excluir contato
+
+apikeys-tool-contacts-export-desc = Exporte contatos nomeados como vCard ou CSV.
+
+apikeys-tool-contacts-export-label = Exportar contatos selecionados
+
+apikeys-tool-contacts-write-desc = Crie ou atualize um contato. Forneça um ID de contato para atualizar.
+
+apikeys-tool-contacts-write-label = Salvar contato
+
+apikeys-tool-count = { $count ->
+        [one] { $count } ferramenta
+        [many] { $count } de ferramentas
+       *[other] { $count } ferramentas
+    }
+
+apikeys-tool-drafts-discard-desc = Mova um rascunho não enviado para a Lixeira.
+
+apikeys-tool-drafts-discard-label = Descartar rascunho
+
+apikeys-tool-drafts-list-desc = Lista mensagens na pasta Rascunhos.
+
+apikeys-tool-drafts-list-label = Listar rascunhos
+
+apikeys-tool-drafts-queue-desc = Envie um rascunho para a Caixa de saída para revisão.
+
+apikeys-tool-drafts-queue-label = Enfileirar rascunho existente
+
+apikeys-tool-events-delete-desc = Exclua um evento de calendário ou uma série recorrente.
+
+apikeys-tool-events-delete-label = Excluir evento
+
+apikeys-tool-events-write-desc = Salve um evento da agenda sem enviar convites.
+
+apikeys-tool-events-write-label = Criar ou editar evento
+
+apikeys-tool-folders-create-desc = Crie uma pasta de usuário. Forneça um ID pai para aninhá-lo.
+
+apikeys-tool-folders-create-label = Criar pasta
+
+apikeys-tool-folders-delete-desc = Exclua uma pasta de usuário e, opcionalmente, remova suas mensagens.
+
+apikeys-tool-folders-delete-label = Excluir pasta do usuário
+
+apikeys-tool-folders-rename-desc = Renomeie uma pasta de usuário.
+
+apikeys-tool-folders-rename-label = Renomear pasta
+
+apikeys-tool-group-attachments = Anexos
+
+apikeys-tool-group-calendar = Calendário
+
+apikeys-tool-group-contacts = Contatos
+
+apikeys-tool-group-drafts = Rascunhos
+
+apikeys-tool-group-events = Eventos
+
+apikeys-tool-group-folders = Pastas de usuário
+
+apikeys-tool-group-keys = Chaves
+
+apikeys-tool-group-messages = Mensagens
+
+apikeys-tool-group-notes = Notas
+
+apikeys-tool-group-notifications = Notificações
+
+apikeys-tool-group-outbox = Caixa de saída
+
+apikeys-tool-group-sent = Enviado
+
+apikeys-tool-group-settings = Configurações da caixa de correio
+
+apikeys-tool-group-spam = Spam
+
+apikeys-tool-group-tasks = Tarefas
+
+apikeys-tool-group-templates = Modelos
+
+apikeys-tool-group-trash = Lixo
+
+apikeys-tool-keys-list-desc = Liste os rótulos de chave API e MCP da conta, prefixos públicos e metadados de status.
+
+apikeys-tool-keys-list-label = Listar metadados principais
+
+apikeys-tool-keys-public-list-desc = Liste impressões digitais e metadados de identidade das chaves criptográficas da conta.
+
+apikeys-tool-keys-public-list-label = Listar identidades de chave pública
+
+apikeys-tool-mail-archive-desc = Mova uma mensagem para Arquivo.
+
+apikeys-tool-mail-archive-label = Arquivar mensagem
+
+apikeys-tool-mail-delete-desc = Exclua uma mensagem por ID e remova-a de todas as pastas.
+
+apikeys-tool-mail-delete-label = Excluir e-mail permanentemente
+
+apikeys-tool-mail-flag-desc = Defina o sinalizador em uma mensagem.
+
+apikeys-tool-mail-flag-label = Sinalizar ou desmarcar
+
+apikeys-tool-mail-forward-desc = Encaminhe o texto da mensagem para revisão na Caixa de saída. Os anexos originais são omitidos.
+
+apikeys-tool-mail-forward-label = Enfileirar uma mensagem para frente
+
+apikeys-tool-mail-mark-read-desc = Defina o estado de leitura de uma mensagem.
+
+apikeys-tool-mail-mark-read-label = Marcar como lido ou não lido
+
+apikeys-tool-mail-move-desc = Mova uma mensagem para uma caixa de correio por ID de pasta.
+
+apikeys-tool-mail-move-label = Mover mensagem
+
+apikeys-tool-mail-smart-archive-desc = Mova uma mensagem para um destino do Smart Archive revisado.
+
+apikeys-tool-mail-smart-archive-label = Aplicar arquivo inteligente
+
+apikeys-tool-mail-smart-archive-preview-desc = Sugira destinos do histórico de arquivamento recente.
+
+apikeys-tool-mail-smart-archive-preview-label = Visualizar arquivo inteligente
+
+apikeys-tool-mailbox-settings-list-desc = Leia as preferências de caixa de correio suportadas, seus tipos de valores e se elas podem ser alteradas.
+
+apikeys-tool-mailbox-settings-list-label = Ler configurações da caixa de correio
+
+apikeys-tool-mailbox-settings-write-desc = Atualize uma preferência compatível, como visualizações de mensagens, estilo de citação ou comportamento do Smart Archive.
+
+apikeys-tool-mailbox-settings-write-label = Alterar configurações da caixa de correio
+
+apikeys-tool-notes-list-desc = Leia as notas da conta.
+
+apikeys-tool-notes-list-label = Listar notas
+
+apikeys-tool-notes-write-desc = Crie ou atualize uma nota. Forneça um ID de nota para atualizar.
+
+apikeys-tool-notes-write-label = Salvar nota
+
+apikeys-tool-notifications-list-desc = Leia as notificações da central de notificações da conta.
+
+apikeys-tool-notifications-list-label = Listar notificações
+
+apikeys-tool-notifications-mark-read-desc = Defina o estado de leitura de uma notificação.
+
+apikeys-tool-notifications-mark-read-label = Marcar notificação como lida
+
+apikeys-tool-outbox-cancel-desc = Cancelar um envio pendente da Caixa de saída.
+
+apikeys-tool-outbox-cancel-label = Cancelar envio pendente
+
+apikeys-tool-outbox-list-desc = Lista envios pendentes da Caixa de saída, incluindo mensagens retidas.
+
+apikeys-tool-outbox-list-label = Listar envios pendentes
+
+apikeys-tool-outbox-release-desc = Libere um item retido para revisão e tente entrega.
+
+apikeys-tool-outbox-release-label = Liberar e-mail retido
+
+apikeys-tool-sensitive = Sensível
+
+apikeys-tool-sent-list-desc = Lista mensagens na pasta Enviadas.
+
+apikeys-tool-sent-list-label = Listar mensagens enviadas
+
+apikeys-tool-spam-list-desc = Liste as mensagens na pasta Lixo Eletrônico.
+
+apikeys-tool-spam-list-label = Listar spam
+
+apikeys-tool-spam-mark-desc = Marque uma mensagem como spam e mova-a para Lixo.
+
+apikeys-tool-spam-mark-label = Marcar como spam
+
+apikeys-tool-spam-not-spam-desc = Limpe a marca de spam, marque uma mensagem como não spam e mova-a para a Caixa de entrada.
+
+apikeys-tool-spam-not-spam-label = Marcar como não spam
+
+apikeys-tool-templates-delete-desc = Exclua um modelo de resposta pessoal por ID.
+
+apikeys-tool-templates-delete-label = Excluir modelo pessoal
+
+apikeys-tool-templates-list-desc = Leia os modelos de resposta disponíveis para esta conta.
+
+apikeys-tool-templates-list-label = Modelos de lista
+
+apikeys-tool-templates-personal-list-desc = Leia seus modelos de resposta pessoais.
+
+apikeys-tool-templates-personal-list-label = Leia modelos pessoais
+
+apikeys-tool-templates-replace-personal-desc = Salve uma coleção completa de modelos pessoais. Uma coleção vazia limpa isso.
+
+apikeys-tool-templates-replace-personal-label = Substitua modelos pessoais
+
+apikeys-tool-templates-write-desc = Salve um título e corpo para um modelo de resposta pessoal.
+
+apikeys-tool-templates-write-label = Crie ou edite um modelo pessoal
+
+apikeys-tool-trash-empty-desc = Exclua permanentemente até 100 mensagens da Lixeira revisadas por chamada.
+
+apikeys-tool-trash-empty-label = Esvaziar Lixo
+
+apikeys-tool-trash-list-desc = Lista mensagens na pasta Lixeira.
+
+apikeys-tool-trash-list-label = Listar mensagens na lixeira
+
+apikeys-tool-trash-move-desc = Mova uma mensagem para a Lixeira.
+
+apikeys-tool-trash-move-label = Mover para a lixeira
+
+apikeys-tool-trash-restore-desc = Mova uma mensagem da lixeira para a Caixa de entrada.
+
+apikeys-tool-trash-restore-label = Restaurar da Lixeira
+
+apikeys-tool-warning-archive = Remove a mensagem das pastas atuais. Confirme o destino.
+
+apikeys-tool-warning-calendar = Altera os detalhes do calendário. Confirme o evento e os participantes primeiro.
+
+apikeys-tool-warning-delete-folder = Exclui permanentemente uma pasta e pode remover suas mensagens. Confirme a pasta e se deseja remover seu conteúdo.
+
+apikeys-tool-warning-delete-mail = Exclui mensagens permanentemente. Confirme as mensagens exatas antes de permitir que o cliente as exclua.
+
+apikeys-tool-warning-delete-record = Exclui um registro de conta. Confirme o item exato primeiro.
+
+apikeys-tool-warning-export = Compartilha detalhes de contato com este cliente. Confirme quais contatos serão exportados.
+
+apikeys-tool-warning-release = Pode enviar e-mails retidos como você, sem análise adicional. Requer aprovação do administrador.
+
+apikeys-tool-warning-settings = Altera o comportamento da caixa de correio. Confirme a preferência e seu novo valor.
+
+apikeys-tool-warning-share = Enfileira conteúdo potencialmente privado. Confirme os destinatários e o que eles receberão.
+
+apikeys-tool-warning-template-edit = Pode substituir um modelo pessoal. Confirme primeiro o ID do modelo e o conteúdo.
+
+apikeys-tool-warning-templates = Substitui todos os seus modelos pessoais. Confirme a nova coleção antes de salvar.
+
+apikeys-tools-no-matches = Nenhuma ferramenta corresponde à sua pesquisa.
+
+apikeys-tools-search = Encontre uma ferramenta
+
+apikeys-type-api = API
+
+apikeys-type-mcp = PCM
+
+apikeys-unattended-approved = Envio não supervisionado aprovado

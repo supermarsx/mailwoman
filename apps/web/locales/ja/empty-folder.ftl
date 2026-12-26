@@ -37,3 +37,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = 停止しました。{ $total } 件中 { $done } 件のメッセージを処理しました。{ $name } にはまだ { $remaining } 件あります。
 empty-folder-refused = 停止しました。{ $total } 件中 { $done } 件のメッセージを処理しました。メールサーバーが { $refused } 件を拒否しました。{ $name } にはまだ { $remaining } 件あります。
 empty-folder-failed = { $name } を空にする処理は、{ $done } 件のメッセージを処理した後、エラーで停止しました。最後のバッチが完了したかどうかは不明です。もう一度試す前にフォルダーを確認してください。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = 「{ $name }」のメッセージを確認しています…

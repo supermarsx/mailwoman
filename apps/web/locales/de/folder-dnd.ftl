@@ -207,3 +207,24 @@ settings-folders-unsubscribed = { $count ->
         [one] { $count } Ordner abgemeldet
        *[other] Von { $count } Ordnern abgemeldet
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Sperren Sie die Reihenfolge der Benutzerordner
+
+folder-dnd-lock-position = Ordnerposition sperren
+
+folder-dnd-order-help = Behalten Sie die aktuelle Ordneranordnung bei. Entsperren Sie es, um Ordner zu verschieben oder zu sortieren. Neue Ordner werden nach ihren Geschwistern angezeigt.
+
+folder-dnd-order-locked-hint = Ihre Ordnerreihenfolge ist gesperrt. Entsperren Sie es, um Ordner neu anzuordnen.
+
+folder-dnd-position-heading = Position
+
+folder-dnd-position-help = Behalten Sie diesen Ordner an seinem aktuellen Platz unter seinen Geschwistern, wenn Sie andere Ordner sortieren oder neu anordnen.
+
+folder-dnd-position-locked-hint = Die Position dieses Ordners ist gesperrt.
+
+folder-dnd-problem-position-locked = Durch diese Verschiebung würde sich die Position eines gesperrten Ordners ändern.
+
+folder-dnd-unlock-order = Entsperren Sie die Reihenfolge der Benutzerordner
+
+folder-dnd-unlock-position = Ordnerposition entsperren

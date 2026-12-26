@@ -3469,3 +3469,79 @@ admin-settings-help-assistant-auto-translate-messages = Ative para traduzir as m
 
 admin-settings-key-mail-compose-writing-background = Fundo de escrita do editor
 admin-settings-help-mail-compose-writing-background = Defina o fundo exibido ao escrever um rascunho. Seguir o tema usa a aparência do aplicativo.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = Use a fonte da nova mensagem
+
+admin-settings-help-compose-layout-plain-text-font = A fonte usada para redigir ou ler texto simples no Mailwoman. Os destinatários escolhem sua própria fonte de texto simples.
+
+admin-settings-help-compose-layout-reply-font = A fonte inicial do novo texto em respostas e encaminhamentos. O texto citado mantém a formatação original.
+
+admin-settings-help-mail-compose-auto-pairs = Feche automaticamente aspas, parênteses, colchetes e colchetes enquanto você digita.
+
+admin-settings-help-mail-compose-continue-lists = Inicie o próximo item da lista ao pressionar Enter.
+
+admin-settings-help-mail-compose-focus-on-typing = Oculte os cabeçalhos do compositor e os controles da área de trabalho enquanto você escreve. Role para cima para trazê-los de volta.
+
+admin-settings-help-mail-compose-formatting-context-menu = Abra ações de edição e formatação de texto no menu de contexto do compositor.
+
+admin-settings-help-mail-compose-letter-layout = Centralize novas mensagens rich text em uma tabela responsiva. Bloqueie esse valor para impor a escolha do layout. O texto simples permanece inalterado.
+
+admin-settings-help-mail-compose-letter-width = Defina a largura máxima de 320 a 960 pixels. O padrão é 600. Essa configuração não ativa o layout de letras.
+
+admin-settings-help-mail-compose-office-shortcuts = Use atalhos de teclado como Ctrl+B, Ctrl+I e Ctrl+U em rich text.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = Deixe o endereço da caixa de correio, suas identidades de envio salvas e seus aliases positivos fora de Responder a todos os destinatários.
+
+admin-settings-help-mail-reply-from-use-virtual-identity = Use um endereço de entrega original para uma resposta se não tiver perfil salvo e o Mailwoman poderá verificar a permissão de envio.
+
+admin-settings-help-mail-sender-restrictions = Permitir endereços De que correspondam a qualquer endereço exato, domínio exato ou padrão de endereço completo. Um conjunto vazio segue a política Enviar como upstream. Use Usuários para ajustar a política de uma caixa de correio nativa.
+
+admin-settings-help-ui-workspace-compact-tabs = Reduza a altura das guias da área de trabalho ao usar um mouse ou trackpad.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = Oculte a pesquisa e as ações rápidas enquanto rola a lista de mensagens. Role para cima para mostrá-los novamente.
+
+admin-settings-key-compose-layout-plain-text-font = Fonte de texto simples
+
+admin-settings-key-compose-layout-reply-font = Fonte de resposta e encaminhamento
+
+admin-settings-key-mail-compose-auto-pairs = Pontuação emparelhada completa
+
+admin-settings-key-mail-compose-continue-lists = Continuar listas em Enter
+
+admin-settings-key-mail-compose-focus-on-typing = Concentre-se na mensagem enquanto digita
+
+admin-settings-key-mail-compose-formatting-context-menu = Mostrar formatação ao clicar com o botão direito
+
+admin-settings-key-mail-compose-letter-layout = Usar layout de carta por padrão
+
+admin-settings-key-mail-compose-letter-width = Largura máxima da letra (px)
+
+admin-settings-key-mail-compose-office-shortcuts = Use atalhos de formatação no estilo Office
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = Excluir endereços próprios de Responder a todos
+
+admin-settings-key-mail-reply-from-use-virtual-identity = Permitir um endereço de resposta temporário
+
+admin-settings-key-mail-sender-restrictions = Restrições de remetente
+
+admin-settings-key-ui-workspace-compact-tabs = Guias mais curtas do espaço de trabalho
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = Ocultar controles da lista de mensagens durante a rolagem
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = Mostre um botão Compor dedicado na faixa de correio.
+
+admin-settings-help-shortcuts-close-all-tabs = Atalho de teclado para fechar todas as guias abertas do espaço de trabalho.
+
+admin-settings-help-shortcuts-close-other-tabs = Atalho de teclado para manter a guia do espaço de trabalho atual e fechar as demais.
+
+admin-settings-help-shortcuts-close-tab = Atalho de teclado para fechar a guia do espaço de trabalho selecionado.
+
+admin-settings-key-mail-show-ribbon-compose = Botão de composição na faixa de opções
+
+admin-settings-key-shortcuts-close-all-tabs = Feche todas as guias
+
+admin-settings-key-shortcuts-close-other-tabs = Fechar outras guias
+
+admin-settings-key-shortcuts-close-tab = Fechar guia ativa

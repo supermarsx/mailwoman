@@ -3487,3 +3487,79 @@ admin-settings-help-assistant-auto-translate-messages = Включите эту 
 
 admin-settings-key-mail-compose-writing-background = Фон редактора писем
 admin-settings-help-mail-compose-writing-background = Настройте фон, который виден при написании черновика. Вариант «Как в приложении» использует тему приложения.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = Используйте шрифт нового сообщения
+
+admin-settings-help-compose-layout-plain-text-font = Шрифт, используемый для создания или чтения обычного текста в Mail Woman. Получатели выбирают свой собственный шрифт обычного текста.
+
+admin-settings-help-compose-layout-reply-font = Начальный шрифт для нового текста в ответах и пересылках. Текст в кавычках сохраняет исходное форматирование.
+
+admin-settings-help-mail-compose-auto-pairs = Автоматически закрывайте кавычки, скобки, скобки и фигурные скобки по мере ввода.
+
+admin-settings-help-mail-compose-continue-lists = Запустите следующий элемент списка, когда нажмете Enter.
+
+admin-settings-help-mail-compose-focus-on-typing = Скрывайте заголовки композитора и элементы управления рабочей областью во время написания. Прокрутите вверх, чтобы вернуть их.
+
+admin-settings-help-mail-compose-formatting-context-menu = Откройте действия редактирования и форматирования текста из контекстного меню композитора.
+
+admin-settings-help-mail-compose-letter-layout = Центрируйте новые форматированные текстовые сообщения в адаптивной таблице. Заблокируйте это значение, чтобы обеспечить соблюдение выбора макета. Обычный текст остается неизменным.
+
+admin-settings-help-mail-compose-letter-width = Установите максимальную ширину от 320 до 960 пикселей. Значение по умолчанию — 600. Этот параметр не включает раскладку букв.
+
+admin-settings-help-mail-compose-office-shortcuts = Используйте сочетания клавиш, такие как Ctrl+B, Ctrl+I и Ctrl+U, в форматированном тексте.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = Оставьте адрес почтового ящика, его сохраненные идентификаторы отправки и их плюсовые псевдонимы вне поля «Ответить всем получателям».
+
+admin-settings-help-mail-reply-from-use-virtual-identity = Используйте исходный адрес доставки для ответа, если у него нет сохраненного профиля, и Почтальонка может проверить разрешение на отправку.
+
+admin-settings-help-mail-sender-restrictions = Разрешить адреса отправителя, соответствующие любому точному адресу, точному домену или шаблону полного адреса. Пустой набор соответствует восходящей политике «Отправить как». Используйте «Пользователи», чтобы настроить политику для собственного почтового ящика.
+
+admin-settings-help-ui-workspace-compact-tabs = Уменьшите высоту вкладок рабочей области при использовании мыши или трекпада.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = Скрыть поиск и быстрые действия при прокрутке списка сообщений. Прокрутите вверх, чтобы показать их снова.
+
+admin-settings-key-compose-layout-plain-text-font = Простой текстовый шрифт
+
+admin-settings-key-compose-layout-reply-font = Ответить и переслать шрифт
+
+admin-settings-key-mail-compose-auto-pairs = Полная парная пунктуация
+
+admin-settings-key-mail-compose-continue-lists = Продолжить списки по Enter
+
+admin-settings-key-mail-compose-focus-on-typing = Сосредоточьтесь на сообщении во время ввода
+
+admin-settings-key-mail-compose-formatting-context-menu = Показывать форматирование при щелчке правой кнопкой мыши
+
+admin-settings-key-mail-compose-letter-layout = Использовать макет письма по умолчанию
+
+admin-settings-key-mail-compose-letter-width = Максимальная ширина буквы (пикселей)
+
+admin-settings-key-mail-compose-office-shortcuts = Используйте ярлыки форматирования в стиле Office.
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = Исключить собственные адреса из ответа всем
+
+admin-settings-key-mail-reply-from-use-virtual-identity = Разрешить временный адрес ответа
+
+admin-settings-key-mail-sender-restrictions = Ограничения отправителей
+
+admin-settings-key-ui-workspace-compact-tabs = Более короткие вкладки рабочей области
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = Скрыть элементы управления списком сообщений при прокрутке
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = Покажите специальную кнопку «Написать» на ленте письма.
+
+admin-settings-help-shortcuts-close-all-tabs = Сочетание клавиш для закрытия всех открытых вкладок рабочей области.
+
+admin-settings-help-shortcuts-close-other-tabs = Сочетание клавиш, позволяющее сохранить текущую вкладку рабочей области и закрыть остальные.
+
+admin-settings-help-shortcuts-close-tab = Сочетание клавиш для закрытия выбранной вкладки рабочей области.
+
+admin-settings-key-mail-show-ribbon-compose = Кнопка «Написать» на ленте
+
+admin-settings-key-shortcuts-close-all-tabs = Закрыть все вкладки
+
+admin-settings-key-shortcuts-close-other-tabs = Закрыть другие вкладки
+
+admin-settings-key-shortcuts-close-tab = Закрыть активную вкладку

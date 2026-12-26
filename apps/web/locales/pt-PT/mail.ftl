@@ -1803,3 +1803,16 @@ mail-draft-save-copy = Guardar como cópia
 mail-draft-save-copy-busy = A guardar a cópia…
 mail-draft-save-copy-done = Cópia guardada. Está agora a editar a cópia; o original mantém o último estado guardado.
 mail-draft-save-copy-failed = A cópia está guardada neste navegador, mas ainda não foi possível guardá-la na sua conta. O rascunho original não foi alterado.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Marque esta mensagem como não sendo spam e mova-a para a Caixa de entrada.
+
+mail-draft-removed = Este rascunho foi removido da conta Rascunhos. Para continuar a editar, guarde-o como um novo rascunho.
+
+mail-smart-archive-planning = Verificação do histórico de arquivamento do Smart Archive…
+
+mail-toast-marked-not-spam = Marcado como não spam
+
+mail-toast-marked-not-spam-count = { $count } mensagens marcadas como não spam
+
+mail-toast-no-spam-recovery-inbox = É necessária uma caixa de entrada que aceite mensagens para marcar os e-mails como não sendo spam.

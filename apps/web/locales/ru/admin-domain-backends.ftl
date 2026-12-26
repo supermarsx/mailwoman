@@ -127,3 +127,8 @@ backend-ews-workstation = Рабочая станция (необязатель�
 backend-ews-workstation-help = Необязательное имя для согласования NTLM. Оставьте пустым для значения по умолчанию.
 backend-ews-domain = Домен Windows (NTLM)
 backend-ews-domain-help = Обязательный домен NTLM, независимо от формата имени пользователя. До 128 букв ASCII, цифр, точек, подчёркиваний или дефисов.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+backend-ews-gssapi-help = Требуется система MIT GSSAPI в Linux. Для NTLM установите механизм NTLM и войдите в домен Windows. Для Kerberos используйте имя хоста службы Exchange и доступную область Kerberos.
+
+backend-ews-gssapi-host = Используйте полное имя DNS службы Exchange для аутентификации GSSAPI.

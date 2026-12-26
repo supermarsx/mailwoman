@@ -3487,3 +3487,79 @@ admin-settings-help-assistant-auto-translate-messages = Włącz tę opcję, aby 
 
 admin-settings-key-mail-compose-writing-background = Tło podczas pisania w edytorze
 admin-settings-help-mail-compose-writing-background = Ustaw tło widoczne podczas pisania wersji roboczej. Opcja Zgodnie z motywem dopasowuje tło do wyglądu aplikacji.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = Użyj czcionki nowej wiadomości
+
+admin-settings-help-compose-layout-plain-text-font = Czcionka używana do tworzenia lub czytania zwykłego tekstu w Mailwoman. Odbiorcy wybierają własną czcionkę zwykłego tekstu.
+
+admin-settings-help-compose-layout-reply-font = Czcionka początkowa nowego tekstu w odpowiedziach i wiadomościach przesyłanych dalej. Cytowany tekst zachowuje oryginalne formatowanie.
+
+admin-settings-help-mail-compose-auto-pairs = Automatycznie zamykaj cudzysłowy, nawiasy i nawiasy klamrowe podczas pisania.
+
+admin-settings-help-mail-compose-continue-lists = Rozpocznij następny element listy po naciśnięciu klawisza Enter.
+
+admin-settings-help-mail-compose-focus-on-typing = Podczas pisania ukryj nagłówki kompozytora i elementy sterujące obszaru roboczego. Przewiń w górę, aby je przywrócić.
+
+admin-settings-help-mail-compose-formatting-context-menu = Otwórz akcje edycji i formatowania tekstu z menu kontekstowego kompozytora.
+
+admin-settings-help-mail-compose-letter-layout = Wyśrodkuj nowe wiadomości w formie tekstu sformatowanego w responsywnej tabeli. Zablokuj tę wartość, aby wymusić wybór układu. Zwykły tekst pozostaje niezmieniony.
+
+admin-settings-help-mail-compose-letter-width = Ustaw maksymalną szerokość od 320 do 960 pikseli. Wartość domyślna to 600. To ustawienie nie włącza układu liter.
+
+admin-settings-help-mail-compose-office-shortcuts = W tekście sformatowanym używaj skrótów klawiaturowych, takich jak Ctrl+B, Ctrl+I i Ctrl+U.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = Pozostaw adres skrzynki pocztowej, zapisane tożsamości wysyłania i ich aliasy poza polem Odpowiedz wszystkim odbiorcom.
+
+admin-settings-help-mail-reply-from-use-virtual-identity = Użyj oryginalnego adresu dostawy w odpowiedzi, jeśli nie ma zapisanego profilu, a Mailwoman może zweryfikować pozwolenie na wysyłanie.
+
+admin-settings-help-mail-sender-restrictions = Zezwalaj na adresy Od, które pasują do dowolnego dokładnego adresu, dokładnej domeny lub wzorca pełnego adresu. Pusty zestaw jest zgodny z nadrzędną zasadą Wyślij jako. Użyj opcji Użytkownicy, aby dostosować zasady dla natywnej skrzynki pocztowej.
+
+admin-settings-help-ui-workspace-compact-tabs = Zmniejsz wysokość zakładek obszaru roboczego podczas korzystania z myszy lub gładzika.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = Ukryj wyszukiwanie i szybkie działania podczas przewijania listy wiadomości. Przewiń w górę, aby wyświetlić je ponownie.
+
+admin-settings-key-compose-layout-plain-text-font = Czcionka zwykłego tekstu
+
+admin-settings-key-compose-layout-reply-font = Odpowiedz i przekaż czcionkę
+
+admin-settings-key-mail-compose-auto-pairs = Kompletna para interpunkcyjna
+
+admin-settings-key-mail-compose-continue-lists = Kontynuuj listy na Enter
+
+admin-settings-key-mail-compose-focus-on-typing = Podczas pisania skup się na wiadomości
+
+admin-settings-key-mail-compose-formatting-context-menu = Pokaż formatowanie po kliknięciu prawym przyciskiem myszy
+
+admin-settings-key-mail-compose-letter-layout = Domyślnie użyj układu liter
+
+admin-settings-key-mail-compose-letter-width = Maksymalna szerokość litery (px)
+
+admin-settings-key-mail-compose-office-shortcuts = Użyj skrótów formatowania w stylu pakietu Office
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = Wyklucz własne adresy z opcji Odpowiedz wszystkim
+
+admin-settings-key-mail-reply-from-use-virtual-identity = Zezwól na tymczasowy adres zwrotny
+
+admin-settings-key-mail-sender-restrictions = Ograniczenia nadawcy
+
+admin-settings-key-ui-workspace-compact-tabs = Krótsze karty obszaru roboczego
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = Ukryj elementy sterujące listą wiadomości podczas przewijania
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = Pokaż dedykowany przycisk Utwórz na wstążce poczty.
+
+admin-settings-help-shortcuts-close-all-tabs = Skrót klawiaturowy umożliwiający zamknięcie wszystkich otwartych kart obszaru roboczego.
+
+admin-settings-help-shortcuts-close-other-tabs = Skrót klawiaturowy umożliwiający zachowanie bieżącej karty obszaru roboczego i zamknięcie pozostałych.
+
+admin-settings-help-shortcuts-close-tab = Skrót klawiaturowy umożliwiający zamknięcie wybranej karty obszaru roboczego.
+
+admin-settings-key-mail-show-ribbon-compose = Przycisk Utwórz na wstążce
+
+admin-settings-key-shortcuts-close-all-tabs = Zamknij wszystkie karty
+
+admin-settings-key-shortcuts-close-other-tabs = Zamknij inne karty
+
+admin-settings-key-shortcuts-close-tab = Zamknij aktywną kartę

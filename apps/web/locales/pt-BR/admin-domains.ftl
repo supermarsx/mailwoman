@@ -135,3 +135,48 @@ domain-alias-editor-help = Os aliases herdam a configuração do domínio pai. I
 domain-alias-forbidden = Você não tem permissão para alterar aliases de domínio.
 
 domain-overview-accounts = Contas conectadas
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-login-test-address = Endereço da caixa postal
+
+domain-login-test-address-invalid = Insira um endereço de caixa de correio completo neste domínio ou um de seus aliases configurados.
+
+domain-login-test-checking = Testando login…
+
+domain-login-test-egress = Conexões de saída
+
+domain-login-test-ews-grants = Verifique se o bridge-ews está aprovado, habilitado e com acesso de back-end à rede e à conta.
+
+domain-login-test-ews-missing = A ponte EWS não está registrada. Um administrador deve registrar o bridge-ews, aprová-lo e conceder acesso de back-end à rede e à conta antes de habilitá-lo.
+
+domain-login-test-ews-policy = Revise a política do EWS
+
+domain-login-test-ews-register = Registrar ponte EWS
+
+domain-login-test-ews-review = Verifique a ponte EWS, as permissões do recurso de caixa de correio e o acesso de saída ao Exchange. Pergunte a um administrador se você não tiver acesso.
+
+domain-login-test-failed = O servidor { $protocol } não concluiu a verificação de autenticação.
+
+domain-login-test-features = Permissões de recursos
+
+domain-login-test-help = Verifique uma senha usando o upstream salvo para este domínio. Isso testa a autenticação criptografada IMAP, POP3, JMAP ou EWS. A verificação não cria nenhuma conta ou sessão Mailwoman e não salva nenhuma senha.
+
+domain-login-test-password = Senha ascendente
+
+domain-login-test-policy = { $protocol } a autenticação foi recusada pela política atual.
+
+domain-login-test-rejected = O servidor { $protocol } rejeitou as credenciais.
+
+domain-login-test-run = Teste de login
+
+domain-login-test-success = O servidor { $protocol } aceitou as credenciais em { $ms } ms.
+
+domain-login-test-timeout = O servidor { $protocol } não respondeu a tempo.
+
+domain-login-test-title = Testar o login de uma conta
+
+domain-login-test-tls = { $protocol } não foi possível estabelecer uma conexão TLS confiável.
+
+domain-login-test-unavailable = Salve e ative um back-end de e-mail compatível para este domínio antes de testar seu login.
+
+domain-login-test-unsupported = Esta configuração { $protocol } não suporta verificação de senha protegida.

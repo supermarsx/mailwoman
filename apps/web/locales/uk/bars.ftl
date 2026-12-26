@@ -34,3 +34,8 @@ settings-bars-mode-auto = Ховати автоматично
 mail-account-active = Ви увійшли як { $address }
 mail-account-linked-active = Перегляд пов’язаної поштової скриньки { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Приховати пошук і швидкі дії під час прокручування вниз
+
+settings-bars-hide-list-bars-on-scroll-help = Прокрутіть список повідомлень угору, щоб повернути елементи керування.

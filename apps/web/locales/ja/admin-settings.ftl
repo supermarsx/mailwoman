@@ -3461,3 +3461,79 @@ admin-settings-help-assistant-auto-translate-messages = 有効にすると、開
 
 admin-settings-key-mail-compose-writing-background = 作成画面の背景
 admin-settings-help-mail-compose-writing-background = 下書きの作成中に表示する背景を設定します。テーマに合わせる場合はアプリの外観が適用されます。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = 新着メッセージフォントを使用する
+
+admin-settings-help-compose-layout-plain-text-font = Mailウーマンでプレーンテキストを作成または読み取るために使用されるフォント。受信者は独自のプレーンテキスト フォントを選択します。
+
+admin-settings-help-compose-layout-reply-font = 返信および転送の新しいテキストの開始フォント。引用符で囲まれたテキストは元の書式を維持します。
+
+admin-settings-help-mail-compose-auto-pairs = 入力時に引用符、括弧、括弧、中括弧を自動的に閉じます。
+
+admin-settings-help-mail-compose-continue-lists = Enter キーを押すと、次のリスト項目が開始されます。
+
+admin-settings-help-mail-compose-focus-on-typing = 作成中はコンポーザーのヘッダーとワークスペース コントロールを非表示にします。上にスクロールして元に戻します。
+
+admin-settings-help-mail-compose-formatting-context-menu = コンポーザーのコンテキスト メニューからテキスト編集および書式設定アクションを開きます。
+
+admin-settings-help-mail-compose-letter-layout = 新しいリッチ テキスト メッセージを応答性の高いテーブルの中央に配置します。レイアウトの選択を強制するには、この値をロックします。プレーンテキストは変更されません。
+
+admin-settings-help-mail-compose-letter-width = 最大幅を 320 ～ 960 ピクセルの範囲で設定します。デフォルトは 600 です。この設定では文字のレイアウトは有効になりません。
+
+admin-settings-help-mail-compose-office-shortcuts = リッチ テキストでは、Ctrl+B、Ctrl+I、Ctrl+U などのキーボード ショートカットを使用します。
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = メールボックス アドレス、その保存されている送信 ID、およびそれらのプラス エイリアスを [全員に返信] 受信者から除外します。
+
+admin-settings-help-mail-reply-from-use-virtual-identity = プロファイルが保存されていない場合は、元の配送先アドレスを返信に使用し、Mailウーマンが送信許可を確認できるようにします。
+
+admin-settings-help-mail-sender-restrictions = 正確なアドレス、正確なドメイン、または完全なアドレス パターンに一致する差出人アドレスを許可します。空のセットは、上流の送信者ポリシーに従います。ユーザーを使用して、ネイティブ メールボックスのポリシーを調整します。
+
+admin-settings-help-ui-workspace-compact-tabs = マウスまたはトラックパッドを使用する場合は、ワークスペース タブの高さを低くします。
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = メッセージリストを下にスクロールしている間、検索とクイックアクションを非表示にします。上にスクロールして再度表示します。
+
+admin-settings-key-compose-layout-plain-text-font = プレーンテキストフォント
+
+admin-settings-key-compose-layout-reply-font = 返信および転送のフォント
+
+admin-settings-key-mail-compose-auto-pairs = 完全な句読点のペア
+
+admin-settings-key-mail-compose-continue-lists = Enter でリストを続行
+
+admin-settings-key-mail-compose-focus-on-typing = 入力中はメッセージに集中してください
+
+admin-settings-key-mail-compose-formatting-context-menu = 右クリックで書式設定を表示
+
+admin-settings-key-mail-compose-letter-layout = デフォルトで文字レイアウトを使用する
+
+admin-settings-key-mail-compose-letter-width = 最大文字幅 (px)
+
+admin-settings-key-mail-compose-office-shortcuts = Office スタイルの書式設定ショートカットを使用する
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = 自分のアドレスを全員に返信から除外する
+
+admin-settings-key-mail-reply-from-use-virtual-identity = 一時的な返信アドレスを許可する
+
+admin-settings-key-mail-sender-restrictions = 送信者の制限
+
+admin-settings-key-ui-workspace-compact-tabs = 短いワークスペースタブ
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = スクロール中にメッセージ リスト コントロールを非表示にする
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = メールリボンに専用の作成ボタンを表示します。
+
+admin-settings-help-shortcuts-close-all-tabs = 開いているすべてのワークスペース タブを閉じるためのキーボード ショートカット。
+
+admin-settings-help-shortcuts-close-other-tabs = 現在のワークスペース タブを保持し、他のタブを閉じるキーボード ショートカット。
+
+admin-settings-help-shortcuts-close-tab = 選択したワークスペース タブを閉じるためのキーボード ショートカット。
+
+admin-settings-key-mail-show-ribbon-compose = リボン上の作成ボタン
+
+admin-settings-key-shortcuts-close-all-tabs = すべてのタブを閉じます
+
+admin-settings-key-shortcuts-close-other-tabs = 他のタブを閉じる
+
+admin-settings-key-shortcuts-close-tab = アクティブなタブを閉じる

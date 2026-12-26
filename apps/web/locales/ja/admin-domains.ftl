@@ -133,3 +133,52 @@ domain-alias-editor-help = エイリアスは親ドメインの設定を継承�
 domain-alias-forbidden = ドメインエイリアスを変更する権限がありません。
 
 domain-overview-accounts = 接続済みアカウント
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = 添付ファイルの設定を開く
+
+domain-attachments-scope = { $domain } の保存されたサーバーとドメイン アタッチメント ルールをテストします。個々のメールボックスの上書きはこのプレビューの対象外です。
+
+domain-login-test-address = メールボックスアドレス
+
+domain-login-test-address-invalid = このドメインの完全なメールボックス アドレス、またはその構成されたエイリアスの 1 つを入力します。
+
+domain-login-test-checking = ログインをテストしています…
+
+domain-login-test-egress = アウトバウンド接続
+
+domain-login-test-ews-grants = Bridge-ews が承認、有効化され、ネットとアカウント バックエンドの両方のアクセスが許可されていることを確認します。
+
+domain-login-test-ews-missing = EWS ブリッジが登録されていません。管理者は、ブリッジ EW を有効にする前に、ブリッジ EW を登録して承認し、ネットワークとアカウントのバックエンド アクセスを許可する必要があります。
+
+domain-login-test-ews-policy = EWS ポリシーを確認する
+
+domain-login-test-ews-register = EWSブリッジを登録する
+
+domain-login-test-ews-review = EWS ブリッジ、メールボックス機能のアクセス許可、Exchange への送信アクセスを確認してください。アクセスできない場合は、管理者に問い合わせてください。
+
+domain-login-test-failed = { $protocol } サーバーは認証チェックを完了しませんでした。
+
+domain-login-test-features = 機能の権限
+
+domain-login-test-help = このドメインに保存されているアップストリームを使用してパスワードを確認してください。これは、暗号化された IMAP、POP3、JMAP、または EWS 認証をテストします。このチェックでは、Mailwomen アカウントまたはセッションは作成されず、パスワードも保存されません。
+
+domain-login-test-password = アップストリームパスワード
+
+domain-login-test-policy = { $protocol } 認証は現在のポリシーによって拒否されました。
+
+domain-login-test-rejected = { $protocol } サーバーは資格情報を拒否しました。
+
+domain-login-test-run = テストログイン
+
+domain-login-test-success = { $protocol } サーバーは、{ $ms } ミリ秒以内に資格情報を受け入れました。
+
+domain-login-test-timeout = { $protocol } サーバーは時間内に応答しませんでした。
+
+domain-login-test-title = アカウントログインをテストする
+
+domain-login-test-tls = { $protocol } は信頼できる TLS 接続を確立できませんでした。
+
+domain-login-test-unavailable = ログインをテストする前に、このドメインでサポートされているメール バックエンドを保存して有効にします。
+
+domain-login-test-unsupported = この { $protocol } 構成は、保護されたパスワードのチェックをサポートしていません。

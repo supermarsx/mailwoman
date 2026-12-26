@@ -317,3 +317,42 @@ mo-threading = En-têtes de conversation
 mo-threading-locked = Votre administrateur n'autorise pas la modification des en-têtes de conversation.
 
 mo-threading-none = Ce message n'est pas une réponse, il n'a donc pas de réponse ni de référence.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Audacieux
+
+layout-font-style-bold-italic = Gras italique
+
+layout-font-style-italic = Italique
+
+layout-font-style-light = Lumière
+
+layout-font-style-light-italic = Italique clair
+
+layout-font-style-regular = Régulier
+
+layout-letter = Lettre
+
+layout-letter-hint = Centrez votre message dans un tableau qui se rétrécit pour s'adapter aux écrans plus petits.
+
+layout-letter-width = Largeur maximale
+
+settings-compose-font-help = Choisissez la famille, la taille, le style et la couleur par défaut pour chaque type de message.
+
+settings-compose-font-new = Nouveaux messages
+
+settings-compose-font-plain = Composer et lire du texte brut
+
+settings-compose-font-plain-help = Cette police modifie l'apparence du texte brut dans Mailwoman. Les destinataires choisissent comment afficher le texte brut dans leur propre application de messagerie.
+
+settings-compose-font-reply = Réponses et transferts
+
+settings-compose-font-reply-help = Utilise la police du nouveau message jusqu'à ce que vous enregistriez un choix distinct.
+
+settings-compose-font-save = Enregistrer la police
+
+settings-compose-font-size = Taille (pts)
+
+settings-compose-font-style = Style
+
+settings-compose-font-title = Polices de messages

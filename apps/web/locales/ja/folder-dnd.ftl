@@ -200,3 +200,24 @@ settings-folders-unsubscribe-selected = 購読を解除する
 settings-folders-unsubscribed = { $count ->
        *[other] { $count } 個のフォルダーの購読を解除しました
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = ユーザーフォルダの順序をロックする
+
+folder-dnd-lock-position = フォルダーの位置をロックする
+
+folder-dnd-order-help = 現在のフォルダー配置を維持します。ロックを解除すると、フォルダーを移動したり並べ替えたりできます。新しいフォルダーは兄弟の後に表示されます。
+
+folder-dnd-order-locked-hint = フォルダーの順序はロックされています。ロックを解除すると、フォルダーを並べ替えることができます。
+
+folder-dnd-position-heading = ポジション
+
+folder-dnd-position-help = 他のフォルダーを並べ替えたり再配置したりするときは、このフォルダーを兄弟内の現在の場所に保持します。
+
+folder-dnd-position-locked-hint = このフォルダの位置はロックされています。
+
+folder-dnd-problem-position-locked = この移動により、ロックされたフォルダーの位置が変更されます。
+
+folder-dnd-unlock-order = ユーザーフォルダの順序のロックを解除する
+
+folder-dnd-unlock-position = フォルダー位置のロックを解除する

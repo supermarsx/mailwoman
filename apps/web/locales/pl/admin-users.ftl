@@ -248,3 +248,96 @@ admin-user-tab-security = Bezpieczeństwo
 admin-user-tab-sessions = Sesje
 
 admin-user-tabs-label = Sekcje konta
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Jeden pełny adres w wierszu, na przykład billing@example.org.
+
+admin-senders-addresses = Dokładne adresy e-mail
+
+admin-senders-builder = Gotowe reguły i kreator
+
+admin-senders-builder-add = Dodaj regułę
+
+admin-senders-builder-address = Dokładny adres lub udostępniony alias
+
+admin-senders-builder-domain = Dokładna domena
+
+admin-senders-builder-domain-invalid = Wprowadź domenę, taką jak example.org.
+
+admin-senders-builder-plus = Plus znaczniki adresu
+
+admin-senders-builder-template = Typ reguły
+
+admin-senders-builder-value = Adres e-mail
+
+admin-senders-candidate-invalid = Wpisz pełny adres e-mail.
+
+admin-senders-confirm = Zapisać zasady dotyczące nadawcy dla { $account }?
+
+admin-senders-confirm-help = Skrzynka pocztowa będzie używać tej zasady przy przyszłych wysyłkach.
+
+admin-senders-domain-help = Jedna domena ASCII lub punycode w każdym wierszu, na przykład example.org. Subdomeny wymagają odrębnych zasad.
+
+admin-senders-domains = Dokładne domeny
+
+admin-senders-effective = Aktywna polityka
+
+admin-senders-effective-upstream = Obowiązuje zasada wysyłania danych nadrzędnych.
+
+admin-senders-empty = Dodaj co najmniej jeden adres, domenę lub wyrażenie albo wybierz opcję Śledź upstream Wyślij tylko jako.
+
+admin-senders-help = Opcjonalnie ogranicz adresy z, których może używać ta skrzynka pocztowa. Dostawca poczty nadal decyduje, pod jakie adresy może wysyłać skrzynka pocztowa.
+
+admin-senders-locked = Zasada wyższego poziomu jest zablokowana dla tej skrzynki pocztowej. Ma zastosowanie przed zastąpieniem skrzynki pocztowej.
+
+admin-senders-mode = Polityka skrzynki pocztowej
+
+admin-senders-mode-inherit = Dziedzicz zasady serwera lub domeny
+
+admin-senders-mode-restrict = Ogranicz do pasujących reguł
+
+admin-senders-mode-upstream = Śledź upstream, wysyłaj tylko jako
+
+admin-senders-native-required = Ta skrzynka pocztowa korzysta z konta proxy. Skonfiguruj ograniczenia nadawcy dla swojej domeny lub serwera w Ustawieniach.
+
+admin-senders-pattern-help = Jedno wyrażenie nieuwzględniające wielkości liter w wierszu. Musi pasować do pełnego adresu Od, na przykład billing[0-9]+@example[.]org.
+
+admin-senders-patterns = Wyrażenia regularne
+
+admin-senders-preset-domain = Dodaj tę domenę skrzynki pocztowej
+
+admin-senders-preset-mailbox = Dodaj ten adres skrzynki pocztowej
+
+admin-senders-preset-plus = Dodaj znaczniki plus tej skrzynki pocztowej
+
+admin-senders-reset = Zresetuj zmiany
+
+admin-senders-review = Przejrzyj i zapisz
+
+admin-senders-saved = Zasady dotyczące nadawcy zostały zapisane.
+
+admin-senders-source-admin-user = Zastąpienie skrzynki pocztowej
+
+admin-senders-source-default = Wbudowane ustawienie domyślne
+
+admin-senders-source-domain = Polityka domeny
+
+admin-senders-source-global = Polityka serwera
+
+admin-senders-source-managed = Zarządzana polityka
+
+admin-senders-test = Przetestuj adres Od
+
+admin-senders-test-address = Próbka z adresu
+
+admin-senders-test-fail = Nie odpowiada proponowanym ograniczeniom.
+
+admin-senders-test-help = Serwer sprawdza niezapisane reguły. Dopasowanie spełnia dowolną regułę. Dostawca poczty nadal sprawdza uprawnienia Wyślij jako podczas wysyłania poczty.
+
+admin-senders-test-pass = Odpowiada proponowanym ograniczeniom.
+
+admin-senders-testing = Sprawdzam adres…
+
+admin-senders-too-many = Każda lista może zawierać maksymalnie 64 reguły.
+
+admin-user-tab-senders = Ograniczenia nadawcy

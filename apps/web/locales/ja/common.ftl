@@ -290,3 +290,22 @@ common-toast-dismiss-all = すべて閉じる
 common-toast-dismiss-all-label = すべての通知を解除する
 
 common-module-assistant = AI アシスタント
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = メッセージに戻る
+
+common-message-preview-date = 日付
+
+common-message-preview-file-failed = このファイルはプレビューで開くことができませんでした。
+
+common-message-preview-from = から
+
+common-message-preview-open-file = { $name } を開く
+
+common-message-preview-save-file = { $name }をダウンロード
+
+common-message-preview-show-formatted = フォーマットされたメッセージ
+
+common-message-preview-show-text = プレーンテキスト
+
+common-message-preview-to = に

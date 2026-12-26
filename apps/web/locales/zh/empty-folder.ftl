@@ -37,3 +37,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = 已停止。已处理 { $done } / { $total } 封邮件；{ $name } 中仍有 { $remaining } 封。
 empty-folder-refused = 已停止。已处理 { $done } / { $total } 封邮件；邮件服务器拒绝了 { $refused } 封。{ $name } 中仍有 { $remaining } 封。
 empty-folder-failed = 清空 { $name } 时在处理 { $done } 封邮件后因错误而停止。最后一批可能已完成，也可能未完成；请先检查该文件夹再重试。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = 检查“{ $name }”中的消息...

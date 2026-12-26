@@ -133,3 +133,52 @@ domain-alias-editor-help = ترث الأسماء المستعارة إعدادا
 domain-alias-forbidden = ليست لديك صلاحية تغيير الأسماء المستعارة للنطاق.
 
 domain-overview-accounts = الحسابات المتصلة
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = افتح إعدادات المرفقات
+
+domain-attachments-scope = يختبر قواعد الخادم والمجال المحفوظ لـ { $domain }. تجاوزات صندوق البريد الفردية تقع خارج هذه المعاينة.
+
+domain-login-test-address = عنوان صندوق البريد
+
+domain-login-test-address-invalid = أدخل عنوان صندوق البريد الكامل في هذا المجال أو أحد الأسماء المستعارة التي تم تكوينها.
+
+domain-login-test-checking = جارٍ اختبار تسجيل الدخول…
+
+domain-login-test-egress = الاتصالات الصادرة
+
+domain-login-test-ews-grants = تأكد من اعتماد Bridge-ews وتمكينه ومنحه إمكانية الوصول إلى الشبكة والحساب الخلفي.
+
+domain-login-test-ews-missing = لم يتم تسجيل جسر EWS. يجب على المسؤول تسجيل Bridge-ews والموافقة عليه ومنح الوصول إلى الواجهة الخلفية للشبكة والحساب قبل تمكينه.
+
+domain-login-test-ews-policy = مراجعة سياسة EWS
+
+domain-login-test-ews-register = تسجيل جسر EWS
+
+domain-login-test-ews-review = تحقق من جسر EWS وأذونات ميزات صندوق البريد والوصول الخارجي إلى Exchange. اسأل المسؤول إذا كنت تفتقر إلى الوصول.
+
+domain-login-test-failed = الخادم { $protocol } لم يكمل عملية التحقق من المصادقة.
+
+domain-login-test-features = أذونات الميزة
+
+domain-login-test-help = تحقق من كلمة المرور باستخدام المنبع المحفوظ لهذا المجال. يقوم هذا باختبار مصادقة IMAP أو POP3 أو JMAP أو EWS. لا ينشئ الفحص أي حساب أو جلسة Mailwoman ولا يحفظ أي كلمة مرور.
+
+domain-login-test-password = كلمة المرور المنبع
+
+domain-login-test-policy = { $protocol } تم رفض المصادقة بموجب السياسة الحالية.
+
+domain-login-test-rejected = رفض الخادم { $protocol } بيانات الاعتماد.
+
+domain-login-test-run = اختبار تسجيل الدخول
+
+domain-login-test-success = قبل الخادم { $protocol } بيانات الاعتماد في { $ms } مللي ثانية.
+
+domain-login-test-timeout = الخادم { $protocol } لم يستجب في الوقت المناسب.
+
+domain-login-test-title = اختبار تسجيل الدخول إلى الحساب
+
+domain-login-test-tls = تعذر على { $protocol } إنشاء اتصال TLS موثوق به.
+
+domain-login-test-unavailable = قم بحفظ وتمكين الواجهة الخلفية للبريد المدعوم لهذا المجال قبل اختبار تسجيل الدخول الخاص به.
+
+domain-login-test-unsupported = لا يدعم التكوين { $protocol } هذا التحقق من كلمة المرور المحمية.

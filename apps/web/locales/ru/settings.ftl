@@ -1427,3 +1427,42 @@ settings-compose-writing-background-help = Выберите фон, которы
 settings-compose-writing-background-theme = Как в приложении
 settings-compose-writing-background-light = Светлый
 settings-compose-writing-background-dark = Тёмный
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Полная парная пунктуация
+
+settings-compose-auto-pairs-help = Автоматически закрывайте кавычки, скобки, скобки и фигурные скобки по мере ввода.
+
+settings-compose-continue-lists = Продолжить списки по Enter
+
+settings-compose-continue-lists-help = Запустите следующий элемент списка, когда нажмете Enter.
+
+settings-compose-focus-on-typing = Сосредоточьтесь на сообщении во время ввода
+
+settings-compose-focus-on-typing-help = Скрывайте заголовки композитора и элементы управления рабочей областью во время написания. Прокрутите вверх, чтобы вернуть их.
+
+settings-compose-formatting-context-menu = Показывать форматирование при щелчке правой кнопкой мыши
+
+settings-compose-formatting-context-menu-help = Откройте действия редактирования и форматирования текста из контекстного меню композитора.
+
+settings-compose-letter-layout = Использовать макет письма по умолчанию
+
+settings-compose-letter-layout-help = Центрируйте новые форматированные текстовые сообщения в таблице, подходящей для небольших экранов. Обычный текст остается неизменным.
+
+settings-compose-letter-width = Максимальная ширина буквы (пикселей)
+
+settings-compose-letter-width-help = Выберите ширину от 320 до 960 пикселей. По умолчанию — 600.
+
+settings-compose-office-shortcuts = Используйте ярлыки форматирования в стиле Office.
+
+settings-compose-office-shortcuts-help = Используйте сочетания клавиш, такие как Ctrl+B, Ctrl+I и Ctrl+U, в форматированном тексте.
+
+settings-kbd-action-closeAllTabs = Закрыть все вкладки рабочей области
+
+settings-kbd-action-closeOtherTabs = Закрыть другие вкладки рабочей области
+
+settings-kbd-action-closeTab = Закрыть текущую вкладку рабочей области
+
+settings-reply-all-exclude-own = Исключить мои адреса из ответа всем
+
+settings-reply-all-exclude-own-help = Не указывайте этот адрес почтового ящика, его сохраненные идентификаторы отправки и их плюсовые псевдонимы при ответе всем.

@@ -225,3 +225,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Отписался от { $count } папок
        *[other] Отписался от { $count } папок
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Заблокировать порядок папок пользователя
+
+folder-dnd-lock-position = Заблокировать положение папки
+
+folder-dnd-order-help = Сохраните текущее расположение папок. Разблокируйте его, чтобы перемещать или сортировать папки. Новые папки появляются после своих собратьев.
+
+folder-dnd-order-locked-hint = Порядок папок заблокирован. Разблокируйте его, чтобы изменить порядок папок.
+
+folder-dnd-position-heading = Позиция
+
+folder-dnd-position-help = Сохраняйте эту папку на ее текущем месте среди своих родственных папок, когда вы сортируете или переупорядочиваете другие папки.
+
+folder-dnd-position-locked-hint = Положение этой папки заблокировано.
+
+folder-dnd-problem-position-locked = Этот шаг изменит положение заблокированной папки.
+
+folder-dnd-unlock-order = Разблокировать порядок папок пользователя
+
+folder-dnd-unlock-position = Разблокировать положение папки

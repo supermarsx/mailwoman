@@ -1160,3 +1160,58 @@ admin-session-linked-removed = Acceso al buzón vinculado · cuenta de origen el
 admin-session-linked-restricted = Acceso al buzón vinculado · origen no mostrado (no hay acceso a esa cuenta)
 
 admin-egress-class-system_mail = Activar correo (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Esto finaliza las sesiones activas de Mailwoman de la cuenta y bloquea futuros inicios de sesión hasta que un administrador levante el bloqueo.
+
+admin-session-block-account-done = Inicios de sesión de cartera bloqueados por { $account }.
+
+admin-session-block-account-title = ¿Bloquear inicios de sesión para { $account }?
+
+admin-session-block-account-unavailable = Esta cuenta ya está bloqueada o ya no está activa.
+
+admin-session-block-ip = Bloquear IP { $ip }
+
+admin-session-block-ip-body = Esto bloquea las solicitudes de aplicaciones desde esta dirección en todos los dominios, incluidas las solicitudes de sesiones activas. Cualquiera que comparta esta dirección puede perder el acceso, incluido usted.
+
+admin-session-block-ip-day = 1 dia
+
+admin-session-block-ip-done = IP { $ip } bloqueado.
+
+admin-session-block-ip-duration = Duración del bloque
+
+admin-session-block-ip-hour = 1 hora
+
+admin-session-block-ip-quarter-hour = 15 minutos
+
+admin-session-block-ip-title = ¿Bloquear IP { $ip }?
+
+admin-session-block-ip-week = 7 dias
+
+admin-sso-authentik-copy = Copiar { $field }
+
+admin-sso-authentik-copy-error = Seleccione la dirección y cópiela manualmente.
+
+admin-sso-authentik-discovery = Configuración de OpenID URL
+
+admin-sso-authentik-launch = Lanzamiento de la aplicación URL
+
+admin-sso-authentik-paste = También puede pegar el emisor OIDC de la aplicación, el descubrimiento URL o los metadatos SAML URL para el protocolo seleccionado.
+
+admin-sso-authentik-scim = SCIM base URL
+
+admin-sso-mailbox-access = Requisitos de inicio de sesión en el buzón
+
+admin-sso-mailbox-access-help = Ambas listas se aplican al iniciar sesión, incluso para los usuarios aprovisionados. Las listas vacías no añaden restricciones. Estas reglas nunca otorgan acceso de administrador.
+
+admin-sso-mailbox-all = Miembro de cada grupo
+
+admin-sso-mailbox-any = Miembro de al menos un grupo.
+
+admin-sso-mailbox-email = Requerir un correo electrónico de buzón asignado
+
+admin-sso-mailbox-email-help = Rechace el inicio de sesión si el reclamo por correo electrónico falta o está incompleto. Esto evita recurrir al nombre de usuario, asunto o NameID.
+
+admin-sso-mailbox-groups-help = Ingrese un nombre de grupo exacto, que distinga entre mayúsculas y minúsculas, a la vez. Envíe varios grupos como valores separados en el reclamo asignado.
+
+admin-sso-mailbox-groups-invalid = Utilice hasta 64 nombres de 1 a 256 caracteres cada uno, sin caracteres de control.

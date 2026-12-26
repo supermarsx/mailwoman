@@ -317,3 +317,42 @@ mo-threading = Konversationskopfzeilen
 mo-threading-locked = Ihr Administrator lässt das Ändern von Konversationskopfzeilen nicht zu.
 
 mo-threading-none = Bei dieser Nachricht handelt es sich nicht um eine Antwort, daher enthält sie weder „In-Reply-To“ noch „Referenzen“.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = Fett
+
+layout-font-style-bold-italic = Fett und kursiv
+
+layout-font-style-italic = Kursiv
+
+layout-font-style-light = Licht
+
+layout-font-style-light-italic = Leichte Kursivschrift
+
+layout-font-style-regular = Regelmäßig
+
+layout-letter = Brief
+
+layout-letter-hint = Zentrieren Sie Ihre Nachricht in einer Tabelle, die sich an kleinere Bildschirme anpassen lässt.
+
+layout-letter-width = Maximale Breite
+
+settings-compose-font-help = Wählen Sie die Standardfamilie, -größe, -stil und -farbe für jede Art von Nachricht.
+
+settings-compose-font-new = Neue Nachrichten
+
+settings-compose-font-plain = Klartext verfassen und lesen
+
+settings-compose-font-plain-help = Diese Schriftart verändert das Aussehen von einfachem Text in Mailwoman. Empfänger entscheiden, wie Klartext in ihrer eigenen Mail-App angezeigt werden soll.
+
+settings-compose-font-reply = Antworten und Weiterleitungen
+
+settings-compose-font-reply-help = Verwendet die Schriftart für neue Nachrichten, bis Sie eine separate Auswahl speichern.
+
+settings-compose-font-save = Schriftart speichern
+
+settings-compose-font-size = Größe (pt)
+
+settings-compose-font-style = Stil
+
+settings-compose-font-title = Schriftarten für Nachrichten

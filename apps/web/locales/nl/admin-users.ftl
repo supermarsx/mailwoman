@@ -216,3 +216,96 @@ admin-user-tab-security = Beveiliging
 admin-user-tab-sessions = Sessies
 
 admin-user-tabs-label = Accountsecties
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Eén volledig adres per regel, bijvoorbeeld billing@example.org.
+
+admin-senders-addresses = Exacte e-mailadressen
+
+admin-senders-builder = Regelvoorinstellingen en bouwer
+
+admin-senders-builder-add = Regel toevoegen
+
+admin-senders-builder-address = Exact adres of gedeelde alias
+
+admin-senders-builder-domain = Exact domein
+
+admin-senders-builder-domain-invalid = Voer een domein in, zoals example.org.
+
+admin-senders-builder-plus = Plus tags voor een adres
+
+admin-senders-builder-template = Regeltype
+
+admin-senders-builder-value = E-mailadres
+
+admin-senders-candidate-invalid = Voer een volledig e-mailadres in.
+
+admin-senders-confirm = Afzenderbeleid opslaan voor { $account }?
+
+admin-senders-confirm-help = De mailbox zal dit beleid gebruiken voor toekomstige verzendingen.
+
+admin-senders-domain-help = Eén ASCII- of punycode-domein per regel, bijvoorbeeld example.org. Subdomeinen hebben aparte regels nodig.
+
+admin-senders-domains = Exacte domeinen
+
+admin-senders-effective = Actief beleid
+
+admin-senders-effective-upstream = Het upstream Verzenden als-beleid is van toepassing.
+
+admin-senders-empty = Voeg ten minste één adres, domein of expressie toe, of selecteer Upstream alleen Verzenden als volgen.
+
+admin-senders-help = Beperk eventueel welke Van-adressen deze mailbox mag gebruiken. De mailprovider bepaalt nog steeds naar welke adressen de mailbox kan verzenden.
+
+admin-senders-locked = Een beleid op een hoger niveau is vergrendeld voor dit postvak. Het is van toepassing vóór postbusoverschrijvingen.
+
+admin-senders-mode = Brievenbusbeleid
+
+admin-senders-mode-inherit = Server- of domeinbeleid overnemen
+
+admin-senders-mode-restrict = Beperk tot matchingregels
+
+admin-senders-mode-upstream = Volg upstream Alleen Verzenden als
+
+admin-senders-native-required = Deze mailbox maakt gebruik van een proxy-account. Configureer afzenderbeperkingen voor het domein of voor de server in Instellingen.
+
+admin-senders-pattern-help = Eén hoofdletterongevoelige expressie per regel. Het moet overeenkomen met het volledige Van-adres, bijvoorbeeld facturering[0-9]+@example[.]org.
+
+admin-senders-patterns = Reguliere expressies
+
+admin-senders-preset-domain = Voeg dit mailboxdomein toe
+
+admin-senders-preset-mailbox = Voeg dit mailboxadres toe
+
+admin-senders-preset-plus = Voeg de plustags van deze mailbox toe
+
+admin-senders-reset = Wijzigingen resetten
+
+admin-senders-review = Bekijk en bewaar
+
+admin-senders-saved = Afzenderbeleid opgeslagen.
+
+admin-senders-source-admin-user = Postbus overschrijven
+
+admin-senders-source-default = Ingebouwde standaard
+
+admin-senders-source-domain = Domeinbeleid
+
+admin-senders-source-global = Serverbeleid
+
+admin-senders-source-managed = Beheerd beleid
+
+admin-senders-test = Test een Van-adres
+
+admin-senders-test-address = Voorbeeld van adres
+
+admin-senders-test-fail = Komt niet overeen met de voorgestelde beperkingen.
+
+admin-senders-test-help = De server controleert uw niet-opgeslagen regels. Een wedstrijd voldoet aan één regel. De e-mailprovider controleert nog steeds de toestemming voor Verzenden als wanneer er e-mail wordt verzonden.
+
+admin-senders-test-pass = Komt overeen met de voorgestelde beperkingen.
+
+admin-senders-testing = Het adres controleren...
+
+admin-senders-too-many = Elke lijst kan maximaal 64 regels bevatten.
+
+admin-user-tab-senders = Beperkingen voor afzenders

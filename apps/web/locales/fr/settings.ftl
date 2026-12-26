@@ -1405,3 +1405,42 @@ settings-compose-writing-background-help = Choisissez l’arrière-plan affiché
 settings-compose-writing-background-theme = Suivre le thème
 settings-compose-writing-background-light = Clair
 settings-compose-writing-background-dark = Sombre
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Ponctuation complète par paire
+
+settings-compose-auto-pairs-help = Fermez automatiquement les guillemets, parenthèses, crochets et accolades au fur et à mesure que vous tapez.
+
+settings-compose-continue-lists = Continuer les listes sur Entrée
+
+settings-compose-continue-lists-help = Démarrez l’élément de liste suivant lorsque vous appuyez sur Entrée.
+
+settings-compose-focus-on-typing = Concentrez-vous sur le message lors de la saisie
+
+settings-compose-focus-on-typing-help = Masquez les en-têtes du compositeur et les contrôles de l’espace de travail pendant que vous écrivez. Faites défiler vers le haut pour les ramener.
+
+settings-compose-formatting-context-menu = Afficher le formatage par clic droit
+
+settings-compose-formatting-context-menu-help = Ouvrez les actions d'édition et de formatage de texte à partir du menu contextuel du compositeur.
+
+settings-compose-letter-layout = Utiliser la disposition des lettres par défaut
+
+settings-compose-letter-layout-help = Centrez les nouveaux messages texte enrichi dans un tableau adapté aux écrans plus petits. Le texte brut reste inchangé.
+
+settings-compose-letter-width = Largeur maximale des lettres (px)
+
+settings-compose-letter-width-help = Choisissez une largeur de 320 à 960 pixels. La valeur par défaut est 600.
+
+settings-compose-office-shortcuts = Utiliser des raccourcis de formatage de style Office
+
+settings-compose-office-shortcuts-help = Utilisez des raccourcis clavier tels que Ctrl+B, Ctrl+I et Ctrl+U dans le texte enrichi.
+
+settings-kbd-action-closeAllTabs = Fermez tous les onglets de l'espace de travail
+
+settings-kbd-action-closeOtherTabs = Fermer les autres onglets de l'espace de travail
+
+settings-kbd-action-closeTab = Fermer l'onglet de l'espace de travail actuel
+
+settings-reply-all-exclude-own = Exclure mes adresses de Répondre à tous
+
+settings-reply-all-exclude-own-help = Oubliez cette adresse de boîte aux lettres, ses identités d’envoi enregistrées et leurs alias plus lorsque vous répondez à tout le monde.

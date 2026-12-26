@@ -133,3 +133,52 @@ domain-alias-editor-help = Aliassen erven de configuratie van het bovenliggende 
 domain-alias-forbidden = U hebt geen toestemming om domeinaliassen te wijzigen.
 
 domain-overview-accounts = Verbonden accounts
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Bijlage-instellingen openen
+
+domain-attachments-scope = Test de opgeslagen server- en domeinkoppelingsregels voor { $domain }. Afzonderlijke postvakoverschrijvingen vallen buiten deze preview.
+
+domain-login-test-address = Postbus adres
+
+domain-login-test-address-invalid = Voer een volledig mailboxadres in dit domein of een van de geconfigureerde aliassen in.
+
+domain-login-test-checking = Inloggen testen...
+
+domain-login-test-egress = Uitgaande verbindingen
+
+domain-login-test-ews-grants = Controleer of bridge-ews is goedgekeurd, ingeschakeld en toegang heeft tot zowel het net als de account-backend.
+
+domain-login-test-ews-missing = De EWS-bridge is niet geregistreerd. Een beheerder moet bridge-ews registreren, goedkeuren en netwerk- en account-backend-toegang verlenen voordat deze wordt ingeschakeld.
+
+domain-login-test-ews-policy = EWS-beleid herzien
+
+domain-login-test-ews-register = EWS-bridge registreren
+
+domain-login-test-ews-review = Controleer de EWS-bridge, machtigingen voor de mailboxfunctie en uitgaande toegang tot Exchange. Vraag een beheerder als u geen toegang heeft.
+
+domain-login-test-failed = De { $protocol }-server heeft de authenticatiecontrole niet voltooid.
+
+domain-login-test-features = Functiemachtigingen
+
+domain-login-test-help = Controleer een wachtwoord met behulp van de opgeslagen upstream voor dit domein. Hiermee wordt de gecodeerde IMAP, POP3, JMAP of EWS-authenticatie getest. De controle maakt geen Mailwoman-account of sessie aan en slaat geen wachtwoord op.
+
+domain-login-test-password = Upstream-wachtwoord
+
+domain-login-test-policy = { $protocol } authenticatie is geweigerd door het huidige beleid.
+
+domain-login-test-rejected = De { $protocol }-server heeft de inloggegevens afgewezen.
+
+domain-login-test-run = Inloggen testen
+
+domain-login-test-success = De { $protocol }-server accepteerde de inloggegevens in { $ms } ms.
+
+domain-login-test-timeout = De { $protocol }-server reageerde niet op tijd.
+
+domain-login-test-title = Test een accountaanmelding
+
+domain-login-test-tls = { $protocol } kan geen vertrouwde TLS-verbinding tot stand brengen.
+
+domain-login-test-unavailable = Bewaar een ondersteunde e-mailbackend voor dit domein en schakel deze in voordat u de aanmelding ervan test.
+
+domain-login-test-unsupported = Deze { $protocol }-configuratie ondersteunt geen beveiligde wachtwoordcontrole.

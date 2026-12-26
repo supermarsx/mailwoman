@@ -1405,3 +1405,42 @@ settings-compose-writing-background-help = Wählen Sie den Hintergrund beim Schr
 settings-compose-writing-background-theme = App-Design verwenden
 settings-compose-writing-background-light = Hell
 settings-compose-writing-background-dark = Dunkel
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Vollständige gepaarte Interpunktion
+
+settings-compose-auto-pairs-help = Schließen Sie Anführungszeichen, Klammern und geschweifte Klammern automatisch während der Eingabe.
+
+settings-compose-continue-lists = Listen mit Enter fortsetzen
+
+settings-compose-continue-lists-help = Starten Sie das nächste Listenelement, wenn Sie die Eingabetaste drücken.
+
+settings-compose-focus-on-typing = Konzentrieren Sie sich beim Tippen auf die Nachricht
+
+settings-compose-focus-on-typing-help = Blenden Sie die Composer-Kopfzeilen und Arbeitsbereichssteuerelemente aus, während Sie schreiben. Scrollen Sie nach oben, um sie zurückzubringen.
+
+settings-compose-formatting-context-menu = Formatierung bei Rechtsklick anzeigen
+
+settings-compose-formatting-context-menu-help = Öffnen Sie Textbearbeitungs- und Formatierungsaktionen über das Composer-Kontextmenü.
+
+settings-compose-letter-layout = Verwenden Sie standardmäßig das Buchstabenlayout
+
+settings-compose-letter-layout-help = Zentrieren Sie neue Rich-Text-Nachrichten in einer Tabelle, die auf kleinere Bildschirme passt. Der Klartext bleibt unverändert.
+
+settings-compose-letter-width = Maximale Buchstabenbreite (px)
+
+settings-compose-letter-width-help = Wählen Sie eine Breite von 320 bis 960 Pixel. Der Standardwert ist 600.
+
+settings-compose-office-shortcuts = Verwenden Sie Formatierungsverknüpfungen im Office-Stil
+
+settings-compose-office-shortcuts-help = Verwenden Sie Tastaturkürzel wie Strg+B, Strg+I und Strg+U in Rich Text.
+
+settings-kbd-action-closeAllTabs = Schließen Sie alle Arbeitsbereich-Registerkarten
+
+settings-kbd-action-closeOtherTabs = Schließen Sie andere Arbeitsbereichsregisterkarten
+
+settings-kbd-action-closeTab = Aktuelle Arbeitsbereich-Registerkarte schließen
+
+settings-reply-all-exclude-own = Meine Adressen von „Allen antworten“ ausschließen
+
+settings-reply-all-exclude-own-help = Lassen Sie diese Postfachadresse, die gespeicherten Absenderidentitäten und deren Plus-Aliase weg, wenn Sie allen antworten.

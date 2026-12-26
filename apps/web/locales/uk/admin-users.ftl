@@ -248,3 +248,96 @@ admin-user-tab-security = Безпека
 admin-user-tab-sessions = Сеанси
 
 admin-user-tabs-label = Розділи облікового запису
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Одна повна адреса на рядок, наприклад billing@example.org.
+
+admin-senders-addresses = Точні електронні адреси
+
+admin-senders-builder = Стилі правил і конструктор
+
+admin-senders-builder-add = Додайте правило
+
+admin-senders-builder-address = Точна адреса або спільний псевдонім
+
+admin-senders-builder-domain = Точний домен
+
+admin-senders-builder-domain-invalid = Введіть домен, наприклад example.org.
+
+admin-senders-builder-plus = Теги плюс для адреси
+
+admin-senders-builder-template = Тип правила
+
+admin-senders-builder-value = Адреса електронної пошти
+
+admin-senders-candidate-invalid = Введіть повну електронну адресу.
+
+admin-senders-confirm = Зберегти політику відправника для { $account }?
+
+admin-senders-confirm-help = Поштова скринька використовуватиме цю політику для майбутніх надсилань.
+
+admin-senders-domain-help = Один домен ASCII або punycode на рядок, наприклад example.org. Субдомени потребують окремих правил.
+
+admin-senders-domains = Точні домени
+
+admin-senders-effective = Активна політика
+
+admin-senders-effective-upstream = Застосовується політика «Надіслати як».
+
+admin-senders-empty = Додайте принаймні одну адресу, домен або вираз або виберіть «Слідувати вгору», «Надіслати лише як».
+
+admin-senders-help = Додатково обмежте, які адреси відправника може використовувати ця поштова скринька. Провайдер електронної пошти все одно вирішує, на які адреси поштова скринька може надсилати повідомлення.
+
+admin-senders-locked = Для цієї поштової скриньки заблоковано політику вищого рівня. Він застосовується до заміни поштової скриньки.
+
+admin-senders-mode = Політика поштової скриньки
+
+admin-senders-mode-inherit = Успадкувати політику сервера або домену
+
+admin-senders-mode-restrict = Обмеження правил відповідності
+
+admin-senders-mode-upstream = Слідкуйте за потоком лише надсилати як
+
+admin-senders-native-required = Ця поштова скринька використовує обліковий запис проксі. Налаштуйте обмеження відправника для його домену або для сервера в налаштуваннях.
+
+admin-senders-pattern-help = Один вираз без урахування регістру на рядок. Вона має відповідати повній адресі відправника, наприклад billing[0-9]+@example[.]org.
+
+admin-senders-patterns = Регулярні вирази
+
+admin-senders-preset-domain = Додайте цей домен поштової скриньки
+
+admin-senders-preset-mailbox = Додайте цю адресу поштової скриньки
+
+admin-senders-preset-plus = Додайте плюсові теги цієї поштової скриньки
+
+admin-senders-reset = Скинути зміни
+
+admin-senders-review = Перегляньте та збережіть
+
+admin-senders-saved = Політику відправника збережено.
+
+admin-senders-source-admin-user = Заміна поштової скриньки
+
+admin-senders-source-default = Вбудований за замовчуванням
+
+admin-senders-source-domain = Доменна політика
+
+admin-senders-source-global = Політика сервера
+
+admin-senders-source-managed = Керована політика
+
+admin-senders-test = Перевірте адресу відправника
+
+admin-senders-test-address = Зразок з адреси
+
+admin-senders-test-fail = Не відповідає запропонованим обмеженням.
+
+admin-senders-test-help = Сервер перевіряє ваші незбережені правила. Збіг відповідає будь-якому одному правилу. Постачальник електронної пошти все ще перевіряє дозвіл «Надіслати як», коли надсилається пошта.
+
+admin-senders-test-pass = Відповідає запропонованим обмеженням.
+
+admin-senders-testing = Перевірка адреси…
+
+admin-senders-too-many = Кожен список може містити до 64 правил.
+
+admin-user-tab-senders = Обмеження щодо відправника

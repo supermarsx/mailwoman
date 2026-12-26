@@ -1193,3 +1193,58 @@ admin-session-linked-removed = Доступ к связанному почтов
 admin-session-linked-restricted = Доступ к связанному почтовому ящику · происхождение не указано (нет доступа к этой учетной записи)
 
 admin-egress-class-system_mail = Включить почту (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Это завершает активные сеансы Mail Woman для учетной записи и блокирует будущие входы в систему до тех пор, пока администратор не снимет блокировку.
+
+admin-session-block-account-done = Вход в систему почтальонки заблокирован для { $account }.
+
+admin-session-block-account-title = Заблокировать вход в систему для { $account }?
+
+admin-session-block-account-unavailable = Эта учетная запись уже заблокирована или больше не активна.
+
+admin-session-block-ip = Блок IP { $ip }
+
+admin-session-block-ip-body = Это блокирует запросы приложений с этого адреса во всех доменах, включая запросы от активных сеансов. Любой, кто делится этим адресом, может потерять доступ, включая вас.
+
+admin-session-block-ip-day = 1 день
+
+admin-session-block-ip-done = IP { $ip } заблокировано.
+
+admin-session-block-ip-duration = Продолжительность блокировки
+
+admin-session-block-ip-hour = 1 час
+
+admin-session-block-ip-quarter-hour = 15 минут
+
+admin-session-block-ip-title = Блокировать IP { $ip }?
+
+admin-session-block-ip-week = 7 дней
+
+admin-sso-authentik-copy = Копировать { $field }
+
+admin-sso-authentik-copy-error = Выберите адрес и скопируйте его вручную.
+
+admin-sso-authentik-discovery = Конфигурация OpenID URL
+
+admin-sso-authentik-launch = Запуск приложения URL
+
+admin-sso-authentik-paste = Вы также можете вставить эмитента OIDC приложения, метаданные обнаружения URL или SAML URL для выбранного протокола.
+
+admin-sso-authentik-scim = SCIM база URL
+
+admin-sso-mailbox-access = Требования для входа в почтовый ящик
+
+admin-sso-mailbox-access-help = Оба списка применяются при входе в систему, в том числе для подготовленных пользователей. Пустые списки не добавляют ограничений. Эти правила никогда не предоставляют доступ администратора.
+
+admin-sso-mailbox-all = Член каждой группы
+
+admin-sso-mailbox-any = Член хотя бы одной группы
+
+admin-sso-mailbox-email = Требовать сопоставленный адрес электронной почты почтового ящика
+
+admin-sso-mailbox-email-help = Отклонить вход в систему, если заявление по электронной почте отсутствует или является неполным. Это предотвращает возврат к имени пользователя, теме или NameID.
+
+admin-sso-mailbox-groups-help = Введите по одному точному имени группы с учетом регистра. Отправьте несколько групп как отдельные значения в сопоставленном утверждении.
+
+admin-sso-mailbox-groups-invalid = Используйте до 64 имен длиной от 1 до 256 символов без управляющих символов.

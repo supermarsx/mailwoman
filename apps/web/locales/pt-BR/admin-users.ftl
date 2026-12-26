@@ -216,3 +216,96 @@ admin-user-tab-security = Segurança
 admin-user-tab-sessions = Sessões
 
 admin-user-tabs-label = Seções da conta
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Um endereço completo por linha, por exemplo billing@example.org.
+
+admin-senders-addresses = Endereços de e-mail exatos
+
+admin-senders-builder = Predefinições de regras e construtor
+
+admin-senders-builder-add = Adicionar regra
+
+admin-senders-builder-address = Endereço exato ou alias compartilhado
+
+admin-senders-builder-domain = Domínio exato
+
+admin-senders-builder-domain-invalid = Insira um domínio como example.org.
+
+admin-senders-builder-plus = Mais tags para um endereço
+
+admin-senders-builder-template = Tipo de regra
+
+admin-senders-builder-value = Endereço de e-mail
+
+admin-senders-candidate-invalid = Insira um endereço de e-mail completo.
+
+admin-senders-confirm = Salvar política de remetente para { $account }?
+
+admin-senders-confirm-help = A caixa de correio usará esta política para envios futuros.
+
+admin-senders-domain-help = Um domínio ASCII ou punycode por linha, por exemplo example.org. Os subdomínios precisam de regras separadas.
+
+admin-senders-domains = Domínios exatos
+
+admin-senders-effective = Política ativa
+
+admin-senders-effective-upstream = A política Enviar como upstream se aplica.
+
+admin-senders-empty = Adicione pelo menos um endereço, domínio ou expressão ou selecione Seguir upstream Enviar apenas como.
+
+admin-senders-help = Opcionalmente, restrinja quais endereços De esta caixa de correio pode usar. O provedor de correio ainda decide quais endereços a caixa de correio pode enviar.
+
+admin-senders-locked = Uma política de nível superior está bloqueada para esta caixa de correio. Aplica-se antes das substituições da caixa de correio.
+
+admin-senders-mode = Política de caixa de correio
+
+admin-senders-mode-inherit = Herdar política de servidor ou domínio
+
+admin-senders-mode-restrict = Limite às regras de correspondência
+
+admin-senders-mode-upstream = Siga apenas enviar como upstream
+
+admin-senders-native-required = Esta caixa de correio usa uma conta proxy. Configure restrições de remetente para seu domínio ou para o servidor em Configurações.
+
+admin-senders-pattern-help = Uma expressão que não diferencia maiúsculas de minúsculas por linha. Deve corresponder ao endereço De completo, por exemplo faturamento[0-9]+@exemplo[.]org.
+
+admin-senders-patterns = Expressões regulares
+
+admin-senders-preset-domain = Adicione este domínio de caixa de correio
+
+admin-senders-preset-mailbox = Adicione este endereço de caixa de correio
+
+admin-senders-preset-plus = Adicione as tags plus desta caixa de correio
+
+admin-senders-reset = Redefinir alterações
+
+admin-senders-review = Revise e salve
+
+admin-senders-saved = Política do remetente salva.
+
+admin-senders-source-admin-user = Substituição de caixa de correio
+
+admin-senders-source-default = Padrão integrado
+
+admin-senders-source-domain = Política de domínio
+
+admin-senders-source-global = Política de servidor
+
+admin-senders-source-managed = Política gerenciada
+
+admin-senders-test = Testar um endereço De
+
+admin-senders-test-address = Exemplo de endereço
+
+admin-senders-test-fail = Não corresponde às restrições propostas.
+
+admin-senders-test-help = O servidor verifica suas regras não salvas. Uma partida atende a qualquer regra. O provedor de email ainda verifica a permissão Enviar como quando o email é enviado.
+
+admin-senders-test-pass = Corresponde às restrições propostas.
+
+admin-senders-testing = Verificando o endereço…
+
+admin-senders-too-many = Cada lista pode conter até 64 regras.
+
+admin-user-tab-senders = Restrições de remetente

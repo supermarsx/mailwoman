@@ -133,3 +133,52 @@ domain-alias-editor-help = Les alias héritent de la configuration du domaine pa
 domain-alias-forbidden = Vous n'avez pas l'autorisation de modifier les alias de domaine.
 
 domain-overview-accounts = Comptes connectés
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Ouvrir les paramètres des pièces jointes
+
+domain-attachments-scope = Teste les règles de connexion de serveur et de domaine enregistrées pour { $domain }. Les remplacements de boîtes aux lettres individuelles sont en dehors de cet aperçu.
+
+domain-login-test-address = Adresse de la boîte aux lettres
+
+domain-login-test-address-invalid = Saisissez une adresse de boîte aux lettres complète dans ce domaine ou l'un de ses alias configurés.
+
+domain-login-test-checking = Test de connexion…
+
+domain-login-test-egress = Connexions sortantes
+
+domain-login-test-ews-grants = Vérifiez que bridge-ews est approuvé, activé et accordé à la fois l'accès au réseau et au backend du compte.
+
+domain-login-test-ews-missing = Le pont EWS n'est pas enregistré. Un administrateur doit enregistrer Bridge-ews, l'approuver et accorder l'accès au réseau et au compte avant de l'activer.
+
+domain-login-test-ews-policy = Examiner la politique SAP
+
+domain-login-test-ews-register = Enregistrer le pont EWS
+
+domain-login-test-ews-review = Vérifiez le pont EWS, les autorisations des fonctionnalités de boîte aux lettres et l'accès sortant à Exchange. Demandez à un administrateur si vous n'avez pas accès.
+
+domain-login-test-failed = Le serveur { $protocol } n'a pas terminé la vérification d'authentification.
+
+domain-login-test-features = Autorisations des fonctionnalités
+
+domain-login-test-help = Vérifiez un mot de passe à l'aide de celui enregistré en amont pour ce domaine. Cela teste l'authentification cryptée IMAP, POP3, JMAP ou EWS. Le chèque ne crée aucun compte ou session Mailwoman et n'enregistre aucun mot de passe.
+
+domain-login-test-password = Mot de passe en amont
+
+domain-login-test-policy = L'authentification { $protocol } a été refusée par la politique actuelle.
+
+domain-login-test-rejected = Le serveur { $protocol } a rejeté les informations d'identification.
+
+domain-login-test-run = Tester la connexion
+
+domain-login-test-success = Le serveur { $protocol } a accepté les informations d'identification en { $ms } ms.
+
+domain-login-test-timeout = Le serveur { $protocol } n'a pas répondu à temps.
+
+domain-login-test-title = Tester une connexion à un compte
+
+domain-login-test-tls = { $protocol } n'a pas pu établir une connexion TLS fiable.
+
+domain-login-test-unavailable = Enregistrez et activez un backend de messagerie pris en charge pour ce domaine avant de tester sa connexion.
+
+domain-login-test-unsupported = Cette configuration { $protocol } ne prend pas en charge la vérification d'un mot de passe protégé.

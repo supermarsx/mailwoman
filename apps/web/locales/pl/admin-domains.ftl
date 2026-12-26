@@ -133,3 +133,52 @@ domain-alias-editor-help = Aliasy dziedziczą konfigurację domeny nadrzędnej. 
 domain-alias-forbidden = Nie masz uprawnień do zmiany aliasów domen.
 
 domain-overview-accounts = Połączone konta
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Otwórz ustawienia załączników
+
+domain-attachments-scope = Testuje zapisane reguły przyłączania serwera i domeny dla { $domain }. Indywidualne zastąpienia skrzynek pocztowych nie są dostępne w tym podglądzie.
+
+domain-login-test-address = Adres skrzynki pocztowej
+
+domain-login-test-address-invalid = Wprowadź pełny adres skrzynki pocztowej w tej domenie lub jeden ze skonfigurowanych aliasów.
+
+domain-login-test-checking = Testuję logowanie…
+
+domain-login-test-egress = Połączenia wychodzące
+
+domain-login-test-ews-grants = Sprawdź, czy Bridge-ews jest zatwierdzony, włączony i ma przyznany dostęp zarówno do sieci, jak i do zaplecza konta.
+
+domain-login-test-ews-missing = Most EWS nie jest zarejestrowany. Administrator musi zarejestrować Bridge-ew, zatwierdzić go i przyznać dostęp do sieci i konta, zanim go włączy.
+
+domain-login-test-ews-policy = Zapoznaj się z polityką EWS
+
+domain-login-test-ews-register = Zarejestruj most EWS
+
+domain-login-test-ews-review = Sprawdź most EWS, uprawnienia do funkcji skrzynki pocztowej i dostęp wychodzący do Exchange. Zapytaj administratora, jeśli nie masz dostępu.
+
+domain-login-test-failed = Serwer { $protocol } nie zakończył sprawdzania uwierzytelnienia.
+
+domain-login-test-features = Uprawnienia funkcji
+
+domain-login-test-help = Sprawdź hasło, korzystając z zapisanego źródła dla tej domeny. Testuje zaszyfrowane uwierzytelnianie IMAP, POP3, JMAP lub EWS. Czek nie tworzy konta ani sesji Mailwoman i nie zapisuje hasła.
+
+domain-login-test-password = Hasło nadrzędne
+
+domain-login-test-policy = Bieżąca polityka odrzuciła uwierzytelnienie { $protocol }.
+
+domain-login-test-rejected = Serwer { $protocol } odrzucił poświadczenia.
+
+domain-login-test-run = Testowe logowanie
+
+domain-login-test-success = Serwer { $protocol } zaakceptował poświadczenia w { $ms } ms.
+
+domain-login-test-timeout = Serwer { $protocol } nie odpowiedział na czas.
+
+domain-login-test-title = Przetestuj logowanie do konta
+
+domain-login-test-tls = { $protocol } nie mógł ustanowić zaufanego połączenia TLS.
+
+domain-login-test-unavailable = Zapisz i włącz obsługiwany backend poczty dla tej domeny przed przetestowaniem jej logowania.
+
+domain-login-test-unsupported = Ta konfiguracja { $protocol } nie obsługuje sprawdzania chronionego hasła.

@@ -1424,3 +1424,42 @@ settings-compose-writing-background-help = Kies de achtergrond tijdens het schri
 settings-compose-writing-background-theme = Thema volgen
 settings-compose-writing-background-light = Licht
 settings-compose-writing-background-dark = Donker
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Volledige gepaarde interpunctie
+
+settings-compose-auto-pairs-help = Sluit automatisch aanhalingstekens, haakjes, haakjes en accolades terwijl u typt.
+
+settings-compose-continue-lists = Ga verder met lijsten op Enter
+
+settings-compose-continue-lists-help = Start het volgende lijstitem wanneer u op Enter drukt.
+
+settings-compose-focus-on-typing = Concentreer u op het bericht terwijl u typt
+
+settings-compose-focus-on-typing-help = Verberg de kopteksten van de componist en de besturingselementen van de werkruimte terwijl u schrijft. Scroll naar boven om ze terug te brengen.
+
+settings-compose-formatting-context-menu = Opmaak weergeven bij rechtermuisknop
+
+settings-compose-formatting-context-menu-help = Open tekstbewerkings- en opmaakacties vanuit het contextmenu van de componist.
+
+settings-compose-letter-layout = Gebruik standaard de letterindeling
+
+settings-compose-letter-layout-help = Centreer nieuwe RTF-berichten in een tabel die op kleinere schermen past. Platte tekst blijft ongewijzigd.
+
+settings-compose-letter-width = Maximale letterbreedte (px)
+
+settings-compose-letter-width-help = Kies een breedte van 320 tot 960 pixels. De standaardwaarde is 600.
+
+settings-compose-office-shortcuts = Gebruik opmaaksnelkoppelingen in Office-stijl
+
+settings-compose-office-shortcuts-help = Gebruik sneltoetsen zoals Ctrl+B, Ctrl+I en Ctrl+U in rich text.
+
+settings-kbd-action-closeAllTabs = Sluit alle tabbladen van de werkruimte
+
+settings-kbd-action-closeOtherTabs = Sluit andere werkruimtetabbladen
+
+settings-kbd-action-closeTab = Sluit het huidige werkruimtetabblad
+
+settings-reply-all-exclude-own = Sluit mijn adressen uit van Allen beantwoorden
+
+settings-reply-all-exclude-own-help = Laat dit postbusadres, de opgeslagen verzendidentiteiten en hun plus-aliassen achterwege als u iedereen antwoordt.

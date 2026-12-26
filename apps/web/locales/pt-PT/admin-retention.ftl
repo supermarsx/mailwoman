@@ -213,3 +213,40 @@ admin-retention-job-retention_archive = Verificação do arquivo
 admin-retention-job-retention_archive-what = Verifica os ficheiros do arquivo e remove os mais antigos do que a classe de retenção longa.
 admin-retention-job-gc_uploads = Limpeza de carregamentos
 admin-retention-job-gc_uploads-what = Remove ficheiros carregados com mais de 30 dias aos quais nenhum rascunho guardado, fotografia de contacto ou envio faz referência.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Criar caso de prova
+
+admin-retention-evidence-create-confirm = Registe um caso para os segmentos de ficheiro selecionados. O caso e as somas de verificação serão visíveis para os administradores de provas globais.
+
+admin-retention-evidence-download-confirm = Descarregue as provas deste caso. O download é registado no registo de auditoria.
+
+admin-retention-evidence-empty = Sem casos de evidência
+
+admin-retention-evidence-failed = Alguns segmentos não puderam ser verificados.
+
+admin-retention-evidence-intro = Selecione segmentos de ficheiro para registar os seus metadados e somas de verificação num manifesto de provas. A retenção de ficheiros e as retenções legais existentes ainda regem os ficheiros.
+
+admin-retention-evidence-loading = Carregando casos de evidência…
+
+admin-retention-evidence-manifest = Baixar manifesto
+
+admin-retention-evidence-match = Todos os segmentos correspondem ao manifesto.
+
+admin-retention-evidence-more = Carregar mais casos
+
+admin-retention-evidence-reference = Referência de caso
+
+admin-retention-evidence-select = Selecione { $store } segmento { $sequence } para evidência
+
+admin-retention-evidence-selected = { $count } de 16 segmentos selecionados
+
+admin-retention-evidence-status-changed = Soma de verificação ou metadados alterados
+
+admin-retention-evidence-status-match = Verificado
+
+admin-retention-evidence-status-unavailable = Indisponível ou ilegível
+
+admin-retention-evidence-title = Casos de evidência
+
+admin-retention-evidence-verify = Verifique as evidências

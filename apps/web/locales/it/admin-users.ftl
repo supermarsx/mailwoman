@@ -216,3 +216,96 @@ admin-user-tab-security = Sicurezza
 admin-user-tab-sessions = Sessioni
 
 admin-user-tabs-label = Sezioni del conto
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Un indirizzo completo per riga, ad esempio billing@example.org.
+
+admin-senders-addresses = Indirizzi email esatti
+
+admin-senders-builder = Preimpostazioni di regole e builder
+
+admin-senders-builder-add = Aggiungi regola
+
+admin-senders-builder-address = Indirizzo esatto o alias condiviso
+
+admin-senders-builder-domain = Dominio esatto
+
+admin-senders-builder-domain-invalid = Inserisci un dominio come example.org.
+
+admin-senders-builder-plus = Più tag per un indirizzo
+
+admin-senders-builder-template = Tipo di regola
+
+admin-senders-builder-value = Indirizzo e-mail
+
+admin-senders-candidate-invalid = Inserisci un indirizzo email completo.
+
+admin-senders-confirm = Salvare la policy mittente per { $account }?
+
+admin-senders-confirm-help = La casella di posta utilizzerà questo criterio per gli invii futuri.
+
+admin-senders-domain-help = Un dominio ASCII o punycode per riga, ad esempio example.org. I sottodomini necessitano di regole separate.
+
+admin-senders-domains = Domini esatti
+
+admin-senders-effective = Politica attiva
+
+admin-senders-effective-upstream = Si applica la policy Invia come upstream.
+
+admin-senders-empty = Aggiungi almeno un indirizzo, dominio o espressione oppure seleziona Segui upstream Invia solo come.
+
+admin-senders-help = Facoltativamente, limitare gli indirizzi Da che questa casella di posta può utilizzare. Il provider di posta decide comunque con quali indirizzi la casella di posta può inviare.
+
+admin-senders-locked = Un criterio di livello superiore è bloccato per questa casella di posta. Si applica prima dell'override della casella di posta.
+
+admin-senders-mode = Politica della casella di posta
+
+admin-senders-mode-inherit = Eredita il server o la policy del dominio
+
+admin-senders-mode-restrict = Limite alle regole di corrispondenza
+
+admin-senders-mode-upstream = Segui upstream Invia come solo
+
+admin-senders-native-required = Questa casella di posta utilizza un account proxy. Configura le restrizioni del mittente per il suo dominio o per il server in Impostazioni.
+
+admin-senders-pattern-help = Un'espressione senza distinzione tra maiuscole e minuscole per riga. Deve corrispondere all'indirizzo del mittente completo, ad esempio fatturazione[0-9]+@esempio[.]org.
+
+admin-senders-patterns = Espressioni regolari
+
+admin-senders-preset-domain = Aggiungi questo dominio della casella di posta
+
+admin-senders-preset-mailbox = Aggiungi questo indirizzo di casella di posta
+
+admin-senders-preset-plus = Aggiungi i tag plus di questa casella di posta
+
+admin-senders-reset = Reimposta le modifiche
+
+admin-senders-review = Rivedi e salva
+
+admin-senders-saved = Criterio mittente salvato.
+
+admin-senders-source-admin-user = Sostituzione della casella di posta
+
+admin-senders-source-default = Predefinito integrato
+
+admin-senders-source-domain = Politica del dominio
+
+admin-senders-source-global = Politica del server
+
+admin-senders-source-managed = Politica gestita
+
+admin-senders-test = Prova un indirizzo del mittente
+
+admin-senders-test-address = Esempio Dall'indirizzo
+
+admin-senders-test-fail = Non corrisponde alle restrizioni proposte.
+
+admin-senders-test-help = Il server controlla le regole non salvate. Una partita soddisfa qualsiasi regola. Il provider di posta controlla comunque l'autorizzazione Invia come quando la posta viene inviata.
+
+admin-senders-test-pass = Corrisponde alle restrizioni proposte.
+
+admin-senders-testing = Controllo dell'indirizzo…
+
+admin-senders-too-many = Ciascun elenco può contenere fino a 64 regole.
+
+admin-user-tab-senders = Restrizioni del mittente

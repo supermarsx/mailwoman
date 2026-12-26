@@ -1768,3 +1768,44 @@ mail-draft-save-copy = 另存为副本
 mail-draft-save-copy-busy = 正在保存副本…
 mail-draft-save-copy-done = 副本已保存。您现在编辑的是副本；原草稿保持最后一次保存的状态。
 mail-draft-save-copy-failed = 副本已保存在此浏览器中，但尚未能保存到您的账户。原草稿未更改。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = 将此邮件标记为非垃圾邮件并将其移至收件箱。
+
+mail-compose-focus-show-controls = 显示作曲家控件
+
+mail-compose-html-preview-pane = HTML 预览
+
+mail-compose-html-split-preview = 分割预览
+
+mail-draft-discard-save-unconfirmed = Mailwoman 无法验证是否从帐户草稿中删除。您的恢复副本仍然可用。
+
+mail-draft-forget-browser = 删除浏览器副本
+
+mail-draft-preview-recovery = 恢复副本
+
+mail-draft-removed = 该草稿已从帐户草稿中删除。要继续编辑，请将其另存为新草稿。
+
+mail-related-forwards = 相关转发
+
+mail-related-messages-more = 此列表已达到保存消息链接的限制。
+
+mail-related-replies = 相关回复
+
+mail-related-reply-drafts = 相关回复草稿
+
+mail-reply-draft-activity = 活动
+
+mail-show-list-chrome = 显示搜索和操作
+
+mail-show-related-forwards = 显示相关转发
+
+mail-show-related-replies = 显示相关回复
+
+mail-smart-archive-planning = 检查智能存档的归档历史记录...
+
+mail-toast-marked-not-spam = 标记为非垃圾邮件
+
+mail-toast-marked-not-spam-count = { $count } 邮件被标记为非垃圾邮件
+
+mail-toast-no-spam-recovery-inbox = 接受邮件的收件箱需要将邮件标记为非垃圾邮件。

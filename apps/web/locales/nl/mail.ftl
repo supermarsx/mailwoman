@@ -1811,3 +1811,44 @@ mail-draft-save-copy = Opslaan als kopie
 mail-draft-save-copy-busy = Kopie opslaan…
 mail-draft-save-copy-done = Kopie opgeslagen. U bewerkt nu de kopie; het origineel behoudt zijn laatst opgeslagen versie.
 mail-draft-save-copy-failed = De kopie staat in deze browser, maar kon nog niet in uw account worden opgeslagen. Het oorspronkelijke concept is ongewijzigd.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Markeer dit bericht als geen spam en verplaats het naar de Inbox.
+
+mail-compose-focus-show-controls = Toon componistbesturingselementen
+
+mail-compose-html-preview-pane = HTML voorbeeld
+
+mail-compose-html-split-preview = Voorbeeld splitsen
+
+mail-draft-discard-save-unconfirmed = Mailwoman kon de verwijdering uit het account Concepten niet verifiëren. Uw herstelkopie is nog steeds beschikbaar.
+
+mail-draft-forget-browser = Browserkopie verwijderen
+
+mail-draft-preview-recovery = Herstelkopie
+
+mail-draft-removed = Dit concept is verwijderd uit het account Concepten. Als u wilt doorgaan met bewerken, slaat u het op als een nieuw concept.
+
+mail-related-forwards = Gerelateerde voorwaartsen
+
+mail-related-messages-more = Deze lijst heeft de limiet voor opgeslagen berichtlinks bereikt.
+
+mail-related-replies = Gerelateerde antwoorden
+
+mail-related-reply-drafts = Gerelateerde antwoordconcepten
+
+mail-reply-draft-activity = Activiteit
+
+mail-show-list-chrome = Toon zoekopdrachten en acties
+
+mail-show-related-forwards = Toon gerelateerde forwards
+
+mail-show-related-replies = Gerelateerde antwoorden weergeven
+
+mail-smart-archive-planning = Archiefgeschiedenis controleren voor Smart Archive…
+
+mail-toast-marked-not-spam = Gemarkeerd als geen spam
+
+mail-toast-marked-not-spam-count = { $count } berichten gemarkeerd als geen spam
+
+mail-toast-no-spam-recovery-inbox = Een Postvak IN dat berichten accepteert, is vereist om e-mail als geen spam te markeren.

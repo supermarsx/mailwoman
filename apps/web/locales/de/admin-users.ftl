@@ -216,3 +216,96 @@ admin-user-tab-security = Sicherheit
 admin-user-tab-sessions = Sitzungen
 
 admin-user-tabs-label = Kontoabschnitte
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Eine vollständige Adresse pro Zeile, zum Beispiel billing@example.org.
+
+admin-senders-addresses = Genaue E-Mail-Adressen
+
+admin-senders-builder = Regelvoreinstellungen und Builder
+
+admin-senders-builder-add = Regel hinzufügen
+
+admin-senders-builder-address = Genaue Adresse oder gemeinsamer Alias
+
+admin-senders-builder-domain = Exakte Domäne
+
+admin-senders-builder-domain-invalid = Geben Sie eine Domäne wie example.org ein.
+
+admin-senders-builder-plus = Plus-Tags für eine Adresse
+
+admin-senders-builder-template = Regeltyp
+
+admin-senders-builder-value = E-Mail-Adresse
+
+admin-senders-candidate-invalid = Geben Sie eine vollständige E-Mail-Adresse ein.
+
+admin-senders-confirm = Absenderrichtlinie für { $account } speichern?
+
+admin-senders-confirm-help = Das Postfach verwendet diese Richtlinie für zukünftige Versendungen.
+
+admin-senders-domain-help = Eine ASCII- oder Punycode-Domäne pro Zeile, zum Beispiel example.org. Subdomains benötigen separate Regeln.
+
+admin-senders-domains = Genaue Domänen
+
+admin-senders-effective = Aktive Politik
+
+admin-senders-effective-upstream = Es gilt die Upstream-Richtlinie „Senden als“.
+
+admin-senders-empty = Fügen Sie mindestens eine Adresse, Domäne oder einen Ausdruck hinzu oder wählen Sie „Nur Upstream-Senden als folgen“ aus.
+
+admin-senders-help = Beschränken Sie optional, welche Absenderadressen dieses Postfach verwenden darf. Der Mailprovider entscheidet weiterhin, an welche Adressen das Postfach versendet werden kann.
+
+admin-senders-locked = Für dieses Postfach ist eine übergeordnete Richtlinie gesperrt. Es gilt vor Postfachüberschreibungen.
+
+admin-senders-mode = Postfachrichtlinie
+
+admin-senders-mode-inherit = Server- oder Domänenrichtlinie erben
+
+admin-senders-mode-restrict = Beschränken Sie sich auf übereinstimmende Regeln
+
+admin-senders-mode-upstream = Nur Upstream-Senden als folgen
+
+admin-senders-native-required = Dieses Postfach verwendet ein Proxykonto. Konfigurieren Sie Absenderbeschränkungen für seine Domäne oder für den Server in den Einstellungen.
+
+admin-senders-pattern-help = Ein Ausdruck pro Zeile, bei dem die Groß-/Kleinschreibung nicht berücksichtigt wird. Sie muss mit der vollständigen Absenderadresse übereinstimmen, zum Beispiel billing[0-9]+@example[.]org.
+
+admin-senders-patterns = Reguläre Ausdrücke
+
+admin-senders-preset-domain = Fügen Sie diese Postfachdomäne hinzu
+
+admin-senders-preset-mailbox = Fügen Sie diese Postfachadresse hinzu
+
+admin-senders-preset-plus = Fügen Sie die Plus-Tags dieses Postfachs hinzu
+
+admin-senders-reset = Änderungen zurücksetzen
+
+admin-senders-review = Überprüfen und speichern
+
+admin-senders-saved = Absenderrichtlinie gespeichert.
+
+admin-senders-source-admin-user = Postfachüberschreibung
+
+admin-senders-source-default = Integrierte Standardeinstellung
+
+admin-senders-source-domain = Domänenrichtlinie
+
+admin-senders-source-global = Serverrichtlinie
+
+admin-senders-source-managed = Verwaltete Richtlinie
+
+admin-senders-test = Testen Sie eine Absenderadresse
+
+admin-senders-test-address = Beispiel einer Absenderadresse
+
+admin-senders-test-fail = Entspricht nicht den vorgeschlagenen Einschränkungen.
+
+admin-senders-test-help = Der Server überprüft Ihre nicht gespeicherten Regeln. Eine Übereinstimmung erfüllt eine beliebige Regel. Der E-Mail-Anbieter prüft weiterhin die Berechtigung „Senden als“, wenn E-Mails gesendet werden.
+
+admin-senders-test-pass = Entspricht den vorgeschlagenen Einschränkungen.
+
+admin-senders-testing = Adresse wird überprüft…
+
+admin-senders-too-many = Jede Liste kann bis zu 64 Regeln enthalten.
+
+admin-user-tab-senders = Absenderbeschränkungen

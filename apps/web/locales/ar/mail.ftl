@@ -1998,3 +1998,44 @@ mail-draft-save-copy = حفظ كنسخة
 mail-draft-save-copy-busy = جارٍ حفظ النسخة…
 mail-draft-save-copy-done = تم حفظ النسخة. أنت الآن تعدّل النسخة، وتبقى المسودة الأصلية على آخر حالة محفوظة.
 mail-draft-save-copy-failed = النسخة محفوظة في هذا المتصفح لكن تعذّر حفظها في حسابك حتى الآن. لم تتغير المسودة الأصلية.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = ضع علامة على هذه الرسالة على أنها ليست رسالة غير مرغوب فيها وانقلها إلى البريد الوارد.
+
+mail-compose-focus-show-controls = إظهار عناصر التحكم في الملحن
+
+mail-compose-html-preview-pane = HTML المعاينة
+
+mail-compose-html-split-preview = معاينة الانقسام
+
+mail-draft-discard-save-unconfirmed = لم تتمكن Mailwoman من التحقق من الإزالة من مسودات الحساب. نسخة الاسترداد الخاصة بك لا تزال متاحة.
+
+mail-draft-forget-browser = إزالة نسخة المتصفح
+
+mail-draft-preview-recovery = نسخة الاسترداد
+
+mail-draft-removed = تمت إزالة هذه المسودة من مسودات الحساب. لمواصلة التحرير، احفظه كمسودة جديدة.
+
+mail-related-forwards = ذات الصلة إلى الأمام
+
+mail-related-messages-more = وصلت هذه القائمة إلى الحد الأقصى لروابط الرسائل المحفوظة.
+
+mail-related-replies = ردود ذات صلة
+
+mail-related-reply-drafts = مسودات الرد ذات الصلة
+
+mail-reply-draft-activity = النشاط
+
+mail-show-list-chrome = إظهار البحث والإجراءات
+
+mail-show-related-forwards = عرض المهاجمين ذوي الصلة
+
+mail-show-related-replies = عرض الردود ذات الصلة
+
+mail-smart-archive-planning = جارٍ التحقق من سجل حفظ الملفات للأرشيف الذكي...
+
+mail-toast-marked-not-spam = تم وضع علامة على أنها ليست رسالة غير مرغوب فيها
+
+mail-toast-marked-not-spam-count = { $count } تم وضع علامة على الرسائل بأنها ليست رسائل غير مرغوب فيها
+
+mail-toast-no-spam-recovery-inbox = مطلوب صندوق بريد يقبل الرسائل لوضع علامة على البريد على أنه ليس بريدًا عشوائيًا.

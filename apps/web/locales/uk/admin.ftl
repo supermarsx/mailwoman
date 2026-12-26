@@ -1193,3 +1193,58 @@ admin-session-linked-removed = Доступ до зв’язаної пошто�
 admin-session-linked-restricted = Доступ до пов’язаної поштової скриньки · походження не показано (немає доступу до цього облікового запису)
 
 admin-egress-class-system_mail = Увімкнути пошту (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = Це припиняє активні сеанси облікового запису Mailwoman і блокує майбутні входи, доки адміністратор не зніме блокування.
+
+admin-session-block-account-done = Вхід Mailwoman заблоковано за { $account }.
+
+admin-session-block-account-title = Заблокувати вхід для { $account }?
+
+admin-session-block-account-unavailable = Цей обліковий запис уже заблоковано або більше не активний.
+
+admin-session-block-ip = Блок IP { $ip }
+
+admin-session-block-ip-body = Це блокує запити програм із цієї адреси в усіх доменах, включаючи запити від активних сеансів. Будь-хто, хто ділиться цією адресою, може втратити доступ, включно з вами.
+
+admin-session-block-ip-day = 1 день
+
+admin-session-block-ip-done = IP { $ip } заблоковано.
+
+admin-session-block-ip-duration = Тривалість блоку
+
+admin-session-block-ip-hour = 1 година
+
+admin-session-block-ip-quarter-hour = 15 хвилин
+
+admin-session-block-ip-title = Заблокувати IP { $ip }?
+
+admin-session-block-ip-week = 7 днів
+
+admin-sso-authentik-copy = Копіювати { $field }
+
+admin-sso-authentik-copy-error = Виберіть адресу та скопіюйте її вручну.
+
+admin-sso-authentik-discovery = Конфігурація OpenID URL
+
+admin-sso-authentik-launch = Запуск програми URL
+
+admin-sso-authentik-paste = Ви також можете вставити метадані видавця OIDC програми, виявлення URL або SAML URL для вибраного протоколу.
+
+admin-sso-authentik-scim = SCIM основа URL
+
+admin-sso-mailbox-access = Вимоги до входу в поштову скриньку
+
+admin-sso-mailbox-access-help = Обидва списки застосовуються під час входу, включно з підготовленими користувачами. Порожні списки не додають обмежень. Ці правила ніколи не надають права адміністратора.
+
+admin-sso-mailbox-all = Член кожної групи
+
+admin-sso-mailbox-any = Член хоча б однієї групи
+
+admin-sso-mailbox-email = Вимагати зіставленої електронної пошти
+
+admin-sso-mailbox-email-help = Відхилити вхід, якщо претензія електронною поштою відсутня або неповна. Це запобігає поверненню до імені користувача, теми або NameID.
+
+admin-sso-mailbox-groups-help = Введіть одну точну назву групи з урахуванням регістру. Надішліть кілька груп як окремі значення в зіставленій заявці.
+
+admin-sso-mailbox-groups-invalid = Використовуйте до 64 імен по 1–256 символів кожна без контрольних символів.

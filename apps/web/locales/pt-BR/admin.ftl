@@ -1210,3 +1210,32 @@ admin-session-linked-removed = Acesso à caixa de correio vinculada · conta de 
 admin-session-linked-restricted = Acesso à caixa de correio vinculada · origem não mostrada (sem acesso a essa conta)
 
 admin-egress-class-system_mail = Ativar email (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-sso-authentik-copy = Copiar { $field }
+
+admin-sso-authentik-copy-error = Selecione o endereço e copie-o manualmente.
+
+admin-sso-authentik-discovery = Configuração OpenID URL
+
+admin-sso-authentik-launch = Lançamento do aplicativo URL
+
+admin-sso-authentik-paste = Você também pode colar o emissor OIDC do aplicativo, descoberta URL ou metadados SAML URL para o protocolo selecionado.
+
+admin-sso-authentik-scim = SCIM base URL
+
+admin-sso-mailbox-access = Requisitos de login na caixa de correio
+
+admin-sso-mailbox-access-help = Ambas as listas se aplicam na entrada, inclusive para usuários provisionados. Listas vazias não adicionam restrições. Estas regras nunca concedem acesso de administrador.
+
+admin-sso-mailbox-all = Membro de cada grupo
+
+admin-sso-mailbox-any = Membro de pelo menos um grupo
+
+admin-sso-mailbox-email = Exigir um e-mail de caixa de correio mapeado
+
+admin-sso-mailbox-email-help = Rejeite o login se a reivindicação de e-mail estiver ausente ou incompleta. Isso evita o retorno ao nome de usuário, assunto ou NameID.
+
+admin-sso-mailbox-groups-help = Insira um nome de grupo exato, diferenciando maiúsculas de minúsculas por vez. Envie vários grupos como valores separados na declaração mapeada.
+
+admin-sso-mailbox-groups-invalid = Use até 64 nomes de 1 a 256 caracteres cada, sem caracteres de controle.

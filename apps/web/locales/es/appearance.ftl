@@ -240,3 +240,8 @@ appearance-preference-mail-messageListHighlight = { props-view-highlight }
 appearance-preference-mail-readingPane = { props-view-readingPane }
 appearance-preference-mail-messageListWidth = { props-view-listWidth }
 appearance-preference-mail-messageListHeight = { props-view-listHeight }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+appearance-preference-ui-workspace-compactTabs = Pestañas de espacio de trabajo compacto
+
+appearance-preference-workspace-compact-tabs-help = Utilice una fila más corta para las pestañas abiertas del espacio de trabajo.

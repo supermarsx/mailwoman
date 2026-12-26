@@ -279,3 +279,6 @@ cfmt-underline-double = ダブル
 cfmt-underline-thick = 厚い
 
 cfmt-underline-wavy = 波状の
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = このメッセージ タイプのデフォルトとして保存されます。

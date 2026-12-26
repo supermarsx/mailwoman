@@ -225,3 +225,24 @@ settings-folders-unsubscribed = { $count ->
         [many] Désabonné de { $count } dossiers
        *[other] Désabonné de { $count } dossiers
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Verrouiller l'ordre des dossiers utilisateur
+
+folder-dnd-lock-position = Verrouiller la position du dossier
+
+folder-dnd-order-help = Conservez la disposition actuelle des dossiers. Déverrouillez-le pour déplacer ou trier des dossiers. De nouveaux dossiers apparaissent après leurs frères et sœurs.
+
+folder-dnd-order-locked-hint = L'ordre de vos dossiers est verrouillé. Déverrouillez-le pour réorganiser les dossiers.
+
+folder-dnd-position-heading = Poste
+
+folder-dnd-position-help = Conservez ce dossier à sa place actuelle parmi ses frères et sœurs lorsque vous triez ou réorganisez d'autres dossiers.
+
+folder-dnd-position-locked-hint = La position de ce dossier est verrouillée.
+
+folder-dnd-problem-position-locked = Ce mouvement modifierait la position d’un dossier verrouillé.
+
+folder-dnd-unlock-order = Déverrouiller l'ordre des dossiers utilisateur
+
+folder-dnd-unlock-position = Déverrouiller la position du dossier

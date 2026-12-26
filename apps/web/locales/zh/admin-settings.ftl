@@ -3461,3 +3461,79 @@ admin-settings-help-assistant-auto-translate-messages = 开启后，打开的邮
 
 admin-settings-key-mail-compose-writing-background = 邮件编辑器撰写背景
 admin-settings-help-mail-compose-writing-background = 设置用户撰写草稿时看到的背景。跟随主题会使用应用的外观设置。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = 使用新消息字体
+
+admin-settings-help-compose-layout-plain-text-font = 用于在 Mailwoman 中撰写或阅读纯文本的字体。收件人选择自己的纯文本字体。
+
+admin-settings-help-compose-layout-reply-font = 回复和转发中新文本的起始字体。引用的文本保留原始格式。
+
+admin-settings-help-mail-compose-auto-pairs = 键入时自动关闭引号、圆括号、方括号和大括号。
+
+admin-settings-help-mail-compose-continue-lists = 按 Enter 键开始下一个列表项。
+
+admin-settings-help-mail-compose-focus-on-typing = 编写时隐藏编辑器标题和工作区控件。向上滚动将它们带回来。
+
+admin-settings-help-mail-compose-formatting-context-menu = 从编辑器上下文菜单中打开文本编辑和格式化操作。
+
+admin-settings-help-mail-compose-letter-layout = 将新的富文本消息置于响应式表格中。锁定该值以强制执行布局选择。纯文本保持不变。
+
+admin-settings-help-mail-compose-letter-width = 将最大宽度设置为 320 到 960 像素。默认值为 600。此设置不启用字母布局。
+
+admin-settings-help-mail-compose-office-shortcuts = 在富文本中使用键盘快捷键，例如 Ctrl+B、Ctrl+I 和 Ctrl+U。
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = 将邮箱地址、其保存的发送身份及其别名保留在“回复所有”收件人之外。
+
+admin-settings-help-mail-reply-from-use-virtual-identity = 如果没有保存个人资料，则使用原始递送地址进行回复，并且 Mailwoman 可以验证发送权限。
+
+admin-settings-help-mail-sender-restrictions = 允许与任何精确地址、精确域或完整地址模式匹配的发件人地址。空集遵循上游发送为策略。使用用户调整本机邮箱的策略。
+
+admin-settings-help-ui-workspace-compact-tabs = 使用鼠标或触控板时降低工作区选项卡的高度。
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = 向下滚动消息列表时隐藏搜索和快速操作。向上滚动以再次显示它们。
+
+admin-settings-key-compose-layout-plain-text-font = 纯文本字体
+
+admin-settings-key-compose-layout-reply-font = 回复和转发字体
+
+admin-settings-key-mail-compose-auto-pairs = 完整的成对标点符号
+
+admin-settings-key-mail-compose-continue-lists = 按 Enter 键继续列出列表
+
+admin-settings-key-mail-compose-focus-on-typing = 打字时专注于消息
+
+admin-settings-key-mail-compose-formatting-context-menu = 右键单击显示格式
+
+admin-settings-key-mail-compose-letter-layout = 默认使用字母布局
+
+admin-settings-key-mail-compose-letter-width = 最大字母宽度 (px)
+
+admin-settings-key-mail-compose-office-shortcuts = 使用 Office 风格的格式设置快捷方式
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = 从全部回复中排除自己的地址
+
+admin-settings-key-mail-reply-from-use-virtual-identity = 允许临时回复地址
+
+admin-settings-key-mail-sender-restrictions = 发件人限制
+
+admin-settings-key-ui-workspace-compact-tabs = 较短的工作区选项卡
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = 滚动时隐藏消息列表控件
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = 在邮件功能区中显示专用的“撰写”按钮。
+
+admin-settings-help-shortcuts-close-all-tabs = 用于关闭所有打开的工作区选项卡的键盘快捷键。
+
+admin-settings-help-shortcuts-close-other-tabs = 用于保留当前工作区选项卡并关闭其他选项卡的键盘快捷键。
+
+admin-settings-help-shortcuts-close-tab = 用于关闭选定工作区选项卡的键盘快捷键。
+
+admin-settings-key-mail-show-ribbon-compose = 功能区上的撰写按钮
+
+admin-settings-key-shortcuts-close-all-tabs = 关闭所有选项卡
+
+admin-settings-key-shortcuts-close-other-tabs = 关闭其他选项卡
+
+admin-settings-key-shortcuts-close-tab = 关闭活动选项卡

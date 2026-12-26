@@ -712,3 +712,12 @@ admin-console-path-share-failed = تعذرت مشاركة العنوان. حدد
 admin-protect-rule-probe-path-mode = مسارات الفحص المعروفة
 admin-protect-rule-probe-path-mode-help = يحظر وضع الإنفاذ المصدر عند أول محاولة معروفة لفحص نظام إدارة محتوى أو بريد ويب أو لوحة خادم أو ملف حساس. مستقل عن حماية الطلبات غير المعتادة. تبقى استثناءات المصادر سارية. وضع المراقبة يسجل فقط؛ وإيقاف التشغيل يعطل القاعدة.
 admin-protect-rule-probe-path-mode-example = يؤدي طلب /wp-admin أو /roundcube/installer إلى حظر المصدر فورًا.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = مؤهل للتناوب عند إعادة التشغيل في أو بعد { $time }.
+
+admin-console-path-rotation-off = التدوير المجدول متوقف. قم بتعيين MW_ADMIN_PATH_ROTATION_HOURS على الخادم لتمكينه.
+
+admin-console-path-rotation-on = الفاصل الزمني للدوران هو { $hours } ساعة. يتم تدوير العنوان عند إعادة التشغيل الأولى بعد انقضاء الفاصل الزمني.
+
+admin-console-path-rotation-pinned = يتم إيقاف التدوير المجدول بينما يقوم MW_ADMIN_PATH بتثبيت هذا العنوان.

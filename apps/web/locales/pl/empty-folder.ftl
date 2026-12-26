@@ -55,3 +55,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Zatrzymano. Przetworzono wiadomości: { $done } z { $total }; w folderze { $name } pozostało: { $remaining }.
 empty-folder-refused = Zatrzymano. Przetworzono wiadomości: { $done } z { $total }; serwer poczty odrzucił: { $refused }. W folderze { $name } pozostało: { $remaining }.
 empty-folder-failed = Opróżnianie folderu { $name } zostało zatrzymane z błędem po { $done } wiadomościach. Ostatnia partia mogła zostać ukończona lub nie; sprawdź folder, zanim spróbujesz ponownie.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Sprawdzam wiadomości w „{ $name }”…

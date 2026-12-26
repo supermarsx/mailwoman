@@ -1792,3 +1792,44 @@ mail-draft-save-copy = Als Kopie speichern
 mail-draft-save-copy-busy = Kopie wird gespeichert…
 mail-draft-save-copy-done = Kopie gespeichert. Sie bearbeiten jetzt die Kopie; das Original behält seinen zuletzt gespeicherten Stand.
 mail-draft-save-copy-failed = Die Kopie ist in diesem Browser gespeichert, konnte aber noch nicht in Ihrem Konto gespeichert werden. Der ursprüngliche Entwurf ist unverändert.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Markieren Sie diese Nachricht als kein Spam und verschieben Sie sie in den Posteingang.
+
+mail-compose-focus-show-controls = Composer-Steuerelemente anzeigen
+
+mail-compose-html-preview-pane = HTML Vorschau
+
+mail-compose-html-split-preview = Geteilte Vorschau
+
+mail-draft-discard-save-unconfirmed = Mailwoman konnte die Entfernung aus den Kontoentwürfen nicht bestätigen. Ihre Wiederherstellungskopie ist weiterhin verfügbar.
+
+mail-draft-forget-browser = Browserkopie entfernen
+
+mail-draft-preview-recovery = Wiederherstellungskopie
+
+mail-draft-removed = Dieser Entwurf wurde aus den Kontoentwürfen entfernt. Um die Bearbeitung fortzusetzen, speichern Sie es als neuen Entwurf.
+
+mail-related-forwards = Verwandte Vorwärtsgänge
+
+mail-related-messages-more = Diese Liste hat das Limit für gespeicherte Nachrichtenlinks erreicht.
+
+mail-related-replies = Verwandte Antworten
+
+mail-related-reply-drafts = Verwandte Antwortentwürfe
+
+mail-reply-draft-activity = Aktivität
+
+mail-show-list-chrome = Suche und Aktionen anzeigen
+
+mail-show-related-forwards = Verwandte Weiterleitungen anzeigen
+
+mail-show-related-replies = Verwandte Antworten anzeigen
+
+mail-smart-archive-planning = Ablageverlauf für Smart Archive wird überprüft…
+
+mail-toast-marked-not-spam = Als kein Spam markiert
+
+mail-toast-marked-not-spam-count = { $count } Nachrichten, die als kein Spam markiert sind
+
+mail-toast-no-spam-recovery-inbox = Um E-Mails als Nicht-Spam zu markieren, ist ein Posteingang erforderlich, der Nachrichten akzeptiert.

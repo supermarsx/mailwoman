@@ -1800,3 +1800,44 @@ mail-draft-save-copy = Salva come copia
 mail-draft-save-copy-busy = Salvataggio della copia…
 mail-draft-save-copy-done = Copia salvata. Ora stai modificando la copia; l’originale mantiene l’ultimo stato salvato.
 mail-draft-save-copy-failed = La copia è conservata in questo browser, ma non è ancora stato possibile salvarla nell’account. La bozza originale non è cambiata.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Contrassegna questo messaggio come non spam e spostalo nella Posta in arrivo.
+
+mail-compose-focus-show-controls = Mostra i controlli del compositore
+
+mail-compose-html-preview-pane = Anteprima HTML
+
+mail-compose-html-split-preview = Anteprima divisa
+
+mail-draft-discard-save-unconfirmed = La postina non ha potuto verificare la rimozione dall'account Bozze. La tua copia di ripristino è ancora disponibile.
+
+mail-draft-forget-browser = Rimuovi la copia del browser
+
+mail-draft-preview-recovery = Copia di recupero
+
+mail-draft-removed = Questa bozza è stata rimossa dall'account Bozze. Per continuare a modificare, salvalo come nuova bozza.
+
+mail-related-forwards = Attaccanti correlati
+
+mail-related-messages-more = Questo elenco ha raggiunto il limite di collegamenti ai messaggi salvati.
+
+mail-related-replies = Risposte correlate
+
+mail-related-reply-drafts = Bozze di risposta correlate
+
+mail-reply-draft-activity = Attività
+
+mail-show-list-chrome = Mostra ricerca e azioni
+
+mail-show-related-forwards = Mostra gli attaccanti correlati
+
+mail-show-related-replies = Mostra risposte correlate
+
+mail-smart-archive-planning = Controllo della cronologia di archiviazione per l'Archivio intelligente…
+
+mail-toast-marked-not-spam = Contrassegnato come non spam
+
+mail-toast-marked-not-spam-count = { $count } messaggi contrassegnati come non spam
+
+mail-toast-no-spam-recovery-inbox = È necessaria una casella di posta in arrivo che accetti i messaggi per contrassegnare la posta come non spam.

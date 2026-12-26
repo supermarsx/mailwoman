@@ -279,3 +279,6 @@ cfmt-underline-double = dubbel
 cfmt-underline-thick = dik
 
 cfmt-underline-wavy = golvend
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = Opgeslagen als standaard voor dit berichttype.

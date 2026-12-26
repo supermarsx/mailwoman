@@ -1926,3 +1926,44 @@ mail-draft-save-copy = Зберегти як копію
 mail-draft-save-copy-busy = Збереження копії…
 mail-draft-save-copy-done = Копію збережено. Тепер ви редагуєте копію; оригінал залишається в останньому збереженому стані.
 mail-draft-save-copy-failed = Копію збережено в цьому браузері, але її ще не вдалося зберегти в обліковому записі. Початкову чернетку не змінено.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Позначте це повідомлення як не спам і перемістіть його до папки "Вхідні".
+
+mail-compose-focus-show-controls = Показати елементи керування композитором
+
+mail-compose-html-preview-pane = Попередній перегляд HTML
+
+mail-compose-html-split-preview = Розділений попередній перегляд
+
+mail-draft-discard-save-unconfirmed = Поштова жінка не змогла підтвердити видалення з чернеток облікового запису. Ваша копія для відновлення все ще доступна.
+
+mail-draft-forget-browser = Видалити копію браузера
+
+mail-draft-preview-recovery = Копія для відновлення
+
+mail-draft-removed = Цю чернетку видалено з чернеток облікового запису. Щоб продовжити редагування, збережіть його як нову чернетку.
+
+mail-related-forwards = Пов'язані форварди
+
+mail-related-messages-more = Цей список досяг ліміту збережених посилань на повідомлення.
+
+mail-related-replies = Пов’язані відповіді
+
+mail-related-reply-drafts = Пов’язані чернетки відповідей
+
+mail-reply-draft-activity = діяльність
+
+mail-show-list-chrome = Показати пошук і дії
+
+mail-show-related-forwards = Показати пов'язані форварди
+
+mail-show-related-replies = Показати пов’язані відповіді
+
+mail-smart-archive-planning = Перевірка історії файлів для Smart Archive…
+
+mail-toast-marked-not-spam = Позначено як не спам
+
+mail-toast-marked-not-spam-count = { $count } повідомлень, позначених як не спам
+
+mail-toast-no-spam-recovery-inbox = Щоб позначати пошту як не спам, потрібна папка «Вхідні», яка приймає повідомлення.

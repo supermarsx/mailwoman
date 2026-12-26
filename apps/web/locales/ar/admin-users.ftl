@@ -280,3 +280,96 @@ admin-user-tab-security = الأمن
 admin-user-tab-sessions = الجلسات
 
 admin-user-tabs-label = أقسام الحساب
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = عنوان كامل واحد لكل سطر، على سبيل المثال billing@example.org.
+
+admin-senders-addresses = عناوين البريد الإلكتروني الدقيقة
+
+admin-senders-builder = الإعدادات المسبقة القاعدة والباني
+
+admin-senders-builder-add = أضف القاعدة
+
+admin-senders-builder-address = العنوان الدقيق أو الاسم المستعار المشترك
+
+admin-senders-builder-domain = المجال الدقيق
+
+admin-senders-builder-domain-invalid = أدخل نطاقًا مثل example.org.
+
+admin-senders-builder-plus = علامات زائد للعنوان
+
+admin-senders-builder-template = نوع القاعدة
+
+admin-senders-builder-value = عنوان البريد الإلكتروني
+
+admin-senders-candidate-invalid = أدخل عنوان بريد إلكتروني كاملاً.
+
+admin-senders-confirm = حفظ سياسة المرسل لـ { $account }؟
+
+admin-senders-confirm-help = سيستخدم صندوق البريد هذه السياسة لعمليات الإرسال المستقبلية.
+
+admin-senders-domain-help = نطاق ASCII أو Punycode واحد لكل سطر، على سبيل المثال example.org. النطاقات الفرعية تحتاج إلى قواعد منفصلة.
+
+admin-senders-domains = المجالات الدقيقة
+
+admin-senders-effective = سياسة نشطة
+
+admin-senders-effective-upstream = يتم تطبيق سياسة Send As الأولية.
+
+admin-senders-empty = أضف عنوانًا أو مجالًا أو تعبيرًا واحدًا على الأقل، أو حدد متابعة الإرسال كـ فقط.
+
+admin-senders-help = قم بشكل اختياري بتقييد العناوين التي قد يستخدمها صندوق البريد هذا. لا يزال موفر البريد يقرر العناوين التي يمكن لصندوق البريد إرسالها إليها.
+
+admin-senders-locked = تم تأمين نهج المستوى الأعلى لصندوق البريد هذا. يتم تطبيقه قبل تجاوزات صندوق البريد.
+
+admin-senders-mode = سياسة صندوق البريد
+
+admin-senders-mode-inherit = وراثة سياسة الخادم أو المجال
+
+admin-senders-mode-restrict = الحد من قواعد المطابقة
+
+admin-senders-mode-upstream = متابعة المنبع إرسال باسم فقط
+
+admin-senders-native-required = يستخدم صندوق البريد هذا حساب وكيل. قم بتكوين قيود المرسل لنطاقه أو للخادم في الإعدادات.
+
+admin-senders-pattern-help = تعبير واحد غير حساس لحالة الأحرف في كل سطر. ويجب أن يتطابق مع عنوان "من" بالكامل، على سبيل المثال، billing[0-9]+@example[.]org.
+
+admin-senders-patterns = التعبيرات العادية
+
+admin-senders-preset-domain = أضف مجال صندوق البريد هذا
+
+admin-senders-preset-mailbox = أضف عنوان صندوق البريد هذا
+
+admin-senders-preset-plus = أضف العلامات الإضافية لصندوق البريد هذا
+
+admin-senders-reset = إعادة ضبط التغييرات
+
+admin-senders-review = مراجعة وحفظ
+
+admin-senders-saved = تم حفظ سياسة المرسل.
+
+admin-senders-source-admin-user = تجاوز صندوق البريد
+
+admin-senders-source-default = الافتراضي المدمج
+
+admin-senders-source-domain = سياسة المجال
+
+admin-senders-source-global = سياسة الخادم
+
+admin-senders-source-managed = السياسة المدارة
+
+admin-senders-test = اختبار عنوان "من".
+
+admin-senders-test-address = عينة من العنوان
+
+admin-senders-test-fail = لا يتطابق مع القيود المقترحة.
+
+admin-senders-test-help = يتحقق الخادم من القواعد غير المحفوظة. المباراة تلبي أي قاعدة واحدة. لا يزال موفر البريد يتحقق من إذن Send As عند إرسال البريد.
+
+admin-senders-test-pass = يطابق القيود المقترحة.
+
+admin-senders-testing = جارٍ التحقق من العنوان…
+
+admin-senders-too-many = يمكن أن تحتوي كل قائمة على ما يصل إلى 64 قاعدة.
+
+admin-user-tab-senders = قيود المرسل

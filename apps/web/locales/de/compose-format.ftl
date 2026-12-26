@@ -279,3 +279,6 @@ cfmt-underline-double = doppelt
 cfmt-underline-thick = dick
 
 cfmt-underline-wavy = wellig
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = Als Standard für diesen Nachrichtentyp gespeichert.

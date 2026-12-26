@@ -317,3 +317,42 @@ mo-threading = رؤوس المحادثة
 mo-threading-locked = لا يسمح المسؤول بتغيير رؤوس المحادثة.
 
 mo-threading-none = هذه الرسالة ليست ردًا، لذا فهي لا تحتوي على رد أو مراجع.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-font-style-bold = جريئة
+
+layout-font-style-bold-italic = مائل غامق
+
+layout-font-style-italic = مائل
+
+layout-font-style-light = ضوء
+
+layout-font-style-light-italic = مائل خفيف
+
+layout-font-style-regular = منتظم
+
+layout-letter = رسالة
+
+layout-letter-hint = قم بتوسيط رسالتك في جدول يتم تصغيره ليناسب الشاشات الأصغر حجمًا.
+
+layout-letter-width = أقصى عرض
+
+settings-compose-font-help = اختر العائلة الافتراضية والحجم والنمط واللون لكل نوع من الرسائل.
+
+settings-compose-font-new = رسائل جديدة
+
+settings-compose-font-plain = تأليف وقراءة نص عادي
+
+settings-compose-font-plain-help = يغير هذا الخط شكل النص العادي في Mailwoman. يختار المستلمون كيفية عرض نص عادي في تطبيق البريد الخاص بهم.
+
+settings-compose-font-reply = الردود والتوجيه
+
+settings-compose-font-reply-help = يستخدم خط الرسالة الجديدة حتى تقوم بحفظ خيار منفصل.
+
+settings-compose-font-save = حفظ الخط
+
+settings-compose-font-size = الحجم (نقطة)
+
+settings-compose-font-style = النمط
+
+settings-compose-font-title = خطوط الرسالة

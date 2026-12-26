@@ -1405,3 +1405,42 @@ settings-compose-writing-background-help = Elige el fondo que ves al escribir un
 settings-compose-writing-background-theme = Seguir el tema
 settings-compose-writing-background-light = Claro
 settings-compose-writing-background-dark = Oscuro
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Puntuación emparejada completa
+
+settings-compose-auto-pairs-help = Cierre automáticamente comillas, paréntesis, corchetes y llaves a medida que escribe.
+
+settings-compose-continue-lists = Continuar listas en Enter
+
+settings-compose-continue-lists-help = Inicie el siguiente elemento de la lista cuando presione Enter.
+
+settings-compose-focus-on-typing = Concéntrate en el mensaje mientras escribes
+
+settings-compose-focus-on-typing-help = Oculta los encabezados del compositor y los controles del espacio de trabajo mientras escribes. Desplácese hacia arriba para recuperarlos.
+
+settings-compose-formatting-context-menu = Mostrar formato al hacer clic derecho
+
+settings-compose-formatting-context-menu-help = Abra acciones de edición y formato de texto desde el menú contextual del compositor.
+
+settings-compose-letter-layout = Usar diseño de letras por defecto
+
+settings-compose-letter-layout-help = Centre los nuevos mensajes de texto enriquecido en una tabla que se ajuste a pantallas más pequeñas. El texto sin formato permanece sin cambios.
+
+settings-compose-letter-width = Ancho máximo de letra (px)
+
+settings-compose-letter-width-help = Elija un ancho de 320 a 960 píxeles. El valor predeterminado es 600.
+
+settings-compose-office-shortcuts = Utilice atajos de formato estilo Office
+
+settings-compose-office-shortcuts-help = Utilice atajos de teclado como Ctrl+B, Ctrl+I y Ctrl+U en texto enriquecido.
+
+settings-kbd-action-closeAllTabs = Cerrar todas las pestañas del espacio de trabajo
+
+settings-kbd-action-closeOtherTabs = Cerrar otras pestañas del espacio de trabajo
+
+settings-kbd-action-closeTab = Cerrar la pestaña del espacio de trabajo actual
+
+settings-reply-all-exclude-own = Excluir mis direcciones de Responder a todos
+
+settings-reply-all-exclude-own-help = Omita esta dirección de buzón, sus identidades de envío guardadas y sus alias plus cuando responda a todos.

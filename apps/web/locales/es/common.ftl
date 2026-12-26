@@ -295,3 +295,22 @@ common-toast-dismiss-all = Descartar todo
 common-toast-dismiss-all-label = Desmarca todas las notificaciones
 
 common-module-assistant = Asistente de IA
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = Volver al mensaje
+
+common-message-preview-date = Fecha
+
+common-message-preview-file-failed = Este archivo no se pudo abrir en la vista previa.
+
+common-message-preview-from = De
+
+common-message-preview-open-file = Abierto { $name }
+
+common-message-preview-save-file = Descargar { $name }
+
+common-message-preview-show-formatted = Mensaje formateado
+
+common-message-preview-show-text = Texto sin formato
+
+common-message-preview-to = a

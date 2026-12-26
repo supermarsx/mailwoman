@@ -1411,3 +1411,42 @@ settings-compose-writing-background-help = 选择撰写草稿时看到的背景�
 settings-compose-writing-background-theme = 跟随应用主题
 settings-compose-writing-background-light = 浅色
 settings-compose-writing-background-dark = 深色
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = 完整的成对标点符号
+
+settings-compose-auto-pairs-help = 键入时自动关闭引号、圆括号、方括号和大括号。
+
+settings-compose-continue-lists = 按 Enter 键继续列出列表
+
+settings-compose-continue-lists-help = 按 Enter 键开始下一个列表项。
+
+settings-compose-focus-on-typing = 打字时专注于消息
+
+settings-compose-focus-on-typing-help = 编写时隐藏编辑器标题和工作区控件。向上滚动将它们带回来。
+
+settings-compose-formatting-context-menu = 右键单击显示格式
+
+settings-compose-formatting-context-menu-help = 从编辑器上下文菜单中打开文本编辑和格式化操作。
+
+settings-compose-letter-layout = 默认使用字母布局
+
+settings-compose-letter-layout-help = 新建富文本邮件时，将内容居中放在可适应小屏幕的表格中。纯文本保持不变。
+
+settings-compose-letter-width = 最大字母宽度 (px)
+
+settings-compose-letter-width-help = 选择 320 到 960 像素之间的宽度。默认值为 600。
+
+settings-compose-office-shortcuts = 使用 Office 风格的格式设置快捷方式
+
+settings-compose-office-shortcuts-help = 在富文本中使用键盘快捷键，例如 Ctrl+B、Ctrl+I 和 Ctrl+U。
+
+settings-kbd-action-closeAllTabs = 关闭所有工作区选项卡
+
+settings-kbd-action-closeOtherTabs = 关闭其他工作区选项卡
+
+settings-kbd-action-closeTab = 关闭当前工作区选项卡
+
+settings-reply-all-exclude-own = 从全部回复中排除我的地址
+
+settings-reply-all-exclude-own-help = 回复所有人时，排除此邮箱地址、已保存的发件人身份及其加号别名。

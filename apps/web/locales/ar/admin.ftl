@@ -1168,3 +1168,58 @@ admin-session-linked-removed = الوصول إلى صندوق البريد ال�
 admin-session-linked-restricted = الوصول إلى صندوق البريد المرتبط · الأصل غير معروض (لا يمكن الوصول إلى هذا الحساب)
 
 admin-egress-class-system_mail = تفعيل البريد (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = يؤدي هذا إلى إنهاء جلسات Mailwoman النشطة للحساب وحظر عمليات تسجيل الدخول المستقبلية حتى يرفع المسؤول الحظر.
+
+admin-session-block-account-done = تم حظر عمليات تسجيل الدخول لـ Mailwoman بمبلغ { $account }.
+
+admin-session-block-account-title = هل تريد حظر تسجيل الدخول لـ { $account }؟
+
+admin-session-block-account-unavailable = هذا الحساب محظور بالفعل أو لم يعد نشطًا.
+
+admin-session-block-ip = بلوك IP { $ip }
+
+admin-session-block-ip-body = يؤدي هذا إلى حظر طلبات التطبيقات من هذا العنوان عبر جميع المجالات، بما في ذلك الطلبات الواردة من الجلسات النشطة. يمكن لأي شخص يشارك هذا العنوان أن يفقد إمكانية الوصول، بما في ذلك أنت.
+
+admin-session-block-ip-day = يوم واحد
+
+admin-session-block-ip-done = IP { $ip } محظور.
+
+admin-session-block-ip-duration = مدة الحظر
+
+admin-session-block-ip-hour = 1 ساعة
+
+admin-session-block-ip-quarter-hour = 15 دقيقة
+
+admin-session-block-ip-title = بلوك IP { $ip }؟
+
+admin-session-block-ip-week = 7 أيام
+
+admin-sso-authentik-copy = نسخ { $field }
+
+admin-sso-authentik-copy-error = حدد العنوان وانسخه يدويًا.
+
+admin-sso-authentik-discovery = تكوين OpenID URL
+
+admin-sso-authentik-launch = إطلاق التطبيق URL
+
+admin-sso-authentik-paste = يمكنك أيضًا لصق مُصدر OIDC للتطبيق، أو الاكتشاف URL أو SAML البيانات الوصفية URL للبروتوكول المحدد.
+
+admin-sso-authentik-scim = SCIM القاعدة URL
+
+admin-sso-mailbox-access = متطلبات تسجيل الدخول إلى صندوق البريد
+
+admin-sso-mailbox-access-help = تنطبق كلتا القائمتين عند تسجيل الدخول، بما في ذلك المستخدمين المُدارين. القوائم الفارغة لا تضيف أي قيود. لا تمنح هذه القواعد حق الوصول للمسؤول مطلقًا.
+
+admin-sso-mailbox-all = عضو في كل مجموعة
+
+admin-sso-mailbox-any = عضو في مجموعة واحدة على الأقل
+
+admin-sso-mailbox-email = تتطلب البريد الإلكتروني لصندوق البريد المعين
+
+admin-sso-mailbox-email-help = ارفض تسجيل الدخول إذا كانت مطالبة البريد الإلكتروني مفقودة أو غير كاملة. وهذا يمنع الرجوع إلى اسم المستخدم أو الموضوع أو معرف الاسم.
+
+admin-sso-mailbox-groups-help = أدخل اسم مجموعة دقيقًا وحساسًا لحالة الأحرف في كل مرة. أرسل مجموعات متعددة كقيم منفصلة في المطالبة المعينة.
+
+admin-sso-mailbox-groups-invalid = استخدم ما يصل إلى 64 اسمًا يتكون كل منها من 1 إلى 256 حرفًا، بدون أحرف تحكم.

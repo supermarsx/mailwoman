@@ -133,3 +133,52 @@ domain-alias-editor-help = Псевдоніми успадковують кон�
 domain-alias-forbidden = У вас немає прав на зміну псевдонімів доменів.
 
 domain-overview-accounts = Підключені облікові записи
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Відкрийте налаштування вкладень
+
+domain-attachments-scope = Перевіряє збережені правила приєднання сервера та домену для { $domain }. Перевизначення окремих поштових скриньок не доступні для попереднього перегляду.
+
+domain-login-test-address = Адреса поштової скриньки
+
+domain-login-test-address-invalid = Введіть повну адресу поштової скриньки в цьому домені або один із налаштованих псевдонімів.
+
+domain-login-test-checking = Тестування входу…
+
+domain-login-test-egress = Вихідні з'єднання
+
+domain-login-test-ews-grants = Переконайтеся, що bridge-ews схвалено, увімкнено та має доступ як до мережі, так і до облікового запису.
+
+domain-login-test-ews-missing = Міст EWS не зареєстрований. Адміністратор має зареєструвати bridge-ews, схвалити його та надати доступ до мережі та облікового запису, перш ніж увімкнути його.
+
+domain-login-test-ews-policy = Перегляньте політику EWS
+
+domain-login-test-ews-register = Зареєструвати міст EWS
+
+domain-login-test-ews-review = Перевірте міст EWS, дозволи на функції поштової скриньки та вихідний доступ до Exchange. Зверніться до адміністратора, якщо у вас немає доступу.
+
+domain-login-test-failed = Сервер { $protocol } не завершив перевірку автентифікації.
+
+domain-login-test-features = Дозволи функцій
+
+domain-login-test-help = Перевірте пароль за допомогою збереженого вихідного потоку для цього домену. Це перевіряє зашифровану автентифікацію IMAP, POP3, JMAP або EWS. Перевірка не створює обліковий запис або сеанс Mailwoman і не зберігає пароль.
+
+domain-login-test-password = Вихідний пароль
+
+domain-login-test-policy = Автентифікація { $protocol } була відхилена поточною політикою.
+
+domain-login-test-rejected = Сервер { $protocol } відхилив облікові дані.
+
+domain-login-test-run = Тестовий вхід
+
+domain-login-test-success = Сервер { $protocol } прийняв облікові дані за { $ms } мс.
+
+domain-login-test-timeout = Сервер { $protocol } не відповів вчасно.
+
+domain-login-test-title = Перевірте вхід в обліковий запис
+
+domain-login-test-tls = { $protocol } не вдалося встановити довірене з’єднання TLS.
+
+domain-login-test-unavailable = Збережіть і ввімкніть підтримувану серверну пошту для цього домену, перш ніж тестувати його вхід.
+
+domain-login-test-unsupported = Ця конфігурація { $protocol } не підтримує перевірку захищеного пароля.

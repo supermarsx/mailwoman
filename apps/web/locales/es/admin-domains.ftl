@@ -133,3 +133,52 @@ domain-alias-editor-help = Los alias heredan la configuración del dominio princ
 domain-alias-forbidden = No tiene permiso para cambiar los alias de dominio.
 
 domain-overview-accounts = Cuentas conectadas
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Abrir configuración de archivos adjuntos
+
+domain-attachments-scope = Prueba las reglas de adjuntos de dominio y servidor guardado para { $domain }. Las anulaciones de buzones individuales están fuera de esta vista previa.
+
+domain-login-test-address = dirección del buzón
+
+domain-login-test-address-invalid = Ingrese una dirección de buzón completa en este dominio o uno de sus alias configurados.
+
+domain-login-test-checking = Probando inicio de sesión…
+
+domain-login-test-egress = Conexiones salientes
+
+domain-login-test-ews-grants = Verifique que bridge-ews esté aprobado, habilitado y que se le haya otorgado acceso a la red y al backend de la cuenta.
+
+domain-login-test-ews-missing = El puente EWS no está registrado. Un administrador debe registrar bridge-ews, aprobarlo y otorgar acceso a la red y a la cuenta antes de habilitarlo.
+
+domain-login-test-ews-policy = Revisar la política de EWS
+
+domain-login-test-ews-register = Registrar puente EWS
+
+domain-login-test-ews-review = Verifique el puente EWS, los permisos de las funciones del buzón y el acceso saliente a Exchange. Pregúntele a un administrador si no tiene acceso.
+
+domain-login-test-failed = El servidor { $protocol } no completó la verificación de autenticación.
+
+domain-login-test-features = Permisos de funciones
+
+domain-login-test-help = Verifique una contraseña utilizando la información ascendente guardada para este dominio. Esto prueba la autenticación cifrada IMAP, POP3, JMAP o EWS. El cheque no crea ninguna cuenta o sesión de Mailwoman y no guarda ninguna contraseña.
+
+domain-login-test-password = Contraseña ascendente
+
+domain-login-test-policy = La política actual rechazó la autenticación { $protocol }.
+
+domain-login-test-rejected = El servidor { $protocol } rechazó las credenciales.
+
+domain-login-test-run = Inicio de sesión de prueba
+
+domain-login-test-success = El servidor { $protocol } aceptó las credenciales en { $ms } ms.
+
+domain-login-test-timeout = El servidor { $protocol } no respondió a tiempo.
+
+domain-login-test-title = Probar el inicio de sesión de una cuenta
+
+domain-login-test-tls = { $protocol } no pudo establecer una conexión TLS confiable.
+
+domain-login-test-unavailable = Guarde y habilite un backend de correo compatible para este dominio antes de probar su inicio de sesión.
+
+domain-login-test-unsupported = Esta configuración { $protocol } no admite una verificación de contraseña protegida.

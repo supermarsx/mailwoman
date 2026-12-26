@@ -279,3 +279,6 @@ cfmt-underline-double = doble
 cfmt-underline-thick = grueso
 
 cfmt-underline-wavy = ondulado
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = Guardado como predeterminado para este tipo de mensaje.

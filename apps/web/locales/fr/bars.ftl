@@ -34,3 +34,8 @@ settings-bars-mode-auto = Masquage automatique
 mail-account-active = Connecté en tant que { $address }
 mail-account-linked-active = Affichage de la boîte aux lettres liée { $address }
 mail-popup-title = { $title } — { $address }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-bars-hide-list-bars-on-scroll = Masquer la recherche et les actions rapides lors du défilement vers le bas
+
+settings-bars-hide-list-bars-on-scroll-help = Faites défiler vers le haut dans la liste des messages pour ramener les commandes.

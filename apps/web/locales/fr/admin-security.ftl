@@ -684,3 +684,12 @@ admin-console-path-share-failed = Impossible de partager l’adresse. Sélection
 admin-protect-rule-probe-path-mode = Chemins de sondage reconnus
 admin-protect-rule-probe-path-mode-help = Appliquer bloque la source dès le premier sondage reconnu de CMS, webmail, console ou fichier sensible. Indépendant de la protection contre les requêtes inhabituelles. Les exceptions de source restent valables. Observer journalise seulement ; Désactivé désactive la règle.
 admin-protect-rule-probe-path-mode-example = Une requête vers /wp-admin ou /roundcube/installer bloque immédiatement la source.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = Éligible à une rotation à un redémarrage à partir de { $time }.
+
+admin-console-path-rotation-off = La rotation programmée est désactivée. Définissez MW_ADMIN_PATH_ROTATION_HOURS sur le serveur pour l'activer.
+
+admin-console-path-rotation-on = L'intervalle de rotation est de { $hours } heures. L'adresse tourne au premier redémarrage après l'écoulement de l'intervalle.
+
+admin-console-path-rotation-pinned = La rotation planifiée est désactivée tandis que MW_ADMIN_PATH épingle cette adresse.

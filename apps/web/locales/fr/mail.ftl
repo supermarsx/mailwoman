@@ -1830,3 +1830,44 @@ mail-draft-save-copy = Enregistrer une copie
 mail-draft-save-copy-busy = Enregistrement de la copie…
 mail-draft-save-copy-done = Copie enregistrée. Vous modifiez maintenant la copie ; l’original garde sa dernière version enregistrée.
 mail-draft-save-copy-failed = La copie est conservée dans ce navigateur mais n’a pas encore pu être enregistrée dans votre compte. Le brouillon d’origine est inchangé.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+mail-action-help-not-spam = Marquez ce message comme non spam et déplacez-le vers la boîte de réception.
+
+mail-compose-focus-show-controls = Afficher les commandes du compositeur
+
+mail-compose-html-preview-pane = Aperçu HTML
+
+mail-compose-html-split-preview = Aperçu fractionné
+
+mail-draft-discard-save-unconfirmed = Mailwoman n'a pas pu vérifier la suppression des brouillons du compte. Votre copie de récupération est toujours disponible.
+
+mail-draft-forget-browser = Supprimer la copie du navigateur
+
+mail-draft-preview-recovery = Copie de récupération
+
+mail-draft-removed = Ce brouillon a été supprimé des brouillons du compte. Pour continuer à le modifier, enregistrez-le en tant que nouveau brouillon.
+
+mail-related-forwards = Attaquants associés
+
+mail-related-messages-more = Cette liste a atteint la limite de liens de messages enregistrés.
+
+mail-related-replies = Réponses associées
+
+mail-related-reply-drafts = Projets de réponse associés
+
+mail-reply-draft-activity = Activité
+
+mail-show-list-chrome = Afficher la recherche et les actions
+
+mail-show-related-forwards = Afficher les transferts associés
+
+mail-show-related-replies = Afficher les réponses associées
+
+mail-smart-archive-planning = Vérification de l’historique de classement pour Smart Archive…
+
+mail-toast-marked-not-spam = Marqué comme non spam
+
+mail-toast-marked-not-spam-count = { $count } messages marqués comme non spam
+
+mail-toast-no-spam-recovery-inbox = Une boîte de réception acceptant les messages est requise pour marquer le courrier comme non spam.

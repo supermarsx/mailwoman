@@ -159,3 +159,24 @@ settings-folders-bulk-delete-refused-processingRestricted = { $count ->
 }
 settings-folders-bulk-delete-partial-done = Eliminou { $done } pastas.
 settings-folders-bulk-delete-others = Também não eliminadas: { $names }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Bloquear ordem das pastas do utilizador
+
+folder-dnd-lock-position = Bloquear posição da pasta
+
+folder-dnd-order-help = Mantenha a organização atual das pastas. Desbloqueie-o para mover ou classificar pastas. Novas pastas aparecem depois dos seus irmãos.
+
+folder-dnd-order-locked-hint = A ordem das suas pastas está bloqueada. Desbloqueie-o para reorganizar as pastas.
+
+folder-dnd-position-heading = Posição
+
+folder-dnd-position-help = Mantenha esta pasta no seu lugar atual entre as suas irmãs ao classificar ou reorganizar outras pastas.
+
+folder-dnd-position-locked-hint = A posição desta pasta está bloqueada.
+
+folder-dnd-problem-position-locked = Esta alteração alteraria a posição de uma pasta bloqueada.
+
+folder-dnd-unlock-order = Desbloquear a ordem das pastas do utilizador
+
+folder-dnd-unlock-position = Desbloquear posição da pasta

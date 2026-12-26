@@ -310,3 +310,22 @@ common-toast-dismiss-all = Закрити всі
 common-toast-dismiss-all-label = Відмінити всі повідомлення
 
 common-module-assistant = ШІ-помічник
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = Повернутися до повідомлення
+
+common-message-preview-date = Дата
+
+common-message-preview-file-failed = Не вдалося відкрити цей файл у попередньому перегляді.
+
+common-message-preview-from = Від
+
+common-message-preview-open-file = Відкрити { $name }
+
+common-message-preview-save-file = Завантажити { $name }
+
+common-message-preview-show-formatted = Відформатоване повідомлення
+
+common-message-preview-show-text = Звичайний текст
+
+common-message-preview-to = до

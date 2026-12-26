@@ -1427,3 +1427,42 @@ settings-compose-writing-background-help = Wybierz tło widoczne podczas pisania
 settings-compose-writing-background-theme = Zgodnie z motywem
 settings-compose-writing-background-light = Jasne
 settings-compose-writing-background-dark = Ciemne
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-auto-pairs = Kompletna para interpunkcyjna
+
+settings-compose-auto-pairs-help = Automatycznie zamykaj cudzysłowy, nawiasy i nawiasy klamrowe podczas pisania.
+
+settings-compose-continue-lists = Kontynuuj listy na Enter
+
+settings-compose-continue-lists-help = Rozpocznij następny element listy po naciśnięciu klawisza Enter.
+
+settings-compose-focus-on-typing = Podczas pisania skup się na wiadomości
+
+settings-compose-focus-on-typing-help = Podczas pisania ukryj nagłówki kompozytora i elementy sterujące obszaru roboczego. Przewiń w górę, aby je przywrócić.
+
+settings-compose-formatting-context-menu = Pokaż formatowanie po kliknięciu prawym przyciskiem myszy
+
+settings-compose-formatting-context-menu-help = Otwórz akcje edycji i formatowania tekstu z menu kontekstowego kompozytora.
+
+settings-compose-letter-layout = Domyślnie użyj układu liter
+
+settings-compose-letter-layout-help = Wyśrodkuj nowe wiadomości w formie tekstu sformatowanego w tabeli mieszczącej się na mniejszych ekranach. Zwykły tekst pozostaje niezmieniony.
+
+settings-compose-letter-width = Maksymalna szerokość litery (px)
+
+settings-compose-letter-width-help = Wybierz szerokość od 320 do 960 pikseli. Wartość domyślna to 600.
+
+settings-compose-office-shortcuts = Użyj skrótów formatowania w stylu pakietu Office
+
+settings-compose-office-shortcuts-help = W tekście sformatowanym używaj skrótów klawiaturowych, takich jak Ctrl+B, Ctrl+I i Ctrl+U.
+
+settings-kbd-action-closeAllTabs = Zamknij wszystkie karty obszaru roboczego
+
+settings-kbd-action-closeOtherTabs = Zamknij inne karty obszaru roboczego
+
+settings-kbd-action-closeTab = Zamknij bieżącą kartę obszaru roboczego
+
+settings-reply-all-exclude-own = Wyklucz moje adresy z opcji Odpowiedz wszystkim
+
+settings-reply-all-exclude-own-help = Kiedy odpowiadasz wszystkim, pomiń ten adres skrzynki pocztowej, zapisane w niej tożsamości wysyłania i ich aliasy.

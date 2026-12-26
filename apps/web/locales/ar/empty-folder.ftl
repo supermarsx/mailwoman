@@ -67,3 +67,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = تم الإيقاف. اكتملت { $done } من { $total } رسالة؛ لا يزال { $remaining } في { $name }.
 empty-folder-refused = تم الإيقاف. اكتملت { $done } من { $total } رسالة؛ رفض خادم البريد { $refused }. لا يزال { $remaining } في { $name }.
 empty-folder-failed = توقف إفراغ { $name } بخطأ بعد { $done } رسالة. قد تكون الدفعة الأخيرة اكتملت أو لم تكتمل؛ تحقق من المجلد قبل المحاولة مرة أخرى.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = التحقق من الرسائل في "{ $name }"...

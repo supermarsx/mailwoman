@@ -210,3 +210,40 @@ admin-retention-job-retention_archive = Controllo dell'archivio
 admin-retention-job-retention_archive-what = Controlla i file dell'archivio e rimuove quelli più vecchi della classe di conservazione lunga.
 admin-retention-job-gc_uploads = Pulizia dei caricamenti
 admin-retention-job-gc_uploads-what = Rimuove i file caricati da più di 30 giorni a cui non fa riferimento alcuna bozza salvata, foto di contatto o invio.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Creare un caso di prova
+
+admin-retention-evidence-create-confirm = Registra un caso per i segmenti di archivio selezionati. Il caso e i checksum saranno visibili agli amministratori delle prove globali.
+
+admin-retention-evidence-download-confirm = Scarica le prove di questo caso. Il download viene registrato nel registro di controllo.
+
+admin-retention-evidence-empty = Nessun caso di prova
+
+admin-retention-evidence-failed = Impossibile verificare alcuni segmenti.
+
+admin-retention-evidence-intro = Seleziona i segmenti di archivio per registrarne i metadati e i checksum in un manifest delle prove. La conservazione dell'archivio esistente e le conservazioni legali continuano a disciplinare i file.
+
+admin-retention-evidence-loading = Caricamento dei casi di prova...
+
+admin-retention-evidence-manifest = Scarica manifesto
+
+admin-retention-evidence-match = Tutti i segmenti corrispondono al manifest.
+
+admin-retention-evidence-more = Carica più casi
+
+admin-retention-evidence-reference = Riferimento al caso
+
+admin-retention-evidence-select = Seleziona il segmento { $store } { $sequence } per la prova
+
+admin-retention-evidence-selected = { $count } di 16 segmenti selezionati
+
+admin-retention-evidence-status-changed = Checksum o metadati modificati
+
+admin-retention-evidence-status-match = Verificato
+
+admin-retention-evidence-status-unavailable = Non disponibile o illeggibile
+
+admin-retention-evidence-title = Casi di prova
+
+admin-retention-evidence-verify = Verificare le prove

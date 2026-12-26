@@ -3491,3 +3491,79 @@ admin-settings-help-assistant-auto-translate-messages = اختر ترجمة ال
 
 admin-settings-key-mail-compose-writing-background = خلفية الكتابة في محرر الرسائل
 admin-settings-help-mail-compose-writing-background = حدّد الخلفية التي تظهر أثناء كتابة المسودة. يتبع خيار حسب المظهر مظهر التطبيق.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-font-inherit-new = استخدم خط الرسالة الجديدة
+
+admin-settings-help-compose-layout-plain-text-font = الخط المستخدم لإنشاء نص عادي أو قراءته في Mailwoman. يختار المستلمون خط النص العادي الخاص بهم.
+
+admin-settings-help-compose-layout-reply-font = خط البداية للنص الجديد في الردود وإعادة التوجيه. يحتفظ النص المقتبس بالتنسيق الأصلي.
+
+admin-settings-help-mail-compose-auto-pairs = قم بإغلاق علامات الاقتباس والأقواس والأقواس والأقواس تلقائيًا أثناء الكتابة.
+
+admin-settings-help-mail-compose-continue-lists = ابدأ عنصر القائمة التالي عند الضغط على Enter.
+
+admin-settings-help-mail-compose-focus-on-typing = إخفاء رؤوس الملحن وعناصر التحكم في مساحة العمل أثناء الكتابة. قم بالتمرير لأعلى لإعادتهم.
+
+admin-settings-help-mail-compose-formatting-context-menu = افتح إجراءات تحرير النص وتنسيقه من قائمة سياق الملحن.
+
+admin-settings-help-mail-compose-letter-layout = توسيط الرسائل النصية المنسقة الجديدة في جدول سريع الاستجابة. قم بقفل هذه القيمة لفرض اختيار التخطيط. يبقى النص العادي دون تغيير.
+
+admin-settings-help-mail-compose-letter-width = اضبط الحد الأقصى للعرض من 320 إلى 960 بكسل. الافتراضي هو 600. هذا الإعداد لا يمكّن تخطيط الحروف.
+
+admin-settings-help-mail-compose-office-shortcuts = استخدم اختصارات لوحة المفاتيح مثل Ctrl+B، وCtrl+I، وCtrl+U في النص المنسق.
+
+admin-settings-help-mail-reply-all-exclude-own-addresses = اترك عنوان صندوق البريد وهويات الإرسال المحفوظة والأسماء المستعارة الخاصة به خارج الرد على كافة المستلمين.
+
+admin-settings-help-mail-reply-from-use-virtual-identity = استخدم عنوان التسليم الأصلي للرد إذا لم يكن به ملف تعريف محفوظ ويمكن لـ Mailwoman التحقق من إذن الإرسال.
+
+admin-settings-help-mail-sender-restrictions = السماح بالعناوين التي تطابق أي عنوان محدد أو مجال محدد أو نمط العنوان الكامل. تتبع المجموعة الفارغة سياسة Send As الأولية. استخدم المستخدمين لضبط النهج الخاص بصندوق البريد الأصلي.
+
+admin-settings-help-ui-workspace-compact-tabs = قم بتقليل ارتفاع علامات تبويب مساحة العمل عند استخدام الماوس أو لوحة التتبع.
+
+admin-settings-help-ui-workspace-hide-list-bars-on-scroll = إخفاء البحث والإجراءات السريعة أثناء التمرير لأسفل في قائمة الرسائل. قم بالتمرير لأعلى لإظهارها مرة أخرى.
+
+admin-settings-key-compose-layout-plain-text-font = خط نص عادي
+
+admin-settings-key-compose-layout-reply-font = الرد وإعادة توجيه الخط
+
+admin-settings-key-mail-compose-auto-pairs = استكمال علامات الترقيم المقترنة
+
+admin-settings-key-mail-compose-continue-lists = متابعة القوائم على Enter
+
+admin-settings-key-mail-compose-focus-on-typing = ركز على الرسالة أثناء الكتابة
+
+admin-settings-key-mail-compose-formatting-context-menu = إظهار التنسيق عند النقر بزر الماوس الأيمن
+
+admin-settings-key-mail-compose-letter-layout = استخدم تخطيط الحروف بشكل افتراضي
+
+admin-settings-key-mail-compose-letter-width = الحد الأقصى لعرض الحروف (بكسل)
+
+admin-settings-key-mail-compose-office-shortcuts = استخدم اختصارات التنسيق بنمط Office
+
+admin-settings-key-mail-reply-all-exclude-own-addresses = استبعاد العناوين الخاصة من الرد على الكل
+
+admin-settings-key-mail-reply-from-use-virtual-identity = السماح بعنوان الرد المؤقت
+
+admin-settings-key-mail-sender-restrictions = قيود المرسل
+
+admin-settings-key-ui-workspace-compact-tabs = علامات تبويب مساحة العمل أقصر
+
+admin-settings-key-ui-workspace-hide-list-bars-on-scroll = إخفاء عناصر التحكم في قائمة الرسائل أثناء التمرير
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-settings-help-mail-show-ribbon-compose = إظهار زر إنشاء مخصص في شريط البريد.
+
+admin-settings-help-shortcuts-close-all-tabs = اختصار لوحة المفاتيح لإغلاق جميع علامات تبويب مساحة العمل المفتوحة.
+
+admin-settings-help-shortcuts-close-other-tabs = اختصار لوحة المفاتيح للاحتفاظ بعلامة تبويب مساحة العمل الحالية وإغلاق العلامات الأخرى.
+
+admin-settings-help-shortcuts-close-tab = اختصار لوحة المفاتيح لإغلاق علامة تبويب مساحة العمل المحددة.
+
+admin-settings-key-mail-show-ribbon-compose = زر "إنشاء" الموجود على الشريط
+
+admin-settings-key-shortcuts-close-all-tabs = أغلق كافة علامات التبويب
+
+admin-settings-key-shortcuts-close-other-tabs = أغلق علامات التبويب الأخرى
+
+admin-settings-key-shortcuts-close-tab = إغلاق علامة التبويب النشطة

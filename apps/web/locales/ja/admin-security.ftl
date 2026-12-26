@@ -680,3 +680,12 @@ admin-console-path-share-failed = アドレスを共有できませんでした�
 admin-protect-rule-probe-path-mode = 既知のスキャンパス
 admin-protect-rule-probe-path-mode-help = 強制では、CMS、ウェブメール、サーバー管理画面、機密ファイルへの既知の探索要求を初回から送信元ごとブロックします。不審な要求の保護とは独立しています。送信元の例外は引き続き適用されます。監視は記録のみ、オフはこのルールを無効にします。
 admin-protect-rule-probe-path-mode-example = /wp-admin または /roundcube/installer への要求で送信元を直ちにブロックします。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-console-path-rotation-due = { $time } 以降の再起動時にローテーションする資格があります。
+
+admin-console-path-rotation-off = スケジュールされたローテーションがオフになっています。サーバー上で MW_ADMIN_PATH_ROTATION_HOURS を設定して有効にします。
+
+admin-console-path-rotation-on = 回転間隔は { $hours } 時間です。アドレスは、間隔が経過した後の最初の再起動時にローテーションします。
+
+admin-console-path-rotation-pinned = MW_ADMIN_PATH がこのアドレスを固定している間、スケジュールされたローテーションはオフになります。

@@ -180,3 +180,10 @@ layout-font-style-bold = Negrito
 layout-font-style-italic = Itálico
 layout-font-style-bold-italic = Negrito e itálico
 layout-font-style-light-italic = Leve e itálico
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+layout-letter = Carta
+
+layout-letter-hint = Centralize a sua mensagem numa tabela que se reduza para caber em ecrãs mais pequenos.
+
+layout-letter-width = Largura máxima

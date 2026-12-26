@@ -127,3 +127,8 @@ backend-ews-workstation = 工作站（可选）
 backend-ews-workstation-help = NTLM握手中发送的可选名称。留空使用默认值。
 backend-ews-domain = Windows域（NTLM）
 backend-ews-domain-help = 必需的NTLM域，与用户名格式分开配置。最多128个ASCII字母、数字、句点、下划线或连字符。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+backend-ews-gssapi-help = 需要 Linux 上的系统 MIT GSSAPI。对于NTLM，安装NTLM机制并进入Windows域。对于 Kerberos，请使用 Exchange 服务主机名和可访问的 Kerberos 领域。
+
+backend-ews-gssapi-host = 使用 Exchange 服务的完全限定 DNS 名称进行 GSSAPI 身份验证。

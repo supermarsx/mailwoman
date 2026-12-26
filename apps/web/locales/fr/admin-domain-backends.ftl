@@ -128,3 +128,7 @@ backend-ews-workstation-help = Nom facultatif envoyé lors de la négociation NT
 backend-ews-domain = Domaine Windows (NTLM)
 backend-ews-domain-help = Domaine NTLM obligatoire, distinct du format du nom d’utilisateur. Jusqu’à 128 lettres ASCII, chiffres, points, tirets bas ou traits d’union.
 
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+backend-ews-gssapi-help = Nécessite le système MIT GSSAPI sous Linux. Pour NTLM, installez le mécanisme NTLM et entrez dans le domaine Windows. Pour Kerberos, utilisez le nom d'hôte du service Exchange et un domaine Kerberos accessible.
+
+backend-ews-gssapi-host = Utilisez le nom complet DNS du service Exchange pour l'authentification GSSAPI.

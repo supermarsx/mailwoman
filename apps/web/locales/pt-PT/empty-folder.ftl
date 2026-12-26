@@ -46,3 +46,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Parado. { $done } de { $total } mensagens concluídas; { $remaining } ainda em { $name }.
 empty-folder-refused = Parado. { $done } de { $total } mensagens concluídas; o servidor de correio recusou { $refused }. { $remaining } ainda em { $name }.
 empty-folder-failed = O esvaziamento de { $name } parou com um erro após { $done } mensagens. O último lote pode ou não ter sido concluído; verifique a pasta antes de tentar novamente.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = A verificar mensagens em “{ $name }”…

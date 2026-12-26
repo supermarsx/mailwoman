@@ -216,3 +216,40 @@ admin-retention-job-retention_archive = アーカイブの確認
 admin-retention-job-retention_archive-what = アーカイブファイルを確認し、長期保持クラスより古いものを削除します。
 admin-retention-job-gc_uploads = アップロードの整理
 admin-retention-job-gc_uploads-what = 保存済みの下書き、連絡先の写真、送信のいずれからも参照されていない30日より古いアップロードファイルを削除します。
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = 証拠ケースを作成する
+
+admin-retention-evidence-create-confirm = 選択したアーカイブ セグメントのケースを記録します。ケースとチェックサムは、世界中の証拠管理者に表示されます。
+
+admin-retention-evidence-download-confirm = この事件から証拠をダウンロードしてください。ダウンロードは監査ログに記録されます。
+
+admin-retention-evidence-empty = 証拠のない事件
+
+admin-retention-evidence-failed = 一部のセグメントは検証できませんでした。
+
+admin-retention-evidence-intro = アーカイブ セグメントを選択して、そのメタデータとチェックサムを証拠マニフェストに記録します。既存のアーカイブ保持と法的ホールドが引き続きファイルを管理します。
+
+admin-retention-evidence-loading = 証拠ケースを読み込み中…
+
+admin-retention-evidence-manifest = マニフェストをダウンロードする
+
+admin-retention-evidence-match = すべてのセグメントがマニフェストと一致します。
+
+admin-retention-evidence-more = さらにケースをロードする
+
+admin-retention-evidence-reference = 事例紹介
+
+admin-retention-evidence-select = 証拠として { $store } セグメント { $sequence } を選択してください
+
+admin-retention-evidence-selected = 16 セグメント中 { $count } が選択されました
+
+admin-retention-evidence-status-changed = チェックサムまたはメタデータが変更されました
+
+admin-retention-evidence-status-match = 確認済み
+
+admin-retention-evidence-status-unavailable = 利用できない、または読み取れない
+
+admin-retention-evidence-title = 証拠事件
+
+admin-retention-evidence-verify = 証拠を検証する

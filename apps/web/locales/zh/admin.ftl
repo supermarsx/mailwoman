@@ -1193,3 +1193,58 @@ admin-session-linked-removed = 链接邮箱访问·原始帐户已删除
 admin-session-linked-restricted = 链接邮箱访问·来源未显示（无法访问该帐户）
 
 admin-egress-class-system_mail = 启用邮件 (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-session-block-account-body = 这将结束帐户的活动 Mailwoman 会话并阻止将来的登录，直到管理员解除阻止为止。
+
+admin-session-block-account-done = Mailwoman 登录被阻止，费用为 { $account }。
+
+admin-session-block-account-title = 阻止{ $account }登录？
+
+admin-session-block-account-unavailable = 该帐户已被阻止或不再活跃。
+
+admin-session-block-ip = 块IP{ $ip }
+
+admin-session-block-ip-body = 这会阻止所有域中来自该地址的应用程序请求，包括来自活动会话的请求。共享此地址的任何人都可能失去访问权限，包括您。
+
+admin-session-block-ip-day = 1天
+
+admin-session-block-ip-done = IP { $ip } 已被阻止。
+
+admin-session-block-ip-duration = 区块持续时间
+
+admin-session-block-ip-hour = 1小时
+
+admin-session-block-ip-quarter-hour = 15分钟
+
+admin-session-block-ip-title = 阻止IP{ $ip }？
+
+admin-session-block-ip-week = 7天
+
+admin-sso-authentik-copy = 复制{ $field }
+
+admin-sso-authentik-copy-error = 选择地址并手动复制。
+
+admin-sso-authentik-discovery = OpenID 配置URL
+
+admin-sso-authentik-launch = 应用程序启动URL
+
+admin-sso-authentik-paste = 您还可以粘贴所选协议的应用程序的 OIDC 颁发者、发现URL或SAML元数据URL。
+
+admin-sso-authentik-scim = SCIM底座URL
+
+admin-sso-mailbox-access = 邮箱登录要求
+
+admin-sso-mailbox-access-help = 这两个列表在登录时适用，包括配置的用户。空列表不添加任何限制。这些规则从不授予管理员访问权限。
+
+admin-sso-mailbox-all = 各组成员
+
+admin-sso-mailbox-any = 至少一个团体的成员
+
+admin-sso-mailbox-email = 需要映射邮箱电子邮件
+
+admin-sso-mailbox-email-help = 如果电子邮件声明丢失或不完整，则拒绝登录。这可以防止回退到用户名、主题或 NameID。
+
+admin-sso-mailbox-groups-help = 一次输入一个准确的、区分大小写的组名称。将多个组作为映射声明中的单独值发送。
+
+admin-sso-mailbox-groups-invalid = 最多使用 64 个名称，每个名称包含 1–256 个字符，不带控制字符。

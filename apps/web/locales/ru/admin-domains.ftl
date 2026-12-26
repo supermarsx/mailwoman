@@ -133,3 +133,52 @@ domain-alias-editor-help = Псевдонимы наследуют конфиг�
 domain-alias-forbidden = У вас нет прав на изменение псевдонимов доменов.
 
 domain-overview-accounts = Подключённые аккаунты
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Открыть настройки вложений
+
+domain-attachments-scope = Проверяет сохраненные правила подключения сервера и домена для { $domain }. Переопределения отдельных почтовых ящиков находятся за пределами этого предварительного просмотра.
+
+domain-login-test-address = Адрес почтового ящика
+
+domain-login-test-address-invalid = Введите полный адрес почтового ящика в этом домене или один из его настроенных псевдонимов.
+
+domain-login-test-checking = Тестирование входа…
+
+domain-login-test-egress = Исходящие соединения
+
+domain-login-test-ews-grants = Убедитесь, что Bridge-ews одобрен, включен и ему предоставлен доступ как к сети, так и к серверной части учетной записи.
+
+domain-login-test-ews-missing = Мост EWS не зарегистрирован. Перед включением администратор должен зарегистрировать Bridge-ews, утвердить его и предоставить доступ к сети и серверной части учетной записи.
+
+domain-login-test-ews-policy = Ознакомьтесь с политикой EWS
+
+domain-login-test-ews-register = Зарегистрировать мост EWS
+
+domain-login-test-ews-review = Проверьте мост EWS, разрешения функций почтового ящика и исходящий доступ к Exchange. Если у вас нет доступа, обратитесь к администратору.
+
+domain-login-test-failed = Сервер { $protocol } не завершил проверку аутентификации.
+
+domain-login-test-features = Разрешения функций
+
+domain-login-test-help = Проверьте пароль, используя сохраненный исходный пароль для этого домена. При этом проверяется зашифрованная аутентификация IMAP, POP3, JMAP или EWS. Проверка не создает учетную запись или сеанс Mail Woman и не сохраняет пароль.
+
+domain-login-test-password = Восходящий пароль
+
+domain-login-test-policy = Аутентификация { $protocol } отклонена текущей политикой.
+
+domain-login-test-rejected = Сервер { $protocol } отклонил учетные данные.
+
+domain-login-test-run = Тестовый вход
+
+domain-login-test-success = Сервер { $protocol } принял учетные данные за { $ms } мс.
+
+domain-login-test-timeout = Сервер { $protocol } не ответил вовремя.
+
+domain-login-test-title = Проверка входа в учетную запись
+
+domain-login-test-tls = { $protocol } не удалось установить доверенное соединение TLS.
+
+domain-login-test-unavailable = Сохраните и включите поддерживаемый почтовый сервер для этого домена, прежде чем проверять его вход в систему.
+
+domain-login-test-unsupported = Эта конфигурация { $protocol } не поддерживает проверку защищенного пароля.

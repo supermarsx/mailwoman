@@ -133,3 +133,52 @@ domain-alias-editor-help = Aliase erben die Konfiguration der übergeordneten Do
 domain-alias-forbidden = Sie haben keine Berechtigung, Domain-Aliase zu ändern.
 
 domain-overview-accounts = Verbundene Konten
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+domain-attachments-open-settings = Anhangeinstellungen öffnen
+
+domain-attachments-scope = Testet die gespeicherten Server- und Domänenanhangsregeln für { $domain }. Einzelne Postfachüberschreibungen liegen nicht in dieser Vorschau.
+
+domain-login-test-address = Postfachadresse
+
+domain-login-test-address-invalid = Geben Sie eine vollständige Postfachadresse in dieser Domäne oder einen ihrer konfigurierten Aliase ein.
+
+domain-login-test-checking = Login wird getestet…
+
+domain-login-test-egress = Ausgehende Verbindungen
+
+domain-login-test-ews-grants = Überprüfen Sie, ob Bridge-ews genehmigt und aktiviert ist und sowohl Netz- als auch Konto-Backend-Zugriff gewährt wird.
+
+domain-login-test-ews-missing = Die EWS-Brücke ist nicht registriert. Ein Administrator muss Bridge-ews registrieren, es genehmigen und Netzwerk- und Konto-Backend-Zugriff gewähren, bevor es aktiviert wird.
+
+domain-login-test-ews-policy = Überprüfen Sie die EWS-Richtlinie
+
+domain-login-test-ews-register = Registrieren Sie die EWS-Brücke
+
+domain-login-test-ews-review = Überprüfen Sie die EWS-Brücke, die Postfachfunktionsberechtigungen und den ausgehenden Zugriff auf Exchange. Fragen Sie einen Administrator, wenn Sie keinen Zugriff haben.
+
+domain-login-test-failed = Der { $protocol }-Server hat die Authentifizierungsprüfung nicht abgeschlossen.
+
+domain-login-test-features = Funktionsberechtigungen
+
+domain-login-test-help = Überprüfen Sie ein Passwort mithilfe des gespeicherten Upstreams für diese Domain. Dies testet die verschlüsselte IMAP-, POP3-, JMAP- oder EWS-Authentifizierung. Die Prüfung erstellt kein Mailwoman-Konto oder keine Mailwoman-Sitzung und speichert kein Passwort.
+
+domain-login-test-password = Upstream-Passwort
+
+domain-login-test-policy = Die { $protocol }-Authentifizierung wurde von der aktuellen Richtlinie abgelehnt.
+
+domain-login-test-rejected = Der { $protocol }-Server hat die Anmeldeinformationen abgelehnt.
+
+domain-login-test-run = Testen Sie die Anmeldung
+
+domain-login-test-success = Der { $protocol }-Server akzeptierte die Anmeldeinformationen in { $ms } ms.
+
+domain-login-test-timeout = Der { $protocol }-Server hat nicht rechtzeitig geantwortet.
+
+domain-login-test-title = Testen Sie eine Kontoanmeldung
+
+domain-login-test-tls = { $protocol } konnte keine vertrauenswürdige TLS-Verbindung herstellen.
+
+domain-login-test-unavailable = Speichern und aktivieren Sie ein unterstütztes E-Mail-Backend für diese Domain, bevor Sie die Anmeldung testen.
+
+domain-login-test-unsupported = Diese { $protocol }-Konfiguration unterstützt keine geschützte Passwortprüfung.

@@ -1403,3 +1403,22 @@ settings-compose-writing-background-help = Escolha o fundo apresentado ao escrev
 settings-compose-writing-background-theme = Seguir o tema
 settings-compose-writing-background-light = Claro
 settings-compose-writing-background-dark = Escuro
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+settings-compose-letter-layout = Usar layout de carta por defeito
+
+settings-compose-letter-layout-help = Centralize novas mensagens rich text numa tabela que caiba em ecrãs mais pequenos. O texto simples permanece inalterado.
+
+settings-compose-letter-width = Largura máxima da letra (px)
+
+settings-compose-letter-width-help = Escolha uma largura de 320 a 960 pixéis. O padrão é 600.
+
+settings-kbd-action-closeAllTabs = Feche todas as guias do espaço de trabalho
+
+settings-kbd-action-closeOtherTabs = Fechar outros separadores do espaço de trabalho
+
+settings-kbd-action-closeTab = Fechar separador do espaço de trabalho atual
+
+settings-reply-all-exclude-own = Apagar os meus endereços de Responder a todos
+
+settings-reply-all-exclude-own-help = Deixe de fora este endereço de caixa de correio, as suas identidades de envio guardadas e os seus alias positivos ao responder a todos.

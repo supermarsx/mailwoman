@@ -55,3 +55,6 @@ empty-folder-done-destroy = { $done ->
 empty-folder-stopped = Остановлено. Обработано сообщений: { $done } из { $total }; в папке { $name } осталось: { $remaining }.
 empty-folder-refused = Остановлено. Обработано сообщений: { $done } из { $total }; почтовый сервер отклонил: { $refused }. В папке { $name } осталось: { $remaining }.
 empty-folder-failed = Очистка папки { $name } остановлена из-за ошибки после { $done } сообщений. Последний пакет мог быть выполнен или не выполнен; проверьте папку, прежде чем повторять попытку.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+empty-folder-preparing = Проверка сообщений в «{ $name }»…

@@ -279,3 +279,6 @@ cfmt-underline-double = 双
 cfmt-underline-thick = 厚
 
 cfmt-underline-wavy = 波浪状的
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = 保存为此消息类型的默认值。

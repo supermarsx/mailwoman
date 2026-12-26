@@ -1208,3 +1208,32 @@ admin-session-linked-device = Sessão de origem: { $device }
 admin-session-linked-open = Abrir conta de origem
 
 admin-egress-class-system_mail = Ativar email (SMTP)
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-sso-authentik-copy = Copiar { $field }
+
+admin-sso-authentik-copy-error = Selecione o endereço e copie-o manualmente.
+
+admin-sso-authentik-discovery = Configuração OpenID URL
+
+admin-sso-authentik-launch = Lançamento da aplicação URL
+
+admin-sso-authentik-paste = Também pode colar o emissor OIDC da aplicação, a descoberta URL ou os metadados SAML URL para o protocolo selecionado.
+
+admin-sso-authentik-scim = SCIM base URL
+
+admin-sso-mailbox-access = Requisitos de início de sessão na caixa de correio
+
+admin-sso-mailbox-access-help = Ambas as listas se aplicam na entrada, incluindo para utilizadores provisionados. As listas vazias não adicionam restrições. Estas regras nunca concedem acesso de administrador.
+
+admin-sso-mailbox-all = Membro de cada grupo
+
+admin-sso-mailbox-any = Membro de pelo menos um grupo
+
+admin-sso-mailbox-email = Exigir um e-mail de caixa de correio mapeado
+
+admin-sso-mailbox-email-help = Rejeite o início de sessão se a reclamação de e-mail estiver em falta ou incompleta. Isto evita o retorno ao nome de utilizador, assunto ou NameID.
+
+admin-sso-mailbox-groups-help = Introduza um nome de grupo exato, diferenciando maiúsculas de minúsculas de cada vez. Envie vários grupos como valores separados na declaração mapeada.
+
+admin-sso-mailbox-groups-invalid = Utilize até 64 nomes de 1 a 256 caracteres cada, sem caracteres de controlo.

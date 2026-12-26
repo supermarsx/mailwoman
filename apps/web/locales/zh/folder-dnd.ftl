@@ -200,3 +200,24 @@ settings-folders-unsubscribe-selected = 退订
 settings-folders-unsubscribed = { $count ->
        *[other] 取消订阅 { $count } 个文件夹
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = 锁定用户文件夹顺序
+
+folder-dnd-lock-position = 锁定文件夹位置
+
+folder-dnd-order-help = 保持当前文件夹排列。解锁它以移动或排序文件夹。新文件夹出现在其兄弟文件夹之后。
+
+folder-dnd-order-locked-hint = 您的文件夹顺序已锁定。解锁它以重新排列文件夹。
+
+folder-dnd-position-heading = 职位
+
+folder-dnd-position-help = 当您对其他文件夹进行排序或重新排列时，请将此文件夹保留在其同级文件夹中的当前位置。
+
+folder-dnd-position-locked-hint = 该文件夹的位置已锁定。
+
+folder-dnd-problem-position-locked = 此移动将更改锁定文件夹的位置。
+
+folder-dnd-unlock-order = 解锁用户文件夹顺序
+
+folder-dnd-unlock-position = 解锁文件夹位置

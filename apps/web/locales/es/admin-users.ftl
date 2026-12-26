@@ -216,3 +216,96 @@ admin-user-tab-security = Seguridad
 admin-user-tab-sessions = Sesiones
 
 admin-user-tabs-label = Secciones de cuenta
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-senders-address-help = Una dirección completa por línea, por ejemplo billing@example.org.
+
+admin-senders-addresses = Direcciones de correo electrónico exactas
+
+admin-senders-builder = Constructor y ajustes preestablecidos de reglas
+
+admin-senders-builder-add = Agregar regla
+
+admin-senders-builder-address = Dirección exacta o alias compartido
+
+admin-senders-builder-domain = Dominio exacto
+
+admin-senders-builder-domain-invalid = Ingrese un dominio como example.org.
+
+admin-senders-builder-plus = Más etiquetas para una dirección
+
+admin-senders-builder-template = Tipo de regla
+
+admin-senders-builder-value = Dirección de correo electrónico
+
+admin-senders-candidate-invalid = Ingrese una dirección de correo electrónico completa.
+
+admin-senders-confirm = ¿Guardar la política del remitente para { $account }?
+
+admin-senders-confirm-help = El buzón utilizará esta política para envíos futuros.
+
+admin-senders-domain-help = Un dominio ASCII o punycode por línea, por ejemplo example.org. Los subdominios necesitan reglas separadas.
+
+admin-senders-domains = Dominios exactos
+
+admin-senders-effective = Política activa
+
+admin-senders-effective-upstream = Se aplica la política ascendente Enviar como.
+
+admin-senders-empty = Agregue al menos una dirección, dominio o expresión, o seleccione Seguir ascendente Enviar como únicamente.
+
+admin-senders-help = Opcionalmente, restrinja qué direcciones de remitente puede usar este buzón. El proveedor de correo aún decide a qué direcciones puede enviar el buzón.
+
+admin-senders-locked = Hay una política de nivel superior bloqueada para este buzón. Se aplica antes de las anulaciones de buzones.
+
+admin-senders-mode = Política de buzón
+
+admin-senders-mode-inherit = Heredar política de servidor o dominio
+
+admin-senders-mode-restrict = Límite a reglas coincidentes
+
+admin-senders-mode-upstream = Seguir en sentido ascendente Enviar solo como
+
+admin-senders-native-required = Este buzón utiliza una cuenta proxy. Configure las restricciones del remitente para su dominio o para el servidor en Configuración.
+
+admin-senders-pattern-help = Una expresión que no distingue entre mayúsculas y minúsculas por línea. Debe coincidir con la dirección De remitente completa, por ejemplo facturación[0-9]+@ejemplo[.]org.
+
+admin-senders-patterns = Expresiones regulares
+
+admin-senders-preset-domain = Agregue este dominio de buzón
+
+admin-senders-preset-mailbox = Agregar esta dirección de buzón
+
+admin-senders-preset-plus = Agregue las etiquetas plus de este buzón
+
+admin-senders-reset = Restablecer cambios
+
+admin-senders-review = Revisar y guardar
+
+admin-senders-saved = Política de remitente guardada.
+
+admin-senders-source-admin-user = Anulación de buzón
+
+admin-senders-source-default = Valor predeterminado incorporado
+
+admin-senders-source-domain = Política de dominio
+
+admin-senders-source-global = Política del servidor
+
+admin-senders-source-managed = Política administrada
+
+admin-senders-test = Probar una dirección De
+
+admin-senders-test-address = Muestra de dirección
+
+admin-senders-test-fail = No coincide con las restricciones propuestas.
+
+admin-senders-test-help = El servidor verifica sus reglas no guardadas. Un partido cumple con cualquier regla. El proveedor de correo aún verifica el permiso Enviar como cuando se envía el correo.
+
+admin-senders-test-pass = Coincide con las restricciones propuestas.
+
+admin-senders-testing = Comprobando la dirección...
+
+admin-senders-too-many = Cada lista puede contener hasta 64 reglas.
+
+admin-user-tab-senders = Restricciones del remitente

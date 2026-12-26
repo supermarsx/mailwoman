@@ -304,3 +304,22 @@ common-toast-dismiss-all = 全部忽略
 common-toast-dismiss-all-label = 删除所有通知
 
 common-module-assistant = AI 助手
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+common-message-preview-back = 返回留言
+
+common-message-preview-date = 日期
+
+common-message-preview-file-failed = 无法在预览中打开此文件。
+
+common-message-preview-from = 来自
+
+common-message-preview-open-file = 打开{ $name }
+
+common-message-preview-save-file = 下载{ $name }
+
+common-message-preview-show-formatted = 格式化消息
+
+common-message-preview-show-text = 纯文本
+
+common-message-preview-to = 至

@@ -210,3 +210,40 @@ admin-retention-job-retention_archive = Kontrola archiwum
 admin-retention-job-retention_archive-what = Sprawdza pliki archiwum i usuwa te starsze niż długa klasa przechowywania.
 admin-retention-job-gc_uploads = Czyszczenie przesłanych plików
 admin-retention-job-gc_uploads-what = Usuwa przesłane pliki starsze niż 30 dni, do których nie odwołuje się żaden zapisany szkic, zdjęcie kontaktu ani wysyłka.
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+admin-retention-evidence-create = Utwórz sprawę dowodową
+
+admin-retention-evidence-create-confirm = Zarejestruj przypadek dla wybranych segmentów archiwum. Sprawa i sumy kontrolne będą widoczne dla globalnych administratorów dowodów.
+
+admin-retention-evidence-download-confirm = Pobierz dowody w tej sprawie. Pobieranie jest rejestrowane w dzienniku audytu.
+
+admin-retention-evidence-empty = Żadnych przypadków dowodowych
+
+admin-retention-evidence-failed = Niektórych segmentów nie udało się zweryfikować.
+
+admin-retention-evidence-intro = Wybierz segmenty archiwum, aby zapisać ich metadane i sumy kontrolne w manifeście dowodowym. Istniejące zasady przechowywania archiwalnego i zabezpieczenia prawne w dalszym ciągu regulują pliki.
+
+admin-retention-evidence-loading = Ładowanie spraw dowodowych…
+
+admin-retention-evidence-manifest = Pobierz manifest
+
+admin-retention-evidence-match = Wszystkie segmenty pasują do manifestu.
+
+admin-retention-evidence-more = Załaduj więcej skrzynek
+
+admin-retention-evidence-reference = Odniesienie do sprawy
+
+admin-retention-evidence-select = Wybierz segment { $store } { $sequence } jako dowód
+
+admin-retention-evidence-selected = Wybrano { $count } z 16 segmentów
+
+admin-retention-evidence-status-changed = Zmieniono sumę kontrolną lub metadane
+
+admin-retention-evidence-status-match = Zweryfikowano
+
+admin-retention-evidence-status-unavailable = Niedostępne lub nieczytelne
+
+admin-retention-evidence-title = Sprawy dowodowe
+
+admin-retention-evidence-verify = Zweryfikuj dowody

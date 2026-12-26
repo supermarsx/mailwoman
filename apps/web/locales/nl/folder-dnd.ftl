@@ -207,3 +207,24 @@ settings-folders-unsubscribed = { $count ->
         [one] Afgemeld voor { $count } map
        *[other] Afgemeld voor { $count } mappen
     }
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+folder-dnd-lock-order = Volgorde van gebruikersmappen vergrendelen
+
+folder-dnd-lock-position = Mappositie vergrendelen
+
+folder-dnd-order-help = Behoud de huidige mapindeling. Ontgrendel het om mappen te verplaatsen of te sorteren. Nieuwe mappen verschijnen na hun broers en zussen.
+
+folder-dnd-order-locked-hint = Uw mapvolgorde is vergrendeld. Ontgrendel het om mappen opnieuw te ordenen.
+
+folder-dnd-position-heading = Positie
+
+folder-dnd-position-help = Bewaar deze map op de huidige plaats tussen de broers en zussen wanneer u andere mappen sorteert of herschikt.
+
+folder-dnd-position-locked-hint = De positie van deze map is vergrendeld.
+
+folder-dnd-problem-position-locked = Deze zet zou de positie van een vergrendelde map veranderen.
+
+folder-dnd-unlock-order = Ontgrendel de volgorde van gebruikersmappen
+
+folder-dnd-unlock-position = Ontgrendel de mappositie

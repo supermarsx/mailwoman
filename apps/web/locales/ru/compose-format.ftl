@@ -279,3 +279,6 @@ cfmt-underline-double = двойной
 cfmt-underline-thick = толстый
 
 cfmt-underline-wavy = волнистый
+
+# Machine translation refresh (2026-12-26). Not reviewed by a native speaker.
+cfmt-font-profile-saved = Сохранено как значение по умолчанию для этого типа сообщений.
