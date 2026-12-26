@@ -1,4 +1,4 @@
-import {createRoot} from 'solid-js';
+import {createComputed,createRoot} from 'solid-js';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {DEFAULT_POLICY,type DndFolder,type DndPolicy,type DndRow} from './folderDnd.ts';
 import {createFolderDnd,EXPAND_DELAY_MS,FOLDER_DRAG_TYPE} from './useFolderDnd.ts';
@@ -27,6 +27,28 @@ describe('folder drag binding',()=>{
   s.dnd.drop(dragEvent(el,2),'a');
   expect(s.moves).toEqual([{moving:['e'],placement:{parentId:null,beforeId:'a'}}]);expect(s.dnd.dragging()).toEqual([]);expect(s.dnd.indicator()).toBeNull();
   s.dispose();
+ });
+ it('does not wake other rows or repaint repeated dragovers in the same zone',()=>{
+  const s=setup(),el=rowEl(),target=s.dnd.rowProps('a'),other=s.dnd.rowProps('inbox');
+  const current=vi.fn(),unrelated=vi.fn();
+  const dispose=createRoot(stop=>{
+   createComputed(()=>{current(target['data-drop'],s.dnd.dropVars('a'));});
+   createComputed(()=>{unrelated(other['data-drop'],s.dnd.dropVars('inbox'));});
+   return stop;
+  });
+  try {
+   s.dnd.start(dragEvent(el,0),'e');
+   s.dnd.over(dragEvent(el,2),'a');
+   expect(current).toHaveBeenLastCalledWith('before',{'--drop-depth':'0'});
+   const count=current.mock.calls.length;
+   s.dnd.over(dragEvent(el,3),'a');
+   expect(current).toHaveBeenCalledTimes(count);
+   s.dnd.over(dragEvent(el,20),'a');
+   expect(current).toHaveBeenLastCalledWith('inside',{'--drop-depth':'1'});
+   s.dnd.end();
+   expect(current).toHaveBeenLastCalledWith(undefined,{});
+   expect(unrelated).toHaveBeenCalledTimes(1);
+  } finally {dispose();s.dispose();}
  });
  it('leaves message drags alone',()=>{
   const s=setup(),el=rowEl();

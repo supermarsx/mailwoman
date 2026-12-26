@@ -1,5 +1,5 @@
 import {interfacePixels,interfaceScale} from '../theme/interfaceScale.ts';
-import {createSignal,onCleanup} from 'solid-js';
+import {createSelector,createSignal,onCleanup} from 'solid-js';
 import {createTouchDrag} from './touchDrag.ts';
 import {afterDepthRange,depthFromX,keyMoveFor,movingSet,placementForKey,resolveDrop,zoneOf,type DndFolder,type DndPolicy,type DndRow,type DropProblem,type DropZone,type Placement} from './folderDnd.ts';
 /** The drag type of a folder; message drags use their own, so the two never mix. */
@@ -37,7 +37,13 @@ export interface FolderDndOptions {
  */
 export function createFolderDnd(options:FolderDndOptions){
  const [dragging,setDragging]=createSignal<string[]>([]);
- const [indicator,setIndicator]=createSignal<DropIndicator|null>(null);
+ // Dragover fires repeatedly even when the pointer stays in one drop zone.
+ // Subscribe only the target row to placement details, and skip identical writes.
+ const [indicator,setIndicator]=createSignal<DropIndicator|null>(null,{
+  equals:(a,b)=>a===b||!!(a&&b&&a.id===b.id&&a.zone===b.zone&&a.depth===b.depth&&a.ok===b.ok&&a.problem===b.problem),
+ });
+ const isTarget=createSelector(()=>indicator()?.id);
+ const rowIndicator=(id:string)=>isTarget(id)?indicator():null;
  const [announcement,setAnnouncement]=createSignal('');
  /** The row lifted by a long press (touch); drives `data-lifted`. */
  const [lifted,setLifted]=createSignal<string|null>(null);
@@ -159,13 +165,13 @@ export function createFolderDnd(options:FolderDndOptions){
    onDragOver:(event:DragEvent)=>{over(event,id);},
    onDragLeave:(event:DragEvent)=>leave(event,id),
    onDrop:(event:DragEvent)=>{drop(event,id);},
-   get 'data-drop'(){const i=indicator();return i&&i.id===id?(i.ok?i.zone:`${i.zone}-refused`):undefined;},
+   get 'data-drop'(){const i=rowIndicator(id);return i?(i.ok?i.zone:`${i.zone}-refused`):undefined;},
    get 'data-dragging'(){return dragging().includes(id)?'true':undefined;},
    get 'data-lifted'(){return lifted()===id?'true':undefined;},
   };
  }
  /** The CSS variable the insertion line is indented by; merge it into the row's style. */
- function dropVars(id:string):Record<string,string>{const i=indicator();return i&&i.id===id?{'--drop-depth':String(i.depth)}:{};}
+ function dropVars(id:string):Record<string,string>{const i=rowIndicator(id);return i?{'--drop-depth':String(i.depth)}:{};}
  return {dragging,lifted,indicator,announcement,setAnnouncement,rowProps,dropVars,over,drop,leave,start,end,key};
 }
 export type FolderDnd=ReturnType<typeof createFolderDnd>;
