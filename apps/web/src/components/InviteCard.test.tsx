@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import type { Email, JmapRequest, JmapResponse } from '../api/jmap-types.ts';
 import { InviteCard, hasCalendarPart, isCalendarPart, type Invitation } from './InviteCard.tsx';
@@ -20,6 +21,17 @@ const itipCalls = (jmap: ReturnType<typeof vi.fn>) =>
   jmap.mock.calls.map((c) => (c[0] as JmapRequest).methodCalls[0]!).filter(([n]) => n === 'CalendarEvent/itip').map(([, a]) => a);
 
 describe('received calendar invitations', () => {
+  it('keeps the preview when marking the message read and reloads for a different message', async () => {
+    const [email, setEmail] = createSignal({ id: 'e', seen: false });
+    const jmap = vi.fn(async (request: JmapRequest) => response(request, { ...invitation }));
+    render(() => <InviteCard accountId="a" emailId={email().id} client={{ jmap }} />);
+    await screen.findByText('Planning');
+    setEmail({ id: 'e', seen: true });
+    expect(itipCalls(jmap)).toHaveLength(1);
+    setEmail({ id: 'next', seen: false });
+    await waitFor(() => expect(itipCalls(jmap).map(args => args['emailId'])).toEqual(['e', 'next']));
+  });
+
   it('previews without changing the calendar and applies only after a click', async () => {
     let added = false;
     const jmap = vi.fn(async (request: JmapRequest) => {

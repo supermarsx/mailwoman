@@ -231,8 +231,10 @@ export function EventCard(props: EventCardProps): JSX.Element {
       throw error;
     }
   }
+  // The reader replaces its email object when it marks it read. Key the
+  // preview by identity so an unrelated flag update doesn't fetch it again.
   const [view, { mutate, refetch }] = createResource(
-    () => [props.accountId, props.emailId, props.blobId ?? ''] as const,
+    () => JSON.stringify([props.accountId, props.emailId, props.blobId ?? '']),
     () => read(false),
   );
   const [calendars] = createResource(
