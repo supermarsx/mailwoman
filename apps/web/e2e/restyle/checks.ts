@@ -123,7 +123,9 @@ export async function nonTextChecks(page: Page, exclude: string[]): Promise<{ ch
     let checked = 0;
     const sel =
       'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), select, textarea, button, input[type=checkbox], input[type=radio]';
-    for (const el of document.querySelectorAll(sel)) {
+    for (const control of document.querySelectorAll(sel)) {
+      // The recipient chips and caret form one field, with a single outer border.
+      const el = control.matches('.compose-rf__box > .compose-rf__input') ? control.parentElement! : control;
       if (!h.visible(el) || excl.some((x) => el.closest(x))) continue;
       // A visually hidden control (1x1 and clipped, e.g. a file input inside a styled label) has no
       // boundary of its own; the visible wrapper is what the user sees and is checked as itself.
@@ -279,10 +281,12 @@ export async function signalChecks(
 
     for (const el of [...document.querySelectorAll('[role=tab][aria-selected=true]')].filter(keep)) {
       checked.tabs++;
-      const cs = getComputedStyle(el);
+      // Workspace tabs draw their selected bar across the label and close action.
+      const surface = el.matches('.subtab--active > .subtab__label') ? el.parentElement! : el;
+      const cs = getComputedStyle(surface);
       const bottom = parseFloat(cs.borderBottomWidth) >= 2 && cs.borderBottomStyle !== 'none' && h.rgba(cs.borderBottomColor)[3]! > 0;
       const inset = h.shadows(cs.boxShadow).some((s) => s.inset && (Math.abs(s.y) >= 2 || s.spread >= 2) && h.rgba(s.color)[3]! > 0);
-      if (!bottom && !inset && !h.pseudoMark(el)) {
+      if (!bottom && !inset && !h.pseudoMark(surface)) {
         findings.push({ check: 'active tab: no bar', element: h.describe(el), detail: `border-bottom ${cs.borderBottomWidth} ${cs.borderBottomStyle}; box-shadow ${cs.boxShadow}` });
       }
     }
@@ -294,6 +298,19 @@ export async function signalChecks(
 export async function check(page: Page, exclude: string[]) {
   let axe = new AxeBuilder({ page }).withRules(['color-contrast']);
   for (const x of exclude) axe = axe.exclude(x);
+  // Axe injects JavaScript into every child frame. The native compose editor
+  // forbids scripts. Only omit its empty document from the colour-contrast
+  // traversal after proving it contains no rendered text to test. Its host
+  // remains in the focus, signal and geometry checks below.
+  const blankEditor = '.workspace-compose iframe[sandbox="allow-same-origin"][srcdoc]';
+  for (const frame of await page.locator(blankEditor).all()) {
+    const empty = await frame.evaluate((el: HTMLIFrameElement) => {
+      const doc = el.contentDocument;
+      return doc?.documentElement.dataset.mwNativeDocument === 'true' && doc.body.innerText.trim() === '';
+    });
+    if (!empty) throw new Error('Expected an empty native editor on the new message screen');
+    axe = axe.exclude(blankEditor);
+  }
   const axeResult = await axe.analyze();
   const findings: Finding[] = [];
   for (const v of axeResult.violations) {

@@ -20,7 +20,7 @@ export const square = style({
   font: 'inherit',
   color: vars.color.text,
   background: 'transparent',
-  border: `${vars.border.rule} solid ${vars.color.border}`,
+  border: `${vars.border.rule} solid ${vars.color.borderStrong}`,
   textDecoration: 'none',
   cursor: 'pointer',
   selectors: {

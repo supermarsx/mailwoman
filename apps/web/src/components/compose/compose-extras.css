@@ -249,7 +249,7 @@
   color:var(--text);
   background:color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.compose-ribbon__heading [role=tab][data-contextual] { color:var(--accent); }
+.compose-ribbon__heading [role=tab][data-contextual] { color:color-mix(in srgb, var(--accent) 70%, var(--text)); }
 .compose-ribbon__heading [role=tab][aria-selected="true"] {
   color:var(--text);
   font-weight:600;
@@ -280,7 +280,7 @@
 :is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] .compose-rt__btn[aria-pressed]:not([data-ribbon-item] [data-ribbon-popover] *) { min-inline-size:var(--mw-ribbon-row); justify-content:center; }
 :is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] select:not([data-ribbon-item] [data-ribbon-popover] *) { inline-size:auto; max-inline-size:9rem; padding-inline:.25rem; }
 /* Action dropdowns inherit the app button's hover and active states. */
-:is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] select:not(.btn):not([data-ribbon-item] [data-ribbon-popover] *) { color:var(--text); background:var(--bg); border:var(--border-hair) solid var(--border); }
+:is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] select:not(.btn):not([data-ribbon-item] [data-ribbon-popover] *) { color:var(--text); background:var(--bg); border:var(--border-hair) solid var(--border-strong); }
 :is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] input:not([type=checkbox],[type=radio]):not([data-ribbon-item] [data-ribbon-popover] *) { color:var(--text); background:var(--bg); border:var(--border-hair) solid var(--border); }
 .compose-rib__font { inline-size:9rem !important; }
 .compose-rib__size { inline-size:4.75rem !important; }

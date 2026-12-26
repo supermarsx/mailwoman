@@ -6,7 +6,8 @@ import {
   enginePhoneLogin,
   messageRow,
   messageSlot,
-  resetAccountAppearance,
+  setAccountAppearance,
+  useMailboxHttp,
   sidebarInbox,
 } from '../helpers.ts';
 
@@ -133,51 +134,50 @@ const sidebarProbes: Probe[] = [
 const mailToolbarProbes: Probe[] = [
   container('tabs.strip', (p) => p.getByRole('tablist', { name: 'Open tabs' })),
   control('tabs.mail', (p) => p.getByRole('tab', { name: 'Mail' })),
-  control('tabs.pin', (p) => btn(p, 'Unpin Mail')),
-  control('tabs.tearoff', (p) => btn(p, 'Open Mail in a new window')),
-  control('tabs.close', (p) => btn(p, 'Close Mail')),
+  container('workspace.layout', (p) => p.getByRole('toolbar', { name: 'Workspace layout' })),
+  control('workspace.sidebar', (p) => btn(p, 'Hide folders sidebar')),
+  control('workspace.order', (p) => btn(p, 'Order by')),
   control('search.input', (p) => p.getByRole('searchbox', { name: 'Search mail' })),
-  control('search.submit', (p) => btn(p.getByRole('search'), 'Search')),
-  control('inbox.focused', (p) => btn(p, 'Focused inbox')),
-  text('pane.label', (p) => p.getByRole('group', { name: 'View options' }).getByText('Reading pane')),
-  control('pane.option', (p) => p.getByRole('group', { name: 'View options' }).getByRole('button'), 3),
+  control('search.filters', (p) => btn(p.getByRole('search'), 'Filters')),
+  control('inbox.select', (p) => btn(p, 'Select messages')),
+  control('pane.toggle', (p) => btn(p, 'Reading pane')),
+  control('pane.arrange', (p) => btn(p, 'View arrangement')),
 ];
 
 const readerProbes: Probe[] = [
   container('reader', (p) => p.getByRole('region', { name: 'Message' })),
-  control('reader.back', (p) => btn(p.getByRole('region', { name: 'Message' }), /Back/)),
+  control('reader.back', (p) => btn(p, 'Close message')),
   text('reader.subject', (p) => p.getByRole('region', { name: 'Message' }).getByRole('heading', { level: 2 })),
   text('reader.meta', (p) => p.locator('.reader__meta')),
   container('reader.toolbar', (p) => p.getByRole('toolbar', { name: 'Message actions' })),
   control('reader.action', (p) => p.getByRole('toolbar', { name: 'Message actions' }).getByRole('button'), 10),
-  control('reader.level', (p) => p.getByRole('radiogroup', { name: 'Message security level' }).getByRole('radio'), 3),
+  control('reader.more', (p) => btn(p.getByRole('toolbar', { name: 'Message actions' }), 'More actions')),
   container('reader.frame', (p) => p.locator('iframe.reader__frame')),
 ];
 
+const composer = (p: Page) => p.getByRole('region', { name: 'Compose message' });
 const composeProbes: Probe[] = [
-  container('compose', (p) => p.getByRole('dialog', { name: 'Compose message' })),
-  text('compose.title', (p) => p.getByRole('dialog', { name: 'Compose message' }).getByRole('heading', { name: 'New message' })),
-  control('compose.drafts', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Drafts')),
-  control('compose.recall', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Recall')),
-  control('compose.close', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Close')),
-  control('compose.from', (p) => p.getByRole('dialog', { name: 'Compose message' }).getByRole('combobox', { name: 'From' })),
-  control('compose.to', (p) => p.getByRole('dialog', { name: 'Compose message' }).getByRole('textbox', { name: 'To', exact: true })),
-  control('compose.cc', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Add Cc or Bcc')),
-  control('compose.subject', (p) =>
-    p.getByRole('dialog', { name: 'Compose message' }).getByRole('textbox', { name: 'Subject', exact: true }),
-  ),
-  control('compose.plain', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Plain text')),
-  control('compose.format', (p) => p.getByRole('toolbar', { name: 'Formatting' }).getByRole('button'), 8),
-  control('compose.body', (p) => p.getByRole('dialog', { name: 'Compose message' }).getByRole('textbox', { name: 'Body' })),
-  control('compose.attach', (p) => btn(p.getByRole('dialog', { name: 'Compose message' }), 'Attach a file')),
-  text('compose.label', (p) => p.getByRole('dialog', { name: 'Compose message' }).getByText(/^(From|To|Subject|Body)$/), 4),
+  container('compose', composer),
+  text('compose.title', (p) => composer(p).getByRole('heading', { name: 'New message' })),
+  control('compose.discard', (p) => btn(composer(p), 'Discard')),
+  control('compose.recall', (p) => btn(composer(p), 'Recall')),
+  control('compose.close', (p) => btn(p, 'Close Compose')),
+  control('compose.send', (p) => btn(composer(p), 'Send')),
+  control('compose.schedule', (p) => btn(composer(p), 'Send later options')),
+  control('compose.to', (p) => composer(p).getByRole('combobox', { name: 'To', exact: true })),
+  control('compose.cc', (p) => btn(composer(p), 'Cc Bcc')),
+  control('compose.subject', (p) => composer(p).getByRole('textbox', { name: 'Subject', exact: true })),
+  control('compose.format', (p) => composer(p).getByRole('tablist', { name: 'Editor ribbon' }).getByRole('tab'), 7),
+  control('compose.body', (p) => composer(p).getByRole('tabpanel', { name: 'Visual editor' }).locator('iframe')),
+  control('compose.ribbon', (p) => btn(composer(p), /Always show ribbon/)),
+  text('compose.label', (p) => composer(p).getByText(/^(From|To|Subject|Body)$/), 4),
 ];
 
-const settingsDialog = (p: Page) => p.getByRole('dialog', { name: 'Settings' });
+const settingsDialog = (p: Page) => p.getByRole('region', { name: 'Settings', exact: true });
 const settingsProbes: Probe[] = [
   container('settings', settingsDialog),
-  text('settings.title', (p) => settingsDialog(p).getByRole('heading', { name: 'Appearance' })),
-  control('settings.close', (p) => btn(settingsDialog(p), 'Close settings')),
+  text('settings.title', (p) => settingsDialog(p).getByRole('heading', { name: 'Theme and switching' })),
+  control('settings.close', (p) => btn(p, 'Close Settings')),
   control('settings.mode', (p) => settingsDialog(p).getByRole('group', { name: 'When to switch' }).getByRole('button'), 3),
   control('settings.theme-card', (p) => settingsDialog(p).getByRole('button', { name: /^(Light|Dark|Slate|Ocean|Plum|Grove|AMOLED|High contrast)/ }), 13),
   text('settings.family', (p) => settingsDialog(p).getByText(/^(Default|Slate|Ocean|Plum|Grove|High contrast)$/), 6),
@@ -186,9 +186,9 @@ const settingsProbes: Probe[] = [
   control('settings.accent', (p) => settingsDialog(p).getByRole('group', { name: 'Accent' }).getByRole('button'), 7),
   control('settings.font', (p) => settingsDialog(p).getByRole('group', { name: 'Interface font' }).getByRole('button'), 4),
   control('settings.layout', (p) => settingsDialog(p).getByRole('group', { name: 'Layout' }).getByRole('button'), 2),
-  text('settings.section', (p) => settingsDialog(p).getByRole('heading', { level: 2 }), 10),
-  control('settings.password', (p) => settingsDialog(p).getByRole('form', { name: 'Change password' }).getByRole('textbox'), 3),
-  control('settings.password-submit', (p) => btn(settingsDialog(p), 'Change password')),
+  text('settings.section', (p) => settingsDialog(p).getByRole('heading', { level: 4 }), 10),
+  control('settings.search', (p) => settingsDialog(p).getByRole('searchbox', { name: 'Search settings' })),
+  control('settings.nav', (p) => settingsDialog(p).getByRole('navigation', { name: 'Settings sections' }).getByRole('button'), 6),
   control('settings.checkbox', (p) => settingsDialog(p).getByRole('checkbox'), 4),
 ];
 
@@ -271,14 +271,14 @@ async function ensureEvent(page: Page): Promise<void> {
 
 async function adminSignIn(page: Page): Promise<void> {
   await page.goto('/admin');
-  await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   const user = process.env['MW_ADMIN_USER'];
   const password = process.env['MW_ADMIN_PASSWORD'];
   if (!user || !password) throw new Error('MW_ADMIN_USER / MW_ADMIN_PASSWORD are not set (T32_STACK_ENV)');
   const main = page.getByRole('main');
   await main.getByRole('textbox').nth(0).fill(user);
   await main.getByRole('textbox').nth(1).fill(password);
-  await page.getByRole('button', { name: /sign in/i }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('navigation').first()).toBeVisible();
 }
 
@@ -318,7 +318,9 @@ export const SCREENS: Screen[] = [
     tag: '@shell',
     viewports: ['desktop', 'phone'],
     open: async (page) => {
-      await page.route('**/api/me', (r) => r.fulfill({ status: 500, contentType: 'text/plain', body: 'error' }));
+      await useMailboxHttp(page);
+      await page.context().route('**/api/bootstrap', (r) => r.fulfill({ status: 404 }));
+      await page.context().route('**/api/me', (r) => r.fulfill({ status: 500, contentType: 'text/plain', body: 'error' }));
       await page.goto('/');
       await expect(page.getByRole('alert')).toBeVisible();
       await expect(btn(page.getByRole('alert'), 'Retry')).toBeVisible();
@@ -353,7 +355,7 @@ export const SCREENS: Screen[] = [
     open: async (page, ctx) => {
       await signedIn(page, ctx);
       await btn(page.locator('aside.sidebar'), 'Compose').click();
-      await expect(page.getByRole('dialog', { name: 'Compose message' })).toBeVisible();
+      await expect(composer(page)).toBeVisible();
     },
     probes: composeProbes,
   },
@@ -365,9 +367,24 @@ export const SCREENS: Screen[] = [
       await signedIn(page, ctx);
       await btn(page, 'Settings').click();
       await expect(settingsDialog(page)).toBeVisible();
-      await expect(settingsDialog(page).getByRole('heading', { name: 'Appearance' })).toBeVisible();
+      await expect(settingsDialog(page).getByRole('heading', { name: 'Theme and switching' })).toBeVisible();
     },
     probes: settingsProbes,
+  },
+  {
+    id: 'settings-security',
+    tag: '@settings',
+    viewports: ['desktop'],
+    open: async (page, ctx) => {
+      await signedIn(page, ctx);
+      await btn(page, 'Settings').click();
+      await btn(settingsDialog(page), 'Security centre').click();
+      await expect(settingsDialog(page).getByRole('form', { name: 'Change password' })).toBeVisible();
+    },
+    probes: [
+      control('settings.password', (p) => settingsDialog(p).getByRole('form', { name: 'Change password' }).getByRole('textbox'), 3),
+      control('settings.password-submit', (p) => btn(settingsDialog(p), 'Change password')),
+    ],
   },
   {
     id: 'toast',
@@ -494,7 +511,7 @@ export const SCREENS: Screen[] = [
       control('notes.title', (p) => p.getByRole('textbox', { name: 'Note title' })),
       control('notes.pin', (p) => btn(p, 'Pin note')),
       control('notes.delete', (p) => btn(p, 'Delete note')),
-      control('notes.color', (p) => p.getByRole('group', { name: 'Note color' }).getByRole('button'), 9),
+      control('notes.color', (p) => p.getByTestId('note-color').getByRole('button')),
       control('notes.tag', (p) => p.getByRole('textbox', { name: 'Add tag' })),
       control('notes.format', (p) => p.getByRole('region', { name: 'Notes' }).getByRole('toolbar', { name: 'Formatting' }).getByRole('button'), 10),
       control('notes.body', (p) => p.getByRole('textbox', { name: 'Note body' })),
@@ -507,14 +524,14 @@ export const SCREENS: Screen[] = [
     viewports: ['desktop', 'phone'],
     open: async (page) => {
       await page.goto('/admin');
-      await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     },
     probes: [
       container('admin.login-card', (p) => p.getByRole('main').getByRole('form')),
       text('admin.login-title', (p) => p.getByRole('heading', { level: 1 })),
-      text('admin.login-help', (p) => p.getByRole('main').getByRole('paragraph').first()),
+      control('admin.login-passkey', (p) => btn(p.getByRole('main'), 'Sign in with a passkey')),
       control('admin.login-field', (p) => p.getByRole('main').getByRole('textbox'), 2),
-      control('admin.login-submit', (p) => p.getByRole('button', { name: /sign in/i })),
+      control('admin.login-submit', (p) => p.getByRole('button', { name: 'Sign in', exact: true })),
     ],
   },
   {
@@ -530,12 +547,11 @@ export const SCREENS: Screen[] = [
       await page.waitForTimeout(500);
       // One provisioned account, created through the form once per stack, so the table renders.
       if ((await main.getByRole('table').count()) === 0) {
+        await main.getByRole('link', { name: 'Provision user' }).first().click();
         await main.getByRole('textbox', { name: 'Username' }).fill(ADMIN_USER.username);
         await main.getByRole('textbox', { name: 'Domain' }).fill(ADMIN_USER.domain);
         await main.getByRole('button', { name: 'Provision user' }).click();
-        await expect(main.getByRole('table')).toBeVisible();
-        // Re-enter the section so the form's confirmation text does not differ between runs.
-        await adminNavItem(page).first().click();
+        await expect(main.getByRole('textbox', { name: 'Username' })).toHaveValue('');
         await adminNavItem(page, 'Users').first().click();
       }
       await expect(main.getByRole('table')).toBeVisible();
@@ -545,14 +561,30 @@ export const SCREENS: Screen[] = [
       control('admin.nav-item', (p) => adminNavItem(p), 13),
       container('admin.main', (p) => p.getByRole('main')),
       text('admin.heading', (p) => p.getByRole('main').getByRole('heading', { level: 2 }).first()),
-      container('admin.form', (p) => p.getByRole('main').getByRole('form').first()),
-      control('admin.field', (p) => p.getByRole('main').getByRole('form').first().getByRole('textbox'), 2),
-      control('admin.number', (p) => p.getByRole('main').getByRole('form').first().getByRole('spinbutton'), 2),
-      control('admin.submit', (p) => p.getByRole('main').getByRole('form').first().getByRole('button').last()),
+      control('admin.search', (p) => p.getByRole('searchbox', { name: 'Search users' })),
+      control('admin.provision', (p) => p.getByRole('link', { name: 'Provision user' })),
       container('admin.table', (p) => p.getByRole('main').getByRole('table')),
       text('admin.th', (p) => p.getByRole('main').getByRole('columnheader'), 5),
       container('admin.tr', (p) => p.getByRole('main').getByRole('row'), 2),
       control('admin.row-control', (p) => p.getByRole('main').getByRole('table').locator('input, button'), 4),
+    ],
+  },
+  {
+    id: 'admin-provision',
+    tag: '@admin',
+    themed: false,
+    viewports: ['desktop'],
+    open: async (page) => {
+      await adminSignIn(page);
+      await adminNavItem(page, 'Users').first().click();
+      await page.getByRole('link', { name: 'Provision user' }).first().click();
+      await expect(page.getByRole('form', { name: 'Provision user' })).toBeVisible();
+    },
+    probes: [
+      container('admin.form', (p) => p.getByRole('main').getByRole('form').first()),
+      control('admin.field', (p) => p.getByRole('main').getByRole('form').first().getByRole('textbox'), 2),
+      control('admin.number', (p) => p.getByRole('main').getByRole('form').first().getByRole('spinbutton'), 2),
+      control('admin.submit', (p) => p.getByRole('main').getByRole('form').first().getByRole('button').last()),
     ],
   },
   // ── phone ──
@@ -593,7 +625,7 @@ export const SCREENS: Screen[] = [
     viewports: ['phone'],
     open: async (page, ctx) => {
       await openReader(page, ctx);
-      await expect(btn(page.getByRole('region', { name: 'Message' }), /Back/)).toBeFocused();
+      await expect(page.getByRole('region', { name: 'Message' }).getByRole('heading', { name: READER_SUBJECT })).toBeFocused();
     },
     probes: readerProbes,
     exclude: ['iframe.reader__frame'],
@@ -605,7 +637,7 @@ export const SCREENS: Screen[] = [
     open: async (page, ctx) => {
       await signedIn(page, ctx);
       await btn(page.locator('.shell__bar'), 'Compose').click();
-      await expect(page.getByRole('dialog', { name: 'Compose message' })).toBeVisible();
+      await expect(composer(page)).toBeVisible();
     },
     probes: composeProbes,
   },
@@ -628,13 +660,13 @@ export function screensFor(): Screen[] {
 }
 
 /**
- * Put the page in the measured state: no account-stored appearance (so the seed
- * below is what the app adopts), the theme seed in `mw.theme.prefs`, the fixed
+ * Put the page in the measured state: the account appearance after sign-in,
+ * the signed-out theme seed in `mw.theme.prefs`, the fixed
  * clock, reduced motion (config), no service worker (config). `chosen: true` is
  * read by the t32 parser and ignored by the T32-BASE one.
  */
 export async function prepare(page: Page, ctx: ScreenContext): Promise<void> {
-  await resetAccountAppearance(ctx.request);
+  await setAccountAppearance(ctx.request, { mode: 'fixed', theme: ctx.theme, chosen: true });
   await page.addInitScript((theme) => {
     try {
       localStorage.setItem('mw.theme.prefs', JSON.stringify({ mode: 'fixed', theme, chosen: true }));
