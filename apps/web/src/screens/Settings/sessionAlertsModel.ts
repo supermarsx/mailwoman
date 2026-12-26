@@ -54,10 +54,25 @@ async function scopedFetch(input:string,init:RequestInit={}):Promise<Response>{
  try{const response=await apiFetch(input,{...init,headers,signal:controller.signal});if(controller.signal.aborted||owner&&!preferenceAccountIsCurrent(owner))throw new DOMException('Account changed','AbortError');return response;}finally{off();}
 }
 
-export async function fetchSessionAlerts(): Promise<SessionAlertsResponse> {
+// The security page mounts both a banner and a detailed list. Share only
+// overlapping reads for the same verified account generation.
+let pending: {owner: NonNullable<ReturnType<typeof preferenceAccount>>; request: Promise<SessionAlertsResponse>} | undefined;
+export function fetchSessionAlerts(): Promise<SessionAlertsResponse> {
+  const owner = preferenceAccount();
+  if (!owner) return readAlerts(owner);
+  if (pending?.owner === owner) return pending.request;
+  const request = readAlerts(owner).finally(() => {
+    if (pending?.request === request) pending = undefined;
+  });
+  pending = {owner, request};
+  return request;
+}
+
+async function readAlerts(owner: ReturnType<typeof preferenceAccount>): Promise<SessionAlertsResponse> {
   const response = await scopedFetch(url(), { credentials: 'same-origin' });
   if (!response.ok) throw new Error(`session-alerts ${response.status}`);
   const body = (await response.json()) as Partial<SessionAlertsResponse>;
+  if (preferenceAccount() !== owner) throw new DOMException('Account changed','AbortError');
   return {
     notices: Array.isArray(body.notices) ? body.notices : [],
     unread: typeof body.unread === 'number' ? body.unread : 0,
@@ -67,11 +82,14 @@ export async function fetchSessionAlerts(): Promise<SessionAlertsResponse> {
 }
 
 export async function acknowledgeSessionAlerts(target: { id: string } | { all: true }): Promise<void> {
+  const owner = preferenceAccount();
+  if (pending?.owner === owner) pending = undefined;
   const response = await scopedFetch(url('/ack'), {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(target),
   });
+  if (pending?.owner === owner) pending = undefined;
   if (!response.ok) throw new Error(`session-alerts ack ${response.status}`);
 }
