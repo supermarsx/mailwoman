@@ -3098,9 +3098,9 @@ admin-settings-key-maintenance-database-batch-rows = الجسد لكل شريط
 
 admin-settings-help-maintenance-database-batch-rows = الحد الأقصى للجثث التي تم فحصها وجمعها في صفقة واحدة، من 1 إلى 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = الحد الأقصى لحذف الجسم (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = الحجم المستهدف للحذف (MiB)
 
-admin-settings-help-maintenance-database-batch-mi-b = الحد الأقصى للبايتات المغلقة التي يتم حذفها لكل مجموعة.الأجسام الفردية الكبيرة تتطلب التنظيف خارج الإنترنت.
+admin-settings-help-maintenance-database-batch-mi-b = الحجم المستهدف لكل دفعة. تُعالج المحتويات الأكبر غير المرتبطة بشكل فردي.
 
 admin-settings-key-maintenance-database-grace-hours = فترة الرحمة الجسدية (ساعات)
 

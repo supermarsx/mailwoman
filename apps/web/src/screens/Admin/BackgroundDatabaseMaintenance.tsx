@@ -7,6 +7,11 @@ import {Feedback,describeAdminError} from './shell/Feedback.tsx';
 import {formatBytes,formatCount} from './Dashboard/format.ts';
 import {Icon} from '../../components/Icon.tsx';
 import * as css from './admin.css.ts';
+export function CleanupWarning(props:{report:BackgroundDatabaseReport}):JSX.Element{
+ return <Show when={(props.report.stalledBatches??0)>=3&&props.report.lastReport} keyed>{last=>
+  <p role="alert">{t('admin-db-gc-stalled',{runs:formatCount(props.report.stalledBatches!),count:formatCount(last.eligible??0),bytes:formatBytes(last.eligibleBytes??0),locked:formatCount(last.locked??0)})}</p>
+ }</Show>;
+}
 export function BackgroundDatabaseMaintenance(props:{report:BackgroundDatabaseReport;onRefresh?:()=>void}):JSX.Element{
  void loadCatalog('admin-database');const shell=useContext(ShellContext);
  const [latest,setLatest]=createSignal<BackgroundDatabaseReport>(),[busy,setBusy]=createSignal(false),[error,setError]=createSignal<string|null>(null);
@@ -21,6 +26,7 @@ export function BackgroundDatabaseMaintenance(props:{report:BackgroundDatabaseRe
   <Show when={report().lastReport} keyed>{last=><>
    <p class={css.note}>{t('admin-db-observed',{time:formatDateTime(last.at*1000)})}</p>
    <p>{t('admin-db-background-result',{scanned:formatCount(last.scanned),removed:formatCount(last.removed),bytes:formatBytes(last.removedBytes),pages:formatCount(last.reclaimedPages)})}</p>
+   <CleanupWarning report={report()}/>
    <Show when={last.vacuumStatus==='offline-conversion-required'}><p class={css.note}>{t('admin-db-background-conversion')} <code>./deploy.sh maintenance --apply --enable-incremental-vacuum</code></p></Show>
    <Show when={last.status==='busy'||last.status==='budget'||last.status==='wal-pressure'||last.vacuumStatus==='wal-pressure'||last.vacuumStatus==='budget'}><p class={css.note}>{t('admin-db-background-deferred')} <code>{last.status} / {last.vacuumStatus}</code></p></Show>
   </>}</Show>

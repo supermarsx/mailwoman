@@ -3082,9 +3082,9 @@ admin-settings-key-maintenance-database-batch-rows = Körper per Batch
 
 admin-settings-help-maintenance-database-batch-rows = Maximale Körper, die in einer Transaktion gescannt und gesammelt werden, von 1 bis 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = Körperbeschränkung (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Zielgröße der Bereinigung (MiB)
 
-admin-settings-help-maintenance-database-batch-mi-b = Maximale Segel-Byte werden per Stück gelöscht. größere einzelne Körper benötigen Offline-Reinigung.
+admin-settings-help-maintenance-database-batch-mi-b = Zielgröße pro Stapel. Größere nicht referenzierte Inhalte werden einzeln verarbeitet.
 
 admin-settings-key-maintenance-database-grace-hours = Orphan Körper Gnade Zeit (Stunden)
 

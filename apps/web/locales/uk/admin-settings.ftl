@@ -3094,9 +3094,9 @@ admin-settings-key-maintenance-database-batch-rows = Тіла за баталь�
 
 admin-settings-help-maintenance-database-batch-rows = Максимальні тіла, скановані та зібрані в одній транзакції, від 1 до 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = Міжорганізм обмеження видалення тіла (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Цільовий обсяг видалення (МіБ)
 
-admin-settings-help-maintenance-database-batch-mi-b = Максимальна кількість запечатаних ботів тіла видаляється за пакет. Більші індивідуальні тіла потребують офлайн-чищення.
+admin-settings-help-maintenance-database-batch-mi-b = Обсяг на один пакет. Великі тіла без посилань обробляються по одному.
 
 admin-settings-key-maintenance-database-grace-hours = Органний період милосердя (гори)
 

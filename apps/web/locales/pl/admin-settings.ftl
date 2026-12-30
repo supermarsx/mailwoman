@@ -3094,9 +3094,9 @@ admin-settings-key-maintenance-database-batch-rows = Ciało na batch
 
 admin-settings-help-maintenance-database-batch-rows = Maksymalna liczba ciał skanowanych i zbieranych w jednej transakcji, od 1 do 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = Limit usuwania ciała (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Docelowy rozmiar usuwanych treści (MiB)
 
-admin-settings-help-maintenance-database-batch-mi-b = Maksymalne zabiegi ciała zamknięte są usuwane na zestaw. większe jednostki wymagają czyszczenia offline.
+admin-settings-help-maintenance-database-batch-mi-b = Cel dla partii. Większe treści bez odwołań są przetwarzane pojedynczo.
 
 admin-settings-key-maintenance-database-grace-hours = Orphan ciało okres łaski (godzin)
 

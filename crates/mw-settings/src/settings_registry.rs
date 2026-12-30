@@ -10137,7 +10137,7 @@ pub static REGISTRY: &[SettingDef] = &[
         "16",
         G,
         "privacy",
-        "Maximum sealed body payload deleted per batch; larger bodies require offline cleanup"
+        "Target payload per cleanup batch. Larger unreferenced bodies are collected individually."
     ),
     def!(
         "maintenance.database.graceHours",

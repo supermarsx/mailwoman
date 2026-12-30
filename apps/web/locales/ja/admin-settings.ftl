@@ -3068,9 +3068,9 @@ admin-settings-key-maintenance-database-batch-rows = ボディ バッチ
 
 admin-settings-help-maintenance-database-batch-rows = 1 取引でスキャンされ、収集された最大体、1 から 512 まで。
 
-admin-settings-key-maintenance-database-batch-mi-b = 体の削除制限(MiB)
+admin-settings-key-maintenance-database-batch-mi-b = 本文削除の目安（MiB）
 
-admin-settings-help-maintenance-database-batch-mi-b = 最大封印されたボディバイトはバッチごとに削除されます. より大きな個々のボディはオフラインの掃除が必要です。
+admin-settings-help-maintenance-database-batch-mi-b = バッチごとの目安です。これを超える未参照の本文は個別に処理します。
 
 admin-settings-key-maintenance-database-grace-hours = 子宮の遺産(時間)
 

@@ -79,6 +79,15 @@ async fn settings_snapshot(store: &mw_store::Store) -> HashMap<&'static str, Val
         })
         .collect()
 }
+// Do not treat quiet periods, disabled collection or a completed batch as a stall.
+fn stalled_batches(previous: u64, report: &MaintenanceReport) -> u64 {
+    if report.eligible > 0 && report.removed == 0 {
+        previous.saturating_add(1)
+    } else {
+        0
+    }
+}
+
 pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
     run_batch(state, false).await
 }
@@ -126,7 +135,21 @@ async fn run_batch(state: &AppState, yield_to_foreground: bool) -> Result<Value,
     save(store, current.clone());
     if enabled {
         match store.background_maintenance(options, cursor).await {
-            Ok(report) => current["lastReport"] = serde_json::to_value(report).unwrap(),
+            Ok(report) => {
+                let stalled =
+                    stalled_batches(previous["stalledBatches"].as_u64().unwrap_or(0), &report);
+                if stalled == 3 {
+                    tracing::warn!(
+                        candidates = report.eligible,
+                        bytes = report.eligible_bytes,
+                        locked = report.locked,
+                        status = %report.status,
+                        "Orphan cleanup made no progress for three batches"
+                    );
+                }
+                current["stalledBatches"] = json!(stalled);
+                current["lastReport"] = serde_json::to_value(report).unwrap();
+            }
             Err(error) => {
                 tracing::warn!(%error,"Background database maintenance deferred");
                 current["lastError"] = json!("maintenance-unavailable");
@@ -228,6 +251,15 @@ pub(crate) async fn reclaim_after_retention(state: &AppState) -> bool {
 #[cfg(test)]
 mod policy_tests {
     use super::*;
+    #[test]
+    fn only_backlogged_batches_without_progress_trigger_the_warning() {
+        let mut report = MaintenanceReport::default();
+        assert_eq!(stalled_batches(2, &report), 0);
+        report.eligible = 1;
+        assert_eq!(stalled_batches(2, &report), 3);
+        report.removed = 1;
+        assert_eq!(stalled_batches(3, &report), 0);
+    }
     #[tokio::test]
     async fn batched_global_snapshot_preserves_defaults_overrides_and_fail_closed_values() {
         let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())

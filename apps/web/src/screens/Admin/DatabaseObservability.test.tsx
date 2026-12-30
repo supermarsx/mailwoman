@@ -27,7 +27,7 @@ it('requests detailed inspection explicitly and searches the measured tables',as
  fireEvent.click(screen.getByRole('button',{name:'Inspect storage'}));
  await waitFor(()=>expect(loadDatabaseReport).toHaveBeenLastCalledWith(true));
  expect(await screen.findByText('Unreferenced bodies')).toBeVisible();
- expect(screen.getByText(/The largest unreferenced body/)).toBeVisible();
+ expect(screen.getByText(/The largest unreferenced body/)).toHaveTextContent(/individually after the grace period/);
  const table=screen.getByRole('columnheader',{name:'Table'}).closest('table')!;
  expect(within(table).getByText('sessions')).toBeVisible();
  fireEvent.input(screen.getByRole('searchbox'),{target:{value:'bodies'}});

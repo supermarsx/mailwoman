@@ -217,4 +217,5 @@ admin-resources-cpu-kernel-help-sse = Aplica-se à conversão de ASCII para min�
 
 admin-db-online-purpose = Preparar uma base de dados SQLite mais antiga para devolver espaço inutilizado ao disco em pequenos passos de fundo após os dados serem excluídos. Use-o quando o relatório de manutenção de base de dados de fundo que a conversão é necessária. Isso permite a recuperação de espaço contínua em vez de deixar o arquivo de base de dados em seu tamanho anterior após a supressão.
 
-admin-db-oversized-orphan = O maior corpo sem referências ({ $largest }) excede o limite por lote ({ $limit }). Os corpos maiores são mantidos. Verifique maintenance.database.batchMiB ou visualize a prévia da limpeza offline.
+admin-db-oversized-orphan = O maior conteúdo órfão ({ $largest }) excede a meta do lote ({ $limit }). Os conteúdos grandes são processados individualmente após o período de carência.
+admin-db-gc-stalled = Nenhuma remoção em { $runs } lotes. Último lote com { $count } itens ({ $bytes }), incluindo { $locked } bloqueados.

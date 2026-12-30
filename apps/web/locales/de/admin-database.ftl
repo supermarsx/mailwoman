@@ -217,4 +217,5 @@ admin-resources-cpu-kernel-help-sse = Gilt für ASCII-Kleinschreibung. SSE ab { 
 
 admin-db-online-purpose = Bereitet eine ältere SQLite-Datenbank vor, um ungenutzte Raum in kleinen Hintergrundschritten nach der Datenerhebung auf den Disk zurückzuziehen. Verwenden Sie es, wenn Hintergrunddatenbank-Wartungsberichte, dass Konvertierung erforderlich ist. Dies ermöglicht die laufende Raum-Erholung anstatt die Datenbank-Datei zu ihrer vorherigen Größe nach Löschungen zu verlassen.
 
-admin-db-oversized-orphan = Der größte nicht referenzierte Inhalt ({ $largest }) überschreitet das Limit pro Bereinigung ({ $limit }). Größere Inhalte bleiben erhalten. Prüfen Sie maintenance.database.batchMiB oder die Vorschau der Offline-Bereinigung.
+admin-db-oversized-orphan = Der größte verwaiste Inhalt ({ $largest }) übersteigt das Stapelziel ({ $limit }). Große Inhalte werden nach der Schonfrist einzeln bereinigt.
+admin-db-gc-stalled = Keine Löschungen in { $runs } Durchläufen. Zuletzt { $count } Kandidaten ({ $bytes }), davon { $locked } gesperrt.

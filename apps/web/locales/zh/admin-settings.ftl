@@ -3068,9 +3068,9 @@ admin-settings-key-maintenance-database-batch-rows = 各行器
 
 admin-settings-help-maintenance-database-batch-rows = 最多在一个交易中扫描和收集的物体,从 1 到 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = 体清除限制(MiB)
+admin-settings-key-maintenance-database-batch-mi-b = 正文删除目标（MiB）
 
-admin-settings-help-maintenance-database-batch-mi-b = 最大封闭的身体比特每包删除,较大的个体需要离线清洁。
+admin-settings-help-maintenance-database-batch-mi-b = 每批的目标大小。较大的未引用正文将单独处理。
 
 admin-settings-key-maintenance-database-grace-hours = 孤儿身体恩典期(小时)
 

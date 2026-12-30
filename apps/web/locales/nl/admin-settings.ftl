@@ -3076,9 +3076,9 @@ admin-settings-key-maintenance-database-batch-rows = Lichaams per batch
 
 admin-settings-help-maintenance-database-batch-rows = Maximale lichamen gescanneld en verzameld in één transactie, van 1 tot 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = De beperking van lichaamsverwijdering (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Doelgrootte verwijdering (MiB)
 
-admin-settings-help-maintenance-database-batch-mi-b = Maximale geselecteerde lichaamsbyten worden per set verwijderd. Grotere individuele lichamen vereisen offline schoonmaak.
+admin-settings-help-maintenance-database-batch-mi-b = Streefwaarde per ronde. Grotere berichten zonder verwijzing worden afzonderlijk verwerkt.
 
 admin-settings-key-maintenance-database-grace-hours = Orphan lichaam gracie periode (hours)
 

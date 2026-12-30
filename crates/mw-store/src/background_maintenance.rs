@@ -46,6 +46,16 @@ pub struct MaintenanceReport {
     pub marked: u64,
     pub removed: u64,
     pub removed_bytes: u64,
+    /// Eligible candidates in this bounded window, including rows deferred by
+    /// contention or the batch budget. Never count the entire backlog here.
+    #[serde(default)]
+    pub eligible: u64,
+    #[serde(default)]
+    pub eligible_bytes: u64,
+    #[serde(default)]
+    pub oversized_removed: u64,
+    #[serde(default)]
+    pub locked: u64,
     pub reclaimed_pages: u64,
     pub auto_vacuum: Option<i64>,
     pub vacuum_status: String,
@@ -381,15 +391,35 @@ async fn collect(
         marked+=q("INSERT INTO body_gc_candidate(blob_ref,first_seen) SELECT ?1,?2 WHERE NOT EXISTS(SELECT 1 FROM messages WHERE blob_ref=?1) ON CONFLICT(blob_ref) DO NOTHING").bind(blob).bind(report.at).execute_tx(&mut tx).await?;
     }
     let cutoff = report.at - options.grace_seconds.min(i64::MAX as u64) as i64;
-    let candidates=q("SELECT b.blob_ref,b.account_id,CAST(octet_length(b.sealed_bytes) AS BIGINT) AS bytes FROM body_gc_candidate c JOIN bodies b ON b.blob_ref=c.blob_ref WHERE c.first_seen<=?1 AND octet_length(b.sealed_bytes)<=?2 ORDER BY c.first_seen,c.blob_ref LIMIT ?3").bind(cutoff).bind(options.batch_bytes as i64).bind(i64::from(options.batch_rows)).fetch_all_tx(&mut tx).await?;
+    // Keep the index-ordered window bounded. Filtering by size in SQL would
+    // permanently exclude large bodies and scan past them on every run.
+    let candidates = q(
+        "SELECT b.blob_ref,b.account_id,CAST(octet_length(b.sealed_bytes) AS BIGINT) AS bytes
+         FROM body_gc_candidate c JOIN bodies b ON b.blob_ref=c.blob_ref
+         WHERE c.first_seen<=?1
+         ORDER BY c.first_seen,c.blob_ref LIMIT ?2",
+    )
+    .bind(cutoff)
+    .bind(i64::from(options.batch_rows))
+    .fetch_all_tx(&mut tx)
+    .await?;
+    report.eligible = candidates.len() as u64;
+    report.eligible_bytes = candidates.iter().fold(0u64, |total, row| {
+        total.saturating_add(row.get_i64("bytes").max(0) as u64)
+    });
     for row in candidates {
         let size = row.get_i64("bytes").max(0) as u64;
-        if Instant::now() >= deadline || bytes + size > options.batch_bytes {
+        // Allow one oversized deletion alone. Preserve the grace period,
+        // lock, deadline and final transactional reference check.
+        if Instant::now() >= deadline
+            || (removed > 0 && size > options.batch_bytes.saturating_sub(bytes))
+        {
             break;
         }
         let blob = row.get_string("blob_ref");
         let account = row.get_string("account_id");
         if !try_lock(&mut tx, &account).await? {
+            report.locked += 1;
             continue;
         }
         let n=q("DELETE FROM bodies WHERE blob_ref=?1 AND account_id=?2 AND NOT EXISTS(SELECT 1 FROM messages WHERE blob_ref=?1) AND EXISTS(SELECT 1 FROM body_gc_candidate WHERE blob_ref=?1 AND first_seen<=?3)").bind(&blob).bind(account).bind(cutoff).execute_tx(&mut tx).await?;
@@ -398,12 +428,16 @@ async fn collect(
         }
         removed += n;
         bytes += n * size;
+        if bytes >= options.batch_bytes {
+            break;
+        }
     }
     tx.commit().await?;
     report.scanned = scanned;
     report.marked = marked;
     report.removed = removed;
     report.removed_bytes = bytes;
+    report.oversized_removed = u64::from(bytes > options.batch_bytes);
     report.cursor = if rows.len() < options.batch_rows as usize && scanned == rows.len() as u64 {
         String::new()
     } else {
@@ -614,6 +648,52 @@ mod tests {
         }
     }
     #[tokio::test]
+    async fn oversized_orphans_progress_one_at_a_time_after_grace() {
+        let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let (account, mailbox) = seed(&store).await;
+        let payload = vec![42; 1024 * 1024 + 1];
+        let live = store
+            .upsert_message_with_body(&message(&account, &mailbox, None), &payload)
+            .await
+            .unwrap()
+            .0;
+        let options = MaintenanceOptions {
+            batch_bytes: 1024 * 1024,
+            ..gc()
+        };
+        let small = store.put_body(&account, b"small").await.unwrap();
+        for byte in [1, 2] {
+            store
+                .put_body(&account, &vec![byte; payload.len()])
+                .await
+                .unwrap();
+        }
+        let run = || store.background_maintenance(options.clone(), String::new());
+        assert_eq!(run().await.unwrap().removed, 0);
+        q("UPDATE body_gc_candidate SET first_seen=CASE WHEN blob_ref=?1 THEN 0 ELSE 1 END")
+            .bind(small)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let first = run().await.unwrap();
+        assert_eq!(first.eligible, 3);
+        assert_eq!(first.removed, 1);
+        assert_eq!(first.oversized_removed, 0);
+        assert!(first.removed_bytes < options.batch_bytes);
+        for remaining in [2, 1] {
+            let report = run().await.unwrap();
+            assert_eq!(report.eligible, remaining);
+            assert_eq!(report.removed, 1);
+            assert_eq!(report.oversized_removed, 1);
+            assert!(report.removed_bytes > options.batch_bytes);
+            assert!(report.eligible_bytes >= report.removed_bytes);
+        }
+        assert_eq!(run().await.unwrap().eligible, 0);
+        let reference = store.get_message(&live).await.unwrap().blob_ref.unwrap();
+        assert_eq!(store.get_body(&reference).await.unwrap().unwrap(), payload);
+    }
+
+    #[tokio::test]
     async fn legacy_orphans_receive_grace_and_referenced_bodies_survive() {
         let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
         let (account, mailbox) = seed(&store).await;
@@ -751,6 +831,40 @@ mod tests {
             dir,
         )
     }
+    #[tokio::test]
+    async fn legacy_sqlite_collects_a_24_mib_orphan_without_rewriting_the_file() {
+        let (store, dir) = file_store(false).await;
+        let (account, _) = seed(&store).await;
+        let blob = store.put_body(&account, b"placeholder").await.unwrap();
+        // GC uses the sealed length only. Avoid materializing a large mail fixture.
+        q("UPDATE bodies SET sealed_bytes=zeroblob(25165824) WHERE blob_ref=?1")
+            .bind(blob.as_str())
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        q("UPDATE body_gc_candidate SET first_seen=0")
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let report = store
+            .background_maintenance(
+                MaintenanceOptions {
+                    max_run_ms: 2000,
+                    ..Default::default()
+                },
+                String::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(report.removed_bytes, 24 * 1024 * 1024, "{report:?}");
+        assert_eq!(report.oversized_removed, 1);
+        assert_eq!(report.reclaimed_pages, 0);
+        assert_eq!(report.vacuum_status, "offline-conversion-required");
+        assert!(store.get_body(&blob).await.unwrap().is_none());
+        store.close().await;
+        clean(dir).await;
+    }
+
     #[tokio::test]
     async fn incremental_vacuum_is_bounded_and_never_converts_existing_databases() {
         for mode in [true, false] {

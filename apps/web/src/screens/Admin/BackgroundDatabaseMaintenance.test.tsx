@@ -17,3 +17,11 @@ it('respects maintenance capability restrictions',async()=>{
  renderInShell(()=><BackgroundDatabaseMaintenance report={{running:false}}/>,{loadMe:holding(['observability.read'])});
  expect(await screen.findByRole('button',{name:'Run a batch'})).toBeDisabled();
 });
+
+it('warns when repeated batches cannot collect eligible bodies',async()=>{
+ renderInShell(()=><BackgroundDatabaseMaintenance report={{running:false,stalledBatches:3,lastReport:{
+  at:1700000000,status:'complete',vacuumStatus:'disabled',scanned:64,marked:0,removed:0,removedBytes:0,reclaimedPages:0,elapsedMs:1,eligible:4,eligibleBytes:25165824,locked:2
+ }}}/>);
+ const warning=await screen.findByRole('alert');
+ expect(warning).toHaveTextContent(/3.*4.*24.*2/);
+});

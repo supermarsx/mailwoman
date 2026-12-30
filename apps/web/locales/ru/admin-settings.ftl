@@ -3094,9 +3094,9 @@ admin-settings-key-maintenance-database-batch-rows = Тело по бату
 
 admin-settings-help-maintenance-database-batch-rows = Максимальное количество скенированных и собранных тел в одной сделке, от 1 до 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = Лимит удаления тела (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Целевой объём удаления (МиБ)
 
-admin-settings-help-maintenance-database-batch-mi-b = Максимальное запечатанное тело байтов удаляется по комплекту. Большие отдельные тела требуют офлайн-чистки.
+admin-settings-help-maintenance-database-batch-mi-b = Объём на один пакет. Крупные тела без ссылок обрабатываются по одному.
 
 admin-settings-key-maintenance-database-grace-hours = Орфан тело благотворительный период (часы)
 

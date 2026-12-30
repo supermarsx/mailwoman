@@ -217,4 +217,5 @@ admin-resources-cpu-kernel-help-sse = 适用于 ASCII 小写转换。在支持�
 
 admin-db-online-purpose = 准备一个更老的 SQLite 数据库以在数据被删除后,在小背景步骤中将未使用空间返回磁盘。 使用它,当背景数据库维护报告需要转换时。 此可使空间恢复,而不是在删除后将数据库文件留在以前大小。
 
-admin-db-oversized-orphan = 最大的未引用正文（{ $largest }）超过了每批清理上限（{ $limit }）。超出上限的正文将被保留。请检查 maintenance.database.batchMiB 或预览离线清理。
+admin-db-oversized-orphan = 最大的孤立正文（{ $largest }）超过批次目标（{ $limit }）。宽限期过后将逐个清理大型正文。
+admin-db-gc-stalled = 连续 { $runs } 批未删除任何内容。最近一批有 { $count } 项（{ $bytes }），其中 { $locked } 项已锁定。

@@ -2848,9 +2848,9 @@ admin-settings-key-maintenance-database-batch-rows = Corpos por batch
 
 admin-settings-help-maintenance-database-batch-rows = Os corpos máximos escaneados e coletados em uma única transação, de 1 a 512.
 
-admin-settings-key-maintenance-database-batch-mi-b = Limite de Eliminação do Corpo (MiB)
+admin-settings-key-maintenance-database-batch-mi-b = Objetivo de eliminação (MiB)
 
-admin-settings-help-maintenance-database-batch-mi-b = Máximo bits de corpo selado excluídos por pacote. corpos individuais maiores exigem limpeza offline.
+admin-settings-help-maintenance-database-batch-mi-b = Objetivo por lote. Os conteúdos maiores sem referências são processados individualmente.
 
 admin-settings-key-maintenance-database-grace-hours = Orfan Corpo Graça Período (horas)
 

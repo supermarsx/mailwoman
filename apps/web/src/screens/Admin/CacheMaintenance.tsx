@@ -1,3 +1,4 @@
+import {CleanupWarning} from './BackgroundDatabaseMaintenance.tsx';
 import {createEffect,createSignal,For,onCleanup,onMount,Show,type JSX} from 'solid-js';
 import {useCatalog,t,formatDateTime,formatNumber} from '../../i18n';
 import {loadDatabaseMaintenance,type DatabaseMaintenanceReport} from '../../api/admin/databaseMaintenance.ts';
@@ -87,6 +88,7 @@ export function CacheMaintenance():JSX.Element{
    <h3 class={css.heading}>{t('admin-db-background-title')}</h3>
    <p class={css.note}>{t('admin-db-observed',{time:formatDateTime(value().at*1000)})}</p>
    <p>{t('admin-db-background-result',{scanned:formatNumber(value().scanned),removed:formatNumber(value().removed),bytes:formatBytes(value().removedBytes),pages:formatNumber(value().reclaimedPages)})}</p>
+   <CleanupWarning report={report()!}/>
    <Show when={report()?.lastError||['busy','budget','wal-pressure'].includes(value().status)}><p class={css.note}>{t('admin-db-background-deferred')}</p></Show>
   </section>}</Show>
   <Show when={settings()} fallback={<Show when={shell.can.can('settings.read')&&!error()}><InlineLoading/></Show>}>

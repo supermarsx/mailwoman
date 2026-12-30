@@ -217,4 +217,5 @@ admin-resources-cpu-kernel-help-sse = ASCII の小文字変換に適用します
 
 admin-db-online-purpose = データが削除された後、小さな背景ステップで未使用のスペースをディスクに返すために古いSQLiteデータベースを準備します. データが削除された後、データを削除した後に使用します. データベースの維持レポートが変換が必要である場合に使用します. これは、データベースファイルを削除した後に以前のサイズに残す代わりに、継続的なスペース回復を可能にします。
 
-admin-db-oversized-orphan = 参照のない本文の最大サイズ（{ $largest }）がバッチ上限（{ $limit }）を超えています。上限を超える本文は残ります。maintenance.database.batchMiB またはオフライン削除のプレビューを確認してください。
+admin-db-oversized-orphan = 最大の未参照本文（{ $largest }）がバッチの目安（{ $limit }）を超えています。猶予期間後に大きな本文を個別に処理します。
+admin-db-gc-stalled = { $runs } 回連続で削除されませんでした。直近の対象は { $count } 件（{ $bytes }）で、うち { $locked } 件はロック中です。

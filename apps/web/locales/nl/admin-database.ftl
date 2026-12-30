@@ -217,4 +217,5 @@ admin-resources-cpu-kernel-help-sse = Geldt voor het omzetten van ASCII naar kle
 
 admin-db-online-purpose = Bereidt een oudere SQLite-database voor om ongebruikte ruimte terug te keren naar de schijf in kleine achtergronden na dataverwijderingen te verwijderen. Gebruik het wanneer achtergrondendatabase onderhoud rapporten dat conversie vereist is. Dit maakt het mogelijk om de ruimte herstel in plaats van het database bestand te laten aan zijn vorige grootte na verwijderingen.
 
-admin-db-oversized-orphan = De grootste berichtinhoud zonder verwijzingen ({ $largest }) overschrijdt de limiet per batch ({ $limit }). Grotere berichten blijven bewaard. Controleer maintenance.database.batchMiB of bekijk het voorbeeld van offline opschoning.
+admin-db-oversized-orphan = Het grootste verweesde bericht ({ $largest }) overschrijdt de doelgrootte ({ $limit }). Grote berichten worden na de wachttijd afzonderlijk verwerkt.
+admin-db-gc-stalled = Geen verwijderingen in { $runs } rondes. De laatste ronde had { $count } kandidaten ({ $bytes }), waarvan { $locked } vergrendeld.

@@ -1476,7 +1476,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="maintenance.database.incrementalvacuum"></a>`maintenance.database.incrementalVacuum` | privacy | global | true | plain |  | yes | Reclaim free SQLite pages incrementally; existing databases require offline conversion once |
 | <a id="maintenance.database.intervalseconds"></a>`maintenance.database.intervalSeconds` | privacy | global | 60 | plain |  | yes | Idle seconds between maintenance batches |
 | <a id="maintenance.database.batchrows"></a>`maintenance.database.batchRows` | privacy | global | 64 | plain |  | yes | Maximum bodies scanned and collected per batch |
-| <a id="maintenance.database.batchmib"></a>`maintenance.database.batchMiB` | privacy | global | 16 | plain |  | yes | Maximum sealed body payload deleted per batch; larger bodies require offline cleanup |
+| <a id="maintenance.database.batchmib"></a>`maintenance.database.batchMiB` | privacy | global | 16 | plain |  | yes | Target payload per cleanup batch. Larger unreferenced bodies are collected individually. |
 | <a id="maintenance.database.gracehours"></a>`maintenance.database.graceHours` | privacy | global | 24 | plain |  | yes | Minimum hours an unreferenced body remains eligible before deletion |
 | <a id="maintenance.database.batchpages"></a>`maintenance.database.batchPages` | privacy | global | 1024 | plain |  | yes | Maximum SQLite pages reclaimed per batch in eight-page steps |
 | <a id="maintenance.database.maxrunms"></a>`maintenance.database.maxRunMs` | privacy | global | 250 | plain |  | yes | SQL execution budget per batch; lock waits and bounded passive checkpoints can add time |

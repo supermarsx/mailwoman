@@ -4635,7 +4635,7 @@ environment variables, not this setting. See [notifications](notifications.md).
 | <a id="maintenance.database.incrementalVacuum"></a>`maintenance.database.incrementalVacuum` | `true`: reclaim free pages when SQLite incremental mode is available. |
 | <a id="maintenance.database.intervalSeconds"></a>`maintenance.database.intervalSeconds` | `60`: idle seconds between batches. |
 | <a id="maintenance.database.batchRows"></a>`maintenance.database.batchRows` | `64`: maximum bodies scanned and collected per batch. |
-| <a id="maintenance.database.batchMiB"></a>`maintenance.database.batchMiB` | `16`: maximum sealed body payload removed per batch. |
+| <a id="maintenance.database.batchMiB"></a>`maintenance.database.batchMiB` | `16`: target payload per batch. Larger unreferenced bodies are collected individually. |
 | <a id="maintenance.database.graceHours"></a>`maintenance.database.graceHours` | `24`: minimum orphan observation grace before deletion. |
 | <a id="maintenance.database.batchPages"></a>`maintenance.database.batchPages` | `1024`: maximum pages reclaimed in eight-page steps. |
 | <a id="maintenance.database.maxRunMs"></a>`maintenance.database.maxRunMs` | `250`: SQL work budget; short waits/checkpoints can add time. |
