@@ -402,8 +402,7 @@ export async function selectSelfSender(page: Page, dialog: Locator): Promise<voi
     await dialog.getByLabel('Subject', { exact: true }).focus();
     await dialog.getByRole('tab', { name: 'Message', exact: true }).click();
     const toggle = dialog.getByRole('button', { name: 'From', exact: true });
-    await revealRibbonControl(page, dialog, toggle);
-    await toggle.click();
+    await (await ribbonControl(dialog, 'Recipients', toggle)).click();
   }
   const sender = from.locator('option').filter({ hasText: `<${ENGINE_CREDS.selfAddress}>` });
   await expect(sender).toHaveCount(1);
@@ -469,9 +468,9 @@ export async function composeSelf(
     : visualFrame.contentFrame().getByRole('textbox', { name: 'Body', exact: true });
   await editor.fill(body);
   if (opts.sendLater !== undefined) {
+    await dialog.getByRole('tab', { name: 'Delivery', exact: true }).click();
     await dialog.getByLabel('Send later', { exact: true }).fill(opts.sendLater);
-    await expect(dialog.getByRole('button', { name: 'Schedule' })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Schedule' }).click();
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
   } else {
     await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   }

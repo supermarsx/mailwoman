@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
-  ENGINE_CREDS,
   engineLogin,
   composeSelf,
-  composeSurface,
   waitForInboxMessage,
   messageRow,
   messageSlot,
@@ -33,6 +31,12 @@ import {
 test.describe.configure({ mode: 'serial', retries: 2 });
 
 test.describe('V2 modern mail UX (engine mode)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addLocatorHandler(page.getByRole('dialog', { name: 'Allow notifications?', exact: true }), async dialog => {
+      await dialog.getByRole('button', { name: 'Not now', exact: true }).click();
+    });
+  });
+
   test('tag chip + pin ordering + follow-up + undo toast on seeded messages', async ({ page }) => {
     test.slow(); // seeding waits on the undo-send hold + SMTP loopback + sync.
     await engineLogin(page);
@@ -96,14 +100,12 @@ test.describe('V2 modern mail UX (engine mode)', () => {
     const subject = `UndoSend ${Date.now()}`;
     await composeSelf(page, subject, 'this send will be canceled');
 
-    // Sending shows the undo toast with a "Cancel" action (the engine holds the
-    // submission for the undo window before dialing SMTP).
-    const undo = page.locator('.toast', { hasText: 'Message sent' });
+    const undo = page.getByRole('status').filter({ hasText: 'Message queued' });
     await expect(undo).toBeVisible();
-    await undo.getByRole('button', { name: 'Cancel' }).click();
-
-    // The cancel flips the submission to `canceled` before dispatch.
-    await expect(page.getByText('Send canceled')).toBeVisible();
+    await undo.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Message recalled. It is back in your drafts.')).toBeVisible();
+    await expect(page.getByLabel('Subject', { exact: true })).toHaveValue(subject);
+    await page.getByRole('tab', { name: 'Mail', exact: true }).click();
 
     // The Outbox (EmailSubmission/query) shows the canceled submission, not sent.
     await page.getByRole('button', { name: 'Outbox' }).click();
@@ -126,20 +128,9 @@ test.describe('V2 modern mail UX (engine mode)', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     const local = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
 
-    // Not `composeSelf(..., { sendLater })`: since e0c99a79 Send later sits on the
-    // composer ribbon's Delivery tab, so the field is reached through that tab.
     const subject = `SendLater ${Date.now()}`;
-    await page.getByRole('button', { name: 'Compose', exact: true }).click();
-    const dialog = composeSurface(page);
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
-    await dialog.getByLabel('Subject', { exact: true }).fill(subject);
-    await dialog.getByLabel('Body', { exact: true }).fill('scheduled for tomorrow');
-    await dialog.getByRole('tab', { name: 'Delivery', exact: true }).click();
-    await dialog.getByLabel('Send later', { exact: true }).fill(local);
-    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByText('Scheduled to send')).toBeVisible();
+    await composeSelf(page, subject, 'scheduled for tomorrow', { sendLater: local });
+    await expect(page.getByText('Scheduled to send', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Outbox' }).click();
     const outbox = page.getByRole('region', { name: 'Outbox' });
@@ -151,7 +142,14 @@ test.describe('V2 modern mail UX (engine mode)', () => {
     await engineLogin(page);
 
     // Focused inbox is opt-in: enabling it reveals the Focused/Other tablist.
-    await page.getByRole('button', { name: 'Focused inbox' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Folders and sidebar', exact: true }).click();
+    await page.getByRole('tab', { name: 'Focused inbox', exact: true }).click();
+    const focus = page.getByRole('checkbox', { name: 'Focused inbox', exact: true });
+    const wasEnabled = await focus.isChecked();
+    await focus.check();
+    await expect(focus).toBeEnabled();
+    await page.getByRole('tab', { name: 'Mail', exact: true }).click();
     const tablist = page.getByRole('tablist', { name: 'Inbox filter' });
     await expect(tablist).toBeVisible();
     await expect(tablist.getByRole('tab', { name: /Focused/ })).toBeVisible();
@@ -163,5 +161,10 @@ test.describe('V2 modern mail UX (engine mode)', () => {
 
     // There is no unified-inbox control: a session holds one account (t28-D8).
     await expect(page.getByRole('checkbox', { name: 'Unified inbox' })).toHaveCount(0);
+    if (!wasEnabled) {
+      await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+      await focus.uncheck();
+      await expect(focus).toBeEnabled();
+    }
   });
 });
