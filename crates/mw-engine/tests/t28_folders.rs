@@ -597,7 +597,38 @@ async fn create_rename_and_delete_reach_the_server() {
 
     // Rename the parent: the server renames the child with it, and both keep
     // their ids.
+    let before = h
+        .engine
+        .store()
+        .current_state(&h.account_id, "Mailbox")
+        .await
+        .unwrap();
     let set = mailbox_set(&h, json!({ "update": { &parent: { "name": "Bills" } } })).await;
+    assert_eq!(
+        h.engine
+            .store()
+            .current_state(&h.account_id, "Mailbox")
+            .await
+            .unwrap(),
+        before + 1
+    );
+    let response = jmap(
+        &h,
+        json!([["Mailbox/changes", {"sinceState": set["oldState"]}, "changes"]]),
+    )
+    .await;
+    let changes = result(&response, "changes");
+    assert_eq!(changes["newState"], set["newState"]);
+    assert_eq!(changes["hasMoreChanges"], false);
+    let limited = jmap(
+        &h,
+        json!([["Mailbox/changes", {"sinceState": set["oldState"], "maxChanges": 1}, "small"]]),
+    )
+    .await;
+    assert_eq!(result(&limited, "small")["type"], "cannotCalculateChanges");
+    let updated = changes["updated"].as_array().unwrap();
+    assert_eq!(updated.len(), 2);
+    assert!(updated.contains(&json!(parent)) && updated.contains(&json!(child)));
     assert!(
         set["updated"].as_object().unwrap().contains_key(&parent),
         "{set}"

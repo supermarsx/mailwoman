@@ -738,16 +738,13 @@ impl Engine {
     ) -> Result<(), Value> {
         // Every (old, new) server name the rename produces: the folder, then
         // each descendant with the prefix swapped.
-        let pairs: Vec<(String, String)> = mailboxes
+        let pairs: Vec<_> = mailboxes
             .iter()
-            .filter_map(|x| {
-                if x.id == m.id {
-                    Some((x.name.clone(), new_name.to_string()))
-                } else if tree.is_descendant(&x.name, &m.name) {
-                    Some((
-                        x.name.clone(),
-                        format!("{new_name}{}", &x.name[m.name.len()..]),
-                    ))
+            .filter_map(|row| {
+                if row.id == m.id {
+                    Some((row, new_name.to_owned()))
+                } else if tree.is_descendant(&row.name, &m.name) {
+                    Some((row, format!("{new_name}{}", &row.name[m.name.len()..])))
                 } else {
                     None
                 }
@@ -772,7 +769,8 @@ impl Engine {
         // RFC 3501 leaves subscriptions where they were on a RENAME, so a
         // subscribed folder would drop out of a subscribed-only client's list.
         if let Some(subscribed) = subscribed {
-            for (old, new) in &pairs {
+            for (row, new) in &pairs {
+                let old = &row.name;
                 if subscribed.contains(old) && !subscribed.contains(new) {
                     let at = |name: &str| RawMailboxRef {
                         name: name.to_string(),
@@ -787,31 +785,45 @@ impl Engine {
         // A server may give a renamed mailbox a new UIDVALIDITY; the cursor is
         // then dropped so the next sync re-keys the messages.
         if let Ok(listed) = rt.backend.list_mailboxes().await {
-            for (old, new) in &pairs {
-                let (Some(row), Some(up)) = (
-                    mailboxes.iter().find(|x| &x.name == old),
-                    listed.iter().find(|l| &l.mailbox_ref.name == new),
-                ) else {
-                    continue;
+            // Match descendants in one pass. A single rename needs no index.
+            let mut by_name = HashMap::new();
+            if pairs.len() > 1 {
+                for entry in &listed {
+                    let up = &entry.mailbox_ref;
+                    by_name.entry(up.name.as_str()).or_insert(up.uidvalidity);
+                }
+            }
+            for (row, new) in &pairs {
+                let validity = if pairs.len() == 1 {
+                    listed
+                        .iter()
+                        .find(|up| up.mailbox_ref.name == *new)
+                        .map(|up| up.mailbox_ref.uidvalidity)
+                } else {
+                    by_name.get(new.as_str()).copied()
                 };
-                if up.mailbox_ref.uidvalidity != row.uidvalidity
-                    && let Err(e) = self
-                        .store()
-                        .revalidate_mailbox(&row.id, up.mailbox_ref.uidvalidity)
-                        .await
+                if let Some(validity) = validity
+                    && validity != row.uidvalidity
+                    && let Err(e) = self.store().revalidate_mailbox(&row.id, validity).await
                 {
                     tracing::warn!("revalidating renamed mailbox {new:?} failed: {e}");
                 }
             }
         }
 
-        for id in &renamed {
-            if let Err(e) = self
-                .record_change(account_id, ChangeType::Mailbox, id, ChangeOp::Updated)
-                .await
-            {
-                tracing::warn!("recording the Mailbox rename failed: {e}");
-            }
+        // A subtree rename is one upstream operation. Publish all affected
+        // IDs at one state so consumers never see a partially renamed tree.
+        if let Err(e) = self
+            .store()
+            .record_changes(
+                account_id,
+                ChangeType::Mailbox.as_str(),
+                &renamed,
+                ChangeOp::Updated.as_str(),
+            )
+            .await
+        {
+            tracing::warn!("recording the Mailbox rename failed: {e}");
         }
         Ok(())
     }
