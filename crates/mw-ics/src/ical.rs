@@ -58,8 +58,8 @@ fn get_param<'a>(p: &'a PProperty<'a>, key: &str) -> Option<&'a str> {
 // ── owned-property builders (for emit) ──────────────────────────────────────
 //
 // Every property and parameter this module emits is built by `prop` / `prop_p`
-// / `param`, and the serializer writes what they hold verbatim, so these are
-// where a value is kept on its own content line.
+// / `param`. Keep controls out of structural values and leave TEXT escaping
+// to the serializer.
 
 /// Whether `c` may not appear in a content line: any control character (CR, LF,
 /// NUL, DEL, C1 …) except HTAB, which RFC 5545 allows in a value.
@@ -67,14 +67,12 @@ fn is_line_control(c: char) -> bool {
     c.is_control() && c != '\t'
 }
 
-/// A property value for one content line: `val` with the control characters of
-/// [`is_line_control`] removed. A value without any is returned unchanged.
-fn line_value(val: String) -> String {
-    if val.contains(is_line_control) {
-        val.chars().filter(|c| !is_line_control(*c)).collect()
-    } else {
-        val
-    }
+/// Only these free-form TEXT fields may contain line breaks. The serializer
+/// writes them as literal `\n` and escapes punctuation and backslashes once.
+fn line_value(name: &str, mut val: String) -> String {
+    let text = matches!(name, "SUMMARY" | "DESCRIPTION" | "LOCATION" | "COMMENT");
+    val.retain(|c| !is_line_control(c) || (text && matches!(c, '\r' | '\n')));
+    val
 }
 
 /// A parameter value (RFC 5545 §3.1 `param-value`): control characters are
@@ -112,7 +110,7 @@ pub(crate) fn prop_p(
 ) -> PProperty<'static> {
     PProperty {
         name: name.to_string().into(),
-        val: line_value(val).into(),
+        val: line_value(name, val).into(),
         params,
     }
 }
@@ -127,17 +125,6 @@ pub(crate) fn unfold(s: &str) -> String {
         .replace("\r\n\t", "")
         .replace("\n ", "")
         .replace("\n\t", "")
-}
-
-/// RFC 5545 TEXT escaping (backslash, semicolon, comma, newline). A line break
-/// in any spelling — CRLF, a bare LF or a bare CR — is written as `\n`.
-pub(crate) fn esc(s: &str) -> String {
-    s.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .replace('\\', "\\\\")
-        .replace(';', "\\;")
-        .replace(',', "\\,")
-        .replace('\n', "\\n")
 }
 
 /// Wrap components into a `VCALENDAR` string with the given extra top-level
@@ -559,11 +546,11 @@ pub(crate) fn to_component(v: &Value) -> PComponent<'static> {
     let mut props = vec![prop("UID", s(v, "uid"))];
     let title = s(v, "title");
     if !title.is_empty() {
-        props.push(prop("SUMMARY", esc(&title)));
+        props.push(prop("SUMMARY", title));
     }
     let desc = s(v, "description");
     if !desc.is_empty() {
-        props.push(prop("DESCRIPTION", esc(&desc)));
+        props.push(prop("DESCRIPTION", desc));
     }
 
     if is_todo {
@@ -615,7 +602,7 @@ pub(crate) fn to_component(v: &Value) -> PComponent<'static> {
         {
             let name = s(loc, "name");
             if !name.is_empty() {
-                props.push(prop("LOCATION", esc(&name)));
+                props.push(prop("LOCATION", name));
             }
         }
         let status = s(v, "status");

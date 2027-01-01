@@ -28,6 +28,20 @@ fn event_roundtrip_projection_stable() {
 }
 
 #[test]
+fn calendar_text_is_escaped_once_and_preserves_line_breaks() {
+    let mut event = parse_ical(EVENT_ICS.as_bytes()).unwrap().remove(0).json;
+    event["title"] = json!("Notes, Q1; Q2");
+    event["description"] = json!("first\r\nsecond\rthird\nfourth\\n");
+    event["locations"][0]["name"] = json!("Room A, East");
+    let output = emit_ical(&event).unwrap();
+    assert!(output.contains(r"SUMMARY:Notes\, Q1\; Q2"));
+    let parsed = parse_ical(output.as_bytes()).unwrap().remove(0).json;
+    assert_eq!(parsed["title"], event["title"]);
+    assert_eq!(parsed["description"], "first\nsecond\nthird\nfourth\\n");
+    assert_eq!(parsed["locations"], event["locations"]);
+}
+
+#[test]
 fn event_projection_fields() {
     let p = parse_ical(EVENT_ICS.as_bytes()).unwrap();
     let e = &p[0].json;

@@ -239,9 +239,7 @@ pub fn build_itip_reply(
             .filter(|ch| *ch == '\n' || !ch.is_control())
             .take(2000)
             .collect();
-        component
-            .properties
-            .push(ical::prop("COMMENT", ical::esc(&c)));
+        component.properties.push(ical::prop("COMMENT", c));
     }
     Ok(ical::wrap_calendar(
         vec![component],
