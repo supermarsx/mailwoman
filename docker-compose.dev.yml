@@ -36,6 +36,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        MW_BUILD_JOBS: ${MW_BUILD_JOBS:-2}
         MW_BUILD_REVISION: ${MW_BUILD_REVISION:-${GITHUB_SHA:-}}
         MW_BUILD_RELEASE_TAG: ${MW_BUILD_RELEASE_TAG:-}
       target: mock
@@ -56,6 +57,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        MW_BUILD_JOBS: ${MW_BUILD_JOBS:-2}
         MW_BUILD_REVISION: ${MW_BUILD_REVISION:-${GITHUB_SHA:-}}
         MW_BUILD_RELEASE_TAG: ${MW_BUILD_RELEASE_TAG:-}
       target: runtime
@@ -235,6 +237,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        MW_BUILD_JOBS: ${MW_BUILD_JOBS:-2}
         MW_BUILD_REVISION: ${MW_BUILD_REVISION:-${GITHUB_SHA:-}}
         MW_BUILD_RELEASE_TAG: ${MW_BUILD_RELEASE_TAG:-}
       target: runtime
