@@ -1,6 +1,6 @@
 # Server configuration reference
 
-<!-- Generated from crates/mw-server/src/knobs.rs and settings_registry.rs.
+<!-- Generated from crates/mw-settings/src/knobs.rs and settings_registry.rs.
      Do not edit by hand: run `BLESS=1 cargo test -p mw-server --test t32_cfg_knob_coverage`. -->
 
 Catalogue of declared server, deployment and build inputs and their configuration locations.
@@ -23,7 +23,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-base-path"></a>`MW_BASE_PATH` | readOnly | plain |  | boot | URL prefix of every route, the console included | needed before the database opens or to reach the console |
 | <a id="mw-public-url"></a>`MW_PUBLIC_URL` | readOnly | url | the request's Host header | boot | canonical external origin (cookies, WebAuthn, OAuth) | needed before the database opens or to reach the console |
 | <a id="mw-require-public-authority"></a>`MW_REQUIRE_PUBLIC_AUTHORITY` | readOnly | plain | false | boot | reject requests addressed to an authority other than MW_PUBLIC_URL, except health probes | needed before the database opens or to reach the console |
-| <a id="mw-client-access-rotation-file"></a>`MW_CLIENT_ACCESS_ROTATION_FILE` | readOnly | path |  | deployment | absolute path where scheduled client access rotation can write the current private URL | optional; set only for file delivery |
+| <a id="mw-client-access-rotation-file"></a>`MW_CLIENT_ACCESS_ROTATION_FILE` | readOnly | path |  | boot | absolute file path for scheduled delivery of the current private access URL, only needed for file delivery | a root of trust, or a protection a stolen admin session could switch off |
 | <a id="mw-cookie-secure"></a>`MW_COOKIE_SECURE` | readOnly | plain | derived from the scheme | boot | the Secure attribute on cookies | needed before the database opens or to reach the console |
 | <a id="mw-mode"></a>`MW_MODE` | readOnly | plain | proxy | boot | proxy or engine mode, for the whole process | needed before the database opens or to reach the console |
 | <a id="mw-acme"></a>`MW_ACME` | readOnly | plain |  | boot | comma-separated domain names to get built-in ACME certificates for; setting it enables HTTPS on the bind address, and an empty value is a startup error | needed before the database opens or to reach the console |
@@ -117,7 +117,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-admin-user"></a>`MW_ADMIN_USER` | readOnly | plain |  | boot | environment admin user name (break-glass) | needed before the database opens or to reach the console |
 | <a id="mw-admin-password"></a>`MW_ADMIN_PASSWORD` | readOnly | secret |  | boot | environment admin password (break-glass) | needed before the database opens or to reach the console |
 | <a id="mw-admin-path"></a>`MW_ADMIN_PATH` | readOnly | plain | /admin | boot | console and admin API path; unset, the stored path (generated on a new install, /admin kept on an upgrade) | needed before the database opens or to reach the console |
-| <a id="mw-admin-path-rotation-hours"></a>`MW_ADMIN_PATH_ROTATION_HOURS` | readOnly | integer | 0 | boot | rotate the database-managed console URL on the first startup after a configured interval of 1–8,760 hours | off when unset, zero, or pinned by `MW_ADMIN_PATH` |
+| <a id="mw-admin-path-rotation-hours"></a>`MW_ADMIN_PATH_ROTATION_HOURS` | readOnly | plain | 0 | boot | rotate the stored console URL at startup after 1–8,760 hours, disabled by zero or a fixed MW_ADMIN_PATH | needed before the database opens or to reach the console |
 | <a id="mw-admin-session-cookie"></a>`MW_ADMIN_SESSION_COOKIE` | readOnly | plain | mw_admin_session | boot | admin session cookie name | needed before the database opens or to reach the console |
 | <a id="mw-admin-env-login"></a>`MW_ADMIN_ENV_LOGIN` | readOnly | plain | on | boot | whether the environment admin may sign in (off turns it off) | a root of trust, or a protection a stolen admin session could switch off |
 | <a id="mw-admin-min-tls"></a>`MW_ADMIN_MIN_TLS` | ui | plain |  | pin | pins the stored admin TLS floor | Admin → Security policy |
@@ -194,7 +194,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-smtp-policy-doh-url"></a>`MW_SMTP_POLICY_DOH_URL` | readOnly | url | https://cloudflare-dns.com/dns-query | boot | DNS wire resolver for enabled SMTP transport policies; DNSSEC validates locally through the dns_auth route | a root of trust, or a protection a stolen admin session could switch off |
 | <a id="mw-engine-tls"></a>`MW_ENGINE_TLS` | readOnly | plain |  | boot | forces the engine's TLS mode (test override; the dashboard warns while it is set) | a CLI, build or test input, or a protocol or safety constant |
 | <a id="mw-autoconfig-allow-private"></a>`MW_AUTOCONFIG_ALLOW_PRIVATE` | readOnly | plain | false | boot | allow private addresses in autoconfig lookups | a root of trust, or a protection a stolen admin session could switch off |
-| <a id="mw-allowed-froms"></a>`MW_ALLOWED_FROMS` | ui | plain |  | boot | deployment-wide sender list for transports without mailbox-scoped submission authority | [Sending identities](../deploy/sending-identities.md) |
+| <a id="mw-allowed-froms"></a>`MW_ALLOWED_FROMS` | ui | plain |  | boot | server-advertised sender identities | Admin → Identities |
 | <a id="mw-dlp-rules"></a>`MW_DLP_RULES` | ui | plain |  | boot | outbound DLP rules from the environment (applied beside the stored rules) | Admin → Security policy |
 | <a id="mw-watermark"></a>`MW_WATERMARK` | readOnly | plain |  | boot | watermark switch returned by GET /api/security/watermark (1 or true); the web app does not draw a watermark | a CLI, build or test input, or a protocol or safety constant |
 | <a id="mw-watermark-opacity"></a>`MW_WATERMARK_OPACITY` | readOnly | plain | 0.08 | boot | watermark opacity returned by GET /api/security/watermark | a CLI, build or test input, or a protocol or safety constant |
@@ -344,6 +344,14 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-t20-proxy-base"></a>`MW_T20_PROXY_BASE` | testOnly | plain |  |  | t20 forwarding test base path | a CLI, build or test input, or a protocol or safety constant |
 | <a id="mw-t20-proxy-kind"></a>`MW_T20_PROXY_KIND` | testOnly | plain |  |  | t20 forwarding test proxy kind | a CLI, build or test input, or a protocol or safety constant |
 | <a id="mw-t22-squid"></a>`MW_T22_SQUID` | testOnly | plain |  |  | t22 egress test proxy | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-e19-pg-cost"></a>`MW_E19_PG_COST` | testOnly | plain |  |  | enable PostgreSQL write cost measurements | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-e19-pg-container"></a>`MW_E19_PG_CONTAINER` | testOnly | plain |  |  | PostgreSQL container for CPU measurements | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-e19-child-db"></a>`MW_E19_CHILD_DB` | testOnly | path |  |  | SQLite writer test database for the child process | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-n15-steps"></a>`MW_N15_STEPS` | testOnly | plain |  |  | randomized PostgreSQL trigger comparison steps | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-n15-lock-iters"></a>`MW_N15_LOCK_ITERS` | testOnly | plain |  |  | PostgreSQL trigger lock test iterations | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-n15-cost-rounds"></a>`MW_N15_COST_ROUNDS` | testOnly | plain |  |  | PostgreSQL trigger cost measurement rounds | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-sqlite-writer-bench"></a>`MW_SQLITE_WRITER_BENCH` | testOnly | plain |  |  | enable SQLite writer benchmarks | a CLI, build or test input, or a protocol or safety constant |
+| <a id="mw-sqlite-writer-bench-batch-micros"></a>`MW_SQLITE_WRITER_BENCH_BATCH_MICROS` | testOnly | plain |  |  | SQLite writer benchmark batch window in microseconds | a CLI, build or test input, or a protocol or safety constant |
 | <a id="mw-actions"></a>`MW_ACTIONS` | marker | plain |  |  | a marker in the AI assistant's tool prompt, not a variable | a CLI, build or test input, or a protocol or safety constant |
 
 ## Settings registry keys
@@ -358,6 +366,14 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="reader.attachmentactionstyle"></a>`reader.attachmentActionStyle` | reader | global+domain+user | "icons" | plain |  | yes | Presentation of download and file-details actions beside an attachment preview title |
 | <a id="reader.attachmentthumbnails"></a>`reader.attachmentThumbnails` | reader | global+domain+user | false | plain |  | yes | Opt in to fetching image attachment thumbnails; no thumbnail bytes are fetched by default |
 | <a id="mail.composewindow"></a>`mail.composeWindow` | mail | global+domain+user | "tab" | plain |  | yes | Preferred composer location |
+| <a id="mail.compose.officeshortcuts"></a>`mail.compose.officeShortcuts` | mail | global+domain+user | true | plain |  | yes | Use keyboard shortcuts such as Ctrl+B, Ctrl+I and Ctrl+U in rich text. |
+| <a id="mail.compose.letterlayout"></a>`mail.compose.letterLayout` | mail | global+domain+user | false | plain |  | yes | Start rich text messages in a centered, width-limited presentation table. |
+| <a id="mail.compose.letterwidth"></a>`mail.compose.letterWidth` | mail | global+domain+user | 600 | plain |  | yes | Maximum letter width in pixels. Narrow screens use the available width. |
+| <a id="mail.compose.formattingcontextmenu"></a>`mail.compose.formattingContextMenu` | mail | global+domain+user | true | plain |  | yes | Open text editing and formatting actions from the composer context menu. |
+| <a id="mail.compose.autopairs"></a>`mail.compose.autoPairs` | mail | global+domain+user | true | plain |  | yes | Automatically close quotes, parentheses, brackets and braces as you type. |
+| <a id="mail.compose.continuelists"></a>`mail.compose.continueLists` | mail | global+domain+user | true | plain |  | yes | Start the next list item when you press Enter. |
+| <a id="mail.compose.focusontyping"></a>`mail.compose.focusOnTyping` | mail | global+domain+user | true | plain |  | yes | Hide the composer headers and workspace controls while you write. Scroll up to bring them back. |
+| <a id="mail.compose.writingbackground"></a>`mail.compose.writingBackground` | mail | global+domain+user | "theme" | plain |  | yes | Writing background in the composer. This affects the editor display only. |
 | <a id="mail.replycopytooriginal"></a>`mail.replyCopyToOriginal` | mail | global+domain+user | false | plain |  | yes | Offer original folder for reply copies |
 | <a id="mail.signatureposition"></a>`mail.signaturePosition` | mail | global+domain+user | "above-quote" | plain |  | yes | Default signature placement: after your text before quoted content, or at the end of the entire message |
 | <a id="mail.forwardmode"></a>`mail.forwardMode` | mail | global+domain+user | "inline" | plain |  | yes | Preferred forwarding format |
@@ -395,8 +411,8 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.showribboncompose"></a>`mail.showRibbonCompose` | mail | global+domain+user | false | plain |  | yes | Show Compose on the ribbon |
 | <a id="mail.showribbonsidebarcompose"></a>`mail.showRibbonSidebarCompose` | mail | global+domain+user | false | plain |  | yes | Show Compose in the sidebar in ribbon layout |
 | <a id="mail.showribbonsidebarcreatefolder"></a>`mail.showRibbonSidebarCreateFolder` | mail | global+domain+user | false | plain |  | yes | Show Create folder in the sidebar in ribbon layout |
-| <a id="mail.showribbonsidebarlogout"></a>`mail.showRibbonSidebarLogout` | mail | global+domain+user | false | plain |  | yes | Show Log out in the sidebar in ribbon layout |
 | <a id="mail.showribbonsidebarsettings"></a>`mail.showRibbonSidebarSettings` | mail | global+domain+user | false | plain |  | yes | Show Settings in the sidebar in ribbon layout |
+| <a id="mail.showribbonsidebarlogout"></a>`mail.showRibbonSidebarLogout` | mail | global+domain+user | false | plain |  | yes | Show Log out in the sidebar in ribbon layout |
 | <a id="mail.cache.refreshonopen"></a>`mail.cache.refreshOnOpen` | mail | global+domain+user | true | plain |  | yes | Refresh cached mail in the background on opening |
 | <a id="mail.cache.enabled"></a>`mail.cache.enabled` | mail | global+domain+user | true | plain |  | yes | Browser session mail cache: enabled |
 | <a id="mail.cache.mailboxes"></a>`mail.cache.mailboxes` | mail | global+domain+user | true | plain |  | yes | Browser session mail cache: mailboxes |
@@ -681,6 +697,9 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="shortcuts.zoomout"></a>`shortcuts.zoomOut` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for zoomOut |
 | <a id="shortcuts.zoomreset"></a>`shortcuts.zoomReset` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for zoomReset |
 | <a id="shortcuts.openintab"></a>`shortcuts.openInTab` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for openInTab |
+| <a id="shortcuts.closetab"></a>`shortcuts.closeTab` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for closing the current workspace tab |
+| <a id="shortcuts.closeothertabs"></a>`shortcuts.closeOtherTabs` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for closing other workspace tabs |
+| <a id="shortcuts.closealltabs"></a>`shortcuts.closeAllTabs` | shortcuts | global+domain+user | "inherit" | plain |  | yes | keyboard binding for closing all workspace tabs |
 | <a id="mail.quotestyle"></a>`mail.quoteStyle` | mail | global+domain+user | "classic" | plain |  | yes | reply and forward header style |
 | <a id="mail.quickreply"></a>`mail.quickReply` | mail | global+domain+user | false | plain |  | yes | enable the compact message reply composer |
 | <a id="mail.requestreadreceipt"></a>`mail.requestReadReceipt` | mail | global+domain+user | false | plain |  | yes | request a read receipt by default when composing supported mail |
@@ -690,6 +709,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.replyfrommode"></a>`mail.replyFromMode` | mail | global+domain+user | "match" | plain |  | yes | which identity replies and forwards are sent from: the one the original was addressed to, the default, a chooser, or the current one |
 | <a id="mail.replyfrom.headerpriority"></a>`mail.replyFrom.headerPriority` | mail | global+domain+user | ["Delivered-To","X-Original-To","To","Cc"] | plain |  | yes | which message headers name the address a reply is sent from, in order: Delivered-To, X-Original-To, Envelope-To, X-Forwarded-To, Resent-To, To, Cc |
 | <a id="mail.replyfrom.usevirtualidentity"></a>`mail.replyFrom.useVirtualIdentity` | mail | global+domain+user | false | plain |  | yes | use an authorized original delivery address as the From address of a reply when it has no saved identity |
+| <a id="mail.senderrestrictions"></a>`mail.senderRestrictions` | mail | global+domain+admin_user | {} | plain |  | yes | restrict outgoing From addresses by exact address, domain, or full-address pattern |
 | <a id="mail.modifierselection"></a>`mail.modifierSelection` | mail | global+domain+user | true | plain |  | yes | select messages with Ctrl, Command, Shift and arrow keys |
 | <a id="mail.draftsavemode"></a>`mail.draftSaveMode` | mail | global+domain+user | "realtime" | plain |  | yes | account draft save scheduling; manual disables automatic upstream writes |
 | <a id="mail.saveemptydrafts"></a>`mail.saveEmptyDrafts` | mail | global+domain+user | false | plain |  | yes | automatically save drafts with no message content or only a signature |
@@ -698,8 +718,9 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.send.recalldelayseconds"></a>`mail.send.recallDelaySeconds` | mail | global+domain+user | 10 | plain |  | yes | Undo-send window in seconds: how long a sent message waits in the Outbox and can be recalled; 0 sends at once, capped by mail.send.recallDelayMaxSeconds |
 | <a id="mail.send.recalldelaymaxseconds"></a>`mail.send.recallDelayMaxSeconds` | mail | global+domain | 1800 | plain |  | yes | Longest undo-send window a user may choose, in seconds (enforced by the engine) |
 | <a id="mail.send.allowrecall"></a>`mail.send.allowRecall` | mail | global+domain | true | plain |  | yes | Allow recalling a message during the undo-send window; off sends immediately (scheduled sends are unaffected) |
-| <a id="mail.send.maxdelayedseconds"></a>`mail.send.maxDelayedSeconds` | mail | global+domain | 7776000 | plain |  | yes | How far ahead a message may be scheduled, in seconds (default 90 days, maximum 1 year; 0 turns scheduling off) |
-| <a id="mail.send.maxqueued"></a>`mail.send.maxQueued` | mail | global+domain | 200 | plain |  | yes | Queued or scheduled messages allowed per mailbox |
+| <a id="mail.send.presets"></a>`mail.send.presets` | mail | global+domain+user | [   {"id":"hour","kind":"hours","amount":1,"enabled":true},   {"id":"today","kind":"today","time":"17:00","enabled":true},   {"id":"tomorrow","kind":"tomorrow","time":"09:00","enabled":true},   {"id":"monday","kind":"weekday","weekday":1,"time":"09:00","enabled":true} ] | plain |  | yes | Editable scheduled-send shortcuts; custom date and time remains available |
+| <a id="mail.send.maxdelayedseconds"></a>`mail.send.maxDelayedSeconds` | mail | global+domain+admin_user | 7776000 | plain |  | yes | How far ahead a message may be scheduled, in seconds (default 90 days, maximum 1 year; 0 turns scheduling off) |
+| <a id="mail.send.maxqueued"></a>`mail.send.maxQueued` | mail | global+domain+admin_user | 200 | plain |  | yes | Queued or scheduled messages allowed per mailbox |
 | <a id="mail.resumetabs"></a>`mail.resumeTabs` | mail | global+domain+user | true | plain |  | yes | restore account-owned workspace tab references after reload |
 | <a id="mail.dragtofolder"></a>`mail.dragToFolder` | mail | global+domain+user | true | plain |  | yes | move selected messages by dragging them to a folder |
 | <a id="mail.foldercounts"></a>`mail.folderCounts` | mail | global+domain+user | "both" | plain |  | yes | counts displayed beside mail folders (unreadIfAny: unread count, hidden at 0); per mailbox; optional primary-account inheritance |
@@ -803,7 +824,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="reader.actions.save-contacts"></a>`reader.actions.save-contacts` | reader | global+domain+user | "menu" | plain |  | yes | where the save message contacts reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.focus-focused"></a>`reader.actions.focus-focused` | reader | global+domain+user | "menu" | plain |  | yes | where the move to focused reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.focus-other"></a>`reader.actions.focus-other` | reader | global+domain+user | "menu" | plain |  | yes | where the move to other reader action appears: toolbar, More menu, or hidden; permissions still apply |
-| <a id="reader.actions.not-spam"></a>`reader.actions.not-spam` | reader | global+domain+user | "menu" | plain |  | yes | where the not spam reader action appears: toolbar, More menu, or hidden; permissions still apply |
+| <a id="reader.actions.not-spam"></a>`reader.actions.not-spam` | reader | global+domain+user | "toolbar" | plain |  | yes | where the not spam reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.view-source"></a>`reader.actions.view-source` | reader | global+domain+user | "menu" | plain |  | yes | where the view message source reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.create-filter"></a>`reader.actions.create-filter` | reader | global+domain+user | "menu" | plain |  | yes | where the create filter reader action appears: toolbar, More menu, or hidden; permissions still apply |
 | <a id="reader.actions.block-sender"></a>`reader.actions.block-sender` | reader | global+domain+user | "menu" | plain |  | yes | where the block sender reader action appears: toolbar, More menu, or hidden; permissions still apply |
@@ -885,6 +906,8 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="folders.newfolderplacement"></a>`folders.newFolderPlacement` | folders | global+domain+user | "end" | plain |  | yes | where a folder that appears on the server is placed among its siblings |
 | <a id="ui.bar.mailtopbar"></a>`ui.bar.mailTopBar` | interface | global+domain+user | "pinned" | plain |  | yes | mail top bar: always shown, or auto-hidden behind a slim handle |
 | <a id="ui.bar.workspacetabs"></a>`ui.bar.workspaceTabs` | interface | global+domain+user | "pinned" | plain |  | yes | workspace tab strip: always shown, or auto-hidden behind a slim handle |
+| <a id="ui.workspace.compacttabs"></a>`ui.workspace.compactTabs` | interface | global+domain+user | false | plain |  | yes | Use shorter workspace tabs with a mouse or trackpad |
+| <a id="ui.workspace.hidelistbarsonscroll"></a>`ui.workspace.hideListBarsOnScroll` | interface | global+domain+user | true | plain |  | yes | Hide search and quick actions when scrolling down the message list, and show them when scrolling up |
 | <a id="ui.bar.mailribbon"></a>`ui.bar.mailRibbon` | interface | global+domain+user | "pinned" | plain |  | yes | mail ribbon (ribbon layout): always shown, or only its tab names |
 | <a id="ui.bar.composerribbon"></a>`ui.bar.composerRibbon` | interface | global+domain+user | "pinned" | plain |  | yes | composer ribbon: always shown, or only its tab names |
 | <a id="appearance.theme"></a>`appearance.theme` | appearance | global+domain+user | "dark" | plain |  | yes | appearance blob theme/lightTheme/darkTheme; deployment default |
@@ -1029,6 +1052,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="assistant.allowdraft"></a>`assistant.allowDraft` | assistant | global+domain+user | true | plain |  | yes | Assistant tool permission; capability ceilings and mailbox access rights still apply |
 | <a id="assistant.allowoutbox"></a>`assistant.allowOutbox` | assistant | global+domain+user | true | plain |  | yes | Assistant tool permission; capability ceilings and mailbox access rights still apply |
 | <a id="assistant.allowreadbody"></a>`assistant.allowReadBody` | assistant | global+domain+user | false | plain |  | yes | Assistant tool permission; capability ceilings and mailbox access rights still apply |
+| <a id="assistant.autotranslatemessages"></a>`assistant.autoTranslateMessages` | assistant | global+domain+user | false | plain |  | yes | Automatically translate opened messages after the user opts in; assistant sharing permissions still apply |
 | <a id="assist.profile"></a>`assist.profile` | assistant | global+domain+admin_user | "" | plain |  | yes | AI provider profile id; empty = the deployment endpoint (assist_profiles.rs) |
 | <a id="upstream.default"></a>`upstream.default` | upstream | global | null | url | `MW_UPSTREAM_DEFAULT` (fallback) | yes | deployment default upstream (domain config wins) |
 | <a id="upstream.proxytimeoutsecs"></a>`upstream.proxyTimeoutSecs` | upstream | global | 300 | plain |  | yes | proxy per-request timeout (lib.rs) |
@@ -1067,13 +1091,13 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="security.theft.webmailaction"></a>`security.theft.webmailAction` | security | global | "step-up" | plain |  | yes | Response to impossible travel or concurrent use on a webmail session. Rotated-session reuse always revokes. |
 | <a id="security.theft.adminaction"></a>`security.theft.adminAction` | security | global | "revoke" | plain |  | yes | Response to impossible travel or concurrent use on an admin console session. |
 | <a id="security.theft.retentiondays"></a>`security.theft.retentionDays` | security | global | 365 | plain |  | yes | How long rotated-session markers and per-session security state are kept; at least the longest session lifetime. |
+| <a id="security.apikeys.maxlifetimedays"></a>`security.apiKeys.maxLifetimeDays` | security | global+domain+admin_user | 0 | plain |  | yes | Maximum lifetime in days for newly created API and MCP keys. A positive value requires an expiry within that many days. Zero allows keys without an expiry. Existing keys keep their expiry. |
 | <a id="security.alerts.countrychange"></a>`security.alerts.countryChange` | security | global+domain+user | true | plain |  | yes | Warn when a signed-in session is used from a country it was not started in. Country detection may be inaccurate; VPNs and mobile networks can cause false changes. |
 | <a id="security.alerts.countrychangeenabled"></a>`security.alerts.countryChangeEnabled` | security | global | true | plain |  | yes | Global switch for the country-change alert. Off disables it for everyone. |
 | <a id="security.alerts.countrychangecooldownsecs"></a>`security.alerts.countryChangeCooldownSecs` | security | global | 300 | plain |  | yes | Minimum time between country-change alerts of one session. Each new country alerts once per session. |
 | <a id="security.alerts.countrychangeusermute"></a>`security.alerts.countryChangeUserMute` | security | global | false | plain |  | yes | Whether a user may turn their own country-change alert off. |
 | <a id="security.alerts.channels"></a>`security.alerts.channels` | security | global+domain+user | "both" | plain |  | yes | How session security warnings reach the user: in the app, as a message in their own mailbox, or both. |
 | <a id="security.alerts.emailenabled"></a>`security.alerts.emailEnabled` | security | global | true | plain |  | yes | Allow session security warnings to be delivered to the user's own mailbox. |
-| <a id="security.apikeys.maxlifetimedays"></a>`security.apiKeys.maxLifetimeDays` | security | global+domain+admin_user | 0 | plain |  | yes | Maximum lifetime in days for newly created API and MCP keys. A positive value requires an expiry. |
 | <a id="security.alerts.sensitivity"></a>`security.alerts.sensitivity` | security | global+domain+user | "normal" | plain |  | yes | Low only warns on travel and mismatch; normal follows the administrator's actions; high doubles the travel interval and also checks concurrent networks. |
 | <a id="security.alerts.noticeretentiondays"></a>`security.alerts.noticeRetentionDays` | security | global | 730 | plain |  | yes | How long in-app security notices are kept per account (at most 20 per account). |
 | <a id="security.protection.ratemode"></a>`security.protection.rateMode` | security | global | "off" | plain |  | yes | Off by default. Observe records budget exhaustion without refusal; enforce returns a temporary 429. Existing protocol concurrency limits remain independent. |
@@ -1146,349 +1170,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="security.adminprobe.repeatwindowsecs"></a>`security.adminProbe.repeatWindowSecs` | security | global | 86400 | plain |  | yes | A block that starts within this long after the previous one ended counts as a repeat. After a quiet period this long, the next block is a first block again. |
 | <a id="security.adminprobe.blockstatus"></a>`security.adminProbe.blockStatus` | security | global | "429" | plain |  | yes | HTTP status of the blocked answer, sent with Retry-After. |
 | <a id="security.adminprobe.signals"></a>`security.adminProbe.signals` | security | global | ["probe-path","slug-guess","admin-signin-failed","admin-unauthenticated"] | plain |  | yes | Which misses count: probe-path (a path on the probe list), slug-guess (a 404 at the console's path depth), admin-signin-failed (a refused admin sign-in) and admin-unauthenticated (an admin API call without a valid admin session). |
-| <a id="security.adminprobe.probepaths"></a>`security.adminProbe.probePaths` | security | global | [
-   "/+cscoe+",
-   "/+cscot+",
-   "/.aws",
-   "/.docker",
-   "/.docker/config.json",
-   "/.env",
-   "/.git",
-   "/.hg",
-   "/.hg/hgrc",
-   "/.idea/workspace.xml",
-   "/.kube",
-   "/.kube/config",
-   "/.ssh",
-   "/.svn",
-   "/.svn/entries",
-   "/.vscode",
-   "/.vscode/sftp.json",
-   "/_ignition",
-   "/_ignition/execute-solution",
-   "/_profiler",
-   "/_profiler/phpinfo",
-   "/actuator",
-   "/actuator/auditevents",
-   "/actuator/beans",
-   "/actuator/conditions",
-   "/actuator/configprops",
-   "/actuator/env",
-   "/actuator/gateway/routes",
-   "/actuator/heapdump",
-   "/actuator/httpexchanges",
-   "/actuator/logfile",
-   "/actuator/loggers",
-   "/actuator/mappings",
-   "/actuator/scheduledtasks",
-   "/actuator/shutdown",
-   "/actuator/threaddump",
-   "/admin",
-   "/admin-console",
-   "/admin-login",
-   "/admin.php",
-   "/admin1",
-   "/admin2",
-   "/admin_area",
-   "/admincp",
-   "/adminer",
-   "/adminer.php",
-   "/administrator",
-   "/administrator.php",
-   "/administrator/index.php",
-   "/administrator/manifests",
-   "/adminlogin",
-   "/adminpanel",
-   "/ajenti",
-   "/alertmanager",
-   "/alfa.php",
-   "/app/etc/env.php",
-   "/app/etc/local.xml",
-   "/artifactory/webapp",
-   "/backup.sql",
-   "/bamboo/userlogin!default.action",
-   "/bitrix",
-   "/bitrix/admin",
-   "/bitrix/tools",
-   "/boaform",
-   "/boaform/admin",
-   "/bolt",
-   "/bolt/login",
-   "/c99.php",
-   "/catalog/view/theme",
-   "/cgi-bin",
-   "/cgi-bin/login.cgi",
-   "/cgi-bin/luci",
-   "/cgi-bin/php",
-   "/cgi-bin/php-cgi",
-   "/cgi-bin/webproc",
-   "/cmd.php",
-   "/cmsms",
-   "/cmsms/admin",
-   "/cockpit/auth/login",
-   "/concrete/index.php/login",
-   "/config.json.bak",
-   "/console/login/loginform.jsp",
-   "/consul/ui",
-   "/contao",
-   "/contao-manager.phar.php",
-   "/contao/backend",
-   "/contao/install.php",
-   "/core/misc",
-   "/core/modules",
-   "/core/themes",
-   "/cpanel",
-   "/craft",
-   "/craft/admin",
-   "/cwp",
-   "/cwpadmin",
-   "/cyberpanel",
-   "/dana-admin",
-   "/dana-na",
-   "/data/_data_/_default_/configs/application.ini",
-   "/database.sql",
-   "/db-admin",
-   "/dbadmin",
-   "/dbadmin/index.php",
-   "/debug/default/index",
-   "/debug/default/view",
-   "/directadmin",
-   "/directus",
-   "/directus/admin",
-   "/druid/index.html",
-   "/druid/login.html",
-   "/drupal",
-   "/drupal/core/install.php",
-   "/dump.sql",
-   "/ecp",
-   "/ee/system/index.php",
-   "/etc/passwd",
-   "/eval-stdin.php",
-   "/expressionengine/admin.php",
-   "/froxlor",
-   "/geoserver/rest/about/version",
-   "/geoserver/web",
-   "/ghost",
-   "/ghost/ghost",
-   "/gitea/user/login",
-   "/gitlab/users/sign_in",
-   "/global-protect/login.esp",
-   "/goform",
-   "/goform/setusbmount",
-   "/gogs/user/login",
-   "/gponform",
-   "/gponform/diagform",
-   "/grafana/login",
-   "/guacamole",
-   "/h2-console",
-   "/harbor/sign-in",
-   "/hestia",
-   "/hestiacp",
-   "/hnap1",
-   "/horde/admin",
-   "/horde/config",
-   "/host-manager/html",
-   "/host-manager/text",
-   "/hudson",
-   "/hudson/script",
-   "/hudson/scripttext",
-   "/icinga",
-   "/icingaweb2",
-   "/info.php",
-   "/installer.php",
-   "/iredadmin",
-   "/iredadmin-pro",
-   "/ispconfig",
-   "/ispmanager",
-   "/jenkins",
-   "/jenkins/cli",
-   "/jenkins/manage",
-   "/jenkins/script",
-   "/jenkins/scripttext",
-   "/jmx-console",
-   "/jolokia",
-   "/joomla",
-   "/joomla/administrator",
-   "/js/mage",
-   "/js/varien",
-   "/k8s/ui",
-   "/kibana/app",
-   "/kubernetes-dashboard",
-   "/level/15",
-   "/login.php",
-   "/login_up.php",
-   "/magento",
-   "/magento/downloader",
-   "/mailadmin",
-   "/manager/html",
-   "/manager/status",
-   "/manager/text",
-   "/media/jui",
-   "/media/system",
-   "/media/system/js/core.js",
-   "/media/templates/administrator/atum",
-   "/media/templates/site/cassiopeia",
-   "/media/vendor/joomla",
-   "/meta-inf/maven",
-   "/minio/admin",
-   "/minio/login",
-   "/misc/drupal.js",
-   "/modules/contrib",
-   "/modules/custom",
-   "/modules/system",
-   "/modx",
-   "/modx/manager",
-   "/mongo-express",
-   "/myadmin",
-   "/mysql-admin",
-   "/mysqladmin",
-   "/nagios",
-   "/nagios/cgi-bin",
-   "/nexus/service",
-   "/nginx/stub_status",
-   "/nginx_status",
-   "/nifi",
-   "/nifi-api/access/config",
-   "/nifi-api/flow/config",
-   "/opencart",
-   "/opencart/admin",
-   "/owa/auth",
-   "/owa/ev.owa",
-   "/pfsense/index.php",
-   "/pgadmin",
-   "/pgadmin4",
-   "/phpinfo.php",
-   "/phpliteadmin.php",
-   "/phpmyadmin",
-   "/phpmyadmin-4",
-   "/phpmyadmin-5",
-   "/phpmyadmin4",
-   "/phpmyadmin5",
-   "/phppgadmin",
-   "/phpredisadmin",
-   "/phpunit/phpunit/src/util/php/eval-stdin.php",
-   "/plesk",
-   "/plesk/login_up.php",
-   "/pma",
-   "/pma/index.php",
-   "/portainer/auth",
-   "/postfixadmin",
-   "/prestashop",
-   "/prestashop/admin",
-   "/proc/self/cmdline",
-   "/proc/self/environ",
-   "/prometheus/graph",
-   "/pub/static",
-   "/r57.php",
-   "/rabbitmq/api/overview",
-   "/rainloop/data",
-   "/rainloop/v",
-   "/rancher/v3",
-   "/rediscommander",
-   "/remote/fgt_lang",
-   "/remote/logincheck",
-   "/roundcube/config",
-   "/roundcube/installer",
-   "/roundcube/installer.php",
-   "/roundcube/program",
-   "/roundcubemail/config",
-   "/roundcubemail/installer",
-   "/roundcubemail/installer.php",
-   "/scripttext",
-   "/sdk/vimservice",
-   "/server-info",
-   "/server-status",
-   "/service/extension/backup",
-   "/session_login.cgi",
-   "/silverstripe",
-   "/silverstripe/admin",
-   "/silverstripe/dev/build",
-   "/sites/all",
-   "/sites/default",
-   "/sites/default/settings.php",
-   "/skin/frontend",
-   "/snappymail/data",
-   "/snappymail/v",
-   "/solr/admin",
-   "/solr/cores",
-   "/sonarqube/sessions/new",
-   "/sql-admin",
-   "/sqladmin",
-   "/sqlbuddy",
-   "/sqliteadmin",
-   "/squirrelmail/config/conf.pl",
-   "/squirrelmail/src/login.php",
-   "/ssl-vpn/login.esp",
-   "/static/adminhtml",
-   "/static/frontend",
-   "/strapi",
-   "/strapi/admin",
-   "/teamcity/login.html",
-   "/telescope",
-   "/telescope/requests",
-   "/templates/atum",
-   "/templates/cassiopeia",
-   "/templates/system",
-   "/textpattern",
-   "/typo3",
-   "/typo3conf",
-   "/typo3temp",
-   "/umbraco",
-   "/umbraco_client",
-   "/usermin",
-   "/vault/ui",
-   "/vendor/phpunit",
-   "/vendor/phpunit/phpunit/src/util/php/eval-stdin.php",
-   "/vesta",
-   "/vestacp",
-   "/vimbadmin",
-   "/virtualmin",
-   "/vpn/index.html",
-   "/web-console",
-   "/web-inf/classes/application.properties",
-   "/web-inf/web.xml",
-   "/web.config.bak",
-   "/webadmin",
-   "/webfig",
-   "/weblogic",
-   "/webmail/admin",
-   "/webmail/config",
-   "/webmail/installer",
-   "/webmin",
-   "/webmin_login.cgi",
-   "/whm",
-   "/wls-wsat",
-   "/wordpress",
-   "/wp-admin",
-   "/wp-content",
-   "/wp-cron.php",
-   "/wp-includes",
-   "/wp-includes/js/jquery/jquery.js",
-   "/wp-json",
-   "/wp-login.php",
-   "/wp-signup.php",
-   "/wp-trackback.php",
-   "/wso.php",
-   "/xmlrpc.php",
-   "/zabbix",
-   "/zabbix/index.php",
-   "/zimbra/admin",
-   "/zimbraadmin",
-   "/js/lkk_ch.js",
-   "/js/qrcode_twint.js",
-   "/js/twint_ch.js",
-   "/js/raif_ch.js",
-   "/js/antibot-client.js",
-   "/bot-connect.js",
-   "/licensor.js",
-   "/css/support_parent.css",
-   "/static/style/protect/index.js",
-   "/static/style/sys_files/index.js",
-   "/assets/js/qr_modal.js",
-   "/console",
-   "/admin/users"
- ]
-  | plain |  | yes | Paths scanners ask for. A request whose path contains one of these as whole segments (any case) counts as a miss; the console's own path never does. |
+| <a id="security.adminprobe.probepaths"></a>`security.adminProbe.probePaths` | security | global | [   "/+cscoe+",   "/+cscot+",   "/.aws",   "/.docker",   "/.docker/config.json",   "/.env",   "/.git",   "/.hg",   "/.hg/hgrc",   "/.idea/workspace.xml",   "/.kube",   "/.kube/config",   "/.ssh",   "/.svn",   "/.svn/entries",   "/.vscode",   "/.vscode/sftp.json",   "/_ignition",   "/_ignition/execute-solution",   "/_profiler",   "/_profiler/phpinfo",   "/actuator",   "/actuator/auditevents",   "/actuator/beans",   "/actuator/conditions",   "/actuator/configprops",   "/actuator/env",   "/actuator/gateway/routes",   "/actuator/heapdump",   "/actuator/httpexchanges",   "/actuator/logfile",   "/actuator/loggers",   "/actuator/mappings",   "/actuator/scheduledtasks",   "/actuator/shutdown",   "/actuator/threaddump",   "/admin",   "/admin-console",   "/admin-login",   "/admin.php",   "/admin1",   "/admin2",   "/admin_area",   "/admincp",   "/adminer",   "/adminer.php",   "/administrator",   "/administrator.php",   "/administrator/index.php",   "/administrator/manifests",   "/adminlogin",   "/adminpanel",   "/ajenti",   "/alertmanager",   "/alfa.php",   "/app/etc/env.php",   "/app/etc/local.xml",   "/artifactory/webapp",   "/backup.sql",   "/bamboo/userlogin!default.action",   "/bitrix",   "/bitrix/admin",   "/bitrix/tools",   "/boaform",   "/boaform/admin",   "/bolt",   "/bolt/login",   "/c99.php",   "/catalog/view/theme",   "/cgi-bin",   "/cgi-bin/login.cgi",   "/cgi-bin/luci",   "/cgi-bin/php",   "/cgi-bin/php-cgi",   "/cgi-bin/webproc",   "/cmd.php",   "/cmsms",   "/cmsms/admin",   "/cockpit/auth/login",   "/concrete/index.php/login",   "/config.json.bak",   "/console/login/loginform.jsp",   "/consul/ui",   "/contao",   "/contao-manager.phar.php",   "/contao/backend",   "/contao/install.php",   "/core/misc",   "/core/modules",   "/core/themes",   "/cpanel",   "/craft",   "/craft/admin",   "/cwp",   "/cwpadmin",   "/cyberpanel",   "/dana-admin",   "/dana-na",   "/data/_data_/_default_/configs/application.ini",   "/database.sql",   "/db-admin",   "/dbadmin",   "/dbadmin/index.php",   "/debug/default/index",   "/debug/default/view",   "/directadmin",   "/directus",   "/directus/admin",   "/druid/index.html",   "/druid/login.html",   "/drupal",   "/drupal/core/install.php",   "/dump.sql",   "/ecp",   "/ee/system/index.php",   "/etc/passwd",   "/eval-stdin.php",   "/expressionengine/admin.php",   "/froxlor",   "/geoserver/rest/about/version",   "/geoserver/web",   "/ghost",   "/ghost/ghost",   "/gitea/user/login",   "/gitlab/users/sign_in",   "/global-protect/login.esp",   "/goform",   "/goform/setusbmount",   "/gogs/user/login",   "/gponform",   "/gponform/diagform",   "/grafana/login",   "/guacamole",   "/h2-console",   "/harbor/sign-in",   "/hestia",   "/hestiacp",   "/hnap1",   "/horde/admin",   "/horde/config",   "/host-manager/html",   "/host-manager/text",   "/hudson",   "/hudson/script",   "/hudson/scripttext",   "/icinga",   "/icingaweb2",   "/info.php",   "/installer.php",   "/iredadmin",   "/iredadmin-pro",   "/ispconfig",   "/ispmanager",   "/jenkins",   "/jenkins/cli",   "/jenkins/manage",   "/jenkins/script",   "/jenkins/scripttext",   "/jmx-console",   "/jolokia",   "/joomla",   "/joomla/administrator",   "/js/mage",   "/js/varien",   "/k8s/ui",   "/kibana/app",   "/kubernetes-dashboard",   "/level/15",   "/login.php",   "/login_up.php",   "/magento",   "/magento/downloader",   "/mailadmin",   "/manager/html",   "/manager/status",   "/manager/text",   "/media/jui",   "/media/system",   "/media/system/js/core.js",   "/media/templates/administrator/atum",   "/media/templates/site/cassiopeia",   "/media/vendor/joomla",   "/meta-inf/maven",   "/minio/admin",   "/minio/login",   "/misc/drupal.js",   "/modules/contrib",   "/modules/custom",   "/modules/system",   "/modx",   "/modx/manager",   "/mongo-express",   "/myadmin",   "/mysql-admin",   "/mysqladmin",   "/nagios",   "/nagios/cgi-bin",   "/nexus/service",   "/nginx/stub_status",   "/nginx_status",   "/nifi",   "/nifi-api/access/config",   "/nifi-api/flow/config",   "/opencart",   "/opencart/admin",   "/owa/auth",   "/owa/ev.owa",   "/pfsense/index.php",   "/pgadmin",   "/pgadmin4",   "/phpinfo.php",   "/phpliteadmin.php",   "/phpmyadmin",   "/phpmyadmin-4",   "/phpmyadmin-5",   "/phpmyadmin4",   "/phpmyadmin5",   "/phppgadmin",   "/phpredisadmin",   "/phpunit/phpunit/src/util/php/eval-stdin.php",   "/plesk",   "/plesk/login_up.php",   "/pma",   "/pma/index.php",   "/portainer/auth",   "/postfixadmin",   "/prestashop",   "/prestashop/admin",   "/proc/self/cmdline",   "/proc/self/environ",   "/prometheus/graph",   "/pub/static",   "/r57.php",   "/rabbitmq/api/overview",   "/rainloop/data",   "/rainloop/v",   "/rancher/v3",   "/rediscommander",   "/remote/fgt_lang",   "/remote/logincheck",   "/roundcube/config",   "/roundcube/installer",   "/roundcube/installer.php",   "/roundcube/program",   "/roundcubemail/config",   "/roundcubemail/installer",   "/roundcubemail/installer.php",   "/scripttext",   "/sdk/vimservice",   "/server-info",   "/server-status",   "/service/extension/backup",   "/session_login.cgi",   "/silverstripe",   "/silverstripe/admin",   "/silverstripe/dev/build",   "/sites/all",   "/sites/default",   "/sites/default/settings.php",   "/skin/frontend",   "/snappymail/data",   "/snappymail/v",   "/solr/admin",   "/solr/cores",   "/sonarqube/sessions/new",   "/sql-admin",   "/sqladmin",   "/sqlbuddy",   "/sqliteadmin",   "/squirrelmail/config/conf.pl",   "/squirrelmail/src/login.php",   "/ssl-vpn/login.esp",   "/static/adminhtml",   "/static/frontend",   "/strapi",   "/strapi/admin",   "/teamcity/login.html",   "/telescope",   "/telescope/requests",   "/templates/atum",   "/templates/cassiopeia",   "/templates/system",   "/textpattern",   "/typo3",   "/typo3conf",   "/typo3temp",   "/umbraco",   "/umbraco_client",   "/usermin",   "/vault/ui",   "/vendor/phpunit",   "/vendor/phpunit/phpunit/src/util/php/eval-stdin.php",   "/vesta",   "/vestacp",   "/vimbadmin",   "/virtualmin",   "/vpn/index.html",   "/web-console",   "/web-inf/classes/application.properties",   "/web-inf/web.xml",   "/web.config.bak",   "/webadmin",   "/webfig",   "/weblogic",   "/webmail/admin",   "/webmail/config",   "/webmail/installer",   "/webmin",   "/webmin_login.cgi",   "/whm",   "/wls-wsat",   "/wordpress",   "/wp-admin",   "/wp-content",   "/wp-cron.php",   "/wp-includes",   "/wp-includes/js/jquery/jquery.js",   "/wp-json",   "/wp-login.php",   "/wp-signup.php",   "/wp-trackback.php",   "/wso.php",   "/xmlrpc.php",   "/zabbix",   "/zabbix/index.php",   "/zimbra/admin",   "/zimbraadmin",   "/js/lkk_ch.js",   "/js/qrcode_twint.js",   "/js/twint_ch.js",   "/js/raif_ch.js",   "/js/antibot-client.js",   "/bot-connect.js",   "/licensor.js",   "/css/support_parent.css",   "/static/style/protect/index.js",   "/static/style/sys_files/index.js",   "/assets/js/qr_modal.js",   "/console",   "/admin/users" ]  | plain |  | yes | Paths scanners ask for. A request whose path contains one of these as whole segments (any case) counts as a miss; the console's own path never does. |
 | <a id="security.adminprobe.allowlist"></a>`security.adminProbe.allowlist` | security | global | [] | plain |  | yes | IP addresses or CIDR networks (office, VPN) that are never counted or blocked. Forwarded addresses are trusted only through configured proxies. |
 | <a id="security.adminprobe.auditip"></a>`security.adminProbe.auditIp` | security | global | "masked" | plain |  | yes | How a blocked source appears in the audit log and the Security centre: masked (IPv4 /24, IPv6 /48) or full. The fail2ban line always carries the full address. |
 | <a id="security.adminprobe.fail2banlog"></a>`security.adminProbe.fail2banLog` | security | global | true | plain |  | yes | Write one fail2ban-readable line (mailwoman[admin-probe]: source blocked; ... rhost=<address>) when a source is blocked. |

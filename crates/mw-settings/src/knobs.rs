@@ -460,6 +460,14 @@ pub static CATALOGUE: &[Knob] = &[
         "reject requests addressed to an authority other than MW_PUBLIC_URL, except health probes",
     ),
     boot(
+        "MW_CLIENT_ACCESS_ROTATION_FILE",
+        Gr::Listener,
+        Path,
+        R::Trust,
+        "",
+        "absolute file path for scheduled delivery of the current private access URL, only needed for file delivery",
+    ),
+    boot(
         "MW_COOKIE_SECURE",
         Gr::Listener,
         Plain,
@@ -1172,6 +1180,14 @@ pub static CATALOGUE: &[Knob] = &[
         R::Boot,
         mw_admin::config::DEFAULT_ADMIN_PATH,
         "console and admin API path; unset, the stored path (generated on a new install, /admin kept on an upgrade)",
+    ),
+    boot(
+        "MW_ADMIN_PATH_ROTATION_HOURS",
+        Gr::Admin,
+        Plain,
+        R::Boot,
+        "0",
+        "rotate the stored console URL at startup after 1–8,760 hours, disabled by zero or a fixed MW_ADMIN_PATH",
     ),
     boot(
         "MW_ADMIN_SESSION_COOKIE",
@@ -2135,6 +2151,46 @@ pub static CATALOGUE: &[Knob] = &[
     test("MW_T20_PROXY_BASE", Plain, "t20 forwarding test base path"),
     test("MW_T20_PROXY_KIND", Plain, "t20 forwarding test proxy kind"),
     test("MW_T22_SQUID", Plain, "t22 egress test proxy"),
+    test(
+        "MW_E19_PG_COST",
+        Plain,
+        "enable PostgreSQL write cost measurements",
+    ),
+    test(
+        "MW_E19_PG_CONTAINER",
+        Plain,
+        "PostgreSQL container for CPU measurements",
+    ),
+    test(
+        "MW_E19_CHILD_DB",
+        Path,
+        "SQLite writer test database for the child process",
+    ),
+    test(
+        "MW_N15_STEPS",
+        Plain,
+        "randomized PostgreSQL trigger comparison steps",
+    ),
+    test(
+        "MW_N15_LOCK_ITERS",
+        Plain,
+        "PostgreSQL trigger lock test iterations",
+    ),
+    test(
+        "MW_N15_COST_ROUNDS",
+        Plain,
+        "PostgreSQL trigger cost measurement rounds",
+    ),
+    test(
+        "MW_SQLITE_WRITER_BENCH",
+        Plain,
+        "enable SQLite writer benchmarks",
+    ),
+    test(
+        "MW_SQLITE_WRITER_BENCH_BATCH_MICROS",
+        Plain,
+        "SQLite writer benchmark batch window in microseconds",
+    ),
     {
         let mut k = test(
             "MW_ACTIONS",
@@ -2405,7 +2461,7 @@ pub fn render_docs() -> String {
     let mut out = String::new();
     out.push_str(
         "# Server configuration reference\n\n\
-         <!-- Generated from crates/mw-server/src/knobs.rs and settings_registry.rs.\n     \
+         <!-- Generated from crates/mw-settings/src/knobs.rs and settings_registry.rs.\n     \
          Do not edit by hand: run `BLESS=1 cargo test -p mw-server --test t32_cfg_knob_coverage`. -->\n\n\
          Catalogue of declared server, deployment and build inputs and their configuration locations.\n\
          The console's **Server configuration** page shows the same list with each value and\n\
@@ -2478,7 +2534,9 @@ pub fn render_docs() -> String {
 }
 
 fn cell(s: &str) -> String {
-    s.replace('|', "\\|").replace('\n', " ")
+    s.replace('|', "\\|")
+        .replace("\r\n", "\n")
+        .replace(['\r', '\n'], " ")
 }
 
 /// The registry entry described for the catalogue view (used by the search feed).
@@ -2500,6 +2558,12 @@ pub fn registry_def(key: &str) -> Option<&'static SettingDef> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn reference_cells_are_independent_of_checkout_line_endings() {
+        assert_eq!(cell("a\r\nb|c"), cell("a\nb|c"));
+        assert_eq!(cell("a\rb|c"), "a b\\|c");
+    }
 
     #[test]
     fn ids_are_unique_and_not_registry_vars() {
