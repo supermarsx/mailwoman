@@ -202,19 +202,57 @@ pub fn record_us(class: RouteClass, status: u16, elapsed_us: u64) {
 pub(crate) fn record_us_at(now: u64, class: RouteClass, status: u16, elapsed_us: u64) {
     record_measurement(now, class, status, elapsed_us, true);
 }
+// Dynamic labels in the metrics macros build two vectors on every sample.
+// Reuse only the fixed keys. A recorder may arrive after the first sample
+// or be overridden on the calling thread, so never cache its handles.
+const STATUS_CLASSES: [&str; 5] = ["1xx", "2xx", "3xx", "4xx", "5xx"];
+struct HttpKeys {
+    requests: [metrics::Key; STATUS_CLASSES.len()],
+    duration: metrics::Key,
+}
+static HTTP_KEYS: std::sync::LazyLock<[HttpKeys; NCLASSES]> = std::sync::LazyLock::new(|| {
+    RouteClass::ALL.map(|class| {
+        let route = metrics::Label::from_static_parts("class", class.as_str());
+        HttpKeys {
+            requests: STATUS_CLASSES.map(|status| {
+                metrics::Key::from_parts(
+                    "mw_http_requests_total",
+                    vec![
+                        route.clone(),
+                        metrics::Label::from_static_parts("status", status),
+                    ],
+                )
+            }),
+            duration: metrics::Key::from_parts("mw_http_request_duration_seconds", vec![route]),
+        }
+    })
+});
+
+fn record_prometheus(class: RouteClass, status: u16, seconds: f64) -> &'static str {
+    static META: metrics::Metadata<'static> =
+        metrics::Metadata::new(module_path!(), metrics::Level::INFO, Some(module_path!()));
+    let index = match status {
+        100..=199 => 0,
+        200..=299 => 1,
+        300..=399 => 2,
+        400..=499 => 3,
+        _ => 4,
+    };
+    let keys = &HTTP_KEYS[class.index()];
+    metrics::with_recorder(|recorder| {
+        recorder
+            .register_counter(&keys.requests[index], &META)
+            .increment(1);
+        recorder
+            .register_histogram(&keys.duration, &META)
+            .record(seconds);
+    });
+    STATUS_CLASSES[index]
+}
+
 fn record_measurement(now: u64, class: RouteClass, status: u16, elapsed: u64, microseconds: bool) {
     let seconds = elapsed as f64 / if microseconds { 1_000_000.0 } else { 1000.0 };
-    let status_class = match status {
-        100..=199 => "1xx",
-        200..=299 => "2xx",
-        300..=399 => "3xx",
-        400..=499 => "4xx",
-        _ => "5xx",
-    };
-    metrics::counter!("mw_http_requests_total", "class" => class.as_str(), "status" => status_class)
-        .increment(1);
-    metrics::histogram!("mw_http_request_duration_seconds", "class" => class.as_str())
-        .record(seconds);
+    let status_class = record_prometheus(class, status, seconds);
     crate::observability::record_http(class.as_str(), status_class, seconds);
     let minute = now / 60;
     with_metrics(|m| {
@@ -478,6 +516,41 @@ pub fn traffic_series() -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_keys_follow_the_current_recorder_and_preserve_every_label() {
+        // Prime the keys before either local recorder exists.
+        metrics::with_local_recorder(&metrics::NoopRecorder, || {
+            record_prometheus(RouteClass::Jmap, 200, 0.5);
+        });
+        for rounds in 1..=2 {
+            let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+            metrics::with_local_recorder(&recorder, || {
+                for _ in 0..rounds {
+                    for class in RouteClass::ALL {
+                        for code in [101, 200, 304, 404, 503] {
+                            let status = record_prometheus(class, code, 0.5);
+                            assert_eq!(status, format!("{}xx", code / 100));
+                        }
+                    }
+                }
+            });
+            let output = recorder.handle().render();
+            for class in RouteClass::ALL.map(RouteClass::as_str) {
+                for status in STATUS_CLASSES {
+                    let counter = format!(
+                        r#"mw_http_requests_total{{class="{class}",status="{status}"}} {rounds}"#
+                    );
+                    assert!(output.lines().any(|line| line == counter), "{output}");
+                }
+                let count = format!(
+                    r#"mw_http_request_duration_seconds_count{{class="{class}"}} {}"#,
+                    5 * rounds
+                );
+                assert!(output.lines().any(|line| line == count), "{output}");
+            }
+        }
+    }
 
     /// t121-p2: with the request span at DEBUG (and no subscriber enabling it),
     /// every request is still counted and its latency recorded.
