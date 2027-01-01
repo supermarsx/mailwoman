@@ -329,20 +329,24 @@ pub struct Sample {
 
 // ── slices ──────────────────────────────────────────────────────────────────────
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct Set {
     outcomes: Vec<Hist>,
     phases: Vec<Hist>,
 }
 
-impl Set {
-    fn new() -> Self {
+// Both live recording and stored-minute hydration index these vectors by
+// metric position, including entries created through or_default().
+impl Default for Set {
+    fn default() -> Self {
         Self {
             outcomes: vec![Hist::default(); OUTCOMES.len()],
             phases: vec![Hist::default(); PHASES.len()],
         }
     }
+}
 
+impl Set {
     fn hit(&self) -> Hist {
         let mut h = self.outcomes[Outcome::HitRam.index()].clone();
         h.merge(&self.outcomes[Outcome::HitDisk.index()]);
@@ -447,7 +451,10 @@ impl Recorder {
         let t = now / SLICE_SECS * SLICE_SECS;
         if self.live.as_ref().is_none_or(|l| t > l.t) {
             self.seal();
-            self.live = Some(Live { t, set: Set::new() });
+            self.live = Some(Live {
+                t,
+                set: Set::default(),
+            });
         }
         let Some(live) = self.live.as_mut() else {
             return;
@@ -468,14 +475,14 @@ impl Recorder {
     fn merged(&self, now: u64, range_secs: u64, step: u64) -> (Vec<(u64, Set)>, Set) {
         let from = now.saturating_sub(range_secs);
         let mut points: Vec<(u64, Set)> = Vec::new();
-        let mut all = Set::new();
+        let mut all = Set::default();
         let mut fold = |t: u64, add: &dyn Fn(&mut Set)| {
             if t + SLICE_SECS <= from || t > now {
                 return;
             }
             let b = t / step;
             if points.last().is_none_or(|(pb, _)| *pb != b) {
-                points.push((b, Set::new()));
+                points.push((b, Set::default()));
             }
             if let Some((_, set)) = points.last_mut() {
                 add(set);
@@ -857,6 +864,37 @@ mod tests {
         *super::PERSISTENCE.write().unwrap() = None;
     }
     use super::*;
+
+    #[test]
+    fn warm_restores_outcomes_and_phases_across_instances_only_once() {
+        let row = |metric: &str, instance: &str| {
+            let mut agg = mw_store::metrics_bucket::Agg::default();
+            agg.record(1000);
+            mw_store::metrics_bucket::MetricRow {
+                instance: instance.into(),
+                metric: metric.into(),
+                start: SLICE_SECS as i64,
+                resolution: SLICE_SECS as i64,
+                dims: Default::default(),
+                agg,
+            }
+        };
+        let rows = [
+            row(OUTCOME_METRICS[0], "one"),
+            row(OUTCOME_METRICS[0], "two"),
+            row(PHASE_METRICS[0], "one"),
+            row(PHASE_METRICS[1], "two"),
+        ];
+        let mut recorder = Recorder::new(4);
+        recorder.warm(&rows);
+        recorder.warm(&rows);
+        let (points, all) = recorder.merged(2 * SLICE_SECS, 2 * SLICE_SECS, SLICE_SECS);
+        assert_eq!(points.len(), 1);
+        assert_eq!(all.outcomes[0].count(), 2);
+        assert_eq!(all.phases[0].count(), 1);
+        assert_eq!(all.phases[1].count(), 1);
+        assert_eq!(all.outcomes[1].count(), 0);
+    }
 
     #[test]
     fn buckets_are_ordered_and_cover_their_values() {
