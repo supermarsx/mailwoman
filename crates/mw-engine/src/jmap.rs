@@ -711,17 +711,30 @@ impl Engine {
         } else {
             std::collections::HashSet::new()
         };
-        // Optional id filter (the web client usually omits it to list all).
-        let wanted: Option<Vec<&str>> = args
-            .get("ids")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).collect());
-
-        let mut list = Vec::new();
+        // Mark requested ids as we visit the folders. Keep the request itself
+        // for notFound order and duplicates. An unfiltered read needs no index.
+        let requested = args.get("ids").and_then(Value::as_array);
+        let mut wanted = requested.map(|ids| {
+            ids.iter()
+                .filter_map(Value::as_str)
+                .map(|id| (id, false))
+                .collect::<HashMap<_, _>>()
+        });
+        let mut list = Vec::with_capacity(
+            wanted
+                .as_ref()
+                .map_or(mailboxes.len(), |ids| ids.len().min(mailboxes.len())),
+        );
+        let mut include = |id: &str| {
+            let Some(ids) = &mut wanted else { return true };
+            let Some(found) = ids.get_mut(id) else {
+                return false;
+            };
+            *found = true;
+            true
+        };
         for (m, protected) in mailboxes.iter().zip(&role_view.management_mailboxes) {
-            if let Some(ids) = &wanted
-                && !ids.contains(&m.id.as_str())
-            {
+            if !include(&m.id) {
                 continue;
             }
             let role = m.role.as_deref();
@@ -739,8 +752,8 @@ impl Engine {
                 "unreadEmails": m.unread,
                 "totalThreads": m.total,
                 "unreadThreads": m.unread,
-                "myRights": folders::my_rights(protected, manages),
             });
+            entry["myRights"] = folders::my_rights(protected, manages);
             if let Some(names) = &subscribed {
                 entry["isSubscribed"] = json!(names.contains(&m.name));
             }
@@ -767,12 +780,8 @@ impl Engine {
             },
         };
         for s in &saved {
-            if !s.as_folder {
-                continue;
-            }
-            if let Some(ids) = &wanted
-                && !ids.contains(&s.id.as_str())
-            {
+            // A saved search remains a known id even when hidden as a folder.
+            if !include(&s.id) || !s.as_folder {
                 continue;
             }
             let mut entry = json!({
@@ -785,9 +794,10 @@ impl Engine {
                 "unreadEmails": 0,
                 "totalThreads": 0,
                 "unreadThreads": 0,
-                "myRights": folders::read_only_rights(),
+                "myRights": null,
                 "mailwomanSearchQuery": s.query_json,
             });
+            entry["myRights"] = folders::read_only_rights();
             // A search spans every folder, so it is complete only once all are.
             if wants_synced {
                 entry["mailwomanSynced"] = json!(account_ready);
@@ -795,17 +805,18 @@ impl Engine {
             list.push(entry);
         }
 
-        let not_found: Vec<Value> = match &wanted {
-            Some(ids) => ids
+        let not_found = match (requested, wanted) {
+            (Some(ids), Some(found)) => ids
                 .iter()
-                .filter(|id| {
-                    !mailboxes.iter().any(|m| m.id == **id) && !saved.iter().any(|s| s.id == **id)
-                })
-                .map(|id| json!(id))
+                .filter_map(Value::as_str)
+                .filter(|id| found.get(id) == Some(&false))
+                .map(Value::from)
                 .collect(),
-            None => Vec::new(),
+            _ => Vec::new(),
         };
-        json!({
+        // Move the assembled JSON into the response. Embedding it in json!
+        // would serialize every nested mailbox and rights object a second time.
+        let mut out = json!({
             "accountId": account_id,
             "state": role_view.state(&self.response_type_state(account_id, ChangeType::Mailbox).await.unwrap_or_default()),
             "mailwomanRoleMappingProblems": role_view.problems,
@@ -814,9 +825,10 @@ impl Engine {
             // The server's hierarchy delimiter (t65), so a client can refuse
             // it in a folder name before asking; `null` for a flat namespace.
             "mailwomanHierarchyDelimiter": delimiter.map(String::from),
-            "list": list,
-            "notFound": not_found
-        })
+        });
+        out["list"] = Value::Array(list);
+        out["notFound"] = Value::Array(not_found);
+        out
     }
 
     // ---- Email/query ----------------------------------------------------
@@ -837,11 +849,12 @@ impl Engine {
         let mut out = json!({
             "accountId": account_id,
             "queryState": self.response_type_state(account_id, ChangeType::Email).await.unwrap_or_default(),
-            "ids": page.ids,
+            "ids": null,
             "position": page.position,
             "canCalculateChanges": true
         });
         page.publish_total(&mut out);
+        out["ids"] = Value::Array(page.ids.into_iter().map(Value::String).collect());
         out
     }
 

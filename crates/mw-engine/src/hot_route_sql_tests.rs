@@ -572,6 +572,45 @@ async fn assert_page_independent_budgets(hot_small: &Hot, hot_large: &Hot, backe
 }
 
 #[tokio::test]
+async fn mailbox_filter_and_query_page_keep_their_wire_order_sqlite() {
+    let hot = Hot::sqlite().await;
+    let account = &hot.a;
+    let all = hot
+        .send(
+            account,
+            vec![json!(["Mailbox/get", {"accountId":account}, "all"])],
+        )
+        .await;
+    let list = all["methodResponses"][0][1]["list"].as_array().unwrap();
+    let inbox = list.iter().find(|row| row["role"] == "inbox").unwrap();
+    let saved = list.iter().find(|row| row["name"] == "Unread").unwrap();
+    assert_eq!(inbox["myRights"]["mayAddItems"], true);
+    assert_eq!(saved["myRights"]["mayAddItems"], false);
+    let foreign = format!("{}-Foreign", hot.b);
+    let calls = vec![
+        json!(["Mailbox/get", {"accountId":account, "ids":[
+            saved["id"], "absent", inbox["id"], format!("{account}-Hidden"),
+            foreign, inbox["id"], "absent"
+        ]}, "filtered"]),
+        json!(["Mailbox/get", {"accountId":account, "ids":[]}, "empty"]),
+        json!(["Email/query", {"accountId":account, "filter":{"inMailbox":inbox["id"]},
+            "position":3, "limit":50, "calculateTotal":true}, "page"]),
+    ];
+    let response = hot.send(account, calls).await;
+    let methods = &response["methodResponses"];
+    assert_eq!(methods[0][1]["list"], json!([inbox, saved]));
+    assert_eq!(
+        methods[0][1]["notFound"],
+        json!(["absent", foreign, "absent"])
+    );
+    assert_eq!(methods[1][1]["list"], json!([]));
+    assert_eq!(methods[1][1]["notFound"], json!([]));
+    assert_eq!(methods[2][1]["ids"], json!(&hot.a_ids[3..53]));
+    assert_eq!(methods[2][1]["position"], 3);
+    assert_eq!(methods[2][1]["total"], SEEDED);
+}
+
+#[tokio::test]
 async fn hot_routes_cost_the_same_statements_at_five_and_fifty_items_sqlite() {
     let small = Hot::sqlite().await;
     let large = Hot::sqlite().await;
