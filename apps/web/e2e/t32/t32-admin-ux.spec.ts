@@ -47,12 +47,16 @@ async function openConsole(page: Page): Promise<void> {
   await page.goto('/admin');
   await expect(page.locator('[data-screen="admin"]')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Dashboard' })).toBeVisible();
+  // The traffic panel finishes independently of the heading and account theme.
+  await expect(page.getByTestId('not-found-paths')).toBeVisible();
 }
 
 async function openPreferences(page: Page): Promise<void> {
   await page.goto('/admin#/preferences');
   await expect(page.getByRole('heading', { level: 2, name: 'My preferences' })).toBeVisible();
   await expect(page.getByRole('button', {name:'Reset appearance',exact:true})).toBeEnabled();
+  // The picker loads a separate Fluent catalog after the page mounts.
+  await expect(page.getByTestId('admin-custom-accent').getByRole('button')).toHaveAccessibleName(/^Custom accent colour: /);
 }
 async function saveAppearance(page: Page, appearance: unknown): Promise<void> {
   const current = await page.request.get('/admin/me/preferences');
@@ -68,7 +72,7 @@ async function axe(page: Page, label: string, include?: string): Promise<void> {
   let builder = new AxeBuilder({ page }).withTags(WCAG_22_AA);
   if (include) builder = builder.include(include);
   const v = (await builder.analyze()).violations;
-  const lines = v.map((r) => `  [${r.impact ?? 'n/a'}] ${r.id}: ${r.nodes.slice(0, 4).map((n) => n.target.join(' ')).join(' | ')}`);
+  const lines = v.map((r) => `  [${r.impact ?? 'n/a'}] ${r.id}: ${r.nodes.slice(0, 4).map((n) => n.target.join(' ') + ' ' + n.failureSummary).join(' | ')}`);
   if (v.length > 0) console.error(`axe [${label}] ${v.length} violation(s):\n${lines.join('\n')}`);
   expect(lines, `axe violations on ${label}`).toEqual([]);
 }
