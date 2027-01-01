@@ -39,6 +39,8 @@ pub struct DeflateStream<S> {
     out_pos: usize,
     /// Data was compressed since the last sync flush.
     unsynced: bool,
+    /// Final block is queued, possibly still draining under backpressure.
+    finished: bool,
     inflate: Decompress,
     /// Compressed bytes read from `inner`, valid in `in_start..in_end`.
     input: Box<[u8]>,
@@ -55,6 +57,7 @@ impl<S> DeflateStream<S> {
             out: Vec::new(),
             out_pos: 0,
             unsynced: false,
+            finished: false,
             inflate: Decompress::new(false),
             input: vec![0; READ_CHUNK].into_boxed_slice(),
             in_start: 0,
@@ -86,9 +89,13 @@ impl<S> DeflateStream<S> {
             let spare = self.out.capacity() - self.out.len();
             let before_in = self.deflate.total_in();
             let before_len = self.out.len();
-            self.deflate
+            let status = self
+                .deflate
                 .compress_vec(input, &mut self.out, flush)
                 .map_err(io::Error::other)?;
+            if status == Status::StreamEnd {
+                return Ok(());
+            }
             let consumed = (self.deflate.total_in() - before_in) as usize;
             input = &input[consumed..];
             let produced = self.out.len() - before_len;
@@ -124,6 +131,9 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for DeflateStream<S> {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        if this.finished {
+            return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
+        }
         if this.out.len() - this.out_pos > HIGH_WATER {
             ready!(this.poll_drain(cx))?;
         }
@@ -147,6 +157,11 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for DeflateStream<S> {
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
+        if !this.finished {
+            this.compress(&[], FlushCompress::Finish)?;
+            this.finished = true;
+            this.unsynced = false;
+        }
         ready!(Pin::new(&mut *this).poll_flush(cx))?;
         Pin::new(&mut this.inner).poll_shutdown(cx)
     }
@@ -305,6 +320,30 @@ mod tests {
             got,
             "* OK [CAPABILITY IMAP4rev1 IDLE] done\r\nA0002 OK fetched\r\n"
         );
+    }
+
+    #[tokio::test]
+    async fn shutdown_finishes_once_after_a_sync_flush_under_backpressure() {
+        let (a, mut raw) = duplex(1);
+        let mut client = DeflateStream::new(a);
+        let writer = async move {
+            client.write_all(b"command").await.unwrap();
+            client.flush().await.unwrap();
+            client.shutdown().await.unwrap();
+            client.shutdown().await.unwrap();
+            assert_eq!(
+                client.write(b"more").await.unwrap_err().kind(),
+                io::ErrorKind::BrokenPipe
+            );
+        };
+        let mut wire = Vec::new();
+        let ((), read) = tokio::join!(writer, raw.read_to_end(&mut wire));
+        read.unwrap();
+        let mut decoder = DeflateDecoder::new(&wire[..]);
+        let mut plain = Vec::new();
+        decoder.read_to_end(&mut plain).unwrap();
+        assert_eq!(plain, b"command");
+        assert_eq!(decoder.total_in(), wire.len() as u64);
     }
 
     #[tokio::test]
