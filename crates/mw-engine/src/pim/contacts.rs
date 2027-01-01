@@ -971,14 +971,30 @@ impl Engine {
         let list: Vec<Value> = rows
             .iter()
             .map(|r| {
-                let email = contact_row_to_json(r)
-                    .get("emails")
-                    .and_then(Value::as_array)
+                // Skip unrelated fields (especially inline media) without
+                // rebuilding a complete editable card for every keystroke.
+                #[derive(serde::Deserialize)]
+                struct Recipient {
+                    #[serde(default)]
+                    emails: Value,
+                }
+                let emails = r
+                    .json
+                    .as_deref()
+                    .and_then(|data| serde_json::from_slice::<Recipient>(data).ok())
+                    .map(|recipient| recipient.emails)
+                    .unwrap_or_else(|| {
+                        contact_row_to_json(r)
+                            .get("emails")
+                            .cloned()
+                            .unwrap_or_default()
+                    });
+                let email = emails
+                    .as_array()
                     .and_then(|a| a.first())
                     .and_then(|e| e.get("value"))
                     .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
+                    .unwrap_or("");
                 json!({
                     "id": r.id,
                     "name": r.full_name,

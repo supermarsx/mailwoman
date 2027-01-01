@@ -473,3 +473,30 @@ async fn a_text_query_does_not_match_inside_the_photo() {
         .await;
     assert_eq!(miss["list"], json!([]), "{miss}");
 }
+
+#[tokio::test]
+async fn autocomplete_reads_only_the_first_projected_email_with_legacy_card_fallback() {
+    let h = setup().await;
+    let id = h.import(&ada_vcf()).await;
+    let mut row = h.row(&id).await;
+    let projection = json!({
+        "emails": [{"value":"first@example.org"}, {"value":"second@example.org"}],
+        "vcardExtra": ["x".repeat(65536)]
+    });
+    for (json, expected) in [
+        (
+            Some(serde_json::to_vec(&projection).unwrap()),
+            "first@example.org",
+        ),
+        (Some(b"{}".to_vec()), ""),
+        (Some(b"invalid".to_vec()), "ada@example.org"),
+        (None, "ada@example.org"),
+    ] {
+        row.json = json;
+        h.engine.store().upsert_contact(&row).await.unwrap();
+        let reply = h
+            .call("ContactCard/autocomplete", json!({"prefix":"ada"}))
+            .await;
+        assert_eq!(reply["list"][0]["email"], expected, "{reply}");
+    }
+}

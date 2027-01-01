@@ -904,34 +904,36 @@ impl Store {
         limit: i64,
     ) -> Result<Vec<ContactRow>, StoreError> {
         let like = contact_autocomplete_pattern(prefix);
-        // SQLite `LIKE` is ASCII case-insensitive; Postgres needs `ILIKE` for the
-        // same behaviour (plan §1.1). Two frozen static strings keep the authored
-        // SQL a `&'static str` while matching each backend's semantics.
+        // A broad prefix can match thousands of cards with inline photos.
+        // Sort only their IDs and ranking keys, then load full cards for the
+        // winners in the same snapshot. The final join does not preserve order.
+        macro_rules! ranked_contacts {
+            ($like:literal) => {
+                concat!(
+                    "WITH ranked AS MATERIALIZED (
+                         SELECT c.id FROM contacts c
+                         JOIN address_books ab ON ab.id = c.address_book_id
+                         WHERE ab.account_id = ?1
+                           AND (c.full_name ",
+                    $like,
+                    " ?2 ESCAPE '\\'
+                             OR c.vcard_raw ",
+                    $like,
+                    " ?2 ESCAPE '\\')
+                         ORDER BY c.is_favorite DESC, c.full_name, c.id
+                         LIMIT ?3
+                     )
+                     SELECT c.id, c.address_book_id, c.uid, c.etag, c.vcard_raw,
+                            c.json, c.full_name, c.is_favorite, c.photo_blob_id,
+                            c.pgp_key, c.smime_cert
+                     FROM ranked r JOIN contacts c ON c.id = r.id
+                     ORDER BY c.is_favorite DESC, c.full_name, c.id"
+                )
+            };
+        }
         let sql = match self.backend.dialect() {
-            crate::backend::Dialect::Sqlite => {
-                "SELECT c.id AS id, c.address_book_id AS address_book_id, c.uid AS uid, c.etag AS etag,
-                        c.vcard_raw AS vcard_raw, c.json AS json, c.full_name AS full_name,
-                        c.is_favorite AS is_favorite, c.photo_blob_id AS photo_blob_id,
-                        c.pgp_key AS pgp_key, c.smime_cert AS smime_cert
-                 FROM contacts c
-                 JOIN address_books ab ON ab.id = c.address_book_id
-                 WHERE ab.account_id = ?1
-                   AND (c.full_name LIKE ?2 ESCAPE '\\' OR c.vcard_raw LIKE ?2 ESCAPE '\\')
-                 ORDER BY c.is_favorite DESC, c.full_name, c.id
-                 LIMIT ?3"
-            }
-            crate::backend::Dialect::Postgres => {
-                "SELECT c.id AS id, c.address_book_id AS address_book_id, c.uid AS uid, c.etag AS etag,
-                        c.vcard_raw AS vcard_raw, c.json AS json, c.full_name AS full_name,
-                        c.is_favorite AS is_favorite, c.photo_blob_id AS photo_blob_id,
-                        c.pgp_key AS pgp_key, c.smime_cert AS smime_cert
-                 FROM contacts c
-                 JOIN address_books ab ON ab.id = c.address_book_id
-                 WHERE ab.account_id = ?1
-                   AND (c.full_name ILIKE ?2 ESCAPE '\\' OR c.vcard_raw ILIKE ?2 ESCAPE '\\')
-                 ORDER BY c.is_favorite DESC, c.full_name, c.id
-                 LIMIT ?3"
-            }
+            crate::backend::Dialect::Sqlite => ranked_contacts!("LIKE"),
+            crate::backend::Dialect::Postgres => ranked_contacts!("ILIKE"),
         };
         let rows = q(sql)
             .bind(account_id)
@@ -1706,6 +1708,29 @@ mod tests {
         let by_email = s.autocomplete_contacts(&a, "ada@", 10).await.unwrap();
         assert_eq!(by_email.len(), 1);
         assert_eq!(by_email[0].id, "c1");
+
+        // The narrow ranking pass and final fetch must agree on tie breaks,
+        // even with large embedded media and a limit cutting through a tie.
+        for id in ["z", "b", "a"] {
+            let mut card = mk(id, "Zoe", "zoe@x.test", true);
+            card.json = Some(vec![0; 65536]);
+            card.photo_blob_id = Some(format!("photo-{id}"));
+            s.upsert_contact(&card).await.unwrap();
+        }
+        let hits = s.autocomplete_contacts(&a, "x.test", 3).await.unwrap();
+        assert_eq!(
+            hits.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["c2", "a", "b"]
+        );
+        assert_eq!(hits[1].photo_blob_id.as_deref(), Some("photo-a"));
+        assert_eq!(hits[1].json.as_ref().unwrap().len(), 65536);
+        assert!(s.autocomplete_contacts(&a, "", 0).await.unwrap().is_empty());
+        assert!(
+            s.autocomplete_contacts("other", "x.test", 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]
