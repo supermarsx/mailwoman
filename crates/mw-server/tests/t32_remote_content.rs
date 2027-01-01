@@ -262,7 +262,9 @@ async fn image_cache_lifetimes_and_reader_budgets_follow_hot_configuration() {
         .json()
         .await
         .unwrap();
-    assert_eq!(policy["imageLoadBudgetMs"], 90000);
+    // The default budget reserves 60 s for admission, 20 s for network
+    // and 20 s for decoding large images.
+    assert_eq!(policy["imageLoadBudgetMs"], 100_000);
     assert_eq!(policy["imageRetryAttempts"], 3);
     assert_eq!(policy["imageRetryDelayMs"], 5000);
     let (_, signed) = f
