@@ -2,9 +2,9 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "dcc00848d80beaae5f0ec19695d5586f7f04078c6a9df8f052eaea0874a1ffe4",
-    "mediaWasmLock": "cf0d3b5a90c5cda8130b3592ef65c466dfe32f8cf63a93b9c64ffb08cf5616d3",
-    "pnpmLock": "4696c098cca1e40e38e5864c3251ee28d7bac1c5d8f8bfa127c96a8a54f00e5b"
+    "cargoLock": "80cec72c1b7be0643c675c8866a8eccf92bb394eca50e75027671b2897c6f345",
+    "mediaWasmLock": "2084fe1af07e64d380d35cefd8dfd668c085eb7e5ddde03c82b085034ccd03d5",
+    "pnpmLock": "a09401fc4df0633f92531f73da0371039b83ae119daca3a9bca3db687845bacd"
   },
   "images": {
     "runtime": {
@@ -56,6 +56,28 @@
         {
           "file": "LICENSE-MIT",
           "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "adler32furious",
+      "version": "0.1.3",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/srijs/adler32furious",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "6dc0e068dcf3a5bc"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "ecb81faf319a8f7b"
         }
       ],
       "artifacts": [
@@ -131,7 +153,7 @@
     {
       "kind": "crate",
       "name": "aes",
-      "version": "0.9.1",
+      "version": "0.9.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/block-ciphers",
       "texts": [
@@ -173,7 +195,7 @@
     {
       "kind": "crate",
       "name": "aes-gcm",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/AEADs",
       "texts": [
@@ -238,7 +260,7 @@
     {
       "kind": "crate",
       "name": "aho-corasick",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "licence": "Unlicense OR MIT",
       "repository": "https://github.com/BurntSushi/aho-corasick",
       "texts": [
@@ -274,9 +296,7 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
+        "server"
       ]
     },
     {
@@ -292,15 +312,13 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
+        "server"
       ]
     },
     {
       "kind": "crate",
       "name": "allocator-api2",
-      "version": "0.2.21",
+      "version": "0.2.22",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/zakarumych/allocator-api2",
       "texts": [
@@ -336,7 +354,7 @@
     {
       "kind": "crate",
       "name": "ammonia",
-      "version": "4.1.11",
+      "version": "4.2.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-ammonia/ammonia",
       "texts": [
@@ -357,13 +375,13 @@
     {
       "kind": "crate",
       "name": "anstream",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-cli/anstyle",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -377,7 +395,7 @@
     {
       "kind": "crate",
       "name": "anstyle",
-      "version": "1.0.14",
+      "version": "1.0.15",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-cli/anstyle",
       "texts": [
@@ -397,7 +415,7 @@
     {
       "kind": "crate",
       "name": "anstyle-parse",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-cli/anstyle",
       "texts": [
@@ -417,7 +435,7 @@
     {
       "kind": "crate",
       "name": "anstyle-query",
-      "version": "1.1.5",
+      "version": "1.1.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-cli/anstyle",
       "texts": [
@@ -437,7 +455,7 @@
     {
       "kind": "crate",
       "name": "anyhow",
-      "version": "1.0.103",
+      "version": "1.0.106",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/anyhow",
       "texts": [
@@ -459,7 +477,7 @@
     {
       "kind": "crate",
       "name": "arbitrary",
-      "version": "1.4.2",
+      "version": "1.5.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-fuzz/arbitrary",
       "texts": [
@@ -479,7 +497,7 @@
     {
       "kind": "crate",
       "name": "arc-swap",
-      "version": "1.9.2",
+      "version": "1.9.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/vorner/arc-swap",
       "texts": [
@@ -561,7 +579,7 @@
     {
       "kind": "crate",
       "name": "async-lock",
-      "version": "3.4.2",
+      "version": "3.5.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-lock",
       "texts": [
@@ -640,7 +658,7 @@
     {
       "kind": "crate",
       "name": "aws-lc-rs",
-      "version": "1.19.0",
+      "version": "1.20.0",
       "licence": "ISC AND (Apache-2.0 OR ISC)",
       "repository": "https://github.com/aws/aws-lc-rs",
       "texts": [
@@ -658,7 +676,7 @@
     {
       "kind": "crate",
       "name": "aws-lc-sys",
-      "version": "0.47.0",
+      "version": "0.48.0",
       "licence": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
       "repository": "https://github.com/aws/aws-lc-rs",
       "texts": [
@@ -751,28 +769,6 @@
     {
       "kind": "crate",
       "name": "base64",
-      "version": "0.21.7",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/marshallpierce/rust-base64",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "6a8da4c78c729176"
-        }
-      ],
-      "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "base64",
       "version": "0.22.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/marshallpierce/rust-base64",
@@ -790,8 +786,7 @@
         "server",
         "web",
         "plugins",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -811,7 +806,9 @@
         }
       ],
       "artifacts": [
-        "server"
+        "server",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -917,7 +914,7 @@
     {
       "kind": "crate",
       "name": "bitflags",
-      "version": "2.13.0",
+      "version": "2.13.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/bitflags/bitflags",
       "texts": [
@@ -935,26 +932,6 @@
         "plugins",
         "desktop",
         "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "bitflags",
-      "version": "2.13.1",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/bitflags/bitflags",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "14435fbcd271e278"
-        }
-      ],
-      "artifacts": [
-        "server"
       ]
     },
     {
@@ -1051,14 +1028,13 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
       "kind": "crate",
       "name": "block-buffer",
-      "version": "0.12.1",
+      "version": "0.12.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/utils",
       "texts": [
@@ -1074,7 +1050,8 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -1117,7 +1094,9 @@
       ],
       "artifacts": [
         "server",
-        "web"
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -1164,7 +1143,7 @@
     {
       "kind": "crate",
       "name": "bon",
-      "version": "3.9.3",
+      "version": "3.11.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/elastio/bon",
       "homepage": "https://bon-rs.com",
@@ -1199,9 +1178,7 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
+        "server"
       ]
     },
     {
@@ -1217,9 +1194,7 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
+        "server"
       ]
     },
     {
@@ -1247,7 +1222,7 @@
     {
       "kind": "crate",
       "name": "bstr",
-      "version": "1.12.3",
+      "version": "1.14.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/BurntSushi/bstr",
       "texts": [
@@ -1292,7 +1267,7 @@
     {
       "kind": "crate",
       "name": "bumpalo",
-      "version": "3.20.3",
+      "version": "3.20.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/fitzgen/bumpalo",
       "texts": [
@@ -1312,7 +1287,7 @@
     {
       "kind": "crate",
       "name": "bytemuck",
-      "version": "1.25.1",
+      "version": "1.25.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "repository": "https://github.com/Lokathor/bytemuck",
       "texts": [
@@ -1336,7 +1311,7 @@
     {
       "kind": "crate",
       "name": "byteorder",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "licence": "Unlicense OR MIT",
       "repository": "https://github.com/BurntSushi/byteorder",
       "texts": [
@@ -1356,8 +1331,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -1383,7 +1357,7 @@
     {
       "kind": "crate",
       "name": "bytes",
-      "version": "1.12.1",
+      "version": "1.12.2",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/bytes",
       "texts": [
@@ -1580,7 +1554,7 @@
     {
       "kind": "crate",
       "name": "cfg-if",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/cfg-if",
       "texts": [
@@ -1639,7 +1613,9 @@
         }
       ],
       "artifacts": [
-        "server"
+        "server",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -1666,7 +1642,7 @@
     {
       "kind": "crate",
       "name": "chrono",
-      "version": "0.4.45",
+      "version": "0.4.46",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/chronotope/chrono",
       "texts": [
@@ -1723,7 +1699,7 @@
     {
       "kind": "crate",
       "name": "cipher",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/traits",
       "texts": [
@@ -1738,19 +1714,21 @@
       ],
       "artifacts": [
         "server",
-        "web"
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "clap",
-      "version": "4.6.1",
+      "version": "4.6.10",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -1764,13 +1742,13 @@
     {
       "kind": "crate",
       "name": "clap_builder",
-      "version": "4.6.0",
+      "version": "4.6.10",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -1784,13 +1762,13 @@
     {
       "kind": "crate",
       "name": "clap_lex",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -1841,7 +1819,8 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -1905,7 +1884,7 @@
     {
       "kind": "crate",
       "name": "colorchoice",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-cli/anstyle",
       "texts": [
@@ -1920,27 +1899,6 @@
       ],
       "artifacts": [
         "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "concurrent-queue",
-      "version": "2.5.0",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/smol-rs/concurrent-queue",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server",
-        "desktop"
       ]
     },
     {
@@ -1982,14 +1940,13 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
       "kind": "crate",
       "name": "const-oid",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/formats",
       "homepage": "https://github.com/RustCrypto/formats/tree/master/const-oid",
@@ -2006,13 +1963,14 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "cookie",
-      "version": "0.18.3",
+      "version": "0.18.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/SergioBenitez/cookie-rs",
       "texts": [
@@ -2065,6 +2023,27 @@
       ],
       "artifacts": [
         "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "core_detect",
+      "version": "1.0.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/thomcc/core_detect",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "57895cdbc8febf23"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop"
       ]
     },
     {
@@ -2126,14 +2105,13 @@
       ],
       "artifacts": [
         "server",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
       "kind": "crate",
       "name": "cpufeatures",
-      "version": "0.3.0",
+      "version": "0.3.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/utils",
       "texts": [
@@ -2143,12 +2121,13 @@
         },
         {
           "file": "LICENSE-MIT",
-          "id": "6334e52844d698f5"
+          "id": "ea753cf1e3ec3e02"
         }
       ],
       "artifacts": [
         "server",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -2378,27 +2357,7 @@
     {
       "kind": "crate",
       "name": "crc32fast",
-      "version": "1.5.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/srijs/rust-crc32fast",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "9599127e421e1659"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "crc32fast",
-      "version": "1.5.3",
+      "version": "1.5.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/srijs/rust-crc32fast",
       "texts": [
@@ -2444,7 +2403,7 @@
     {
       "kind": "crate",
       "name": "crossbeam-channel",
-      "version": "0.5.16",
+      "version": "0.5.17",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-channel",
@@ -2471,7 +2430,7 @@
     {
       "kind": "crate",
       "name": "crossbeam-deque",
-      "version": "0.8.7",
+      "version": "0.8.8",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-deque",
@@ -2492,7 +2451,7 @@
     {
       "kind": "crate",
       "name": "crossbeam-epoch",
-      "version": "0.9.20",
+      "version": "0.9.21",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-epoch",
@@ -2513,7 +2472,7 @@
     {
       "kind": "crate",
       "name": "crossbeam-queue",
-      "version": "0.3.13",
+      "version": "0.3.14",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-queue",
@@ -2534,7 +2493,7 @@
     {
       "kind": "crate",
       "name": "crossbeam-utils",
-      "version": "0.8.22",
+      "version": "0.8.23",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/crossbeam-rs/crossbeam",
       "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-utils",
@@ -2594,7 +2553,7 @@
     {
       "kind": "crate",
       "name": "crypto-bigint",
-      "version": "0.7.9",
+      "version": "0.7.12",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/crypto-bigint",
       "texts": [
@@ -2631,8 +2590,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -2654,7 +2612,8 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -2693,6 +2652,25 @@
       "artifacts": [
         "server",
         "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "cssparser",
+      "version": "0.38.0",
+      "licence": "MPL-2.0",
+      "repository": "https://github.com/servo/rust-cssparser",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "4b89d4518bd135ab"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -2740,7 +2718,7 @@
     {
       "kind": "crate",
       "name": "ctutils",
-      "version": "0.4.5",
+      "version": "0.4.9",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/utils",
       "texts": [
@@ -2756,13 +2734,14 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "curve25519-dalek",
-      "version": "4.1.3",
+      "version": "4.1.4",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
       "homepage": "https://github.com/dalek-cryptography/curve25519-dalek",
@@ -2780,14 +2759,14 @@
     {
       "kind": "crate",
       "name": "curve25519-dalek",
-      "version": "5.1.0",
+      "version": "5.1.1",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
       "homepage": "https://github.com/dalek-cryptography/curve25519-dalek",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "75681f7a0b762fa3"
+          "id": "ef88845b84b41960"
         }
       ],
       "artifacts": [
@@ -2815,13 +2794,13 @@
     {
       "kind": "crate",
       "name": "data-encoding",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "licence": "MIT",
       "repository": "https://github.com/ia0/data-encoding",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "9db9de9edfd0ae7c"
+          "id": "42fb4e0480eb26b5"
         }
       ],
       "artifacts": [
@@ -2894,7 +2873,7 @@
     {
       "kind": "crate",
       "name": "der",
-      "version": "0.8.1",
+      "version": "0.8.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/formats",
       "homepage": "https://github.com/RustCrypto/formats/tree/master/der",
@@ -2936,7 +2915,7 @@
     {
       "kind": "crate",
       "name": "deranged",
-      "version": "0.5.8",
+      "version": "0.5.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jhpratt/deranged",
       "texts": [
@@ -3055,8 +3034,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -3078,7 +3056,8 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -3116,7 +3095,7 @@
     {
       "kind": "crate",
       "name": "downcast-rs",
-      "version": "2.0.2",
+      "version": "2.0.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/marcianx/downcast-rs",
       "texts": [
@@ -3362,7 +3341,7 @@
     {
       "kind": "crate",
       "name": "either",
-      "version": "1.16.0",
+      "version": "1.19.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rayon-rs/either",
       "texts": [
@@ -3487,10 +3466,38 @@
         }
       ],
       "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "encoding_rs",
+      "version": "0.8.44",
+      "licence": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
+      "repository": "https://github.com/hsivonen/encoding_rs",
+      "homepage": "https://docs.rs/encoding_rs",
+      "texts": [
+        {
+          "file": "COPYRIGHT",
+          "id": "1961703c278284db"
+        },
+        {
+          "file": "LICENSE-APACHE",
+          "id": "283ea6cc2997a1a7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "7dc2f64024477c92"
+        },
+        {
+          "file": "LICENSE-WHATWG",
+          "id": "b1d6d97b0476a828"
+        }
+      ],
+      "artifacts": [
         "server",
         "plugins",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -3517,7 +3524,7 @@
     {
       "kind": "crate",
       "name": "equivalent",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/indexmap-rs/equivalent",
       "texts": [
@@ -3539,7 +3546,7 @@
     {
       "kind": "crate",
       "name": "erased-serde",
-      "version": "0.4.10",
+      "version": "0.4.12",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/erased-serde",
       "texts": [
@@ -3561,7 +3568,7 @@
     {
       "kind": "crate",
       "name": "errno",
-      "version": "0.3.14",
+      "version": "0.3.15",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/lambda-fairy/rust-errno",
       "texts": [
@@ -3583,7 +3590,7 @@
     {
       "kind": "crate",
       "name": "event-listener",
-      "version": "5.4.1",
+      "version": "5.4.2",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/event-listener",
       "texts": [
@@ -3625,7 +3632,7 @@
     {
       "kind": "crate",
       "name": "exr",
-      "version": "1.74.2",
+      "version": "1.74.3",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/johannesvollmer/exrs",
       "texts": [
@@ -3657,7 +3664,7 @@
     {
       "kind": "crate",
       "name": "fastrand",
-      "version": "2.4.1",
+      "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/fastrand",
       "texts": [
@@ -3774,7 +3781,7 @@
     {
       "kind": "crate",
       "name": "flate2",
-      "version": "1.1.9",
+      "version": "1.2.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/flate2-rs",
       "texts": [
@@ -3988,7 +3995,7 @@
     {
       "kind": "crate",
       "name": "futures",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4010,7 +4017,7 @@
     {
       "kind": "crate",
       "name": "futures-channel",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4035,7 +4042,7 @@
     {
       "kind": "crate",
       "name": "futures-core",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4060,7 +4067,7 @@
     {
       "kind": "crate",
       "name": "futures-executor",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4103,7 +4110,7 @@
     {
       "kind": "crate",
       "name": "futures-io",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4128,7 +4135,7 @@
     {
       "kind": "crate",
       "name": "futures-sink",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4153,7 +4160,7 @@
     {
       "kind": "crate",
       "name": "futures-task",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4178,7 +4185,7 @@
     {
       "kind": "crate",
       "name": "futures-util",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -4215,8 +4222,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -4302,7 +4308,7 @@
     {
       "kind": "crate",
       "name": "getrandom",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-random/getrandom",
       "texts": [
@@ -4407,7 +4413,7 @@
     {
       "kind": "crate",
       "name": "globset",
-      "version": "0.4.19",
+      "version": "0.4.22",
       "licence": "Unlicense OR MIT",
       "repository": "https://github.com/BurntSushi/ripgrep/tree/master/crates/globset",
       "texts": [
@@ -4481,7 +4487,7 @@
     {
       "kind": "crate",
       "name": "h2",
-      "version": "0.4.19",
+      "version": "0.4.21",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/h2",
       "texts": [
@@ -4613,7 +4619,7 @@
     {
       "kind": "crate",
       "name": "hashbrown",
-      "version": "0.17.1",
+      "version": "0.17.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/hashbrown",
       "texts": [
@@ -4719,7 +4725,7 @@
     {
       "kind": "crate",
       "name": "hickory-proto",
-      "version": "0.26.3",
+      "version": "0.26.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hickory-dns/hickory-dns",
       "homepage": "https://hickory-dns.org",
@@ -4887,6 +4893,29 @@
     },
     {
       "kind": "crate",
+      "name": "html5ever",
+      "version": "0.40.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/html5ever",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "35af0fd883383c93"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "htmlescape",
       "version": "0.3.1",
       "licence": "Apache-2.0 OR MIT OR MPL-2.0",
@@ -4912,7 +4941,7 @@
     {
       "kind": "crate",
       "name": "http",
-      "version": "1.4.2",
+      "version": "1.6.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hyperium/http",
       "texts": [
@@ -4934,13 +4963,13 @@
     {
       "kind": "crate",
       "name": "http-body",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/http-body",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "ae61683b7dd6c160"
+          "id": "57f841bc9767b5b8"
         }
       ],
       "artifacts": [
@@ -4952,13 +4981,13 @@
     {
       "kind": "crate",
       "name": "http-body-util",
-      "version": "0.1.3",
+      "version": "0.1.5",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/http-body",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "4bddfb319e32f90f"
+          "id": "57f841bc9767b5b8"
         }
       ],
       "artifacts": [
@@ -4992,7 +5021,7 @@
     {
       "kind": "crate",
       "name": "httpdate",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/pyfisch/httpdate",
       "texts": [
@@ -5014,7 +5043,7 @@
     {
       "kind": "crate",
       "name": "hybrid-array",
-      "version": "0.4.13",
+      "version": "0.4.16",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/hybrid-array",
       "texts": [
@@ -5030,13 +5059,14 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "hyper",
-      "version": "1.10.1",
+      "version": "1.13.1",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/hyper",
       "homepage": "https://hyper.rs",
@@ -5055,7 +5085,7 @@
     {
       "kind": "crate",
       "name": "hyper-rustls",
-      "version": "0.27.9",
+      "version": "0.27.11",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "repository": "https://github.com/rustls/hyper-rustls",
       "texts": [
@@ -5101,7 +5131,7 @@
     {
       "kind": "crate",
       "name": "hyper-util",
-      "version": "0.1.20",
+      "version": "0.1.23",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/hyper-util",
       "homepage": "https://hyper.rs",
@@ -5142,7 +5172,7 @@
     {
       "kind": "crate",
       "name": "icalendar",
-      "version": "0.17.12",
+      "version": "0.17.23",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hoodie/icalendar",
       "texts": [
@@ -5162,7 +5192,7 @@
     {
       "kind": "crate",
       "name": "icu_collections",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5182,7 +5212,7 @@
     {
       "kind": "crate",
       "name": "icu_locale_core",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5202,7 +5232,7 @@
     {
       "kind": "crate",
       "name": "icu_normalizer",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5222,7 +5252,7 @@
     {
       "kind": "crate",
       "name": "icu_normalizer_data",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5242,7 +5272,7 @@
     {
       "kind": "crate",
       "name": "icu_properties",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5262,7 +5292,7 @@
     {
       "kind": "crate",
       "name": "icu_properties_data",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5282,7 +5312,7 @@
     {
       "kind": "crate",
       "name": "icu_provider",
-      "version": "2.2.0",
+      "version": "2.4.0",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -5390,7 +5420,7 @@
     {
       "kind": "crate",
       "name": "image-webp",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/image-rs/image-webp",
       "texts": [
@@ -5452,7 +5482,7 @@
     {
       "kind": "crate",
       "name": "indexmap",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/indexmap-rs/indexmap",
       "texts": [
@@ -5496,7 +5526,7 @@
     {
       "kind": "crate",
       "name": "inout",
-      "version": "0.2.2",
+      "version": "0.2.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/utils",
       "texts": [
@@ -5511,13 +5541,15 @@
       ],
       "artifacts": [
         "server",
-        "web"
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "inventory",
-      "version": "0.3.24",
+      "version": "0.3.29",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/inventory",
       "texts": [
@@ -5537,7 +5569,7 @@
     {
       "kind": "crate",
       "name": "ipnet",
-      "version": "2.12.0",
+      "version": "2.12.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/krisprice/ipnet",
       "texts": [
@@ -5599,33 +5631,13 @@
     {
       "kind": "crate",
       "name": "iso8601",
-      "version": "0.6.3",
+      "version": "0.6.13",
       "licence": "MIT",
       "repository": "https://github.com/badboy/iso8601",
       "texts": [
         {
           "file": "LICENSE",
           "id": "633737363024d54c"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "itertools",
-      "version": "0.10.5",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-itertools/itertools",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "fdd1c2117bcf8157"
         }
       ],
       "artifacts": [
@@ -5655,7 +5667,7 @@
     {
       "kind": "crate",
       "name": "itoa",
-      "version": "1.0.18",
+      "version": "1.0.19",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/itoa",
       "texts": [
@@ -5678,8 +5690,114 @@
     },
     {
       "kind": "crate",
+      "name": "jiff",
+      "version": "0.2.46",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff",
+      "version": "1.2.0",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-core",
+      "version": "0.1.8",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-core",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-core",
+      "version": "1.1.2",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-core",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "js-sys",
-      "version": "0.3.103",
+      "version": "0.3.109",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys",
       "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
@@ -5742,7 +5860,7 @@
     {
       "kind": "crate",
       "name": "keccak",
-      "version": "0.2.0",
+      "version": "0.2.4",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/sponges",
       "texts": [
@@ -5752,7 +5870,7 @@
         },
         {
           "file": "LICENSE-MIT",
-          "id": "d640976912a163b1"
+          "id": "836ed921bbad486c"
         }
       ],
       "artifacts": [
@@ -5782,7 +5900,7 @@
     {
       "kind": "crate",
       "name": "landlock",
-      "version": "0.4.5",
+      "version": "0.4.8",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/landlock-lsm/rust-landlock",
       "homepage": "https://landlock.io",
@@ -5807,7 +5925,7 @@
     {
       "kind": "crate",
       "name": "lazy_static",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang-nursery/lazy-static.rs",
       "texts": [
@@ -5817,7 +5935,7 @@
         },
         {
           "file": "LICENSE-MIT",
-          "id": "9e0027807b0c548a"
+          "id": "30fefc3a7d6a0041"
         }
       ],
       "artifacts": [
@@ -5916,7 +6034,7 @@
     {
       "kind": "crate",
       "name": "libbz2-rs-sys",
-      "version": "0.2.5",
+      "version": "0.2.8",
       "licence": "bzip2-1.0.6",
       "repository": "https://github.com/trifectatechfoundation/libbzip2-rs",
       "texts": [
@@ -5933,7 +6051,7 @@
     {
       "kind": "crate",
       "name": "libc",
-      "version": "0.2.186",
+      "version": "0.2.192",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/libc",
       "texts": [
@@ -5965,8 +6083,7 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop"
+        "server"
       ]
     },
     {
@@ -6041,7 +6158,7 @@
     {
       "kind": "crate",
       "name": "litemap",
-      "version": "0.8.2",
+      "version": "0.8.3",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -6083,7 +6200,7 @@
     {
       "kind": "crate",
       "name": "log",
-      "version": "0.4.34",
+      "version": "0.4.35",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/log",
       "texts": [
@@ -6142,7 +6259,7 @@
     {
       "kind": "crate",
       "name": "lru-slab",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "licence": "MIT OR Apache-2.0 OR Zlib",
       "repository": "https://github.com/Ralith/lru-slab",
       "texts": [
@@ -6166,7 +6283,7 @@
     {
       "kind": "crate",
       "name": "lz4_flex",
-      "version": "0.14.0",
+      "version": "0.14.2",
       "licence": "MIT",
       "repository": "https://github.com/pseitz/lz4_flex",
       "texts": [
@@ -6241,6 +6358,26 @@
     },
     {
       "kind": "crate",
+      "name": "mail-parser",
+      "version": "0.11.9",
+      "licence": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/stalwartlabs/mail-parser",
+      "texts": [
+        {
+          "standard": "Apache-2.0",
+          "id": "6dc0e068dcf3a5bc"
+        },
+        {
+          "standard": "MIT",
+          "id": "c3b1b78bc8bd3ea1"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "maplit",
       "version": "1.0.2",
       "licence": "MIT OR Apache-2.0",
@@ -6279,6 +6416,29 @@
       "artifacts": [
         "server",
         "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "markup5ever",
+      "version": "0.40.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/html5ever",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "35af0fd883383c93"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -6410,7 +6570,7 @@
     {
       "kind": "crate",
       "name": "memchr",
-      "version": "2.8.3",
+      "version": "2.8.4",
       "licence": "Unlicense OR MIT",
       "repository": "https://github.com/BurntSushi/memchr",
       "texts": [
@@ -6438,7 +6598,7 @@
     {
       "kind": "crate",
       "name": "memfd",
-      "version": "0.6.5",
+      "version": "0.6.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/lucab/memfd-rs",
       "texts": [
@@ -6458,7 +6618,7 @@
     {
       "kind": "crate",
       "name": "memmap2",
-      "version": "0.9.11",
+      "version": "0.9.12",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RazrFalcon/memmap2-rs",
       "texts": [
@@ -6526,7 +6686,7 @@
     {
       "kind": "crate",
       "name": "mime",
-      "version": "0.3.17",
+      "version": "0.3.18",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hyperium/mime",
       "texts": [
@@ -6611,6 +6771,35 @@
       ],
       "artifacts": [
         "server",
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "licence": "MIT OR Zlib OR Apache-2.0",
+      "repository": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "7427abc630365f63"
+        },
+        {
+          "file": "LICENSE-APACHE.md",
+          "id": "4bf96504d6e83ce5"
+        },
+        {
+          "file": "LICENSE-MIT.md",
+          "id": "ac9859ce4e9a80a4"
+        },
+        {
+          "file": "LICENSE-ZLIB.md",
+          "id": "eac3911cc3d41ffb"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop"
       ]
@@ -6618,7 +6807,7 @@
     {
       "kind": "crate",
       "name": "mio",
-      "version": "1.2.1",
+      "version": "1.2.6",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/mio",
       "texts": [
@@ -6636,7 +6825,7 @@
     {
       "kind": "crate",
       "name": "ml-kem",
-      "version": "0.3.2",
+      "version": "0.3.8",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/KEMs",
       "homepage": "https://github.com/RustCrypto/KEMs/tree/master/ml-kem",
@@ -6657,7 +6846,7 @@
     {
       "kind": "crate",
       "name": "module-lattice",
-      "version": "0.2.3",
+      "version": "0.2.7",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/KEMs",
       "homepage": "https://github.com/RustCrypto/KEMs/tree/master/module-lattice",
@@ -6678,7 +6867,7 @@
     {
       "kind": "crate",
       "name": "moka",
-      "version": "0.12.15",
+      "version": "0.12.16",
       "licence": "(MIT OR Apache-2.0) AND Apache-2.0",
       "repository": "https://github.com/moka-rs/moka",
       "texts": [
@@ -6702,7 +6891,7 @@
     {
       "kind": "crate",
       "name": "moxcms",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "licence": "BSD-3-Clause OR Apache-2.0",
       "repository": "https://github.com/awxkee/moxcms",
       "texts": [
@@ -6757,7 +6946,7 @@
     {
       "kind": "crate",
       "name": "nix",
-      "version": "0.31.3",
+      "version": "0.31.4",
       "licence": "MIT",
       "repository": "https://github.com/nix-rust/nix",
       "texts": [
@@ -6839,7 +7028,7 @@
     {
       "kind": "crate",
       "name": "num_enum",
-      "version": "0.7.6",
+      "version": "0.7.7",
       "licence": "BSD-3-Clause OR MIT OR Apache-2.0",
       "repository": "https://github.com/illicitonion/num_enum",
       "texts": [
@@ -6926,27 +7115,6 @@
     },
     {
       "kind": "crate",
-      "name": "num-complex",
-      "version": "0.4.6",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-num/num-complex",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "14435fbcd271e278"
-        }
-      ],
-      "artifacts": [
-        "server",
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "num-conv",
       "version": "0.2.2",
       "licence": "MIT OR Apache-2.0",
@@ -6970,7 +7138,7 @@
     {
       "kind": "crate",
       "name": "num-integer",
-      "version": "0.1.46",
+      "version": "0.1.47",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-num/num-integer",
       "texts": [
@@ -7037,17 +7205,17 @@
     {
       "kind": "crate",
       "name": "oauth2",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/ramosbugs/oauth2-rs",
       "texts": [
         {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
+          "standard": "MIT",
+          "id": "c3b1b78bc8bd3ea1"
         },
         {
-          "file": "LICENSE-MIT",
-          "id": "84e1bbfebd74e419"
+          "standard": "Apache-2.0",
+          "id": "6dc0e068dcf3a5bc"
         }
       ],
       "artifacts": [
@@ -7183,7 +7351,7 @@
     {
       "kind": "crate",
       "name": "openidconnect",
-      "version": "4.0.1",
+      "version": "4.1.0",
       "licence": "MIT",
       "repository": "https://github.com/ramosbugs/openidconnect-rs",
       "texts": [
@@ -7199,7 +7367,7 @@
     {
       "kind": "crate",
       "name": "openssl-probe",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/openssl-probe",
       "texts": [
@@ -7300,7 +7468,7 @@
     {
       "kind": "crate",
       "name": "ordered-float",
-      "version": "5.3.0",
+      "version": "5.5.1",
       "licence": "MIT",
       "repository": "https://github.com/reem/rust-ordered-float",
       "texts": [
@@ -7608,6 +7776,22 @@
     },
     {
       "kind": "crate",
+      "name": "pem",
+      "version": "4.0.1",
+      "licence": "MIT",
+      "repository": "https://github.com/jcreekmore/pem-rs",
+      "texts": [
+        {
+          "file": "LICENSE.md",
+          "id": "fd270b8c59ed3768"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "pem-rfc7468",
       "version": "0.7.0",
       "licence": "Apache-2.0 OR MIT",
@@ -7743,6 +7927,23 @@
       ],
       "artifacts": [
         "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "phf",
+      "version": "0.14.0",
+      "licence": "MIT",
+      "repository": "https://github.com/rust-phf/rust-phf",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "ec5d7c32366268f1"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop",
         "mobile"
@@ -7778,6 +7979,23 @@
       ],
       "artifacts": [
         "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "phf_shared",
+      "version": "0.14.0",
+      "licence": "MIT",
+      "repository": "https://github.com/rust-phf/rust-phf",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "ec5d7c32366268f1"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop",
         "mobile"
@@ -7786,7 +8004,7 @@
     {
       "kind": "crate",
       "name": "pin-project",
-      "version": "1.1.13",
+      "version": "1.2.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/taiki-e/pin-project",
       "texts": [
@@ -8021,7 +8239,7 @@
     {
       "kind": "crate",
       "name": "polyval",
-      "version": "0.7.2",
+      "version": "0.7.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/universal-hashes",
       "texts": [
@@ -8042,7 +8260,7 @@
     {
       "kind": "crate",
       "name": "portable-atomic",
-      "version": "1.13.1",
+      "version": "1.15.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/taiki-e/portable-atomic",
       "texts": [
@@ -8066,7 +8284,7 @@
     {
       "kind": "crate",
       "name": "postcard",
-      "version": "1.1.3",
+      "version": "1.2.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jamesmunns/postcard",
       "texts": [
@@ -8086,7 +8304,7 @@
     {
       "kind": "crate",
       "name": "potential_utf",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -8106,7 +8324,7 @@
     {
       "kind": "crate",
       "name": "powerfmt",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jhpratt/powerfmt",
       "texts": [
@@ -8144,8 +8362,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -8170,7 +8387,7 @@
     {
       "kind": "crate",
       "name": "prefix-trie",
-      "version": "0.8.4",
+      "version": "0.10.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tiborschneider/prefix-trie",
       "texts": [
@@ -8181,6 +8398,10 @@
         {
           "file": "LICENSE-MIT",
           "id": "e00a28be0452e16b"
+        },
+        {
+          "file": "NOTICE-THIRD-PARTY.md",
+          "id": "04b2830da48d2015"
         }
       ],
       "artifacts": [
@@ -8255,7 +8476,7 @@
     {
       "kind": "crate",
       "name": "proc-macro2",
-      "version": "1.0.106",
+      "version": "1.0.113",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/proc-macro2",
       "texts": [
@@ -8277,7 +8498,7 @@
     {
       "kind": "crate",
       "name": "prost",
-      "version": "0.14.4",
+      "version": "0.14.6",
       "licence": "Apache-2.0",
       "repository": "https://github.com/tokio-rs/prost",
       "texts": [
@@ -8348,40 +8569,8 @@
     },
     {
       "kind": "crate",
-      "name": "pulp",
-      "version": "0.22.3",
-      "licence": "MIT",
-      "repository": "https://github.com/sarah-quinones/pulp",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "5c04b92aec59ceb5"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "pulp-wasm-simd-flag",
-      "version": "0.1.1",
-      "licence": "MIT",
-      "repository": "https://github.com/sarah-quinones/pulp",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "pxfm",
-      "version": "0.1.30",
+      "version": "0.2.5",
       "licence": "BSD-3-Clause OR Apache-2.0",
       "repository": "https://github.com/awxkee/pxfm",
       "texts": [
@@ -8468,15 +8657,13 @@
       ],
       "artifacts": [
         "server",
-        "plugins",
-        "desktop",
-        "mobile"
+        "plugins"
       ]
     },
     {
       "kind": "crate",
       "name": "quinn",
-      "version": "0.11.11",
+      "version": "0.11.12",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/quinn-rs/quinn",
       "texts": [
@@ -8553,7 +8740,7 @@
     {
       "kind": "crate",
       "name": "rand",
-      "version": "0.8.7",
+      "version": "0.8.8",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-random/rand",
       "homepage": "https://rust-random.github.io/book",
@@ -8599,9 +8786,7 @@
         }
       ],
       "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
+        "server"
       ]
     },
     {
@@ -8626,7 +8811,9 @@
         }
       ],
       "artifacts": [
-        "server"
+        "server",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -8679,9 +8866,7 @@
       ],
       "artifacts": [
         "server",
-        "web",
-        "desktop",
-        "mobile"
+        "web"
       ]
     },
     {
@@ -8708,8 +8893,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
@@ -8735,9 +8919,7 @@
       ],
       "artifacts": [
         "server",
-        "web",
-        "desktop",
-        "mobile"
+        "web"
       ]
     },
     {
@@ -8771,7 +8953,7 @@
     {
       "kind": "crate",
       "name": "rand_pcg",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-random/rngs",
       "homepage": "https://rust-random.github.io/book",
@@ -8897,29 +9079,13 @@
     {
       "kind": "crate",
       "name": "rcgen",
-      "version": "0.14.8",
+      "version": "0.14.12",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/rcgen",
       "texts": [
         {
           "file": "LICENSE",
           "id": "acce84ab5a3a9cf7"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "reborrow",
-      "version": "0.5.5",
-      "licence": "MIT",
-      "repository": "https://github.com/sarah-ek/reborrow",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "f3d5a6ab65e673b7"
         }
       ],
       "artifacts": [
@@ -8949,7 +9115,7 @@
     {
       "kind": "crate",
       "name": "ref-cast",
-      "version": "1.0.25",
+      "version": "1.0.27",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/ref-cast",
       "texts": [
@@ -8971,7 +9137,7 @@
     {
       "kind": "crate",
       "name": "regalloc2",
-      "version": "0.15.2",
+      "version": "0.15.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/regalloc2",
       "texts": [
@@ -8987,7 +9153,7 @@
     {
       "kind": "crate",
       "name": "regex",
-      "version": "1.13.0",
+      "version": "1.13.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/regex",
       "texts": [
@@ -9009,7 +9175,7 @@
     {
       "kind": "crate",
       "name": "regex-automata",
-      "version": "0.4.15",
+      "version": "0.4.19",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/regex",
       "homepage": "https://github.com/rust-lang/regex/tree/master/regex-automata",
@@ -9032,7 +9198,7 @@
     {
       "kind": "crate",
       "name": "regex-syntax",
-      "version": "0.8.11",
+      "version": "0.8.12",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/regex",
       "homepage": "https://github.com/rust-lang/regex/tree/master/regex-syntax",
@@ -9096,7 +9262,7 @@
     {
       "kind": "crate",
       "name": "reqwest",
-      "version": "0.13.4",
+      "version": "0.13.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/seanmonstar/reqwest",
       "texts": [
@@ -9322,7 +9488,7 @@
     {
       "kind": "crate",
       "name": "rust-embed",
-      "version": "8.12.0",
+      "version": "8.14.0",
       "licence": "MIT",
       "repository": "https://pyrossh.dev/repos/rust-embed",
       "texts": [
@@ -9338,7 +9504,7 @@
     {
       "kind": "crate",
       "name": "rust-embed-utils",
-      "version": "8.12.0",
+      "version": "8.14.0",
       "licence": "MIT",
       "repository": "https://pyrossh.dev/repos/rust-embed",
       "texts": [
@@ -9374,7 +9540,7 @@
     {
       "kind": "crate",
       "name": "rustc-hash",
-      "version": "2.1.3",
+      "version": "2.1.5",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/rust-lang/rustc-hash",
       "texts": [
@@ -9416,7 +9582,7 @@
     {
       "kind": "crate",
       "name": "rustix",
-      "version": "1.1.4",
+      "version": "1.1.7",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/rustix",
       "texts": [
@@ -9474,7 +9640,7 @@
     {
       "kind": "crate",
       "name": "rustls",
-      "version": "0.23.46",
+      "version": "0.23.49",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "repository": "https://github.com/rustls/rustls",
       "texts": [
@@ -9500,7 +9666,7 @@
     {
       "kind": "crate",
       "name": "rustls-native-certs",
-      "version": "0.8.4",
+      "version": "0.8.5",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "repository": "https://github.com/rustls/rustls-native-certs",
       "texts": [
@@ -9529,7 +9695,7 @@
     {
       "kind": "crate",
       "name": "rustls-pki-types",
-      "version": "1.15.0",
+      "version": "1.16.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/pki-types",
       "texts": [
@@ -9551,7 +9717,7 @@
     {
       "kind": "crate",
       "name": "rustls-platform-verifier",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/rustls-platform-verifier",
       "texts": [
@@ -9573,7 +9739,7 @@
     {
       "kind": "crate",
       "name": "rustls-webpki",
-      "version": "0.103.16",
+      "version": "0.103.17",
       "licence": "ISC",
       "repository": "https://github.com/rustls/webpki",
       "texts": [
@@ -9591,7 +9757,7 @@
     {
       "kind": "crate",
       "name": "ryu",
-      "version": "1.0.23",
+      "version": "1.0.24",
       "licence": "Apache-2.0 OR BSL-1.0",
       "repository": "https://github.com/dtolnay/ryu",
       "texts": [
@@ -9677,7 +9843,7 @@
     {
       "kind": "crate",
       "name": "schemars",
-      "version": "1.2.1",
+      "version": "1.2.3",
       "licence": "MIT",
       "repository": "https://github.com/GREsau/schemars",
       "homepage": "https://graham.cool/schemars",
@@ -9712,6 +9878,7 @@
       "artifacts": [
         "server",
         "web",
+        "plugins",
         "desktop",
         "mobile"
       ]
@@ -9841,6 +10008,27 @@
         }
       ],
       "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "serde",
+      "version": "1.0.230",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "homepage": "https://serde.rs",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
         "server",
         "web",
         "plugins",
@@ -9852,6 +10040,27 @@
       "kind": "crate",
       "name": "serde_core",
       "version": "1.0.228",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "homepage": "https://serde.rs",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "serde_core",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/serde-rs/serde",
       "homepage": "https://serde.rs",
@@ -9896,7 +10105,7 @@
     {
       "kind": "crate",
       "name": "serde_json",
-      "version": "1.0.157",
+      "version": "1.0.158",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/serde-rs/json",
       "texts": [
@@ -10001,7 +10210,7 @@
     {
       "kind": "crate",
       "name": "serde_with",
-      "version": "3.21.0",
+      "version": "3.25.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jonasbb/serde_with",
       "texts": [
@@ -10216,14 +10425,13 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
+        "desktop"
       ]
     },
     {
       "kind": "crate",
       "name": "sha2",
-      "version": "0.11.0",
+      "version": "0.11.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/hashes",
       "texts": [
@@ -10239,7 +10447,8 @@
       "artifacts": [
         "server",
         "web",
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -10266,7 +10475,7 @@
     {
       "kind": "crate",
       "name": "sha3",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/RustCrypto/hashes",
       "texts": [
@@ -10285,10 +10494,10 @@
     },
     {
       "kind": "crate",
-      "name": "sha3",
-      "version": "0.12.0",
+      "name": "shake",
+      "version": "0.1.0",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/RustCrypto/hashes",
+      "repository": "https://github.com/RustCrypto/XOFs",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -10296,7 +10505,7 @@
         },
         {
           "file": "LICENSE-MIT",
-          "id": "a1d3615ce59937b7"
+          "id": "fab426eeec7afa5f"
         }
       ],
       "artifacts": [
@@ -10322,7 +10531,7 @@
     {
       "kind": "crate",
       "name": "signal-hook-registry",
-      "version": "1.4.8",
+      "version": "1.4.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/vorner/signal-hook",
       "texts": [
@@ -10403,8 +10612,30 @@
     },
     {
       "kind": "crate",
+      "name": "simdutf8",
+      "version": "0.1.5",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rusticstuff/simdutf8",
+      "texts": [
+        {
+          "file": "LICENSE-Apache",
+          "id": "4bf96504d6e83ce5"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "1847e0e0698142ed"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "similar",
-      "version": "3.1.1",
+      "version": "3.3.0",
       "licence": "Apache-2.0",
       "repository": "https://github.com/mitsuhiko/similar",
       "texts": [
@@ -10420,14 +10651,21 @@
     {
       "kind": "crate",
       "name": "siphasher",
-      "version": "1.0.3",
+      "version": "1.0.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jedisct1/rust-siphash",
-      "homepage": "https://docs.rs/siphasher",
       "texts": [
         {
           "file": "COPYING",
           "id": "24e26e8fb783e2db"
+        },
+        {
+          "file": "LICENSE-APACHE",
+          "id": "283ea6cc2997a1a7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "21a2121221d2a35d"
         }
       ],
       "artifacts": [
@@ -10439,8 +10677,30 @@
     },
     {
       "kind": "crate",
+      "name": "sirocco",
+      "version": "0.4.3",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/srijs/sirocco",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "6dc0e068dcf3a5bc"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "f7796ae3978bfdff"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "sketches-ddsketch",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "licence": "Apache-2.0",
       "repository": "https://github.com/mheffner/rust-sketches-ddsketch",
       "texts": [
@@ -10456,7 +10716,7 @@
     {
       "kind": "crate",
       "name": "sketches-ddsketch",
-      "version": "0.4.0",
+      "version": "0.4.2",
       "licence": "Apache-2.0",
       "repository": "https://github.com/mheffner/rust-sketches-ddsketch",
       "texts": [
@@ -10492,9 +10752,10 @@
     {
       "kind": "crate",
       "name": "smallvec",
-      "version": "1.15.2",
+      "version": "1.16.8",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/servo/rust-smallvec",
+      "repository": "https://github.com/smallvec/smallvec",
+      "homepage": "https://smallvec.rs",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -10514,28 +10775,8 @@
     },
     {
       "kind": "crate",
-      "name": "smallvec",
-      "version": "1.16.5",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/servo/rust-smallvec",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "7f194ae45c2525a5"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "snafu",
-      "version": "0.9.1",
+      "version": "0.9.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/shepmaster/snafu",
       "texts": [
@@ -10576,7 +10817,7 @@
     {
       "kind": "crate",
       "name": "socket2",
-      "version": "0.6.4",
+      "version": "0.6.7",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/socket2",
       "texts": [
@@ -10636,7 +10877,7 @@
     {
       "kind": "crate",
       "name": "spki",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/formats",
       "homepage": "https://github.com/RustCrypto/formats/tree/master/spki",
@@ -10879,6 +11120,27 @@
       ],
       "artifacts": [
         "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "string_cache",
+      "version": "0.11.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/string-cache",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "3bfacc197ff245b6"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop",
         "mobile"
@@ -10943,7 +11205,7 @@
     {
       "kind": "crate",
       "name": "sync_wrapper",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "licence": "Apache-2.0",
       "repository": "https://github.com/Actyx/sync_wrapper",
       "homepage": "https://docs.rs/sync_wrapper",
@@ -11151,7 +11413,7 @@
     {
       "kind": "crate",
       "name": "target-lexicon",
-      "version": "0.13.5",
+      "version": "0.13.6",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/target-lexicon",
       "texts": [
@@ -11251,14 +11513,13 @@
       ],
       "artifacts": [
         "server",
-        "desktop",
         "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "thiserror",
-      "version": "2.0.18",
+      "version": "2.0.30",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/thiserror",
       "texts": [
@@ -11317,7 +11578,7 @@
     {
       "kind": "crate",
       "name": "time",
-      "version": "0.3.53",
+      "version": "0.3.55",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/time-rs/time",
       "homepage": "https://time-rs.github.io",
@@ -11362,7 +11623,7 @@
     {
       "kind": "crate",
       "name": "tinystr",
-      "version": "0.8.3",
+      "version": "0.8.5",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -11381,7 +11642,7 @@
     {
       "kind": "crate",
       "name": "tinyvec",
-      "version": "1.12.0",
+      "version": "1.13.3",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "repository": "https://github.com/Lokathor/tinyvec",
       "texts": [
@@ -11396,32 +11657,6 @@
         {
           "file": "LICENSE-ZLIB.md",
           "id": "943f36fd309fb5ea"
-        }
-      ],
-      "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "tinyvec_macros",
-      "version": "0.1.1",
-      "licence": "MIT OR Apache-2.0 OR Zlib",
-      "repository": "https://github.com/Soveu/tinyvec_macros",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE.md",
-          "id": "fe1c9e29858fe97a"
-        },
-        {
-          "file": "LICENSE-MIT.md",
-          "id": "d9ec1d89801f4ea7"
-        },
-        {
-          "file": "LICENSE-ZLIB.md",
-          "id": "26d1e12fda78c828"
         }
       ],
       "artifacts": [
@@ -11455,7 +11690,7 @@
     {
       "kind": "crate",
       "name": "tokio",
-      "version": "1.54.1",
+      "version": "1.55.1",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tokio",
       "homepage": "https://tokio.rs",
@@ -11474,7 +11709,7 @@
     {
       "kind": "crate",
       "name": "tokio-rustls",
-      "version": "0.26.4",
+      "version": "0.26.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/tokio-rustls",
       "texts": [
@@ -11516,7 +11751,7 @@
     {
       "kind": "crate",
       "name": "tokio-stream",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tokio",
       "homepage": "https://tokio.rs",
@@ -11549,7 +11784,7 @@
     {
       "kind": "crate",
       "name": "tokio-util",
-      "version": "0.7.18",
+      "version": "0.7.20",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tokio",
       "homepage": "https://tokio.rs",
@@ -11648,13 +11883,13 @@
     {
       "kind": "crate",
       "name": "tonic",
-      "version": "0.14.6",
+      "version": "0.14.11",
       "licence": "MIT",
-      "repository": "https://github.com/hyperium/tonic",
+      "repository": "https://github.com/grpc/grpc-rust",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "a3318a9eb2a3b652"
+          "id": "3501e051200444e2"
         }
       ],
       "artifacts": [
@@ -11664,9 +11899,9 @@
     {
       "kind": "crate",
       "name": "tonic-prost",
-      "version": "0.14.6",
+      "version": "0.14.11",
       "licence": "MIT",
-      "repository": "https://github.com/hyperium/tonic",
+      "repository": "https://github.com/grpc/grpc-rust",
       "texts": [
         {
           "standard": "MIT",
@@ -11699,6 +11934,22 @@
       "kind": "crate",
       "name": "tower-http",
       "version": "0.6.11",
+      "licence": "MIT",
+      "repository": "https://github.com/tower-rs/tower-http",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "edd4b164997f6709"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "tower-http",
+      "version": "0.7.1",
       "licence": "MIT",
       "repository": "https://github.com/tower-rs/tower-http",
       "texts": [
@@ -11752,7 +12003,7 @@
     {
       "kind": "crate",
       "name": "tracing",
-      "version": "0.1.44",
+      "version": "0.1.45",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tracing",
       "homepage": "https://tokio.rs",
@@ -11771,7 +12022,7 @@
     {
       "kind": "crate",
       "name": "tracing-core",
-      "version": "0.1.36",
+      "version": "0.1.37",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tracing",
       "homepage": "https://tokio.rs",
@@ -11823,7 +12074,7 @@
     {
       "kind": "crate",
       "name": "tracing-subscriber",
-      "version": "0.3.23",
+      "version": "0.3.24",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tracing",
       "homepage": "https://tokio.rs",
@@ -11899,7 +12150,7 @@
     {
       "kind": "crate",
       "name": "typed-path",
-      "version": "0.12.3",
+      "version": "0.12.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/chipsenkbeil/typed-path",
       "texts": [
@@ -11968,7 +12219,7 @@
     {
       "kind": "crate",
       "name": "typetag",
-      "version": "0.2.22",
+      "version": "0.2.23",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/typetag",
       "texts": [
@@ -11988,7 +12239,7 @@
     {
       "kind": "crate",
       "name": "unicase",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/seanmonstar/unicase",
       "texts": [
@@ -12032,7 +12283,7 @@
     {
       "kind": "crate",
       "name": "unicode-ident",
-      "version": "1.0.24",
+      "version": "1.0.27",
       "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "repository": "https://github.com/dtolnay/unicode-ident",
       "texts": [
@@ -12059,8 +12310,8 @@
     {
       "kind": "crate",
       "name": "unicode-normalization",
-      "version": "0.1.25",
-      "licence": "MIT OR Apache-2.0",
+      "version": "0.1.26",
+      "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "repository": "https://github.com/unicode-rs/unicode-normalization",
       "texts": [
         {
@@ -12074,6 +12325,10 @@
         {
           "file": "LICENSE-MIT",
           "id": "033a9383ff21d1e4"
+        },
+        {
+          "file": "LICENSE-UNICODE",
+          "id": "361d7912957842f2"
         }
       ],
       "artifacts": [
@@ -12083,8 +12338,8 @@
     {
       "kind": "crate",
       "name": "unicode-properties",
-      "version": "0.1.4",
-      "licence": "MIT OR Apache-2.0",
+      "version": "0.1.5",
+      "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "repository": "https://github.com/unicode-rs/unicode-properties",
       "texts": [
         {
@@ -12098,6 +12353,10 @@
         {
           "file": "LICENSE-MIT",
           "id": "033a9383ff21d1e4"
+        },
+        {
+          "file": "LICENSE-UNICODE",
+          "id": "8fa201617d2c10c6"
         }
       ],
       "artifacts": [
@@ -12226,8 +12485,36 @@
     },
     {
       "kind": "crate",
+      "name": "utf_types",
+      "version": "1.0.0",
+      "licence": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/hsivonen/utf_types",
+      "homepage": "https://docs.rs/utf_types",
+      "texts": [
+        {
+          "file": "COPYRIGHT",
+          "id": "48fb3f740d1502ea"
+        },
+        {
+          "file": "LICENSE-APACHE",
+          "id": "283ea6cc2997a1a7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "7dc2f64024477c92"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "utf8_iter",
-      "version": "1.0.4",
+      "version": "1.1.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/hsivonen/utf8_iter",
       "homepage": "https://docs.rs/utf8_iter",
@@ -12299,7 +12586,7 @@
     {
       "kind": "crate",
       "name": "uuid",
-      "version": "1.23.4",
+      "version": "1.30.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/uuid-rs/uuid",
       "texts": [
@@ -12320,28 +12607,8 @@
     },
     {
       "kind": "crate",
-      "name": "uuid",
-      "version": "1.24.0",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/uuid-rs/uuid",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "11cd7e6caed4b237"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "walkdir",
-      "version": "2.5.0",
+      "version": "2.5.1",
       "licence": "Unlicense OR MIT",
       "repository": "https://github.com/BurntSushi/walkdir",
       "texts": [
@@ -12367,7 +12634,7 @@
     {
       "kind": "crate",
       "name": "want",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "licence": "MIT",
       "repository": "https://github.com/seanmonstar/want",
       "texts": [
@@ -12385,7 +12652,7 @@
     {
       "kind": "crate",
       "name": "wasm-bindgen",
-      "version": "0.2.126",
+      "version": "0.2.132",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/wasm-bindgen/wasm-bindgen",
       "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
@@ -12407,7 +12674,7 @@
     {
       "kind": "crate",
       "name": "wasm-bindgen-shared",
-      "version": "0.2.126",
+      "version": "0.2.132",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared",
       "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
@@ -12676,7 +12943,28 @@
     {
       "kind": "crate",
       "name": "web_atoms",
-      "version": "0.2.5",
+      "version": "0.2.6",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/html5ever",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "35af0fd883383c93"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "web_atoms",
+      "version": "0.3.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/html5ever",
       "texts": [
@@ -12714,7 +13002,9 @@
       ],
       "artifacts": [
         "server",
-        "web"
+        "web",
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -12736,7 +13026,7 @@
     {
       "kind": "crate",
       "name": "webpki-roots",
-      "version": "1.0.11",
+      "version": "1.0.12",
       "licence": "CDLA-Permissive-2.0",
       "repository": "https://github.com/rustls/webpki-roots",
       "texts": [
@@ -12861,7 +13151,7 @@
     {
       "kind": "crate",
       "name": "writeable",
-      "version": "0.6.3",
+      "version": "0.6.4",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -12936,7 +13226,7 @@
     {
       "kind": "crate",
       "name": "x509-cert",
-      "version": "0.3.0",
+      "version": "0.3.2",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/formats",
       "homepage": "https://github.com/RustCrypto/formats/tree/master/x509-cert",
@@ -13040,7 +13330,7 @@
     {
       "kind": "crate",
       "name": "yoke",
-      "version": "0.8.3",
+      "version": "0.8.4",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -13059,7 +13349,7 @@
     {
       "kind": "crate",
       "name": "zerocopy",
-      "version": "0.8.54",
+      "version": "0.8.66",
       "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
       "repository": "https://github.com/google/zerocopy",
       "texts": [
@@ -13079,32 +13369,7 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "zerocopy",
-      "version": "0.8.63",
-      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/google/zerocopy",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "98ed0ad9db8a7295"
-        },
-        {
-          "file": "LICENSE-BSD",
-          "id": "47248d1ec833e077"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "a03d4daa4f46496a"
-        }
-      ],
-      "artifacts": [
-        "server"
+        "desktop"
       ]
     },
     {
@@ -13129,7 +13394,7 @@
     {
       "kind": "crate",
       "name": "zeroize",
-      "version": "1.9.0",
+      "version": "1.9.2",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/RustCrypto/utils",
       "texts": [
@@ -13152,7 +13417,7 @@
     {
       "kind": "crate",
       "name": "zerotrie",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "homepage": "https://icu4x.unicode.org",
@@ -13172,7 +13437,7 @@
     {
       "kind": "crate",
       "name": "zerovec",
-      "version": "0.11.6",
+      "version": "0.11.9",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -13207,7 +13472,7 @@
     {
       "kind": "crate",
       "name": "zlib-rs",
-      "version": "0.6.6",
+      "version": "0.6.10",
       "licence": "Zlib",
       "repository": "https://github.com/trifectatechfoundation/zlib-rs",
       "texts": [
@@ -13225,7 +13490,7 @@
     {
       "kind": "crate",
       "name": "zmij",
-      "version": "1.0.21",
+      "version": "1.0.23",
       "licence": "MIT",
       "repository": "https://github.com/dtolnay/zmij",
       "texts": [
@@ -13261,7 +13526,7 @@
     {
       "kind": "crate",
       "name": "zstd",
-      "version": "0.14.3",
+      "version": "0.14.6",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/gyscos/zstd-rs",
       "texts": [
@@ -13277,7 +13542,7 @@
     {
       "kind": "crate",
       "name": "zstd-safe",
-      "version": "8.2.0",
+      "version": "8.5.0",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/gyscos/zstd-rs",
       "texts": [
@@ -13293,13 +13558,17 @@
     {
       "kind": "crate",
       "name": "zstd-sys",
-      "version": "2.1.2+zstd.1.5.7",
-      "licence": "BSD-3-Clause",
+      "version": "2.2.1+zstd.1.6.0",
+      "licence": "BSD-3-Clause AND BSD-2-Clause",
       "repository": "https://github.com/gyscos/zstd-rs",
       "texts": [
         {
           "file": "LICENSE",
           "id": "769153f04f135a5b"
+        },
+        {
+          "file": "LICENSE.BSD-2-Clause",
+          "id": "f4a2109ed3f80782"
         },
         {
           "file": "LICENSE.BSD-3-Clause",
@@ -13313,7 +13582,7 @@
     {
       "kind": "crate",
       "name": "zune-core",
-      "version": "0.5.1",
+      "version": "0.5.6",
       "licence": "MIT OR Apache-2.0 OR Zlib",
       "repository": "https://github.com/etemesi254/zune-image",
       "texts": [
@@ -13337,21 +13606,21 @@
     {
       "kind": "crate",
       "name": "zune-inflate",
-      "version": "0.2.54",
+      "version": "0.2.56",
       "licence": "MIT OR Apache-2.0 OR Zlib",
-      "homepage": "https://github.com/etemesi254/zune-image/tree/main/zune-inflate",
+      "repository": "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate",
       "texts": [
         {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
+          "file": "LICENSE-APACHE",
+          "id": "283ea6cc2997a1a7"
         },
         {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
+          "file": "LICENSE-MIT",
+          "id": "4ae441972cdd6fe4"
         },
         {
-          "standard": "Zlib",
-          "id": "84c569dc52a34c25"
+          "file": "LICENSE-ZLIB",
+          "id": "b8cba0284c86612b"
         }
       ],
       "artifacts": [
@@ -13361,7 +13630,7 @@
     {
       "kind": "crate",
       "name": "zune-jpeg",
-      "version": "0.5.15",
+      "version": "0.5.19",
       "licence": "MIT OR Apache-2.0 OR Zlib",
       "repository": "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg",
       "texts": [
@@ -13386,8 +13655,42 @@
   "shells": [
     {
       "kind": "crate",
+      "name": "alloc-no-stdlib",
+      "version": "3.0.0",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "6c91ec82929f91ff"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "alloc-stdlib",
+      "version": "0.3.0",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "texts": [
+        {
+          "standard": "BSD-3-Clause",
+          "id": "15964c6fcc035277"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "android_system_properties",
-      "version": "0.1.5",
+      "version": "0.1.7",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/nical/android_system_properties",
       "texts": [
@@ -13467,7 +13770,7 @@
     {
       "kind": "crate",
       "name": "async-io",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-io",
       "texts": [
@@ -13487,7 +13790,7 @@
     {
       "kind": "crate",
       "name": "async-process",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-process",
       "texts": [
@@ -13507,7 +13810,7 @@
     {
       "kind": "crate",
       "name": "async-signal",
-      "version": "0.2.14",
+      "version": "0.2.15",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-signal",
       "texts": [
@@ -13527,7 +13830,7 @@
     {
       "kind": "crate",
       "name": "async-task",
-      "version": "4.7.1",
+      "version": "4.8.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-task",
       "texts": [
@@ -13547,7 +13850,7 @@
     {
       "kind": "crate",
       "name": "atk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -13568,7 +13871,7 @@
     {
       "kind": "crate",
       "name": "atk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -13584,18 +13887,18 @@
     },
     {
       "kind": "crate",
-      "name": "bit-set",
-      "version": "0.8.0",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/contain-rs/bit-set",
+      "name": "base64",
+      "version": "0.21.7",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/marshallpierce/rust-base64",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "7e1b38c60796dd99"
+          "id": "954f335b8baf5e1a"
         },
         {
           "file": "LICENSE-MIT",
-          "id": "4c4e6eed8b86b56f"
+          "id": "6a8da4c78c729176"
         }
       ],
       "artifacts": [
@@ -13605,8 +13908,8 @@
     },
     {
       "kind": "crate",
-      "name": "bit-vec",
-      "version": "0.8.0",
+      "name": "bit-set",
+      "version": "0.11.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/contain-rs/bit-vec",
       "texts": [
@@ -13626,22 +13929,23 @@
     },
     {
       "kind": "crate",
-      "name": "bitflags",
-      "version": "1.3.2",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/bitflags/bitflags",
+      "name": "bit-vec",
+      "version": "0.10.2",
+      "licence": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/contain-rs/bit-vec",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
+          "id": "7e1b38c60796dd99"
         },
         {
           "file": "LICENSE-MIT",
-          "id": "14435fbcd271e278"
+          "id": "4c4e6eed8b86b56f"
         }
       ],
       "artifacts": [
-        "desktop"
+        "desktop",
+        "mobile"
       ]
     },
     {
@@ -13664,7 +13968,7 @@
     {
       "kind": "crate",
       "name": "blocking",
-      "version": "1.6.2",
+      "version": "1.7.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/blocking",
       "texts": [
@@ -13683,8 +13987,46 @@
     },
     {
       "kind": "crate",
+      "name": "brotli",
+      "version": "9.1.6",
+      "licence": "BSD-3-Clause AND MIT",
+      "repository": "https://github.com/dropbox/rust-brotli",
+      "texts": [
+        {
+          "file": "LICENSE.BSD-3-Clause",
+          "id": "6c91ec82929f91ff"
+        },
+        {
+          "file": "LICENSE.MIT",
+          "id": "2a57418d6b10947f"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "brotli-decompressor",
+      "version": "6.4.2",
+      "licence": "BSD-3-Clause OR MIT",
+      "repository": "https://github.com/dropbox/rust-brotli-decompressor",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "6c91ec82929f91ff"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "cairo-rs",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -13705,7 +14047,7 @@
     {
       "kind": "crate",
       "name": "cairo-sys-rs",
-      "version": "0.18.2",
+      "version": "0.22.9",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -13722,7 +14064,7 @@
     {
       "kind": "crate",
       "name": "camino",
-      "version": "1.2.4",
+      "version": "1.2.6",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/camino-rs/camino",
       "texts": [
@@ -13743,7 +14085,7 @@
     {
       "kind": "crate",
       "name": "cargo_metadata",
-      "version": "0.19.2",
+      "version": "0.23.1",
       "licence": "MIT",
       "repository": "https://github.com/oli-obk/cargo_metadata",
       "texts": [
@@ -13760,7 +14102,7 @@
     {
       "kind": "crate",
       "name": "cargo-platform",
-      "version": "0.1.9",
+      "version": "0.3.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/cargo",
       "texts": [
@@ -13797,7 +14139,7 @@
     {
       "kind": "crate",
       "name": "cfb",
-      "version": "0.7.3",
+      "version": "0.14.0",
       "licence": "MIT",
       "repository": "https://github.com/mdsteele/rust-cfb",
       "texts": [
@@ -13814,7 +14156,7 @@
     {
       "kind": "crate",
       "name": "combine",
-      "version": "4.6.7",
+      "version": "4.6.10",
       "licence": "MIT",
       "repository": "https://github.com/Marwes/combine",
       "texts": [
@@ -13829,8 +14171,28 @@
     },
     {
       "kind": "crate",
+      "name": "concurrent-queue",
+      "version": "2.5.0",
+      "licence": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/smol-rs/concurrent-queue",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "const-random",
-      "version": "0.1.18",
+      "version": "0.1.20",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tkaitchuck/constrandom",
       "texts": [
@@ -13915,30 +14277,6 @@
     },
     {
       "kind": "crate",
-      "name": "core-graphics",
-      "version": "0.25.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/servo/core-foundation-rs",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "537db907352420ce"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "3bfacc197ff245b6"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "core-graphics-types",
       "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
@@ -13959,27 +14297,10 @@
     },
     {
       "kind": "crate",
-      "name": "cssparser",
-      "version": "0.36.0",
-      "licence": "MPL-2.0",
-      "repository": "https://github.com/servo/rust-cssparser",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "4b89d4518bd135ab"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "ctor",
-      "version": "0.8.0",
+      "version": "1.0.15",
       "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/mmastrac/rust-ctor",
+      "repository": "https://github.com/mmastrac/linktime",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -14018,9 +14339,9 @@
     {
       "kind": "crate",
       "name": "dbus-secret-service",
-      "version": "4.1.0",
+      "version": "4.2.1",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/brotskydotcom/dbus-secret-service",
+      "repository": "https://github.com/open-source-cooperative/dbus-secret-service",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -14038,9 +14359,9 @@
     {
       "kind": "crate",
       "name": "dirs",
-      "version": "6.0.0",
+      "version": "7.0.0",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/soc/dirs-rs",
+      "repository": "https://codeberg.org/dirs/dirs-rs",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -14141,7 +14462,7 @@
     {
       "kind": "crate",
       "name": "dom_query",
-      "version": "0.27.0",
+      "version": "0.30.1",
       "licence": "MIT",
       "repository": "https://github.com/niklak/dom_query",
       "texts": [
@@ -14179,7 +14500,7 @@
     {
       "kind": "crate",
       "name": "drag",
-      "version": "2.1.1",
+      "version": "2.2.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
         {
@@ -14193,27 +14514,6 @@
       ],
       "artifacts": [
         "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "dtor",
-      "version": "0.3.0",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/mmastrac/rust-ctor",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "bccaa8b6c09f94e8"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
       ]
     },
     {
@@ -14273,7 +14573,7 @@
     {
       "kind": "crate",
       "name": "field-offset",
-      "version": "0.3.6",
+      "version": "0.3.8",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/Diggsey/rust-field-offset",
       "texts": [
@@ -14293,7 +14593,7 @@
     {
       "kind": "crate",
       "name": "filetime",
-      "version": "0.2.29",
+      "version": "0.2.30",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/alexcrichton/filetime",
       "texts": [
@@ -14353,7 +14653,7 @@
     {
       "kind": "crate",
       "name": "futures-lite",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/futures-lite",
       "texts": [
@@ -14377,7 +14677,7 @@
     {
       "kind": "crate",
       "name": "gdk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14398,7 +14698,7 @@
     {
       "kind": "crate",
       "name": "gdk-pixbuf",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14419,7 +14719,7 @@
     {
       "kind": "crate",
       "name": "gdk-pixbuf-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14436,7 +14736,7 @@
     {
       "kind": "crate",
       "name": "gdk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14453,7 +14753,7 @@
     {
       "kind": "crate",
       "name": "gdkwayland-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14470,7 +14770,7 @@
     {
       "kind": "crate",
       "name": "gdkx11",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14491,7 +14791,7 @@
     {
       "kind": "crate",
       "name": "gdkx11-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14508,7 +14808,7 @@
     {
       "kind": "crate",
       "name": "gio",
-      "version": "0.18.4",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14529,7 +14829,7 @@
     {
       "kind": "crate",
       "name": "gio-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14546,7 +14846,7 @@
     {
       "kind": "crate",
       "name": "glib",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14567,7 +14867,7 @@
     {
       "kind": "crate",
       "name": "glib-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14584,7 +14884,7 @@
     {
       "kind": "crate",
       "name": "glob",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/glob",
       "texts": [
@@ -14605,7 +14905,7 @@
     {
       "kind": "crate",
       "name": "gobject-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -14622,7 +14922,7 @@
     {
       "kind": "crate",
       "name": "gtk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14643,7 +14943,7 @@
     {
       "kind": "crate",
       "name": "gtk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -14700,29 +15000,8 @@
     },
     {
       "kind": "crate",
-      "name": "html5ever",
-      "version": "0.38.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/servo/html5ever",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "35af0fd883383c93"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "infer",
-      "version": "0.19.0",
+      "version": "0.22.0",
       "licence": "MIT",
       "repository": "https://github.com/bojand/infer",
       "texts": [
@@ -14771,7 +15050,7 @@
     {
       "kind": "crate",
       "name": "javascriptcore-rs",
-      "version": "1.1.2",
+      "version": "2.1.0",
       "licence": "MIT",
       "repository": "https://github.com/tauri-apps/javascriptcore-rs",
       "texts": [
@@ -14787,13 +15066,113 @@
     {
       "kind": "crate",
       "name": "javascriptcore-rs-sys",
-      "version": "1.1.1",
+      "version": "2.1.0",
       "licence": "MIT",
       "repository": "https://github.com/tauri-apps/javascriptcore-rs",
       "texts": [
         {
           "file": "LICENSE",
           "id": "4603441e4a5a2a38"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-tzdb",
+      "version": "0.1.10",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-tzdb",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-tzdb",
+      "version": "1.0.1",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-tzdb",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-tzdb-platform",
+      "version": "0.1.3",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-tzdb-platform",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "jiff-tzdb-platform",
+      "version": "1.0.0",
+      "licence": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "homepage": "https://github.com/BurntSushi/jiff/tree/master/crates/jiff-tzdb-platform",
+      "texts": [
+        {
+          "file": "COPYING",
+          "id": "65314a6c96683f76"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "154c1af2b38e25e5"
+        },
+        {
+          "file": "UNLICENSE",
+          "id": "ca2abdf695884c77"
         }
       ],
       "artifacts": [
@@ -14823,7 +15202,7 @@
     {
       "kind": "crate",
       "name": "jni",
-      "version": "0.22.4",
+      "version": "0.22.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jni-rs/jni-rs",
       "texts": [
@@ -14883,7 +15262,7 @@
     {
       "kind": "crate",
       "name": "json-patch",
-      "version": "3.0.1",
+      "version": "5.0.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/idubrov/json-patch",
       "texts": [
@@ -14904,7 +15283,7 @@
     {
       "kind": "crate",
       "name": "jsonptr",
-      "version": "0.6.3",
+      "version": "0.8.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/chanced/jsonptr",
       "texts": [
@@ -14925,9 +15304,9 @@
     {
       "kind": "crate",
       "name": "keyboard-types",
-      "version": "0.7.0",
+      "version": "0.8.3",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/pyfisch/keyboard-types",
+      "repository": "https://github.com/rust-windowing/keyboard-types",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -14965,7 +15344,7 @@
     {
       "kind": "crate",
       "name": "libappindicator",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
         {
@@ -14984,7 +15363,7 @@
     {
       "kind": "crate",
       "name": "libappindicator-sys",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
         {
@@ -15022,8 +15401,24 @@
     },
     {
       "kind": "crate",
+      "name": "libloading",
+      "version": "0.9.1",
+      "licence": "ISC",
+      "repository": "https://github.com/nagisa/rust_libloading",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "bbf1ea3140c4d068"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "mac-notification-sys",
-      "version": "0.6.15",
+      "version": "0.6.16",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/h4llow3En/mac-notification-sys",
       "texts": [
@@ -15038,27 +15433,6 @@
       ],
       "artifacts": [
         "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "markup5ever",
-      "version": "0.38.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/servo/html5ever",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "35af0fd883383c93"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
       ]
     },
     {
@@ -15080,13 +15454,13 @@
     {
       "kind": "crate",
       "name": "minisign-verify",
-      "version": "0.2.5",
+      "version": "0.3.2",
       "licence": "MIT",
       "repository": "https://github.com/jedisct1/rust-minisign-verify",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "58f66933c7bba2f4"
+          "id": "593d2f6e823ccb63"
         }
       ],
       "artifacts": [
@@ -15096,7 +15470,7 @@
     {
       "kind": "crate",
       "name": "muda",
-      "version": "0.19.3",
+      "version": "0.22.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/muda",
       "texts": [
@@ -15123,6 +15497,26 @@
       "version": "0.9.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-mobile/ndk",
+      "texts": [
+        {
+          "standard": "MIT",
+          "id": "c3b1b78bc8bd3ea1"
+        },
+        {
+          "standard": "Apache-2.0",
+          "id": "6dc0e068dcf3a5bc"
+        }
+      ],
+      "artifacts": [
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "ndk-context",
+      "version": "0.1.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-windowing/android-ndk-rs",
       "texts": [
         {
           "standard": "MIT",
@@ -15176,7 +15570,7 @@
     {
       "kind": "crate",
       "name": "notify-rust",
-      "version": "4.18.0",
+      "version": "4.19.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hoodie/notify-rust",
       "texts": [
@@ -15215,6 +15609,26 @@
     },
     {
       "kind": "crate",
+      "name": "num-complex",
+      "version": "0.4.6",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-num/num-complex",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "14435fbcd271e278"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "num-rational",
       "version": "0.4.2",
       "licence": "MIT OR Apache-2.0",
@@ -15236,7 +15650,7 @@
     {
       "kind": "crate",
       "name": "objc2",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "licence": "MIT",
       "repository": "https://github.com/madsmtm/objc2",
       "texts": [
@@ -15681,7 +16095,7 @@
     {
       "kind": "crate",
       "name": "open",
-      "version": "5.4.0",
+      "version": "5.4.5",
       "licence": "MIT",
       "repository": "https://github.com/Byron/open-rs",
       "texts": [
@@ -15730,9 +16144,9 @@
     {
       "kind": "crate",
       "name": "ordered-stream",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/danieldg/ordered-stream",
+      "repository": "https://github.com/z-galaxy/ordered-stream",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -15767,7 +16181,7 @@
     {
       "kind": "crate",
       "name": "os_pipe",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "licence": "MIT",
       "repository": "https://github.com/oconnor663/os_pipe.rs",
       "texts": [
@@ -15803,7 +16217,7 @@
     {
       "kind": "crate",
       "name": "pango",
-      "version": "0.18.3",
+      "version": "0.22.9",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -15824,7 +16238,7 @@
     {
       "kind": "crate",
       "name": "pango-sys",
-      "version": "0.18.0",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -15861,7 +16275,7 @@
     {
       "kind": "crate",
       "name": "plist",
-      "version": "1.10.0",
+      "version": "1.11.1",
       "licence": "MIT",
       "repository": "https://github.com/ebarnard/rust-plist",
       "texts": [
@@ -15878,7 +16292,7 @@
     {
       "kind": "crate",
       "name": "polling",
-      "version": "3.11.0",
+      "version": "3.12.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/polling",
       "texts": [
@@ -15897,8 +16311,25 @@
     },
     {
       "kind": "crate",
+      "name": "quick-xml",
+      "version": "0.43.0",
+      "licence": "MIT",
+      "repository": "https://github.com/tafia/quick-xml",
+      "texts": [
+        {
+          "file": "LICENSE-MIT.md",
+          "id": "12bfa73c9eacbe1e"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "quote",
-      "version": "1.0.46",
+      "version": "1.0.47",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/quote",
       "texts": [
@@ -15960,7 +16391,7 @@
     {
       "kind": "crate",
       "name": "rustls-platform-verifier-android",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rustls/rustls-platform-verifier",
       "texts": [
@@ -16062,7 +16493,7 @@
     {
       "kind": "crate",
       "name": "selectors",
-      "version": "0.36.1",
+      "version": "0.41.0",
       "licence": "MPL-2.0",
       "repository": "https://github.com/servo/stylo",
       "texts": [
@@ -16079,13 +16510,13 @@
     {
       "kind": "crate",
       "name": "serde_spanned",
-      "version": "1.1.1",
+      "version": "1.1.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -16142,7 +16573,7 @@
     {
       "kind": "crate",
       "name": "servo_arc",
-      "version": "0.4.3",
+      "version": "0.5.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/stylo",
       "texts": [
@@ -16163,7 +16594,7 @@
     {
       "kind": "crate",
       "name": "shared_child",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "licence": "MIT",
       "repository": "https://github.com/oconnor663/shared_child.rs",
       "texts": [
@@ -16178,44 +16609,8 @@
     },
     {
       "kind": "crate",
-      "name": "sigchld",
-      "version": "0.2.4",
-      "licence": "MIT",
-      "repository": "https://github.com/oconnor663/sigchld.rs",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "signal-hook",
-      "version": "0.3.18",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/vorner/signal-hook",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "aaac889d0a4a1875"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "simd_cesu8",
-      "version": "1.1.1",
+      "version": "1.2.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/seancroach/simd_cesu8",
       "texts": [
@@ -16234,50 +16629,11 @@
     },
     {
       "kind": "crate",
-      "name": "simdutf8",
-      "version": "0.1.5",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rusticstuff/simdutf8",
-      "texts": [
-        {
-          "file": "LICENSE-Apache",
-          "id": "4bf96504d6e83ce5"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "1847e0e0698142ed"
-        }
-      ],
-      "artifacts": [
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "softbuffer",
-      "version": "0.4.8",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-windowing/softbuffer",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "1fc3bc7f4a1b9e2f"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "f8babf2965a40be2"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "soup3",
-      "version": "0.5.0",
+      "version": "0.9.0",
       "licence": "MIT",
       "repository": "https://gitlab.gnome.org/World/Rust/soup3-rs",
+      "homepage": "https://world.pages.gitlab.gnome.org/Rust/soup3-rs",
       "texts": [
         {
           "file": "LICENSE",
@@ -16291,10 +16647,10 @@
     {
       "kind": "crate",
       "name": "soup3-sys",
-      "version": "0.5.0",
+      "version": "0.9.0",
       "licence": "MIT",
       "repository": "https://gitlab.gnome.org/World/Rust/soup3-rs",
-      "homepage": "https://gtk-rs.org",
+      "homepage": "https://world.pages.gitlab.gnome.org/Rust/soup3-rs",
       "texts": [
         {
           "file": "LICENSE",
@@ -16328,7 +16684,7 @@
     {
       "kind": "crate",
       "name": "swift-rs",
-      "version": "1.0.7",
+      "version": "1.0.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/Brendonovich/swift-rs",
       "texts": [
@@ -16349,7 +16705,7 @@
     {
       "kind": "crate",
       "name": "syn",
-      "version": "2.0.118",
+      "version": "3.0.15",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/syn",
       "texts": [
@@ -16390,7 +16746,7 @@
     {
       "kind": "crate",
       "name": "tao",
-      "version": "0.35.3",
+      "version": "0.38.1",
       "licence": "Apache-2.0",
       "repository": "https://github.com/tauri-apps/tao",
       "texts": [
@@ -16411,7 +16767,7 @@
     {
       "kind": "crate",
       "name": "tar",
-      "version": "0.4.46",
+      "version": "0.4.47",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/composefs/tar-rs",
       "texts": [
@@ -16431,17 +16787,17 @@
     {
       "kind": "crate",
       "name": "tauri",
-      "version": "2.11.5",
+      "version": "2.13.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -16453,7 +16809,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-biometric",
-      "version": "2.3.2",
+      "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16477,7 +16833,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-deep-link",
-      "version": "2.4.9",
+      "version": "2.6.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16502,7 +16858,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-notification",
-      "version": "2.3.3",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16527,7 +16883,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-os",
-      "version": "2.3.2",
+      "version": "2.4.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16552,7 +16908,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-process",
-      "version": "2.3.1",
+      "version": "2.4.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16576,7 +16932,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-shell",
-      "version": "2.3.5",
+      "version": "2.6.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16600,7 +16956,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-single-instance",
-      "version": "2.4.5",
+      "version": "2.5.5",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16624,7 +16980,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin-updater",
-      "version": "2.10.1",
+      "version": "2.14.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/plugins-workspace",
       "texts": [
@@ -16648,17 +17004,17 @@
     {
       "kind": "crate",
       "name": "tauri-runtime",
-      "version": "2.11.3",
+      "version": "2.13.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -16670,17 +17026,17 @@
     {
       "kind": "crate",
       "name": "tauri-runtime-wry",
-      "version": "2.11.4",
+      "version": "2.14.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -16692,17 +17048,17 @@
     {
       "kind": "crate",
       "name": "tauri-utils",
-      "version": "2.9.3",
+      "version": "2.11.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -16714,7 +17070,7 @@
     {
       "kind": "crate",
       "name": "tauri-winrt-notification",
-      "version": "0.7.3",
+      "version": "0.8.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tauri-apps/winrt-notification",
       "texts": [
@@ -16738,13 +17094,13 @@
     {
       "kind": "crate",
       "name": "toml",
-      "version": "1.1.2+spec-1.1.0",
+      "version": "1.2.3+spec-1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -16759,13 +17115,13 @@
     {
       "kind": "crate",
       "name": "toml_datetime",
-      "version": "1.1.1+spec-1.1.0",
+      "version": "1.1.3+spec-1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -16780,13 +17136,13 @@
     {
       "kind": "crate",
       "name": "toml_parser",
-      "version": "1.1.2+spec-1.1.0",
+      "version": "1.1.7+spec-1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -16801,13 +17157,13 @@
     {
       "kind": "crate",
       "name": "toml_writer",
-      "version": "1.1.1+spec-1.1.0",
+      "version": "1.2.0+spec-1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -16822,7 +17178,7 @@
     {
       "kind": "crate",
       "name": "tray-icon",
-      "version": "0.24.1",
+      "version": "0.27.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tauri-apps/tray-icon",
       "texts": [
@@ -16845,113 +17201,8 @@
     },
     {
       "kind": "crate",
-      "name": "unic-char-property",
-      "version": "0.9.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/open-i18n/rust-unic",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        },
-        {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "unic-char-range",
-      "version": "0.9.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/open-i18n/rust-unic",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        },
-        {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "unic-common",
-      "version": "0.9.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/open-i18n/rust-unic",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        },
-        {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "unic-ucd-ident",
-      "version": "0.9.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/open-i18n/rust-unic",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        },
-        {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "unic-ucd-version",
-      "version": "0.9.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/open-i18n/rust-unic",
-      "texts": [
-        {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
-        },
-        {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "unicode-segmentation",
-      "version": "1.13.3",
+      "version": "1.14.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/unicode-rs/unicode-segmentation",
       "texts": [
@@ -16975,7 +17226,7 @@
     {
       "kind": "crate",
       "name": "urlpattern",
-      "version": "0.3.0",
+      "version": "0.6.0",
       "licence": "MIT",
       "repository": "https://github.com/denoland/rust-urlpattern",
       "texts": [
@@ -16992,7 +17243,7 @@
     {
       "kind": "crate",
       "name": "webkit2gtk",
-      "version": "2.0.2",
+      "version": "3.1.0",
       "licence": "MIT",
       "repository": "https://github.com/tauri-apps/webkit2gtk-rs",
       "texts": [
@@ -17008,7 +17259,7 @@
     {
       "kind": "crate",
       "name": "webkit2gtk-sys",
-      "version": "2.0.2",
+      "version": "3.1.0",
       "licence": "MIT",
       "repository": "https://github.com/tauri-apps/webkit2gtk-rs",
       "texts": [
@@ -17024,7 +17275,7 @@
     {
       "kind": "crate",
       "name": "webview2-com",
-      "version": "0.38.2",
+      "version": "0.39.1",
       "licence": "MIT",
       "repository": "https://github.com/wravery/webview2-rs",
       "texts": [
@@ -17040,7 +17291,7 @@
     {
       "kind": "crate",
       "name": "webview2-com-sys",
-      "version": "0.38.2",
+      "version": "0.39.1",
       "licence": "MIT",
       "repository": "https://github.com/wravery/webview2-rs",
       "texts": [
@@ -17080,7 +17331,7 @@
     {
       "kind": "crate",
       "name": "window-vibrancy",
-      "version": "0.6.0",
+      "version": "0.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri-plugin-vibrancy",
       "texts": [
@@ -17125,6 +17376,26 @@
       "kind": "crate",
       "name": "windows",
       "version": "0.61.3",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "windows",
+      "version": "0.62.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/microsoft/windows-rs",
       "texts": [
@@ -17203,6 +17474,26 @@
     },
     {
       "kind": "crate",
+      "name": "windows-collections",
+      "version": "0.3.2",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-core",
       "version": "0.52.0",
       "licence": "MIT OR Apache-2.0",
@@ -17263,8 +17554,48 @@
     },
     {
       "kind": "crate",
+      "name": "windows-core",
+      "version": "0.62.2",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-future",
       "version": "0.2.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "windows-future",
+      "version": "0.3.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/microsoft/windows-rs",
       "texts": [
@@ -17323,6 +17654,26 @@
     },
     {
       "kind": "crate",
+      "name": "windows-link",
+      "version": "0.101.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-numerics",
       "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
@@ -17343,8 +17694,28 @@
     },
     {
       "kind": "crate",
+      "name": "windows-numerics",
+      "version": "0.3.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-registry",
-      "version": "0.5.3",
+      "version": "0.6.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/microsoft/windows-rs",
       "texts": [
@@ -17403,6 +17774,26 @@
     },
     {
       "kind": "crate",
+      "name": "windows-result",
+      "version": "0.4.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-strings",
       "version": "0.1.0",
       "licence": "MIT OR Apache-2.0",
@@ -17425,6 +17816,26 @@
       "kind": "crate",
       "name": "windows-strings",
       "version": "0.4.2",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "windows-strings",
+      "version": "0.5.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/microsoft/windows-rs",
       "texts": [
@@ -17503,6 +17914,26 @@
     },
     {
       "kind": "crate",
+      "name": "windows-sys",
+      "version": "0.101.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-targets",
       "version": "0.52.6",
       "licence": "MIT OR Apache-2.0",
@@ -17563,6 +17994,26 @@
     },
     {
       "kind": "crate",
+      "name": "windows-threading",
+      "version": "0.2.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "texts": [
+        {
+          "file": "license-apache-2.0",
+          "id": "783829b43aacb86c"
+        },
+        {
+          "file": "license-mit",
+          "id": "ff82c90f84945c60"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "windows-version",
       "version": "0.1.7",
       "licence": "MIT OR Apache-2.0",
@@ -17584,7 +18035,7 @@
     {
       "kind": "crate",
       "name": "winnow",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "licence": "MIT",
       "repository": "https://github.com/winnow-rs/winnow",
       "texts": [
@@ -17617,7 +18068,7 @@
     {
       "kind": "crate",
       "name": "wry",
-      "version": "0.55.1",
+      "version": "0.58.3",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/wry",
       "texts": [
@@ -17674,7 +18125,7 @@
     {
       "kind": "crate",
       "name": "xattr",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/Stebalien/xattr",
       "texts": [
@@ -17726,7 +18177,23 @@
     {
       "kind": "crate",
       "name": "zbus",
-      "version": "5.17.0",
+      "version": "5.19.3",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zbus",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "a0e7d0739e030804"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zbus",
+      "version": "6.12.0",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
@@ -17758,13 +18225,77 @@
     {
       "kind": "crate",
       "name": "zbus_names",
-      "version": "4.3.3",
+      "version": "4.3.5",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
         {
           "file": "LICENSE",
           "id": "a0e7d0739e030804"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zbus_utils",
+      "version": "6.3.0",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zbus",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "a0e7d0739e030804"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zcheapstr",
+      "version": "1.4.0",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zcheapstr",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "36c68b249eb6de04"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zocket",
+      "version": "0.3.0",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zocket",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "8e502282f5cc64c7"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zruntime",
+      "version": "0.3.1",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zruntime",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "df1c0d0eeb096725"
         }
       ],
       "artifacts": [
@@ -17790,7 +18321,7 @@
     {
       "kind": "crate",
       "name": "zvariant",
-      "version": "5.13.0",
+      "version": "5.15.3",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
@@ -17806,7 +18337,7 @@
     {
       "kind": "crate",
       "name": "zvariant_utils",
-      "version": "3.5.0",
+      "version": "4.2.2",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
@@ -17824,7 +18355,7 @@
     {
       "kind": "npm",
       "name": "@csstools/css-tokenizer",
-      "version": "3.0.4",
+      "version": "4.0.3",
       "licence": "MIT",
       "repository": "https://github.com/csstools/postcss-plugins",
       "homepage": "https://github.com/csstools/postcss-plugins/tree/main/packages/css-tokenizer#readme",
@@ -17880,7 +18411,7 @@
     {
       "kind": "npm",
       "name": "altcha",
-      "version": "3.5.0",
+      "version": "3.9.2",
       "licence": "MIT",
       "repository": "https://github.com/altcha-org/altcha",
       "homepage": "https://altcha.org",
@@ -17894,7 +18425,7 @@
     {
       "kind": "npm",
       "name": "entities",
-      "version": "6.0.1",
+      "version": "9.0.0",
       "licence": "BSD-2-Clause",
       "repository": "https://github.com/fb55/entities",
       "texts": [
@@ -17907,7 +18438,7 @@
     {
       "kind": "npm",
       "name": "idb",
-      "version": "8.0.3",
+      "version": "8.0.4",
       "licence": "ISC",
       "repository": "https://github.com/jakearchibald/idb",
       "texts": [
@@ -17934,7 +18465,7 @@
     {
       "kind": "npm",
       "name": "parse5",
-      "version": "7.3.0",
+      "version": "8.1.1",
       "licence": "MIT",
       "repository": "https://github.com/inikulin/parse5",
       "homepage": "https://parse5.js.org",
@@ -17962,9 +18493,9 @@
     {
       "kind": "npm",
       "name": "prosemirror-commands",
-      "version": "1.7.1",
+      "version": "1.7.3",
       "licence": "MIT",
-      "repository": "https://github.com/prosemirror/prosemirror-commands",
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-commands.git",
       "texts": [
         {
           "file": "LICENSE",
@@ -17975,9 +18506,9 @@
     {
       "kind": "npm",
       "name": "prosemirror-history",
-      "version": "1.5.0",
+      "version": "1.5.3",
       "licence": "MIT",
-      "repository": "https://github.com/prosemirror/prosemirror-history",
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-history.git",
       "texts": [
         {
           "file": "LICENSE",
@@ -18001,7 +18532,7 @@
     {
       "kind": "npm",
       "name": "prosemirror-model",
-      "version": "1.25.11",
+      "version": "1.26.0",
       "licence": "MIT",
       "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-model.git",
       "texts": [
@@ -18014,9 +18545,9 @@
     {
       "kind": "npm",
       "name": "prosemirror-schema-basic",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "licence": "MIT",
-      "repository": "https://github.com/prosemirror/prosemirror-schema-basic",
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-schema-basic.git",
       "texts": [
         {
           "file": "LICENSE",
@@ -18027,9 +18558,9 @@
     {
       "kind": "npm",
       "name": "prosemirror-schema-list",
-      "version": "1.5.1",
+      "version": "1.6.1",
       "licence": "MIT",
-      "repository": "https://github.com/prosemirror/prosemirror-schema-list",
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-schema-list.git",
       "texts": [
         {
           "file": "LICENSE",
@@ -18066,9 +18597,9 @@
     {
       "kind": "npm",
       "name": "prosemirror-transform",
-      "version": "1.12.0",
+      "version": "1.14.0",
       "licence": "MIT",
-      "repository": "https://github.com/prosemirror/prosemirror-transform",
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-transform.git",
       "texts": [
         {
           "file": "LICENSE",
@@ -18079,7 +18610,7 @@
     {
       "kind": "npm",
       "name": "prosemirror-view",
-      "version": "1.42.1",
+      "version": "1.46.0",
       "licence": "MIT",
       "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-view.git",
       "texts": [
@@ -18131,7 +18662,7 @@
     {
       "kind": "npm",
       "name": "solid-js",
-      "version": "1.9.14",
+      "version": "1.9.21",
       "licence": "MIT",
       "repository": "https://github.com/solidjs/solid",
       "homepage": "https://solidjs.com",
@@ -18158,7 +18689,7 @@
     {
       "kind": "npm",
       "name": "tslib",
-      "version": "2.8.1",
+      "version": "2.9.1",
       "licence": "0BSD",
       "repository": "https://github.com/Microsoft/tslib",
       "homepage": "https://www.typescriptlang.org",
@@ -18246,7 +18777,7 @@
     {
       "kind": "font",
       "name": "Inter",
-      "version": "5.3.0",
+      "version": "5.3.2",
       "licence": "OFL-1.1",
       "repository": "https://github.com/rsms/inter",
       "homepage": "https://fonts.google.com/specimen/Inter",
@@ -18261,7 +18792,7 @@
     {
       "kind": "font",
       "name": "Newsreader",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "licence": "OFL-1.1",
       "repository": "https://github.com/productiontype/Newsreader",
       "homepage": "https://fonts.google.com/specimen/Newsreader",
@@ -18276,7 +18807,7 @@
     {
       "kind": "font",
       "name": "JetBrains Mono",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "licence": "OFL-1.1",
       "repository": "https://github.com/JetBrains/JetBrainsMono",
       "homepage": "https://fonts.google.com/specimen/JetBrains+Mono",
@@ -18291,7 +18822,7 @@
     {
       "kind": "font",
       "name": "Roboto",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "licence": "OFL-1.1",
       "repository": "https://github.com/googlefonts/roboto",
       "homepage": "https://fonts.google.com/specimen/Roboto",
@@ -18306,7 +18837,7 @@
     {
       "kind": "font",
       "name": "Open Sans",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "licence": "OFL-1.1",
       "repository": "https://github.com/googlefonts/opensans",
       "homepage": "https://fonts.google.com/specimen/Open+Sans",
@@ -18644,6 +19175,26 @@
   "buildTools": [
     {
       "kind": "crate",
+      "name": "array-const-fn-init",
+      "version": "0.1.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/haraldh/array-const-fn-init",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "351835b682fa687a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "dee525f5f278efb5"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "asn1-rs-derive",
       "version": "0.6.0",
       "licence": "MIT OR Apache-2.0",
@@ -18685,7 +19236,7 @@
     {
       "kind": "crate",
       "name": "async-recursion",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dcchut/async-recursion",
       "texts": [
@@ -18721,7 +19272,7 @@
     {
       "kind": "crate",
       "name": "async-trait",
-      "version": "0.1.89",
+      "version": "0.1.96",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/async-trait",
       "texts": [
@@ -18742,7 +19293,7 @@
     {
       "kind": "crate",
       "name": "autocfg",
-      "version": "1.5.1",
+      "version": "1.5.2",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/cuviper/autocfg",
       "texts": [
@@ -18782,7 +19333,7 @@
     {
       "kind": "crate",
       "name": "bon-macros",
-      "version": "3.9.3",
+      "version": "3.11.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/elastio/bon",
       "homepage": "https://bon-rs.com",
@@ -18803,7 +19354,7 @@
     {
       "kind": "crate",
       "name": "cargo_toml",
-      "version": "0.22.3",
+      "version": "1.0.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://gitlab.com/lib.rs/cargo_toml",
       "homepage": "https://lib.rs/cargo_toml",
@@ -18821,7 +19372,7 @@
     {
       "kind": "crate",
       "name": "cc",
-      "version": "1.2.67",
+      "version": "1.16.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/cc-rs",
       "texts": [
@@ -18843,7 +19394,7 @@
     {
       "kind": "crate",
       "name": "cfg_aliases",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "licence": "MIT",
       "repository": "https://github.com/katharostech/cfg_aliases",
       "texts": [
@@ -18860,7 +19411,7 @@
     {
       "kind": "crate",
       "name": "cfg-expr",
-      "version": "0.15.8",
+      "version": "0.17.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/EmbarkStudios/cfg-expr",
       "texts": [
@@ -18880,13 +19431,13 @@
     {
       "kind": "crate",
       "name": "clap_derive",
-      "version": "4.6.1",
+      "version": "4.6.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/clap-rs/clap",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -18922,7 +19473,7 @@
     {
       "kind": "crate",
       "name": "const-random-macro",
-      "version": "0.1.16",
+      "version": "0.1.18",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tkaitchuck/constrandom",
       "texts": [
@@ -19024,24 +19575,7 @@
     {
       "kind": "crate",
       "name": "cssparser-macros",
-      "version": "0.6.1",
-      "licence": "MPL-2.0",
-      "repository": "https://github.com/servo/rust-cssparser",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "4b89d4518bd135ab"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "cssparser-macros",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "licence": "MPL-2.0",
       "repository": "https://github.com/servo/rust-cssparser",
       "texts": [
@@ -19052,26 +19586,7 @@
       ],
       "artifacts": [
         "server",
-        "web"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "ctor-proc-macro",
-      "version": "0.0.7",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/mmastrac/rust-ctor",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "bccaa8b6c09f94e8"
-        }
-      ],
-      "artifacts": [
+        "web",
         "desktop",
         "mobile"
       ]
@@ -19116,7 +19631,7 @@
     {
       "kind": "crate",
       "name": "darling",
-      "version": "0.23.0",
+      "version": "0.24.1",
       "licence": "MIT",
       "repository": "https://github.com/TedDriggs/darling",
       "texts": [
@@ -19151,7 +19666,7 @@
     {
       "kind": "crate",
       "name": "darling_core",
-      "version": "0.23.0",
+      "version": "0.24.1",
       "licence": "MIT",
       "repository": "https://github.com/TedDriggs/darling",
       "texts": [
@@ -19186,7 +19701,7 @@
     {
       "kind": "crate",
       "name": "darling_macro",
-      "version": "0.23.0",
+      "version": "0.24.1",
       "licence": "MIT",
       "repository": "https://github.com/TedDriggs/darling",
       "texts": [
@@ -19328,7 +19843,7 @@
     {
       "kind": "crate",
       "name": "displaydoc",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/yaahc/displaydoc",
       "texts": [
@@ -19387,29 +19902,8 @@
     },
     {
       "kind": "crate",
-      "name": "dtor-proc-macro",
-      "version": "0.0.6",
-      "licence": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/mmastrac/rust-ctor",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "bccaa8b6c09f94e8"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "embed-resource",
-      "version": "3.0.11",
+      "version": "3.0.12",
       "licence": "MIT",
       "repository": "https://github.com/nabijaczleweli/rust-embed-resource",
       "texts": [
@@ -19463,7 +19957,7 @@
     {
       "kind": "crate",
       "name": "find-msvc-tools",
-      "version": "0.1.9",
+      "version": "0.1.18",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/cc-rs",
       "texts": [
@@ -19485,7 +19979,7 @@
     {
       "kind": "crate",
       "name": "foreign-types-macros",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/sfackler/foreign-types",
       "texts": [
@@ -19520,26 +20014,8 @@
     },
     {
       "kind": "crate",
-      "name": "fs_extra",
-      "version": "1.3.0",
-      "licence": "MIT",
-      "repository": "https://github.com/webdesus/fs_extra",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "30158cc81738e8c8"
-        }
-      ],
-      "artifacts": [
-        "server",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "futures-macro",
-      "version": "0.3.32",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs",
       "homepage": "https://rust-lang.github.io/futures-rs",
@@ -19564,7 +20040,7 @@
     {
       "kind": "crate",
       "name": "glib-macros",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk-rs-core",
       "homepage": "https://gtk-rs.org",
@@ -19585,7 +20061,7 @@
     {
       "kind": "crate",
       "name": "gtk3-macros",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "repository": "https://github.com/gtk-rs/gtk3-rs",
       "homepage": "https://gtk-rs.org",
@@ -19625,28 +20101,8 @@
     },
     {
       "kind": "crate",
-      "name": "heck",
-      "version": "0.4.1",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/withoutboats/heck",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "033a9383ff21d1e4"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "ico",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "licence": "MIT",
       "repository": "https://github.com/mdsteele/rust-ico",
       "texts": [
@@ -19702,8 +20158,28 @@
     },
     {
       "kind": "crate",
+      "name": "itertools",
+      "version": "0.15.0",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-itertools/itertools",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "fdd1c2117bcf8157"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "jni-macros",
-      "version": "0.22.4",
+      "version": "0.22.5",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jni-rs/jni-rs",
       "texts": [
@@ -19743,7 +20219,7 @@
     {
       "kind": "crate",
       "name": "jobserver",
-      "version": "0.1.35",
+      "version": "0.1.36",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/jobserver-rs",
       "texts": [
@@ -19765,7 +20241,7 @@
     {
       "kind": "crate",
       "name": "litrs",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/LukasKalbertodt/litrs",
       "texts": [
@@ -19784,8 +20260,35 @@
     },
     {
       "kind": "crate",
+      "name": "multiversion_no_op",
+      "version": "1.0.0",
+      "licence": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/hsivonen/multiversion_no_op",
+      "homepage": "https://docs.rs/multiversion_no_op",
+      "texts": [
+        {
+          "file": "COPYRIGHT",
+          "id": "e08d6d9195b9428a"
+        },
+        {
+          "file": "LICENSE-APACHE",
+          "id": "283ea6cc2997a1a7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "7dc2f64024477c92"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "plugins",
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "num_enum_derive",
-      "version": "0.7.6",
+      "version": "0.7.7",
       "licence": "BSD-3-Clause OR MIT OR Apache-2.0",
       "repository": "https://github.com/illicitonion/num_enum",
       "texts": [
@@ -19810,28 +20313,25 @@
     },
     {
       "kind": "crate",
-      "name": "paste",
-      "version": "1.0.15",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/paste",
+      "name": "phf_codegen",
+      "version": "0.13.1",
+      "licence": "MIT",
+      "repository": "https://github.com/rust-phf/rust-phf",
       "texts": [
         {
-          "file": "LICENSE-APACHE",
-          "id": "85ad950cce8752f7"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
+          "file": "LICENSE",
+          "id": "ec5d7c32366268f1"
         }
       ],
       "artifacts": [
-        "server"
+        "server",
+        "web"
       ]
     },
     {
       "kind": "crate",
       "name": "phf_codegen",
-      "version": "0.13.1",
+      "version": "0.14.0",
       "licence": "MIT",
       "repository": "https://github.com/rust-phf/rust-phf",
       "texts": [
@@ -19861,6 +20361,23 @@
       ],
       "artifacts": [
         "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "phf_generator",
+      "version": "0.14.0",
+      "licence": "MIT",
+      "repository": "https://github.com/rust-phf/rust-phf",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "ec5d7c32366268f1"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop",
         "mobile"
@@ -19880,6 +20397,23 @@
       ],
       "artifacts": [
         "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "phf_macros",
+      "version": "0.14.0",
+      "licence": "MIT",
+      "repository": "https://github.com/rust-phf/rust-phf",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "ec5d7c32366268f1"
+        }
+      ],
+      "artifacts": [
+        "server",
         "web",
         "desktop",
         "mobile"
@@ -19888,7 +20422,7 @@
     {
       "kind": "crate",
       "name": "pin-project-internal",
-      "version": "1.1.13",
+      "version": "1.2.0",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/taiki-e/pin-project",
       "texts": [
@@ -19908,7 +20442,7 @@
     {
       "kind": "crate",
       "name": "pkg-config",
-      "version": "0.3.33",
+      "version": "0.3.34",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/pkg-config-rs",
       "texts": [
@@ -19923,27 +20457,6 @@
       ],
       "artifacts": [
         "server",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "png",
-      "version": "0.17.16",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/image-rs/image-png",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "80cdd90699e446ab"
-        }
-      ],
-      "artifacts": [
         "desktop",
         "mobile"
       ]
@@ -19965,20 +20478,19 @@
         }
       ],
       "artifacts": [
-        "server",
         "plugins"
       ]
     },
     {
       "kind": "crate",
-      "name": "proc-macro-crate",
-      "version": "1.3.1",
+      "name": "prettyplease",
+      "version": "0.3.2",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/bkchr/proc-macro-crate",
+      "repository": "https://github.com/dtolnay/prettyplease",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "1bc86297d0320153"
+          "id": "85ad950cce8752f7"
         },
         {
           "file": "LICENSE-MIT",
@@ -19986,27 +20498,7 @@
         }
       ],
       "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "proc-macro-crate",
-      "version": "2.0.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/bkchr/proc-macro-crate",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "1bc86297d0320153"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "desktop"
+        "server"
       ]
     },
     {
@@ -20034,68 +20526,8 @@
     },
     {
       "kind": "crate",
-      "name": "proc-macro-error",
-      "version": "1.0.4",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://gitlab.com/CreepySkeleton/proc-macro-error",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "2bbedf556bfd75e8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "c7495b7b3a525563"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "proc-macro-error-attr",
-      "version": "1.0.4",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://gitlab.com/CreepySkeleton/proc-macro-error",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "2bbedf556bfd75e8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "c7495b7b3a525563"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "proc-macro2",
-      "version": "1.0.107",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/proc-macro2",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "85ad950cce8752f7"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "prost-derive",
-      "version": "0.14.4",
+      "version": "0.14.6",
       "licence": "Apache-2.0",
       "repository": "https://github.com/tokio-rs/prost",
       "texts": [
@@ -20126,28 +20558,8 @@
     },
     {
       "kind": "crate",
-      "name": "quote",
-      "version": "1.0.47",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/quote",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "85ad950cce8752f7"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "ref-cast-impl",
-      "version": "1.0.25",
+      "version": "1.0.27",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/ref-cast",
       "texts": [
@@ -20169,7 +20581,7 @@
     {
       "kind": "crate",
       "name": "rust-embed-impl",
-      "version": "8.12.0",
+      "version": "8.14.0",
       "licence": "MIT",
       "repository": "https://pyrossh.dev/repos/rust-embed",
       "texts": [
@@ -20224,6 +20636,8 @@
       "artifacts": [
         "server",
         "web",
+        "plugins",
+        "desktop",
         "mobile"
       ]
     },
@@ -20249,6 +20663,27 @@
       "kind": "crate",
       "name": "serde_derive",
       "version": "1.0.228",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "homepage": "https://serde.rs",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "serde_derive",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/serde-rs/serde",
       "homepage": "https://serde.rs",
@@ -20295,7 +20730,7 @@
     {
       "kind": "crate",
       "name": "serde_repr",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/serde-repr",
       "texts": [
@@ -20316,7 +20751,7 @@
     {
       "kind": "crate",
       "name": "serde_with_macros",
-      "version": "3.21.0",
+      "version": "3.25.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/jonasbb/serde_with",
       "texts": [
@@ -20381,7 +20816,7 @@
     {
       "kind": "crate",
       "name": "snafu-derive",
-      "version": "0.9.1",
+      "version": "0.9.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/shepmaster/snafu",
       "texts": [
@@ -20441,8 +20876,58 @@
     },
     {
       "kind": "crate",
+      "name": "static_vcruntime",
+      "version": "3.0.0",
+      "licence": "MIT OR Apache-2.0 OR Zlib",
+      "repository": "https://github.com/ChrisDenton/static_vcruntime",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "c0fb98161c4fbc6e"
+        },
+        {
+          "file": "LICENSE-APACHE",
+          "id": "0e3cbff251c122b9"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "fdbaaf920cb3866c"
+        },
+        {
+          "file": "LICENSE-ZLIB",
+          "id": "0eec7daefad90253"
+        }
+      ],
+      "artifacts": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "string_cache_codegen",
       "version": "0.6.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/string-cache",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "3bfacc197ff245b6"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "string_cache_codegen",
+      "version": "0.11.2",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/string-cache",
       "texts": [
@@ -20465,26 +20950,6 @@
     {
       "kind": "crate",
       "name": "syn",
-      "version": "1.0.109",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/syn",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "syn",
       "version": "2.0.119",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/syn",
@@ -20499,23 +20964,23 @@
         }
       ],
       "artifacts": [
-        "server"
+        "server",
+        "web",
+        "plugins",
+        "desktop",
+        "mobile"
       ]
     },
     {
       "kind": "crate",
-      "name": "syn",
-      "version": "3.0.10",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/syn",
+      "name": "synstructure",
+      "version": "0.13.2",
+      "licence": "MIT",
+      "repository": "https://github.com/mystor/synstructure",
       "texts": [
         {
-          "file": "LICENSE-APACHE",
-          "id": "85ad950cce8752f7"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
+          "file": "LICENSE",
+          "id": "3a036676ec8c0dba"
         }
       ],
       "artifacts": [
@@ -20525,7 +20990,7 @@
     {
       "kind": "crate",
       "name": "synstructure",
-      "version": "0.13.2",
+      "version": "0.14.0",
       "licence": "MIT",
       "repository": "https://github.com/mystor/synstructure",
       "texts": [
@@ -20544,7 +21009,27 @@
     {
       "kind": "crate",
       "name": "system-deps",
-      "version": "6.2.2",
+      "version": "7.0.8",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/gdesmott/system-deps",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "system-deps",
+      "version": "9.0.1",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/gdesmott/system-deps",
       "texts": [
@@ -20564,17 +21049,21 @@
     {
       "kind": "crate",
       "name": "tao-macros",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/tauri-apps/tao",
       "texts": [
         {
-          "standard": "MIT",
-          "id": "c3b1b78bc8bd3ea1"
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
         },
         {
-          "standard": "Apache-2.0",
-          "id": "6dc0e068dcf3a5bc"
+          "file": "LICENSE-MIT",
+          "id": "26e6f69cf1f6665d"
+        },
+        {
+          "file": "LICENSE.spdx",
+          "id": "1d5680a70055e433"
         }
       ],
       "artifacts": [
@@ -20600,17 +21089,17 @@
     {
       "kind": "crate",
       "name": "tauri-build",
-      "version": "2.6.3",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -20622,17 +21111,17 @@
     {
       "kind": "crate",
       "name": "tauri-codegen",
-      "version": "2.6.3",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -20644,17 +21133,17 @@
     {
       "kind": "crate",
       "name": "tauri-macros",
-      "version": "2.6.3",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
       "texts": [
         {
-          "file": "LICENSE_APACHE-2.0",
+          "file": "LICENSE-APACHE-2.0",
           "id": "4bf96504d6e83ce5"
         },
         {
-          "file": "LICENSE_MIT",
+          "file": "LICENSE-MIT",
           "id": "89ff9689dcf9dd53"
         }
       ],
@@ -20666,7 +21155,7 @@
     {
       "kind": "crate",
       "name": "tauri-plugin",
-      "version": "2.6.3",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/tauri-apps/tauri",
       "homepage": "https://tauri.app",
@@ -20688,7 +21177,7 @@
     {
       "kind": "crate",
       "name": "tauri-winres",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "licence": "MIT",
       "repository": "https://github.com/tauri-apps/winres",
       "texts": [
@@ -20720,14 +21209,13 @@
       ],
       "artifacts": [
         "server",
-        "desktop",
         "mobile"
       ]
     },
     {
       "kind": "crate",
       "name": "thiserror-impl",
-      "version": "2.0.18",
+      "version": "2.0.30",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/thiserror",
       "texts": [
@@ -20750,7 +21238,7 @@
     {
       "kind": "crate",
       "name": "time-macros",
-      "version": "0.2.31",
+      "version": "0.2.32",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/time-rs/time",
       "texts": [
@@ -20810,7 +21298,7 @@
     {
       "kind": "crate",
       "name": "tokio-macros",
-      "version": "2.7.0",
+      "version": "2.7.2",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tokio",
       "homepage": "https://tokio.rs",
@@ -20828,96 +21316,14 @@
     },
     {
       "kind": "crate",
-      "name": "toml",
-      "version": "0.9.12+spec-1.1.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/toml-rs/toml",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "4498464c2864825d"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "toml_datetime",
-      "version": "0.7.5+spec-1.1.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/toml-rs/toml",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "4498464c2864825d"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "toml_edit",
-      "version": "0.19.15",
+      "version": "0.25.22+spec-1.1.0",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/toml-rs/toml",
       "texts": [
         {
           "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "4498464c2864825d"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "toml_edit",
-      "version": "0.20.2",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/toml-rs/toml",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "4498464c2864825d"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "toml_edit",
-      "version": "0.25.12+spec-1.1.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/toml-rs/toml",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "6dc0e068dcf3a5bc"
+          "id": "9b689eac99cd7407"
         },
         {
           "file": "LICENSE-MIT",
@@ -20934,7 +21340,7 @@
     {
       "kind": "crate",
       "name": "tracing-attributes",
-      "version": "0.1.31",
+      "version": "0.1.32",
       "licence": "MIT",
       "repository": "https://github.com/tokio-rs/tracing",
       "homepage": "https://tokio.rs",
@@ -20953,7 +21359,7 @@
     {
       "kind": "crate",
       "name": "typetag-impl",
-      "version": "0.2.22",
+      "version": "0.2.23",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/typetag",
       "texts": [
@@ -21044,7 +21450,7 @@
     {
       "kind": "crate",
       "name": "version-compare",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "licence": "MIT",
       "repository": "https://gitlab.com/timvisee/version-compare",
       "homepage": "https://timvisee.com/projects/version-compare",
@@ -21093,7 +21499,7 @@
     {
       "kind": "crate",
       "name": "wasm-bindgen-macro",
-      "version": "0.2.126",
+      "version": "0.2.132",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro",
       "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
@@ -21115,9 +21521,9 @@
     {
       "kind": "crate",
       "name": "wasm-bindgen-macro-support",
-      "version": "0.2.126",
+      "version": "0.2.132",
       "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro-support",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support",
       "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
       "texts": [
         {
@@ -21404,14 +21810,14 @@
     },
     {
       "kind": "crate",
-      "name": "winnow",
-      "version": "0.5.40",
+      "name": "winreg",
+      "version": "0.56.0",
       "licence": "MIT",
-      "repository": "https://github.com/winnow-rs/winnow",
+      "repository": "https://github.com/gentoo90/winreg-rs",
       "texts": [
         {
-          "file": "LICENSE-MIT",
-          "id": "8793aa4141de4b16"
+          "file": "LICENSE",
+          "id": "d9ba37d9bbdf711b"
         }
       ],
       "artifacts": [
@@ -21581,7 +21987,7 @@
     {
       "kind": "crate",
       "name": "yoke-derive",
-      "version": "0.8.2",
+      "version": "0.8.4",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -21616,7 +22022,23 @@
     {
       "kind": "crate",
       "name": "zbus_macros",
-      "version": "5.17.0",
+      "version": "5.19.3",
+      "licence": "MIT",
+      "repository": "https://github.com/z-galaxy/zbus",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "a0e7d0739e030804"
+        }
+      ],
+      "artifacts": [
+        "desktop"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zbus_macros",
+      "version": "6.12.0",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
@@ -21632,7 +22054,7 @@
     {
       "kind": "crate",
       "name": "zerocopy-derive",
-      "version": "0.8.54",
+      "version": "0.8.66",
       "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
       "repository": "https://github.com/google/zerocopy",
       "texts": [
@@ -21652,38 +22074,13 @@
       "artifacts": [
         "server",
         "web",
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "zerocopy-derive",
-      "version": "0.8.63",
-      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/google/zerocopy",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "98ed0ad9db8a7295"
-        },
-        {
-          "file": "LICENSE-BSD",
-          "id": "47248d1ec833e077"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "a03d4daa4f46496a"
-        }
-      ],
-      "artifacts": [
-        "server"
+        "desktop"
       ]
     },
     {
       "kind": "crate",
       "name": "zerofrom-derive",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -21725,7 +22122,7 @@
     {
       "kind": "crate",
       "name": "zerovec-derive",
-      "version": "0.11.3",
+      "version": "0.11.7",
       "licence": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x",
       "texts": [
@@ -21760,7 +22157,7 @@
     {
       "kind": "crate",
       "name": "zvariant_derive",
-      "version": "5.13.0",
+      "version": "5.15.1",
       "licence": "MIT",
       "repository": "https://github.com/z-galaxy/zbus",
       "texts": [
