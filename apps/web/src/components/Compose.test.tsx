@@ -1100,8 +1100,9 @@ describe('Compose', () => {
     });
     await fillPlain('Hello', 'recipient@outside.test');
     fireEvent.click(composerButton('Send'));
-    // Send first waits for the initial identity load, so the refusal is asynchronous.
-    expect(await screen.findByText('Review and confirm the external recipients before sending.')).toBeVisible();
+    // The status bar can replace its nodes as Send settles. Check the live error in each retry.
+    await waitFor(() => expect(within(screen.getByTestId('compose-status-error'))
+      .getByText('Review and confirm the external recipients before sending.')).toBeVisible());
     expect(sendCount(client)).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }));
     expect(screen.getByTestId('compose-status-external')).toHaveTextContent('External recipients reviewed');

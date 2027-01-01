@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,render,screen} from '@solidjs/testing-library';
 import type {JSX} from 'solid-js';
-import {InterfacePreferences,APPEARANCE_TEXT_ROWS} from '../InterfacePreferences.tsx';
+import {InterfacePreferences,RibbonSidebarPreferences,APPEARANCE_TEXT_ROWS} from '../InterfacePreferences.tsx';
 import {FolderCountPreferences} from '../FolderCountPreferences.tsx';
 import {FocusedInboxPreference} from '../FocusedInboxPreference.tsx';
 import {CachePreferences} from '../CachePreferences.tsx';
@@ -18,7 +18,7 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();clearSettings();});
 // Every converted component, the registry cards it renders, and extra labels (not
 // in the registry) the previous implementation also showed exactly once.
 const CASES:{name:string;view:()=>JSX.Element;cards:string[];extra?:string[]}[]=[
- {name:'appearance interface rows',view:()=><InterfacePreferences/>,cards:['settings-appearance-text-card']},
+ {name:'appearance interface rows',view:()=><><InterfacePreferences/><RibbonSidebarPreferences/></>,cards:['settings-appearance-text-card']},
  {name:'folder counters',view:()=><FolderCountPreferences/>,cards:['folders-card-counts']},
  {name:'focused inbox',view:()=><FocusedInboxPreference/>,cards:['folders-card-focused'],extra:['settings-focused-inbox']},
  {name:'offline cache',view:()=><CachePreferences/>,cards:['cache-card-store','cache-card-prefetch']},
