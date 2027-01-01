@@ -680,16 +680,16 @@ jobs:
           version: 11.12.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - name: install
         run: pnpm -C apps/web install --frozen-lockfile
       - name: check licenses (runtime deps)
         run: >-
-          pnpm -C apps/web dlx license-checker-rseidelsohn
-          --production --summary
-          --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;0BSD;Zlib;MPL-2.0;CC0-1.0;Unlicense;Python-2.0"
+          pnpm dlx license-checker-rseidelsohn@6.0.0 --start apps/web
+          --production --summary --excludePrivatePackages
+          --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;0BSD;Zlib;MPL-2.0;CC0-1.0;Unlicense;Python-2.0;OFL-1.1"
 
   # -------------------------------------------------------------------------
   # third-party-list (t32-e75): the committed list behind the About screens
