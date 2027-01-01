@@ -22,3 +22,6 @@ bench = false
 # `cargo fuzz` (nightly + sanitizer) and must not be pulled into the normal
 # `cargo build --workspace`.
 [workspace]
+
+[patch.crates-io]
+html5ever = { path = "../../../vendor/html5ever-0.40.1" }

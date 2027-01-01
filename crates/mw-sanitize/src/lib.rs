@@ -1612,6 +1612,19 @@ mod tests {
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
     #[test]
+    fn dense_entities_escape_exactly_in_attributes_and_text() {
+        // Ampersands, NBSP and other C2-prefixed characters share the
+        // serializer's fast scan. Delimiters must reset it in both modes.
+        let run = "&\u{a0}©".repeat(16_384);
+        let escaped = "&amp;&nbsp;©".repeat(16_384);
+        let input = format!(r#"<p title='{run}"{run}&lt;&gt;'>{run}"&gt;{run}&lt;</p>"#);
+        let expected = format!(
+            r#"<p title="{escaped}&quot;{escaped}&lt;&gt;">{escaped}"&gt;{escaped}&lt;</p>"#
+        );
+        assert!(super::sanitize_signature_html(&input) == expected);
+    }
+
+    #[test]
     fn signature_keeps_an_embedded_raster_image_exactly() {
         let html = format!(r#"<p>Regards <img src="{PNG}" alt="logo"></p>"#);
         assert_eq!(super::sanitize_signature_html(&html), html);
