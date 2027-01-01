@@ -135,7 +135,7 @@ impl Running {
     }
 
     fn tls(&self, alpn: &[u8]) -> ClientConfig {
-        self.tls_with_provider(alpn, rustls::crypto::ring::default_provider())
+        self.tls_with_provider(alpn, rustls::crypto::aws_lc_rs::default_provider())
     }
 
     fn tls_with_provider(

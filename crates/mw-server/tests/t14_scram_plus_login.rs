@@ -31,7 +31,7 @@
 //! roots, so a self-signed CI cert cannot handshake through the public connect
 //! API (correct client policy, orthogonal to channel binding). This test opens its
 //! own tokio-rustls stream with a test-only no-verify verifier (handshake
-//! SIGNATURE still verified via the ring provider — only the trust anchor is
+//! SIGNATURE still verified via the AWS-LC provider — only the trust anchor is
 //! skipped), pins the negotiated version to TLS 1.3, exports the keying material,
 //! and drives the SHIPPED `ScramSha256`.
 //!
@@ -121,10 +121,10 @@ impl rustls::client::danger::ServerCertVerifier for NoVerify {
 /// tls-exporter channel-binding bytes (RFC 9266). Pins TLS 1.3 so the exporter
 /// path is exercised (fails loudly if the server won't do 1.3).
 async fn tls13_connect(port: u16) -> Option<(TlsStream<TcpStream>, Vec<u8>)> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .expect("TLS 1.3 supported by the ring provider")
+        .expect("TLS 1.3 supported by the AWS-LC provider")
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(NoVerify(provider)))
         .with_no_client_auth();

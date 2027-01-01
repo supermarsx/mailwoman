@@ -1,6 +1,6 @@
 //! rustls client configuration with hybrid key exchange and WebPKI roots.
 //!
-//! Built with an explicit `ring` [`CryptoProvider`] rather than relying on a
+//! Built with an explicit AWS-LC [`CryptoProvider`] rather than relying on a
 //! process-global default, so the crate is self-contained and does not depend
 //! on install order elsewhere in the workspace.
 //!
@@ -183,7 +183,7 @@ YqfW0Bfyo6G3YnlWYjUrStuY5R68A7lxiZznYBOKulqbEKmad70FATFl
     ) -> SocketAddr {
         let cert = CertificateDer::from_pem_slice(CERT_PEM.as_bytes()).unwrap();
         let key = PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(versions)
             .unwrap()

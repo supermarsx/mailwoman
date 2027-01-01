@@ -107,7 +107,7 @@ async fn client_handshake(
     addr: SocketAddr,
     versions: &'static [&'static SupportedProtocolVersion],
 ) -> std::io::Result<TlsStream<TcpStream>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .unwrap()
@@ -221,7 +221,7 @@ async fn the_listener_refuses_new_tls12_clients_once_the_floor_is_13() {
 async fn tls12_only_upstream() -> SocketAddr {
     let cert = CertificateDer::from_pem_file(fixture("cert1.pem")).unwrap();
     let key = PrivateKeyDer::from_pem_file(fixture("key1.pem")).unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(ONLY_TLS12)
         .unwrap()

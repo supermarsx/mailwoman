@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! `mw-imap` — a hardened IMAP4rev2 (RFC 9051) client with RFC 3501 fallback,
-//! built directly over `tokio` + `tokio-rustls` (ring provider) with
+//! built directly over `tokio` + `tokio-rustls` (AWS-LC provider) with
 //! `imap-proto` as the response parser and a hand-written command/tag layer
 //! (plan §1.1). It implements the frozen [`mw_engine::backend::AccountBackend`]
 //! seam as [`ImapBackend`].

@@ -1,7 +1,7 @@
 //! TLS setup for implicit-TLS (465) and post-`STARTTLS` (587) upgrade.
 //!
-//! Uses `tokio-rustls` with the `ring` provider (plan §1: default-features off,
-//! `ring` + `tls12`) and the compiled-in Mozilla root set (`webpki-roots`), so
+//! Uses `tokio-rustls` with the AWS-LC provider
+//! and the compiled-in Mozilla root set (`webpki-roots`), so
 //! no system trust-store dependency and no OpenSSL. Not exercised by the mock
 //! unit tests (those run in cleartext); the handshake tests below run it against a
 //! loopback TLS peer, and the env-gated live test against a real server.
@@ -281,7 +281,7 @@ YqfW0Bfyo6G3YnlWYjUrStuY5R68A7lxiZznYBOKulqbEKmad70FATFl
     ) -> SocketAddr {
         let cert = CertificateDer::from_pem_slice(CERT_PEM.as_bytes()).unwrap();
         let key = PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(versions)
             .unwrap()

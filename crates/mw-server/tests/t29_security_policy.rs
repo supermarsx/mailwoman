@@ -357,7 +357,7 @@ async fn handshake(
     addr: SocketAddr,
     versions: &'static [&'static SupportedProtocolVersion],
 ) -> std::io::Result<()> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .unwrap()

@@ -1,5 +1,5 @@
-//! rustls client configuration for the ManageSieve transport (ring provider +
-//! webpki-roots), built with an explicit `ring` provider so the crate does not
+//! rustls client configuration for the ManageSieve transport (AWS-LC provider +
+//! webpki-roots), built with an explicit AWS-LC provider so the crate does not
 //! depend on a process-global default being installed elsewhere. Mirrors the
 //! `mw-imap`/`mw-smtp` setup (plan §1.1). Not exercised by the plaintext mock
 //! transcript tests; the handshake tests below run it against a loopback TLS peer.
@@ -183,7 +183,7 @@ YqfW0Bfyo6G3YnlWYjUrStuY5R68A7lxiZznYBOKulqbEKmad70FATFl
     ) -> SocketAddr {
         let cert = CertificateDer::from_pem_slice(CERT_PEM.as_bytes()).unwrap();
         let key = PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(versions)
             .unwrap()

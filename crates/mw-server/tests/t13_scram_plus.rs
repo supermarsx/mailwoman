@@ -42,7 +42,7 @@
 //! roots (`crates/*/src/tls.rs`) — a self-signed CI cert cannot handshake through the
 //! public connect API (correct client policy, orthogonal to CB). This test opens its
 //! own tokio-rustls stream with a test-only no-verify verifier (handshake SIGNATURE
-//! still verified via the ring provider; only the trust anchor is skipped), extracts
+//! still verified via the AWS-LC provider; only the trust anchor is skipped), extracts
 //! the REAL leaf cert, and drives the SHIPPED `tls_server_end_point` + `ScramSha256`.
 //!
 //! ## Running
@@ -126,7 +126,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerify {
 
 /// Open a TLS stream to `port`, returning the stream and the REAL leaf cert DER.
 async fn tls_connect(port: u16) -> Option<(TlsStream<TcpStream>, Vec<u8>)> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()

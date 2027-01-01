@@ -999,7 +999,7 @@ YqfW0Bfyo6G3YnlWYjUrStuY5R68A7lxiZznYBOKulqbEKmad70FATFl
         use tokio::io::AsyncReadExt;
         let cert = rustls_pki_types::CertificateDer::from_pem_slice(CERT_PEM.as_bytes()).unwrap();
         let key = rustls_pki_types::PrivateKeyDer::from_pem_slice(KEY_PEM.as_bytes()).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(versions)
             .unwrap()

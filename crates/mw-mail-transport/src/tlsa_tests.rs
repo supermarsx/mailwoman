@@ -44,7 +44,7 @@ fn verifier(records: Vec<TLSA>, name: Option<&str>) -> Arc<DaneVerifier> {
             dane_name: name.map(str::to_owned),
         },
         roots(),
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
     )
     .unwrap()
 }
@@ -162,7 +162,7 @@ fn digest_agility_never_accepts_weaker_match_when_stronger_association_disagrees
 async fn actual_tls_handshake_proves_leaf_private_key_and_rejects_wrong_pin() {
     let generated = rcgen::generate_simple_self_signed(vec!["unrelated.example".into()]).unwrap();
     let cert = generated.cert.der().clone();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let server = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()

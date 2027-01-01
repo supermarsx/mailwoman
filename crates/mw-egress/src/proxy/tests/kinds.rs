@@ -89,7 +89,7 @@ fn loopback_cert() -> (
 /// **decrypted** `CONNECT` head, and answers the tunnelled request itself.
 async fn tls_connect_proxy() -> (SocketAddr, rustls::RootCertStore, Arc<Mutex<Vec<String>>>) {
     let (cert, key, roots) = loopback_cert();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

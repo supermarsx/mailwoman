@@ -38,7 +38,7 @@ async fn authentication_origin() -> (
     let issued = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
     let roots = vec![issued.cert.der().to_vec()];
     let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .unwrap()
@@ -545,7 +545,7 @@ async fn mitm_connect_proxy(its_own_name: &'static str) -> SocketAddr {
     let cert = issued.cert.der().clone();
     let key =
         rustls_pki_types::PrivateKeyDer::try_from(issued.signing_key.serialize_der()).unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let server_config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

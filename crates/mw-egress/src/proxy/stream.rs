@@ -3,7 +3,7 @@
 //! # Why TLS is ours
 //! Once `CONNECT`/SOCKS5 has opened the tunnel, the proxy is a byte pipe. We then
 //! run [`tokio_rustls`] over it with `ServerName::DnsName(origin_host)` — the
-//! **origin's** name, the same Mozilla root set and the same `ring` provider a
+//! **origin's** name, the same Mozilla root set and the same AWS-LC provider a
 //! direct fetch uses. The proxy therefore sees ciphertext, and a proxy that
 //! substitutes its own peer produces a **certificate failure**, not a silent
 //! substitution.
@@ -101,7 +101,7 @@ fn explain(e: io::Error, floor: MinTls) -> String {
     format!("{MIN_TLS_REFUSED} and the server did not offer it ({e})")
 }
 
-/// A client configuration for `roots` at `floor`: explicit `ring` provider, no
+/// A client configuration for `roots` at `floor`: explicit AWS-LC provider, no
 /// client certificate, rustls's own verifier. `MinTls::V12` is the rustls safe
 /// default (1.2 and 1.3). Private — see the module comment.
 fn build_config(roots: rustls::RootCertStore, floor: MinTls) -> Arc<ClientConfig> {
@@ -127,7 +127,7 @@ pub(crate) fn connector_trusting(roots: rustls::RootCertStore) -> TlsConnector {
 }
 
 /// The shared client configuration for `floor`: Mozilla webpki roots, explicit
-/// `ring` provider. Mirrors `mw-imap`/`mw-sieve`/`mw-smtp` so the tunnelled fetch
+/// AWS-LC provider. Mirrors `mw-imap`/`mw-sieve`/`mw-smtp` so the tunnelled fetch
 /// and every other TLS client in the tree trust the same set. One configuration
 /// is built per floor and kept, so changing the floor never serves a
 /// configuration built for the other one.
@@ -498,7 +498,7 @@ mod tests {
     /// not change.
     #[tokio::test]
     async fn a_tls13_floor_refuses_a_tls12_only_origin_and_names_the_reason() {
-        let legacy = rustls::crypto::ring::default_provider();
+        let legacy = rustls::crypto::aws_lc_rs::default_provider();
         let (only12, roots12) = tls_origin(ONLY_TLS12, legacy.clone()).await;
         let (both, roots_both) = tls_origin(rustls::ALL_VERSIONS, legacy).await;
 

@@ -911,11 +911,11 @@ async fn ws_stream(
         return Err(format!("no usable CERTIFICATE block in {ca}"));
     }
 
-    // Build against the ring provider explicitly rather than relying on a
+    // Build against the AWS-LC provider explicitly rather than relying on a
     // process-wide default having been installed — nothing in a test binary
     // guarantees that, and the failure would be a panic deep inside rustls.
     let mut config = rustls::ClientConfig::builder_with_provider(
-        rustls::crypto::ring::default_provider().into(),
+        rustls::crypto::aws_lc_rs::default_provider().into(),
     )
     .with_safe_default_protocol_versions()
     .map_err(|e| format!("rustls protocol versions: {e}"))?
