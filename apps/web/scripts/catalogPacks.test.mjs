@@ -4,15 +4,36 @@ import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {decodeCatalogModule} from '../src/i18n/catalogAssetLoaders.ts';
 import {FluentBundle, FluentResource} from '@fluent/bundle';
 import {
   ADMIN_NAMESPACES, ADMIN_PACK_NAMESPACES_LOADED_OUTSIDE_ADMIN, APP_RESIDENT_ADMIN_NAMESPACES,
-  buildPacks, EXTRA_NAMESPACES, isAppCatalogPack, isOfflineCatalogPack, mergeEnglishFallback, packKind, packNamespaces, readLocaleSources, splitEntries,
+  buildPacks, serializePack, EXTRA_NAMESPACES, isAppCatalogPack, isOfflineCatalogPack, mergeEnglishFallback, packKind, packNamespaces, readLocaleSources, splitEntries,
 } from './catalogPacks.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sources = readLocaleSources(join(root, 'locales'));
 const allNamespaces = [...new Set([...sources.values()].flatMap((files) => [...files.keys()]))].sort();
+
+test('all compressed pack modules decode byte-for-byte before Fluent parsing', () => {
+  for (const pack of buildPacks(sources)) {
+    const encoded = JSON.parse(serializePack(pack));
+    assert.deepEqual(Object.keys(encoded), Object.keys(pack.files));
+    for (const [name, text] of Object.entries(pack.files)) {
+      assert.equal(decodeCatalogModule(name, encoded[name]), text, pack.locale + '/' + name);
+    }
+  }
+});
+
+test('ID compaction preserves literal markers, multiline values and foreign IDs', () => {
+  const mail = 'mail-one=one\nmail-two=two\n    ~body\nother=mail-id';
+  const keep = 'keep-literal=literal\n~line';
+  const encoded = JSON.parse(serializePack({files: {mail, keep}}));
+  assert.deepEqual(encoded.mail, ['~one=one\n~two=two\n    ~body\nother=mail-id']);
+  assert.equal(encoded.keep, keep);
+  assert.equal(decodeCatalogModule('mail', encoded.mail), mail);
+  assert.throws(() => decodeCatalogModule('mail', [null]), /Invalid translation module/);
+});
 
 test('splitEntries keeps patterns, selectors, attributes and terms whole and drops comments', () => {
   const entries = splitEntries([

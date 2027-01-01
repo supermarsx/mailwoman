@@ -1,8 +1,6 @@
-// Translation packs: the production build ships two files per locale instead of one
-// file per namespace. An `app` pack holds every namespace a signed-in user can
-// need; an `admin` pack holds the namespaces only the admin console loads and is
-// fetched when that console opens. A pack is `{namespace: ftl text}`, so each
-// namespace stays its own FluentResource at runtime.
+// Translation packs: three files per locale (app, extra and admin) instead of
+// one file per namespace. Each namespace stays its own FluentResource, with
+// repeated message ID prefixes compacted only during serialization.
 //
 // The English fallback is merged here, at build time: in a non-English pack every
 // message or term that the locale does not define in ANY of its namespaces is
@@ -196,7 +194,14 @@ export function buildPacks(sources: LocaleSources): Pack[] {
 
 /** Deterministic file content of a pack. */
 export function serializePack(pack: Pack): string {
-  return JSON.stringify(pack.files);
+  return JSON.stringify(Object.fromEntries(Object.entries(pack.files).map(([namespace, text]) => {
+    // Strings are the original format. Tag only modules where prefix sharing
+    // saves bytes and no literal line could be mistaken for an encoded ID.
+    if (/^~/m.test(text)) return [namespace, text];
+    const prefix = namespace + '-';
+    const short = text.split('\n').map(line => line.startsWith(prefix) ? '~' + line.slice(prefix.length) : line).join('\n');
+    return [namespace, short.length + 2 < text.length ? [short] : text];
+  })));
 }
 
 /** The asset name a pack is emitted under; the build adds `-<hash>` before `.json`. */

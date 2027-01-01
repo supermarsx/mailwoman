@@ -8,6 +8,14 @@ const entries: CatalogEntry[] = [
 const table = {'pt-PT/app': './assets/catalog.pt-PT.app-h1.json', 'pt-PT/admin': './assets/catalog.pt-PT.admin-h2.json', 'de/app': './assets/catalog.de.app-h3.json'};
 const pack = (files: Record<string, string>) => new Response(JSON.stringify(files));
 
+it('decodes shared ID prefixes only when the requested namespace is encoded', async () => {
+ const request = vi.fn(async () => new Response(JSON.stringify({mail: ['~one=Olá\n~two=🙂'], compose: 'compose-text=~'})));
+ const loaders = catalogPackLoaders(entries, () => table, request, () => undefined);
+ await expect(loaders['../../locales/pt-PT/mail.ftl']!()).resolves.toBe('mail-one=Olá\nmail-two=🙂');
+ await expect(loaders['../../locales/pt-PT/compose.ftl']!()).resolves.toBe('compose-text=~');
+ expect(request).toHaveBeenCalledOnce();
+});
+
 it('fetches a pack once for all its namespaces, keeps Unicode text and fetches nothing before the first request', async () => {
  const request = vi.fn(async () => pack({mail: 'hello = Olá 🙂', compose: 'c = Escrever'}));
  const loaders = catalogPackLoaders(entries, () => table, request, () => 'https://mail.example/app/');

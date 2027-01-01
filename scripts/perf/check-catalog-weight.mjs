@@ -39,6 +39,7 @@
 // Run after `pnpm -C apps/web build`:  node scripts/perf/check-catalog-weight.mjs
 
 import { readFile, readdir } from 'node:fs/promises';
+import { decodeCatalogModule } from '../../apps/web/src/i18n/catalogAssetLoaders.ts';
 import { buildPacks, readLocaleSources } from '../../apps/web/scripts/catalogPacks.ts';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
@@ -147,7 +148,7 @@ if (!chunkByName.has(entryName)) {
 }
 // Translation packs (b4b94e200): production ships each locale as three JSON
 // assets, `catalog.<locale>.app-<hash>.json`, `.admin-…` and `.extra-…`, each
-// `{module: ftl text}`, named by a JSON table in index.html
+// `{module: encoded or plain ftl text}`, named by a JSON table in index.html
 // (`<script type="application/json" id="mw-catalog-packs">`). A pack is data
 // fetched at run time, never part of a JS chunk, so it cannot ride the critical
 // path checked below. Placement evidence is a pack that the table names AND
@@ -166,7 +167,7 @@ for (const name of allAssetFiles) {
   if (!m || !referencedPacks.has(name)) continue;
   const files = JSON.parse(await readFile(join(assetsDir, name), 'utf8'));
   const expected = expectedModules.get(m[1] + '/' + m[2]);
-  const modules = new Set(Object.keys(files).filter((key) => typeof files[key] === 'string' && files[key] === expected?.[key]));
+  const modules = new Set(Object.keys(files).filter((key) => decodeCatalogModule(key, files[key]) === expected?.[key]));
   packs.push({ name, locale: m[1], modules });
 }
 
