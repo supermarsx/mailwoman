@@ -186,12 +186,17 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: symbols
+      CARGO_BUILD_JOBS: "2"
       # Debug-build mw-server tests need more than the 2 MiB default thread stack
       # (v6_e2e apikey_enforcement_matrix_live overflowed it, t61); local runs use
       # the same value. Remove once the large futures are boxed.
       RUST_MIN_STACK: "67108864"
     steps:
       - uses: actions/checkout@v4
+      - name: reserve disk and memory for server tests
+        run: bash scripts/ci-rust-runner-space.sh
       # TOOLCHAIN PIN (t24-e3). Every `dtolnay/rust-toolchain@<ref>` in these
       # workflows names the same version as `rust-toolchain.toml`. Inside the
       # checkout that file decides which rustc compiles; if the action installed a
@@ -2109,6 +2114,9 @@ jobs:
   store-dual-backend:
     runs-on: ubuntu-latest
     env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: symbols
+      CARGO_BUILD_JOBS: "2"
       # Debug-build mw-server tests need more than the 2 MiB default thread stack
       # (v6_e2e apikey_enforcement_matrix_live overflowed it, t61); local runs use
       # the same value. Remove once the large futures are boxed.
@@ -2119,6 +2127,8 @@ jobs:
     if: ${{ !cancelled() }}
     steps:
       - uses: actions/checkout@v4
+      - name: reserve disk and memory for server tests
+        run: bash scripts/ci-rust-runner-space.sh
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
       # valkey joins postgres because the v6_e2e live tests reach into BOTH
