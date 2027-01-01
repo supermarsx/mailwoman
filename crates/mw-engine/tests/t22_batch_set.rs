@@ -1,52 +1,12 @@
-//! 26.20 `t22-e3s` — `Email/set` over a multi-id `update` must cost **one**
-//! search-index commit and **one** state increment however many ids it touches,
-//! and its SQL cost must not depend on the id count at all.
+//! Email/set batching contract. The 0125 SQL projection owns mutable flags
+//! and metadata. A flag-only update must perform zero Tantivy commits,
+//! advance the state once, and report a change row per successful id.
+//! Pure metadata and mixed full-text queries must immediately agree.
 //!
-//! It still writes a change row **per id** — all sharing that one state — because
-//! one state bump is what makes the batch cheap while a row per id is what keeps
-//! `Email/changes` truthful. Collapsing to a single row satisfies the first and
-//! silently breaks the second.
-//!
-//! ## Why the instruments here are counts and not timings
-//!
-//! The measured cost of a large `Email/set` was a full Tantivy `commit()` +
-//! `reader.reload()` **per message** inside `reindex_message` — 9.5 s on SQLite
-//! and 26.5 s on Postgres for 500 ids. A fix that batches the transaction and
-//! the state bump but leaves the per-id re-index in place moves 9.5 s to ~9.4 s
-//! and passes any timing assertion. So no assertion in this file is a timing.
-//!
-//! Three ways a naive version of these assertions passes falsely, each closed
-//! here deliberately:
-//!
-//! 1. **Counting the public batch method instead of the commit.** A counter on
-//!    `Index::upsert_batch` reads `1` for a caller that hands over 500 documents
-//!    even if the implementation still commits per document. The counter this
-//!    file reads ([`mw_search::commit_count`]) is incremented on the single
-//!    `IndexWriter::commit` call site in `mw-search`, so it reports what the
-//!    index did rather than how the caller was written.
-//! 2. **Deleting the re-index.** `commits == 1` is also satisfied by `commits ==
-//!    0`, and outright by dropping the re-index from the set path — which is the
-//!    fastest way to pass a count-only assertion and it silently breaks search.
-//!    Every commit-count assertion here is therefore paired with an index-backed
-//!    search whose result depends on the *updated* state
-//!    (`batched_set_keeps_the_index_truthful`).
-//! 3. **Bounds instead of constants.** `commits(500) == commits(5) == 1` is
-//!    asserted as an equality at two different loads, so a per-id path cannot
-//!    hide inside a generous bound. The SQL assertion is the same shape —
-//!    `stmts(500) == stmts(5)` — plus the removed statements named individually
-//!    and required to be zero. It was a per-id *average* first, and that was
-//!    wrong: an average moves whenever any peer changes store internals, and it
-//!    did, twice.
-//!
-//! Recorded against `master` (`57046c7`) before the fix, with only the counter
-//! added: **500 commits for 500 ids** (one per id, at every id count tried —
-//! 5, 10, 25, 70, 500) and **4 514 SQL statements for 500 ids = 9.03/id**, with
-//! state advancing by 500 and `Email/changes` reporting all 500 across 500
-//! states. Six of the eight tests then present failed on that run; the two that
-//! passed are the calibration control and the all-ids-fail edge.
-//!
-//! Now: **1 commit · 11 statements at any id count · state +1 · all 500 ids
-//! reported at that one state.**
+//! Before batching, updating 500 ids used 500 index commits and 4,514 SQL
+//! statements. Check the actual commit counter and exact SQL counts over a
+//! 100-fold load increase. The mixed move test exercises the remaining
+//! publication path, where moving a document still needs an index commit.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -138,7 +98,7 @@ fn sql_count() -> u64 {
 }
 
 /// The statements recorded since the last [`take_sql_text`], collapsed to a
-/// `(first two words, count)` histogram — enough to attribute a per-id cost to a
+/// `(first six words, count)` histogram — enough to attribute a per-id cost to a
 /// call site without dumping thousands of lines.
 fn take_sql_text() -> Vec<(String, usize)> {
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -442,10 +402,8 @@ async fn all_ids(h: &Harness, inbox: &str) -> Vec<String> {
         .collect()
 }
 
-/// Ids matching an **index-backed** operator query. Routed through `filter.text`
-/// so the whole answer comes from Tantivy — if the re-index is skipped this
-/// returns the pre-update answer, which is exactly what makes it a control on
-/// "delete the re-index and the commit count still passes".
+/// Exercise the user-facing search operators through Email/query. A body
+/// clause also requires matching the indexed content against the current flags.
 async fn search_ids(h: &Harness, inbox: &str, text: &str) -> Vec<String> {
     let q = jmap(
         h,
@@ -475,6 +433,7 @@ fn seen_patch(ids: &[String]) -> Value {
 /// One `Email/set` over `ids`, returning `(response, commits, sql statements)`
 /// for exactly that call.
 async fn measured_set(h: &Harness, ids: &[String]) -> (Value, u64, u64) {
+    let submitted = h.engine.index_publication_status().submitted_jobs;
     let commits_before = mw_search::commit_count();
     let sql_before = sql_count();
     let resp = jmap(
@@ -482,6 +441,11 @@ async fn measured_set(h: &Harness, ids: &[String]) -> (Value, u64, u64) {
         json!([["Email/set", { "update": seen_patch(ids) }, "s"]]),
     )
     .await;
+    assert_eq!(
+        h.engine.index_publication_status().submitted_jobs,
+        submitted,
+        "flags must not shift content rewrites to a background job"
+    );
     (
         result(&resp, "s").clone(),
         mw_search::commit_count() - commits_before,
@@ -558,20 +522,21 @@ async fn counters_are_calibrated_against_a_known_single_operation() {
 // The acceptance assertions
 // ---------------------------------------------------------------------------
 
-/// The lane's headline: the index commits **once** for the batch, at both loads.
-/// On `master` this reads 500 for the 500-id call and 5 for the 5-id call.
+/// A metadata-only set never rewrites indexed content at either load.
 #[tokio::test]
-async fn multi_id_email_set_commits_the_index_exactly_once() {
+async fn multi_id_email_set_skips_content_commits_at_both_loads() {
     let h = setup(520).await;
     let inbox = inbox(&h).await;
     let ids = all_ids(&h, &inbox).await;
     assert_eq!(ids.len(), 520, "seed");
 
-    let (_, commits_5, _) = measured_set(&h, &ids[..5]).await;
-    let (_, commits_500, _) = measured_set(&h, &ids[20..520]).await;
+    let (small, commits_5, _) = measured_set(&h, &ids[..5]).await;
+    let (large, commits_500, _) = measured_set(&h, &ids[20..520]).await;
 
-    assert_eq!(commits_5, 1, "5 ids must cost one index commit");
-    assert_eq!(commits_500, 1, "500 ids must cost one index commit");
+    assert_eq!(small["updated"].as_object().unwrap().len(), 5);
+    assert_eq!(large["updated"].as_object().unwrap().len(), 500);
+    assert_eq!(commits_5, 0);
+    assert_eq!(commits_500, 0);
     assert_eq!(
         commits_500, commits_5,
         "the commit count must be independent of the id count"
@@ -579,7 +544,7 @@ async fn multi_id_email_set_commits_the_index_exactly_once() {
 }
 
 /// One transaction's worth of bookkeeping: one state increment and one change
-/// row for the whole batch, not one per id.
+/// row per successful id in that state.
 #[tokio::test]
 async fn multi_id_email_set_bumps_state_once_and_reports_every_changed_id() {
     let h = setup(500).await;
@@ -638,7 +603,7 @@ async fn multi_id_email_set_bumps_state_once_and_reports_every_changed_id() {
 /// That is not hypothetical — it happened to this very assertion, twice, before
 /// it was rewritten this way. So nothing here is a ratio.
 ///
-/// Three measurements on this harness, 500 ids, same fixture:
+/// Historical measurements on this harness, 500 ids, same fixture:
 ///
 /// | | statements | per id |
 /// |---|---|---|
@@ -646,13 +611,8 @@ async fn multi_id_email_set_bumps_state_once_and_reports_every_changed_id() {
 /// | batched index commit (`fef455a`) | 1 016 → 2 007 once `t22-e1` landed V8's counter | 2.03 → 4.01 |
 /// | adopting `t22-e1`'s `get_messages` + `set_flags_batch` | **11** | **0.022** |
 ///
-/// The middle row is why the plan's `≤ 3/id` target was briefly unreachable and
-/// why an average was the wrong thing to assert: two of those four statements
-/// were a *peer's* correct new work (`Store::set_flags` re-reading to diff
-/// `$seen`, and V8's per-message `unread` counter), landing inside a method this
-/// lane does not own. Adopting the batch forms removed the question rather than
-/// arguing about the number — the eleven statements are now a fixed cost, so
-/// there is no per-id budget left to breach.
+/// The current account-scoped source read joins mailbox names, eliminating
+/// another round trip. Updating the unread counters still takes one batch.
 #[tokio::test]
 async fn multi_id_email_set_costs_the_same_statements_at_any_id_count() {
     let h = setup(520).await;
@@ -685,6 +645,7 @@ async fn multi_id_email_set_costs_the_same_statements_at_any_id_count() {
     // was 500 on master or at `fef455a`; each must now be zero.
     for (sql, what) in [
         ("SELECT envelope_json FROM messages", "get_envelope"),
+        ("SELECT id, account_id, name, role", "separate mailbox read"),
         ("SELECT sealed_bytes FROM bodies", "get_body"),
         (
             "SELECT pinned, snoozed_until, follow_up_at",
@@ -705,11 +666,9 @@ async fn multi_id_email_set_costs_the_same_statements_at_any_id_count() {
 
     // …and the batch forms that replaced them, each exactly once.
     for (sql, what) in [
-        // Two batch reads start `SELECT stable_id, account_id, mailbox_id`: the
-        // message read, and (since c3edba561) the in-transaction flag read the
-        // unread counters are computed from. Each is once per batch.
+        // Source mailbox names are joined to the account-scoped batch read.
         (
-            "SELECT stable_id, account_id, mailbox_id, uid",
+            "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,",
             "the batched message read",
         ),
         (
@@ -721,7 +680,10 @@ async fn multi_id_email_set_costs_the_same_statements_at_any_id_count() {
             "the batched flag write",
         ),
         ("INSERT INTO changes", "the change-log write"),
-        ("SELECT id, account_id, name, role", "the mailbox row read"),
+        (
+            "UPDATE mailboxes SET unread = CASE",
+            "the batched unread update",
+        ),
     ] {
         assert_eq!(
             count_of(sql),
@@ -732,21 +694,14 @@ async fn multi_id_email_set_costs_the_same_statements_at_any_id_count() {
 
     // A hard constant, independent of n. Master needed 4 514 for this call.
     assert!(
-        stmts_500 <= 16,
-        "{stmts_500} statements for a 500-id set, over the fixed ceiling of 16.          Breakdown: {histogram:#?}"
+        stmts_500 <= 11,
+        "{stmts_500} statements for a 500-id set, over the fixed ceiling of 11. Breakdown: {histogram:#?}"
     );
 }
 
-/// The pairing that stops "delete the re-index" from passing every count above.
-///
-/// `is:read` / `is:unread` are answered entirely from the Tantivy index (they
-/// parse to `Keyword`/`NotKeyword` clauses over the indexed `keywords` field),
-/// so the post-set answer is only correct if the batched re-index actually wrote
-/// the updated keyword set. Removing `reindex_messages` from the set path leaves
-/// `is:read` empty and `is:unread` at the full seed count — this test fails, the
-/// commit-count tests do not.
+/// The SQL projection and a mixed full-text query must both see all changes.
 #[tokio::test]
-async fn batched_set_keeps_the_index_truthful() {
+async fn batched_set_keeps_metadata_and_content_queries_truthful() {
     let h = setup(120).await;
     let inbox = inbox(&h).await;
     let ids = all_ids(&h, &inbox).await;
@@ -757,29 +712,27 @@ async fn batched_set_keeps_the_index_truthful() {
 
     let marked: Vec<String> = ids[..70].to_vec();
     let (set, commits, _) = measured_set(&h, &marked).await;
-    assert_eq!(commits, 1);
+    assert_eq!(commits, 0);
     assert_eq!(set["updated"].as_object().unwrap().len(), 70);
 
     let mut read = search_ids(&h, &inbox, "is:read").await;
     let mut expected = marked.clone();
     read.sort();
     expected.sort();
-    assert_eq!(
-        read, expected,
-        "an index-backed search for the updated state must return exactly the \
-         batched ids — if this is empty the re-index was dropped, not batched"
-    );
+    assert_eq!(read, expected);
+    let mut mixed = search_ids(&h, &inbox, "body:seeded AND is:read").await;
+    mixed.sort();
+    assert_eq!(mixed, expected);
     assert_eq!(
         search_ids(&h, &inbox, "is:unread").await.len(),
         50,
-        "the untouched ids must still be unread in the index"
+        "the untouched ids must still be unread"
     );
 }
 
-/// Engine-local metadata (`pinned`) rides the same batch and is equally visible
-/// to the index afterwards — the batched re-index must not be keyword-only.
+/// Pin updates are also SQL-only and immediately searchable.
 #[tokio::test]
-async fn batched_set_reindexes_engine_local_metadata_too() {
+async fn batched_set_publishes_pins_without_reindexing() {
     let h = setup(60).await;
     let inbox = inbox(&h).await;
     let ids = all_ids(&h, &inbox).await;
@@ -789,16 +742,22 @@ async fn batched_set_reindexes_engine_local_metadata_too() {
         update.insert(id.clone(), json!({ "pinned": true }));
     }
     let before = mw_search::commit_count();
+    let submitted = h.engine.index_publication_status().submitted_jobs;
     let resp = jmap(&h, json!([["Email/set", { "update": update }, "s"]])).await;
-    assert_eq!(mw_search::commit_count() - before, 1);
+    assert_eq!(mw_search::commit_count() - before, 0);
+    assert_eq!(
+        h.engine.index_publication_status().submitted_jobs,
+        submitted
+    );
     assert_eq!(result(&resp, "s")["updated"].as_object().unwrap().len(), 25);
 
-    let pinned = search_ids(&h, &inbox, "is:pinned").await;
-    assert_eq!(
-        pinned.len(),
-        25,
-        "pinned must be visible to the index after a batched set"
-    );
+    let mut expected = ids[..25].to_vec();
+    expected.sort();
+    for query in ["is:pinned", "body:seeded AND pinned:true"] {
+        let mut pinned = search_ids(&h, &inbox, query).await;
+        pinned.sort();
+        assert_eq!(pinned, expected, "{query}");
+    }
 }
 
 /// A failing id inside the batch does not reach the index, does not contribute a
@@ -822,7 +781,7 @@ async fn a_failing_id_mid_batch_never_reaches_the_index() {
 
     let (set, commits, _) = measured_set(&h, &batch).await;
 
-    assert_eq!(commits, 1, "still exactly one commit");
+    assert_eq!(commits, 0, "flags never rewrite indexed content");
     assert_eq!(set["updated"].as_object().unwrap().len(), 10);
     assert_eq!(
         set["notUpdated"]
@@ -832,7 +791,7 @@ async fn a_failing_id_mid_batch_never_reaches_the_index() {
         1
     );
 
-    let mut read = search_ids(&h, &inbox, "is:read").await;
+    let mut read = search_ids(&h, &inbox, "body:seeded AND is:read").await;
     let mut expected = ids[..10].to_vec();
     read.sort();
     expected.sort();
@@ -847,7 +806,7 @@ async fn a_failing_id_mid_batch_never_reaches_the_index() {
 }
 
 /// A batch in which **every** id fails must commit the index zero times and must
-/// not advance state — the empty-batch edge of the `== 1` assertions above,
+/// not advance state — the empty-batch edge of the state assertions above,
 /// which an off-by-one fix would otherwise satisfy.
 #[tokio::test]
 async fn an_all_failing_batch_commits_nothing_and_does_not_advance_state() {
@@ -866,16 +825,7 @@ async fn an_all_failing_batch_commits_nothing_and_does_not_advance_state() {
     );
 }
 
-/// A patch that sets keywords **and** moves must still write its flags to the
-/// store *before* the move runs.
-///
-/// This is the one branch the batched flag write could have broken silently.
-/// `move_email` re-keys the index entry from what the store holds at that
-/// moment, so deferring such an id's flag write into the post-loop batch would
-/// relocate a document carrying the *old* keywords — and every count assertion
-/// in this file would still pass. `update_email` therefore writes moving ids
-/// through directly and only batches the rest; this test is what holds that
-/// rule in place.
+/// A mixed batch still publishes the move exactly once and preserves flags.
 #[tokio::test]
 async fn a_patch_that_moves_and_sets_flags_keeps_both() {
     let h = setup(6).await;
@@ -894,11 +844,17 @@ async fn a_patch_that_moves_and_sets_flags_keeps_both() {
     for id in &ids[1..] {
         update.insert(id.clone(), json!({ "keywords": { "$seen": true } }));
     }
+    let before = mw_search::commit_count();
     let resp = jmap(&h, json!([["Email/set", { "update": update }, "s"]])).await;
     assert_eq!(result(&resp, "s")["updated"].as_object().unwrap().len(), 6);
+    assert_eq!(
+        mw_search::commit_count() - before,
+        1,
+        "one move publication"
+    );
 
     // The move landed…
-    let moved = search_ids(&h, &archive, "is:read").await;
+    let moved = search_ids(&h, &archive, "body:seeded AND is:read").await;
     assert_eq!(
         moved,
         vec![mover.clone()],
