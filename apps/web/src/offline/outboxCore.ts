@@ -483,7 +483,7 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
         if (send !== null && send.sources !== undefined && send.sources.length > 0 && active()) {
           const patches: Record<Id, Record<string, unknown>> = {};
           for (const source of send.sources) patches[source.emailId] = { [`keywords/${source.keyword}`]: true };
-          try { await client.jmap(updateEmails(send.accountId, patches)); } catch { /* the message went out; only the mark is missing */ }
+          try { await client.jmap(updateEmails(send.accountId, patches, false)); } catch { /* the message went out; only the mark is missing */ }
         }
         if (token !== null) {
           const emailId = responseFor<EmailSetResponse>(res, 'set').created?.['draft']?.id;

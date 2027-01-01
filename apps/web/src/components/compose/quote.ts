@@ -171,15 +171,18 @@ async function reduce(source: QuoteSource): Promise<Quote> {
     // newsletter or Outlook layout reaches the editor and the sent MIME intact.
     const owned = source.ownedCids ?? new Set<string>();
     const {normalizeHtmlSource,scopeQuoteHtml}=await import('./htmlSource.ts');
-    const {referencedCids}=await import('./inlineImages.ts');
     // A parsed-but-inert document: its head stylesheets and body attributes
     // reach the policy together with the body.
     const cleaned=new DOMParser().parseFromString(source.html,'text/html');
     for (const el of Array.from(cleaned.querySelectorAll(DROPPED))) el.remove();
     const original=await normalizeHtmlSource(cleaned.documentElement.outerHTML,owned);
     const html=fitQuoteHtml(scopeQuoteHtml(original.html));
-    const hasOwnedImage=referencedCids(html).some(cid=>owned.has(cid));
-    if(original.text.trim()!==''||hasOwnedImage)return {html,text:original.text};
+    if(original.text.trim()!=='')return {html,text:original.text};
+    // Only a textless quote with owned parts needs another full DOM walk.
+    if(owned.size>0){
+      const {referencedCids}=await import('./inlineImages.ts');
+      if(referencedCids(html).some(cid=>owned.has(cid)))return {html,text:original.text};
+    }
     // An image-only message still needs a quote the composer can replace
     // after copying its images. The reader's image references become inert
     // placeholders here, and hidden images alone do not create a quote.

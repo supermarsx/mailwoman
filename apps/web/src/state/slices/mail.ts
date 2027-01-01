@@ -3531,7 +3531,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(!input.sources&&input.source){await rawKeyword(input.source.emailId,input.source.keyword,on||sourceBefore.get(input.source.emailId)===true);return;}
       const patches:Record<Id,Record<string,unknown>>={};
       for(const source of sources)patches[source.emailId]={[`keywords/${source.keyword}`]:on||sourceBefore.get(source.emailId)===true?true:null};
-      await jmapCall(updateEmails(acct!,patches));ctx.broadcastChange?.();
+      await jmapCall(updateEmails(acct!,patches,false));ctx.broadcastChange?.();
     }
     if(sources.length) {
       try {

@@ -5,7 +5,8 @@ import { initSync } from '../../wasm/mw-sanitize/mw_sanitize.js';
 beforeAll(() => {
   initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm/mw-sanitize/mw_sanitize_bg.wasm')) });
 });
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as inlineImages from './inlineImages.ts';
 import { quoteForForward, quoteForReply, quoteForOutlook, REPLY_SPACER_PARAGRAPHS } from './quote.ts';
 import { stripEditorMarkers } from './htmlMessage.ts';
 import { inertBody } from './richtext.ts';
@@ -35,6 +36,23 @@ const HOSTILE = [
 const BQ='<blockquote style="margin:0 0 0 .8em;padding:0 0 0 1em;border-left:2px solid #c8c8c8;max-width:100%">';
 
 describe('the quote of a hostile original', () => {
+  it('only scans for owned CIDs when they could keep a textless quote', async () => {
+    const scan = vi.spyOn(inlineImages, 'referencedCids');
+    try {
+      const image = '<img src="cid:hero">';
+      const ownedCids = new Set(['hero']);
+      const mixed = await quoteForReply({ html: '<p>Hello</p>' + image, ownedCids }, 'A wrote:');
+      expect(mixed.html).toContain('src="cid:hero"');
+      const placeholder = await quoteForReply({ html: image }, 'A wrote:');
+      expect(placeholder.html).toContain('<img');
+      expect(placeholder.html).not.toContain('cid:hero');
+      expect(scan).not.toHaveBeenCalled();
+      const owned = await quoteForReply({ html: image, ownedCids }, 'A wrote:');
+      expect(owned.html).toContain('src="cid:hero"');
+      expect(scan).toHaveBeenCalledTimes(1);
+    } finally { scan.mockRestore(); }
+  });
+
   it('keeps the original structure: bold, one http link, the table and the nested quote', async () => {
     const { html } = await quoteForReply({ html: HOSTILE }, 'On 1 Jan 2026, Mallory wrote:');
     const body = inertBody(html);
