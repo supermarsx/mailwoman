@@ -791,7 +791,7 @@ const SESSION_URL_READERS: &[(&str, &str, &str)] = &[
     ),
     (
         "crates/mw-server/src/lib.rs",
-        "jmap_session",
+        "jmap_session_document",
         "gated: upstream_session; writes local /jmap/* URLs over the upstream's",
     ),
     (
@@ -903,8 +903,108 @@ const SESSION_URL_READERS: &[(&str, &str, &str)] = &[
     ),
     (
         "crates/mw-server/src/feature_gate.rs",
-        "check",
+        "check_inner",
         "no request: compares the stored jmap_url with the \"engine\" marker to decide whether access.protocols applies (t98)",
+    ),
+    (
+        "crates/mw-jmap/src/submission.rs",
+        "discover",
+        "bound_url checks both discovered endpoints against the configured submission origin",
+    ),
+    (
+        "crates/mw-jmap/src/submission.rs",
+        "call",
+        "private API call uses the checked discovery document; ManagedTransport rechecks the target origin",
+    ),
+    (
+        "crates/mw-jmap/src/submission.rs",
+        "submit",
+        "bound_url checks the expanded upload URL before the host transport sends MIME",
+    ),
+    (
+        "crates/mw-server/src/feature_auth_boundary.rs",
+        "same_session",
+        "no request: compares the hinted and authenticated session snapshots",
+    ),
+    (
+        "crates/mw-server/src/native_metadata_admission.rs",
+        "evaluate_inputs_touch",
+        "no request: requires the engine markers before native metadata admission",
+    ),
+    (
+        "crates/mw-server/src/request_inputs.rs",
+        "build",
+        "no request: validates engine markers before preparing the native inputs",
+    ),
+    (
+        "crates/mw-server/src/request_inputs.rs",
+        "first_frame",
+        "no request: validates engine markers for the initial frame",
+    ),
+    (
+        "crates/mw-server/src/request_inputs.rs",
+        "authenticated",
+        "no request: checks the engine marker on a native session",
+    ),
+    (
+        "crates/mw-store/src/authority_fence.rs",
+        "fence_sql",
+        "no request: session fields in the authority fence SQL",
+    ),
+    (
+        "crates/mw-store/src/bridge_tokens.rs",
+        "enroll_bridge_oauth",
+        "no request: binds the session fields in the enrollment transaction",
+    ),
+    (
+        "crates/mw-store/src/guard_input_publication.rs",
+        "guard_source_sql",
+        "no request: session fields in the guard input SQL",
+    ),
+    (
+        "crates/mw-store/src/native_admission_snapshot.rs",
+        "native_subjects",
+        "no request: matches engine markers for native subjects",
+    ),
+    (
+        "crates/mw-store/src/native_admission_snapshot.rs",
+        "build_sql",
+        "no request: selects the stored session fields for a snapshot",
+    ),
+    (
+        "crates/mw-store/src/native_admission_snapshot_tests.rs",
+        "contract",
+        "test assertions comparing the snapshot with the previous reader",
+    ),
+    (
+        "crates/mw-store/src/native_authority_seed.rs",
+        "seed_native_authority_subjects",
+        "no request: counts matching sessions in SQL",
+    ),
+    (
+        "crates/mw-store/src/primary_policy_snapshot.rs",
+        "primary_session_policy_snapshot",
+        "no request: copies stored fields into the policy snapshot",
+    ),
+    (
+        "crates/mw-store/src/primary_policy_snapshot.rs",
+        "read_primary_policy_source",
+        "no request: selects the session fields in SQL",
+    ),
+    (
+        "crates/mw-store/src/security_center.rs",
+        "authed_session_unit",
+        "no request: selects session and account metadata in SQL",
+    ),
+    (
+        "crates/mw-store/src/websocket_cookie_handoff.rs",
+        "matches_native",
+        "no request: compares session fields before handing off cookies",
+    ),
+    (
+        "crates/mw-store/src/websocket_cookie_handoff.rs",
+        "actor_sql",
+        "no request: selects session fields for the cookie handoff actor",
     ),
     (
         "crates/mw-passwd/src/dovecot.rs",
@@ -1198,7 +1298,7 @@ fn every_relay_leg_in_the_tree_is_gated() {
     );
     for leg in [
         "login",
-        "jmap_session",
+        "jmap_session_document",
         "jmap_api",
         "proxy_download",
         "proxy_upload",
@@ -1209,6 +1309,15 @@ fn every_relay_leg_in_the_tree_is_gated() {
                 .iter()
                 .any(|s| s.kind == SiteKind::SessionUrlRead && s.function == leg),
             "the sweep did not see the `{leg}` leg reading a session URL"
+        );
+    }
+
+    for leg in ["discover", "call", "submit"] {
+        assert!(
+            sites.iter().any(|s| s.kind == SiteKind::SessionUrlRead
+                && s.path == "crates/mw-jmap/src/submission.rs"
+                && s.function == leg),
+            "the sweep did not see the JMAP submission `{leg}` leg"
         );
     }
 
