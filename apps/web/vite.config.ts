@@ -71,6 +71,22 @@ function bootScript(): Plugin {
   };
 }
 
+// The reviewed route manifest is shared with the server. Keep audit notes
+// alongside the source rules, but omit them from the pre-login client bundle.
+function linkedScopeRules(): Plugin {
+  return {
+    name: 'mw-linked-scope-rules',
+    apply: 'build',
+    enforce: 'pre',
+    transform(source, id) {
+      if (!id.endsWith('/src/api/linked-scope.json')) return;
+      const manifest = JSON.parse(source) as {routes: {note?: string}[]};
+      for (const route of manifest.routes) delete route.note;
+      return {code: JSON.stringify(manifest), map: null};
+    },
+  };
+}
+
 /**
  * t52w: the build's preload helper is `src/boot/chunkRetry.ts` instead of Vite's
  * own: every file of a dynamic import is fetched (and retried on 503 / network
@@ -243,7 +259,7 @@ export default defineConfig({
   // Top-level await in the wasm modules is native (target es2022) and the workers are built as
   // ES modules (`worker.format`), so there is no `vite-plugin-top-level-await`: it re-printed each
   // chunk after its source map was written and misaligned every hidden map (docs/admin/observability.md).
-  plugins: [chunkRetry(),catalogAssets(),adminManual(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph(),keepDistPlaceholder()],
+  plugins: [linkedScopeRules(),chunkRetry(),catalogAssets(),adminManual(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph(),keepDistPlaceholder()],
   // t32-e75: the bundle recorder also sees the worker builds; the main instance writes
   // node_modules/.cache/mailwoman-about/bundled-packages.json for the third-party list.
   worker: { format: 'es', plugins: () => [catalogAssets(undefined,{emit:false}),bundledPackages()] },

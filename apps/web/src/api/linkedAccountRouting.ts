@@ -1,4 +1,4 @@
-import manifest from './linked-scope.json';
+import {routes} from './linked-scope.json';
 
 /** Mirrors the audited server scope: both sides read `linked-scope.json`
  * (t87), and the server refuses any selector outside its `mailbox` rules.
@@ -7,13 +7,20 @@ import manifest from './linked-scope.json';
 export type LinkedRoute='mailbox'|'primary'|'public'|'signed'|'unsupported';
 type Scope=Exclude<LinkedRoute,'unsupported'>;
 interface Rule {path?:string;prefix?:string;segments?:number;suffix?:string;scope:Scope;resource?:boolean}
-const rules=manifest.routes as readonly Rule[];
-const SCOPES:ReadonlySet<string>=new Set(['mailbox','primary','public','signed']);
-for(const rule of rules){
+// Preserve scope precedence across literal and parameterized routes. Index the
+// manifest once instead of scanning all rules for every request and attachment.
+const scopes=['mailbox','primary','public','signed'] as const;
+const byScope=scopes.map(scope=>({scope,paths:new Set<string>(),patterns:[] as Rule[]}));
+const resources:Rule[]=[];
+for(const rule of routes as readonly Rule[]){
+  const bucket=byScope.find(item=>item.scope===rule.scope);
   // A malformed rule must break the build's tests, not silently widen a scope.
-  if(!SCOPES.has(rule.scope)||(rule.path===undefined)===(rule.prefix===undefined)
+  if(!bucket||(rule.path===undefined)===(rule.prefix===undefined)
     ||(rule.prefix!==undefined&&!(Number.isInteger(rule.segments)&&rule.segments!>0))
     ||(rule.resource&&rule.scope!=='mailbox'))throw new Error(`Invalid linked scope rule ${JSON.stringify(rule)}`);
+  if(rule.path!==undefined)bucket.paths.add(rule.path);
+  else bucket.patterns.push(rule);
+  if(rule.resource)resources.push(rule);
 }
 function matches(rule:Rule,path:string):boolean {
   if(rule.path!==undefined)return path===rule.path;
@@ -22,13 +29,13 @@ function matches(rule:Rule,path:string):boolean {
   return tail.length===rule.segments&&tail.every(Boolean)&&(rule.suffix===undefined||tail[tail.length-1]===rule.suffix);
 }
 export function linkedUnsignedResource(path:string):boolean {
-  return rules.some(rule=>rule.resource===true&&matches(rule,path));
+  return resources.some(rule=>matches(rule,path));
 }
 export function linkedRoute(path:string):LinkedRoute {
   // `mailbox` wins over the others so a path never leaves the selected mailbox
   // because a broader primary rule also matches it.
-  for(const scope of ['mailbox','primary','public','signed'] as const){
-    if(rules.some(rule=>rule.scope===scope&&matches(rule,path)))return scope;
+  for(const {scope,paths,patterns} of byScope){
+    if(paths.has(path)||patterns.some(rule=>matches(rule,path)))return scope;
   }
   return 'unsupported';
 }
