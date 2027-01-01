@@ -6,7 +6,7 @@
 // expand-before-send (see GroupExpand). EXPORTED for e14 to wire into the composer;
 // this file does not touch the router or the compose screen.
 
-import { createSignal, For, Show, createMemo, onMount, type JSX } from 'solid-js';
+import { batch, createEffect, createSignal, For, Show, createMemo, onCleanup, onMount, type JSX } from 'solid-js';
 import { DirectoryService, type Fetcher } from './service.ts';
 import type { GalEntry } from './index.ts';
 import { t, loadCatalog } from '../../i18n';
@@ -24,19 +24,6 @@ export interface DirectorySearchProps {
   debounceMs?: number;
 }
 
-/** Debounce that resolves after `ms`; a subsequent call cancels the pending one. */
-function makeDebouncer(): (fn: () => void, ms: number) => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return (fn, ms) => {
-    if (timer !== undefined) clearTimeout(timer);
-    if (ms <= 0) {
-      fn();
-      return;
-    }
-    timer = setTimeout(fn, ms);
-  };
-}
-
 export function DirectorySearch(props: DirectorySearchProps): JSX.Element {
   onMount(() => void loadCatalog('directory'));
   const service = createMemo(() => props.service ?? new DirectoryService(props.fetcher));
@@ -45,35 +32,47 @@ export function DirectorySearch(props: DirectorySearchProps): JSX.Element {
   const [page, setPage] = createSignal(0);
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
-  const debounce = makeDebouncer();
+  let generation = 0;
 
   async function run(query: string, pageIndex: number, append: boolean): Promise<void> {
+    const request = generation;
     setError('');
     setBusy(true);
     try {
       const res = await service().searchGal(query, pageIndex);
-      setResults((cur) => (append ? [...cur, ...res.entries] : res.entries));
-      setHasMore(res.hasMore);
-      setPage(res.page);
+      if (request !== generation) return;
+      batch(() => {
+        setResults((cur) => (append ? [...cur, ...res.entries] : res.entries));
+        setHasMore(res.hasMore);
+        setPage(res.page);
+      });
     } catch (e) {
+      if (request !== generation) return;
       setError(e instanceof Error ? e.message : t('directory-search-error'));
       if (!append) setResults([]);
     } finally {
-      setBusy(false);
+      if (request === generation) setBusy(false);
     }
   }
 
-  // React to the controlled query (debounced).
-  createMemo(() => {
-    const q = props.query;
-    debounce(() => {
-      if (q.trim() === '') {
-        setResults([]);
-        setHasMore(false);
-        return;
-      }
-      void run(q, 0, false);
-    }, props.debounceMs ?? 180);
+  // Hide old picks immediately, including while the new query is debouncing.
+  // A late first page, page append or error belongs only to its own search.
+  createEffect(() => {
+    const q = props.query.trim();
+    const delay = props.debounceMs ?? 180;
+    service();
+    setResults([]);
+    setHasMore(false);
+    setBusy(false);
+    setError('');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    onCleanup(() => {
+      generation++;
+      clearTimeout(timer);
+    });
+    if (!q) return;
+    if (delay <= 0) void run(q, 0, false);
+    else timer = setTimeout(() => void run(q, 0, false), delay);
   });
 
   return (

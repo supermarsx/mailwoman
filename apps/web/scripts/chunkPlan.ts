@@ -202,6 +202,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/api\/nextcloudAccounts\.ts$/, 'admin'],
   [/^src\/state\/slices\/plugins\.ts$/, 'admin'],
   [/^src\/modules\/sso\/index\.ts$/, 'admin'],
+  [/^src\/modules\/contacts\/merge\.ts$/, 'pim'],
   [/^src\/shell\/mounts\.tsx$/, 'pim'],
   [/^src\/modules\/(?:contacts|notes|tasks|notifications|calendar)\/index\.tsx$/, 'pim'],
   // The keys module opens from the module bar like the PIM modules, and the

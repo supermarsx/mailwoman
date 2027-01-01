@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { DirectorySearch } from './DirectorySearch.tsx';
 import { GroupExpand } from './GroupExpand.tsx';
@@ -13,6 +14,42 @@ const alice: GalEntry = { dn: 'cn=alice,ou=people', displayName: 'Alice Ng', mai
 const allStaff: GalEntry = { dn: 'cn=all-staff,ou=groups', displayName: 'All Staff', mail: 'all@corp', isGroup: true };
 
 describe('GAL search in recipient fields', () => {
+  it('cancels pending lookups on query replacement and unmount',()=>{
+    vi.useFakeTimers();
+    try {
+      const [query,setQuery]=createSignal('old');
+      const fetcher=vi.fn(async()=>okJson({entries:[],page:0,hasMore:false}));
+      const {unmount}=render(()=><DirectorySearch query={query()} fetcher={fetcher} onPick={()=>{}}/>);
+      setQuery('new');
+      vi.advanceTimersByTime(180);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      setQuery('ignored');
+      unmount();
+      vi.advanceTimersByTime(180);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {vi.useRealTimers();}
+  });
+
+  it('clears stale options immediately and ignores late pages and errors',async()=>{
+    const [query,setQuery]=createSignal('alice');
+    const pending:Array<(response:Response)=>void>=[];
+    const fetcher=()=>new Promise<Response>(resolve=>pending.push(resolve));
+    render(()=><DirectorySearch query={query()} debounceMs={0} fetcher={fetcher} onPick={()=>{}}/>);
+    pending[0]!(okJson({entries:[alice],page:0,hasMore:true}));
+    fireEvent.click(await screen.findByRole('button'));
+    setQuery('unknown');
+    expect(screen.queryByRole('option')).toBeNull();
+    setQuery('staff');
+    pending[3]!(okJson({entries:[allStaff],page:0,hasMore:false}));
+    await screen.findByText('All Staff');
+    pending[1]!(okJson({entries:[alice],page:1,hasMore:true}));
+    pending[2]!(new Response('old error',{status:500}));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(screen.getByRole('option')).toHaveTextContent('All Staff');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('renders directory matches and marks distribution groups', async () => {
     const fetcher = vi.fn(async () => okJson({ entries: [alice, allStaff], page: 0, hasMore: false }));
     const picked: GalEntry[] = [];

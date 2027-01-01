@@ -16,7 +16,8 @@ import { CAP_CONTACTS, type AddressBook, type ContactCard, type ContactGroup } f
 import type { Id } from '../../api/jmap-types.ts';
 import { responseFor, uploadBlob } from '../../api/jmap.ts';
 import { keyedAttempt } from '../../api/recovery.ts';
-import {suggestionDisplay,type ContactSuggestion} from '../../modules/contacts/autocomplete.ts';
+import { suggestionDisplay } from '../../modules/contacts/suggestionDisplay.ts';
+import type { ContactSuggestion } from '../../modules/contacts/autocomplete.ts';
 import { normalizeContactAddress } from '../../modules/contacts/contactAddress.ts';
 import {
   addressBooksGet,
@@ -35,7 +36,6 @@ import {
   type ContactMergeResponse,
   type ContactSetResponse,
 } from '../../modules/contacts/api.ts';
-import { mergeCards } from '../../modules/contacts/merge.ts';
 import type { ParsedContact } from '../../modules/contacts/vcard.ts';
 import type { SliceContext } from './context.ts';
 import { uuidv7 } from '../../platform/uuid.ts';
@@ -140,7 +140,7 @@ export interface ContactsSlice {
   // ── actions ──
   /** Load the account's address books, groups, and contacts (e10 → engine). */
   loadContacts(): Promise<void>;
-  autocompleteContacts(prefix:string):Promise<ContactSuggestion[]>;
+  autocompleteContacts(prefix:string,signal?:AbortSignal):Promise<ContactSuggestion[]>;
   /** Read an exact address from all books without disturbing list selection. */
   lookupContactAddress(email: string): Promise<{contact: ContactCard|null; addressBooks: AddressBook[]}|null>;
   /** Create a contact; returns the new id (or null on failure). */
@@ -184,13 +184,15 @@ export function createContactsSlice(ctx: SliceContext): ContactsSlice {
   const [contactSearch, setContactSearch] = createSignal('');
   const [selectedContactId, setSelectedContactId] = createSignal<Id | null>(null);
 
-  let currentAccount: string | null = null;
+  // Share JMAP discovery across Compose, contact searches and address cards.
+  // Retain only the account IDs, never the session or its capability document.
+  let discovery:Promise<{primary:string|null;fallback:string|null}>|undefined;
   let authority = 0;
   let autocompleteUnavailable=false;
   onCleanup(observePreferenceAccount(() => {
     authority += 1;
     autocompleteUnavailable=false;
-    currentAccount = null;
+    discovery=undefined;
     batch(() => {
       setContacts([]); setAddressBooks([]); setContactGroups([]);
       setSelectedContactId(null); setSelectedAddressBookId(null); setSelectedGroupId(null);
@@ -198,14 +200,18 @@ export function createContactsSlice(ctx: SliceContext): ContactsSlice {
     });
   }));
 
-  async function resolveAccount(): Promise<string | null> {
-    if (currentAccount !== null) return currentAccount;
-    const version = authority;
-    const session = await client.session();
-    if (version !== authority) return null;
-    const acct = session.primaryAccounts[CAP_CONTACTS] ?? Object.keys(session.accounts)[0] ?? null;
-    currentAccount = acct;
-    return acct;
+  async function resolveAccount(primaryOnly=false):Promise<string|null>{
+    const version=authority;
+    discovery??=client.session().then(session=>({
+      primary:session.primaryAccounts[CAP_CONTACTS]??null,
+      fallback:Object.keys(session.accounts)[0]??null,
+    })).catch(error=>{
+      if(version===authority)discovery=undefined;
+      throw error;
+    });
+    const {primary,fallback}=await discovery;
+    if(version!==authority)return null;
+    return primaryOnly?primary:primary??fallback;
   }
 
   function patchCard(id: Id, patch: Partial<ContactCard>): void {
@@ -282,15 +288,13 @@ export function createContactsSlice(ctx: SliceContext): ContactsSlice {
     }
   }
 
-  async function autocompleteContacts(prefix:string):Promise<ContactSuggestion[]>{
+  async function autocompleteContacts(prefix:string,signal?:AbortSignal):Promise<ContactSuggestion[]>{
     const version=authority;
-    if(!prefix.trim()||autocompleteUnavailable)return [];
-    const session=await client.session();
-    if(version!==authority)return [];
-    const acct=session.primaryAccounts[CAP_CONTACTS];
-    if(!acct)return [];
-    const result=await client.jmap(contactAutocomplete(acct,prefix,8));
-    if(version!==authority)return [];
+    if(signal?.aborted||!prefix.trim()||autocompleteUnavailable)return [];
+    const acct=await resolveAccount(true);
+    if(signal?.aborted||!acct||version!==authority)return [];
+    const result=await client.jmap(contactAutocomplete(acct,prefix,8),signal?{signal}:undefined);
+    if(signal?.aborted||version!==authority)return [];
     if(result.methodResponses.some(([method,args,id])=>id==='ac'&&method==='error'&&['unknownMethod','notImplemented'].includes(String((args as {type?:string}).type)))){
       autocompleteUnavailable=true;return [];
     }
@@ -307,15 +311,13 @@ export function createContactsSlice(ctx: SliceContext): ContactsSlice {
     const address = normalizeContactAddress(email);
     if (!address) return null;
     const version = authority;
-    const session = await client.session();
-    const acct = session.primaryAccounts[CAP_CONTACTS];
+    const acct = await resolveAccount(true);
     if (!acct || version !== authority) return null;
     const result = await client.jmap(contactAddressLookup(acct, address));
     if (version !== authority) return null;
     const books = responseFor<AddressBookGetResponse>(result, 'books');
     const cards = responseFor<ContactGetResponse>(result, 'g');
     if (books.accountId !== acct || cards.accountId !== acct || !Array.isArray(books.list) || !Array.isArray(cards.list)) throw new Error('Contact lookup failed');
-    currentAccount = acct;
     return { addressBooks: books.list, contact: cards.list.find(card => card.emails.some(email => normalizeContactAddress(email.value) === address)) ?? null };
   }
 
@@ -449,8 +451,10 @@ export function createContactsSlice(ctx: SliceContext): ContactsSlice {
   }
 
   async function mergeContacts(keepId: Id, mergeIds: Id[]): Promise<Id | null> {
-    const acct = await resolveAccount();
-    if (acct === null) return null;
+    // The duplicate review screen already loads this projection with contacts.
+    const version = authority;
+    const [acct, { mergeCards }] = await Promise.all([resolveAccount(), import('../../modules/contacts/merge.ts')]);
+    if (version !== authority || acct === null) return null;
     const primary = contactById(keepId);
     if (primary === undefined) return null;
     const others = mergeIds.map((id) => contactById(id)).filter((c): c is ContactCard => c !== undefined);

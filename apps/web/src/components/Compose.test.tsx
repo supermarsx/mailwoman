@@ -10,7 +10,7 @@ import {initSync} from '../wasm/mw-sanitize/mw_sanitize.js';
 import { saveDraft, listDrafts,clearDrafts } from './compose/drafts-store.ts';
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
-import { createRoot, Suspense } from 'solid-js';
+import { createRoot, createSignal, Suspense } from 'solid-js';
 import { composerButton, composerHeader, recipientList } from './compose/recipientTestUtils.ts';
 import { Compose } from './Compose.tsx';
 import { renderWithApp, makeClient } from './appHarness.tsx';
@@ -128,6 +128,48 @@ function filePicker(label: string): HTMLInputElement {
 }
 
 describe('Compose', () => {
+  it.each([false,true])('routes shortcuts only to the active composer with current preferences (embedded=%s)', async embedded => {
+    const [active,setActive]=createSignal(true);
+    const close=vi.fn();
+    renderWithApp(() => <Compose embedded={embedded} active={active()} onClose={close}/>);
+    const subject=composerHeader().getByLabelText('Subject');
+    const form=subject.closest('form')!;
+    const submit=vi.spyOn(form,'requestSubmit').mockImplementation(()=>undefined);
+    const key=(init:KeyboardEventInit)=>{
+      const event=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,...init});
+      subject.dispatchEvent(event);
+      return event;
+    };
+    const send={key:'Enter',code:'Enter',ctrlKey:true};
+    const save={key:'s',code:'KeyS',ctrlKey:true};
+    const optIn={'compose.feature.options.sendShortcut':{value:true,source:'user',locked:false}};
+    key(send);
+    expect(submit).not.toHaveBeenCalled();
+    expect(key(save).defaultPrevented).toBe(true);
+    expect(key({key:'k',ctrlKey:true}).defaultPrevented).toBe(false);
+    await allowSendChecks(optIn);
+    key({...send,repeat:true});
+    key({...send,isComposing:true});
+    fireEvent.compositionStart(subject);
+    key(send);
+    fireEvent.compositionEnd(subject);
+    setActive(false);
+    key(send);
+    key({key:'Escape'});
+    expect(key(save).defaultPrevented).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    setActive(true);
+    expect(key(send).defaultPrevented).toBe(true);
+    expect(submit).toHaveBeenCalledTimes(1);
+    for (const setting of ['shortcuts.enabled','mail.compose.officeShortcuts']) {
+      await allowSendChecks({...optIn,[setting]:{value:false,source:'global',locked:true}});
+      expect(key(save).defaultPrevented).toBe(false);
+      key(send);
+      expect(submit).toHaveBeenCalledTimes(1);
+    }
+  });
+
   // The composer's own JMAP client uses the global fetch; a case that does not stub it gets a
   // network failure, which marks the module-level offline state. Offline, every API request first
   // waits for a revalidation that belongs to the earlier case's app, so reset it for each case.

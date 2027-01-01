@@ -19,7 +19,7 @@ export type AddressBookField = 'to' | 'cc' | 'bcc';
 
 export function AddressBookAction(props: {
   cards: () => readonly ContactCard[];
-  lookup: (query: string) => Promise<ContactSuggestion[]>;
+  lookup: (query: string, signal: AbortSignal) => Promise<ContactSuggestion[]>;
   scope: () => unknown;
   disabled: boolean;
   onPick: (field: AddressBookField, contact: Pick<ContactSuggestion, 'name' | 'email'>) => void;

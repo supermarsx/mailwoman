@@ -25,10 +25,15 @@ export interface ComposeHostOptions {
 
 const FOCUSABLE = 'input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"]),iframe';
 
-function focusPaneTarget(target: HTMLElement | (() => void)): void {
-  if (typeof target === 'function') { target(); return; }
-  const inner = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
-  (inner ?? target).focus();
+function focusPaneTarget(target: HTMLElement | (() => void)): boolean {
+  if (typeof target === 'function') { target(); return true; }
+  const choices = target.matches(FOCUSABLE) ? [target] : target.querySelectorAll<HTMLElement>(FOCUSABLE);
+  for (const control of choices) {
+    if (control.closest('[hidden],[inert],[aria-hidden="true"]')) continue;
+    control.focus();
+    if (control.ownerDocument.activeElement === control) return true;
+  }
+  return false;
 }
 
 export function createComposeShortcutHost(options: ComposeHostOptions): ComposeShortcutHost {
@@ -54,7 +59,10 @@ export function createComposeShortcutHost(options: ComposeHostOptions): ComposeS
       const at = current();
       const index = at === null ? -1 : present.indexOf(at);
       const next = index < 0 ? (direction > 0 ? 0 : present.length - 1) : (index + direction + present.length) % present.length;
-      focusPaneTarget(panes[present[next]!]!);
+      for (let n = 0; n < present.length; n++) {
+        const pane = present[(next + direction * n + present.length) % present.length]!;
+        if (focusPaneTarget(panes[pane]!)) return;
+      }
     },
     openShortcutsHelp: options.openShortcutsHelp,
     ...(options.requestLink ? { requestLink: options.requestLink } : {}),
@@ -62,13 +70,18 @@ export function createComposeShortcutHost(options: ComposeHostOptions): ComposeS
 }
 
 /** Whether the key was pressed inside a menu or a dialog of the composer: those get no shortcut (as `keymap/dispatcher.ts`). */
-export function inModalSurface(target: EventTarget | null): boolean {
+export function inModalSurface(target: EventTarget | null, root?: HTMLElement): boolean {
   const element = target !== null && (target as Node).nodeType === 1 ? (target as Element) : null;
-  return element?.closest('[role="menu"],dialog[open],[aria-modal="true"]') != null;
+  if (root && !root.contains(element)) return true;
+  const surface = element?.closest('[role="menu"],[role="dialog"],[role="alertdialog"],dialog[open],[aria-modal="true"],[role="search"],[role="listbox"],input[type="password"]');
+  // The composer itself is a dialog outside the workspace. Its child dialogs
+  // and popups still own their keys, including Escape and Ctrl+Enter.
+  return surface != null && surface !== root && (!root || root.contains(surface));
 }
 
 export interface ComposeKeysOptions {
   host: () => ComposeShortcutHost | undefined;
+  root?: () => HTMLElement | undefined;
   featureOn?: (featureId: string) => boolean;
   keymap?: () => ComposeKeymap;
 }
@@ -81,7 +94,7 @@ export interface ComposeKeysOptions {
 export function composeKeys(options: ComposeKeysOptions): (event: KeyboardEvent) => boolean {
   const fixed = options.keymap ? null : buildKeymap({ apple: isApplePlatform(), mode: null, scopes: ['composer'], ...(options.featureOn ? { featureOn: options.featureOn } : {}) });
   return (event) => {
-    if (inModalSurface(event.target)) return false;
+    if (inModalSurface(event.target, options.root?.())) return false;
     return handleShortcutKey(event, options.keymap?.() ?? fixed!, undefined, options.host());
   };
 }

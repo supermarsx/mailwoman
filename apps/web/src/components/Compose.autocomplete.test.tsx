@@ -1,9 +1,13 @@
 import './compose/nativeHtmlTestHarness.ts';
-import { describe, it, expect, vi } from 'vitest';
+import {createSignal} from 'solid-js';
+import {clearSettings,loadSettings} from '../api/settings.ts';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
 import { AppContext } from '../state/context.ts';
 import { createAppState } from '../state/store.ts';
 import { composerHeader, recipientValue } from './compose/recipientTestUtils.ts';
+import {makeClient,MAILBOXES,mkEmail} from './appHarness.tsx';
+import {createSentRecipients} from '../state/sentRecipients.ts';
 import { Compose } from './Compose.tsx';
 import type { Client } from '../api/client.ts';
 import { CAP_CONTACTS, type ContactCard } from '../api/pim-types.ts';
@@ -89,6 +93,43 @@ function contactsClient(remoteCards:ContactCard[]=[]): Client {
 }
 
 describe('Compose contacts autocomplete', () => {
+  it('labels a transposed name and requires an explicit pick before completing it',async()=>{
+    const app=createAppState(contactsClient());
+    render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+    await app.loadContacts();
+    const input=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+    input.focus();
+    fireEvent.input(input,{target:{value:'Alcie'}});
+    const option=await screen.findByRole('option',{name:/alice@example.org.*Close match/i});
+    fireEvent.keyDown(input,{key:'Enter'});
+    expect(recipientValue(input)).not.toContain('alice@example.org');
+    fireEvent.keyDown(input,{key:'ArrowDown'});
+    expect(option).toHaveAttribute('aria-selected','true');
+    fireEvent.keyDown(input,{key:'Enter'});
+    expect(recipientValue(input)).toContain('alice@example.org');
+  });
+  it('reuses unchanged option nodes across keystrokes and scrolls a single selected row only once',async()=>{
+    const app=createAppState(contactsClient());
+    render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+    await app.loadContacts();
+    const input=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+    input.focus();
+    fireEvent.input(input,{target:{value:'a'}});
+    const first=await screen.findByRole('option',{name:/alice@example.org/});
+    for(const value of ['al','ali','alic','alice']){
+      fireEvent.input(input,{target:{value}});
+      expect(within(screen.getByRole('listbox')).getByRole('option')).toBe(first);
+    }
+    const scroll=vi.fn();
+    first.scrollIntoView=scroll;
+    fireEvent.keyDown(input,{key:'ArrowDown',shiftKey:true});
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    for(let i=0;i<10;i++)fireEvent.keyDown(input,{key:'ArrowDown'});
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(input.getAttribute('aria-activedescendant')).toBe(first.id);
+    expect(first).toHaveAttribute('aria-selected','true');
+  });
+
   it('distinguishes people who share a name by address in To, Cc and Bcc', { timeout: 20_000 }, async () => {
     const app = createAppState(contactsClient([
       card('alex-work', 'Alex', 'Rivera', 'alex@work.example', false),
@@ -280,4 +321,132 @@ describe('Compose contacts autocomplete', () => {
     expect(screen.getByRole('listbox')).toBeInTheDocument();fireEvent.pointerUp(option,{pointerType:'touch'});fireEvent.click(option);
     expect(recipientValue(input)).toBe('Alice Adams <alice@example.org>, ');expect(input).toHaveFocus();
   });
+});
+
+async function autocompletePolicy(enabled=true,recent=true){
+  await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{
+    'mail.compose.recipientAutocomplete':{value:enabled,source:'global',locked:true},
+    'mail.compose.suggestSentRecipients':{value:recent,source:'user',locked:false},
+  }}))});
+}
+afterEach(()=>clearSettings());
+
+it('keeps eight recent options and ranks late prefixes above partial matches, then closes on deactivation',async()=>{
+  const app=createAppState(contactsClient());
+  await autocompletePolicy();
+  const history=app.recipientHistory(createSentRecipients);
+  history.remember([
+    ...Array.from({length:255},(_,i)=>({name:null,email:`row${i}-match@example.org`})),
+    {name:'Match Last',email:'last@example.org'},
+  ]);
+  const [active,setActive]=createSignal(true);
+  render(()=><AppContext.Provider value={app}><Compose active={active()} onClose={()=>undefined}/></AppContext.Provider>);
+  const input=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+  input.focus();
+  expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(8);
+  fireEvent.input(input,{target:{value:'match'}});
+  const rows=within(screen.getByRole('listbox')).getAllByRole('option');
+  expect(rows).toHaveLength(8);
+  expect(rows[0]).toHaveTextContent('last@example.org');
+  expect(rows[1]).toHaveTextContent('row0-match@example.org');
+  fireEvent.keyDown(input,{key:'ArrowUp'});
+  expect(rows[7]).toHaveAttribute('aria-selected','true');
+  setActive(false);
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(input).not.toHaveAttribute('aria-activedescendant');
+});
+
+it('retains the selected recent address and its DOM row when a new suggestion moves it',async()=>{
+  const app=createAppState(contactsClient());
+  await autocompletePolicy();
+  const history=app.recipientHistory(createSentRecipients);
+  history.remember([{name:'First',email:'first@example.org'}]);
+  render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+  const input=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+  input.focus();
+  const first=await screen.findByRole('option',{name:/first@example.org/});
+  fireEvent.keyDown(input,{key:'ArrowDown'});
+  const oldId=first.id;
+  history.remember([{name:'New',email:'new@example.org'}]);
+  expect(screen.getByRole('option',{selected:true})).toBe(first);
+  expect(first.id).not.toBe(oldId);
+  expect(input.getAttribute('aria-activedescendant')).toBe(first.id);
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(recipientValue(input)).toContain('first@example.org');
+});
+
+it('offers recent recipients on focus and supports keyboard selection and contact deduplication',async()=>{
+  const app=createAppState(contactsClient());
+  await autocompletePolicy();
+  const history=app.recipientHistory(createSentRecipients);
+  history.remember([
+    {name:'Rivera, June',email:'june@example.org'},
+    {name:'Alice Adams',email:'ALICE@example.org'},
+    {name:'Jamie',email:'jamie@example.org'},
+  ]);
+  render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+  await app.loadContacts();
+  fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
+  const to=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+  to.focus();fireEvent.click(to);
+  expect(await screen.findByRole('option',{name:/june@example.org.*Recent/})).toBeVisible();
+  fireEvent.keyDown(to,{key:'Enter'});
+  expect(recipientValue(to)).toBe('');
+  fireEvent.input(to,{target:{value:'riv'}});
+  fireEvent.keyDown(to,{key:'ArrowDown'});
+  fireEvent.keyDown(to,{key:'Enter'});
+  expect(recipientValue(to)).toContain('june@example.org');
+  const cc=screen.getByRole('combobox',{name:'Cc'}) as HTMLInputElement;
+  cc.focus();
+  expect(screen.queryByRole('option',{name:/june@example.org/})).toBeNull();
+  fireEvent.input(cc,{target:{value:'alice'}});
+  expect(screen.getAllByRole('option',{name:/alice@example.org/i})).toHaveLength(1);
+  fireEvent.keyDown(cc,{key:'Escape'});
+  expect(screen.queryByRole('listbox')).toBeNull();
+  const bcc=screen.getByRole('combobox',{name:'Bcc'}) as HTMLInputElement;
+  bcc.focus();
+  fireEvent.click(await screen.findByRole('option',{name:/jamie@example.org/}));
+  expect(recipientValue(bcc)).toContain('jamie@example.org');
+});
+
+it('reads the role-based Sent folder on focus without navigating away and purges cached suggestions',async()=>{
+  const client=makeClient({
+    mailboxes:[...MAILBOXES,{...MAILBOXES[0]!,id:'outgoing',role:'sent',name:'Gesendet',totalEmails:1}],
+    emails:[mkEmail('sent1',{mailboxIds:{outgoing:true},to:[{name:'Kim Patel',email:'kim@example.org'}]})],
+  });
+  const app=createAppState(client);
+  await app.login({username:'me@example.org',password:'p'});
+  await autocompletePolicy();
+  const selected=app.selectedMailboxId();
+  render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+  const input=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+  input.focus();
+  expect(await screen.findByRole('option',{name:/Kim Patel.*kim@example.org/})).toBeVisible();
+  expect(app.selectedMailboxId()).toBe(selected);
+  expect(vi.mocked(client.jmap).mock.calls.filter(([req])=>req.methodCalls.some(([method,args])=>
+    method==='Email/query'&&(args['filter'] as {inMailbox?:string})?.inMailbox==='outgoing'))).toHaveLength(1);
+  app.clearMailCache();
+  expect(screen.queryByRole('option',{name:/Kim Patel/})).toBeNull();
+});
+
+it('keeps contacts available without Sent and disables suggestions live without blocking typed addresses',async()=>{
+  const app=createAppState(contactsClient());
+  await autocompletePolicy(true,false);
+  const recent=app.recipientHistory(createSentRecipients);
+  const load=vi.spyOn(recent,'load');
+  render(()=><AppContext.Provider value={app}><Compose onClose={()=>undefined}/></AppContext.Provider>);
+  await app.loadContacts();
+  const to=screen.getByRole('combobox',{name:'To'}) as HTMLInputElement;
+  to.focus();
+  fireEvent.input(to,{target:{value:'ali'}});
+  expect(await screen.findByRole('option',{name:/Alice Adams/})).toBeVisible();
+  expect(load).not.toHaveBeenCalled();
+  await autocompletePolicy(false,true);
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.input(to,{target:{value:'alice'}});
+  fireEvent.keyDown(to,{key:'ArrowDown'});
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.input(to,{target:{value:'manual@example.org'}});
+  fireEvent.keyDown(to,{key:'Enter'});
+  expect(recipientValue(to)).toContain('manual@example.org');
 });

@@ -1,7 +1,8 @@
 // Table-driven: a key event through the real resolver and the real native
 // commands, to the resulting HTML and selection (plan §9.2, mode H).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { attachNativeShortcuts, type NativeAttachOptions } from './attachNative.ts';
+import { clearSettings, loadSettings } from '../../../api/settings.ts';
+import { attachNativeShortcuts, forwardKeyToFrame, type NativeAttachOptions } from './attachNative.ts';
 import { nativeKit, press, type NativeKit } from './nativeTestKit.ts';
 import type { EditorShortcutUi } from './types.ts';
 
@@ -294,6 +295,44 @@ describe('listener rules', () => {
     attachment.detach();
     expect(key(K.code).defaultPrevented).toBe(false);
     expect(kit.html()).toBe('<p>a</p>');
+  });
+
+  it('bridges only active frame commands, with IME and repeat state preserved', () => {
+    const frame = document.createElement('iframe');
+    const parent = vi.fn((event:KeyboardEvent) => event.preventDefault());
+    frame.addEventListener('keydown',parent);
+    let enabled=true;
+    const {key}=mount('<p>a|</p>',{forward:forwardKeyToFrame(frame),enabled:()=>enabled});
+    const save={key:'s',code:'KeyS',ctrlKey:true};
+    expect(key(save).defaultPrevented).toBe(true);
+    key({...save,isComposing:true});
+    key({key:'s',code:'KeyS'});
+    key({key:'F7',ctrlKey:true});
+    key({key:'F7',ctrlKey:true,shiftKey:true,altKey:true});
+    enabled=false;
+    key(save);
+    for(const name of ['F7','F8','F9']) key({key:name,ctrlKey:true,shiftKey:true,repeat:true});
+    frame.hidden=true;
+    key({key:'F7',ctrlKey:true,shiftKey:true});
+    expect(parent.mock.calls.map(([event])=>[event.key,event.repeat])).toEqual([['s',false],['F7',true],['F8',true],['F9',true]]);
+  });
+
+  it('respects customized workspace close chords without handing typing or formatting to the parent', async () => {
+    const forward=vi.fn();
+    const {key}=mount('<p>a|</p>',{forward});
+    try {
+      await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{
+        'shortcuts.closeTab':{value:'Ctrl+Shift+F2',source:'user',locked:false},
+        'shortcuts.closeOtherTabs':{value:'Ctrl+B',source:'user',locked:false},
+        'shortcuts.closeAllTabs':{value:'x',source:'user',locked:false},
+      }}),{headers:{'content-type':'application/json'}})});
+      key({key:'F7',ctrlKey:true,shiftKey:true});
+      key({key:'F2',metaKey:true,shiftKey:true});
+      key({key:'F2',ctrlKey:true,shiftKey:true});
+      key({key:'b',code:'KeyB',ctrlKey:true});
+      key({key:'x',code:'KeyX'});
+      expect(forward.mock.calls.map(([event])=>event.key)).toEqual(['F2','F2']);
+    } finally {clearSettings();}
   });
 
   it('forwards Alt+H, Ctrl+F1 and an unconsumed Esc to the parent, and composer keys to the host', () => {

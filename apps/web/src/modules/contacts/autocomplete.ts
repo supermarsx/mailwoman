@@ -11,6 +11,8 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import type { ContactCard } from '../../api/pim-types.ts';
 import type { Id } from '../../api/jmap-types.ts';
+import { suggestionDisplay } from './suggestionDisplay.ts';
+export { suggestionDisplay };
 import { settings } from '../../api/settings.ts';
 
 /** The `contacts.favoritesFirst` setting (default on): favorites are listed ahead of other matches. */
@@ -25,6 +27,7 @@ const FAVORITE_FIRST_BOOST = 10_000;
 /** One ranked completion — a single (card, email) pair with a display label. */
 export interface ContactSuggestion {
   cardId: Id;
+  approximate?: boolean;
   name: string;
   email: string;
   /** `"Name <email>"`, or the bare email when the card is unnamed. */
@@ -35,13 +38,6 @@ export interface ContactSuggestion {
 }
 
 const CONTEXT_ORDER: Record<string, number> = { work: 3, home: 2, personal: 2 };
-
-/** Format the RFC 5322-ish display label a composer would insert. */
-export function suggestionDisplay(name: string, email: string): string {
-  const trimmed = name.trim();
-  const phrase = /[",;<>\\]/.test(trimmed) ? `"${trimmed.replace(/["\\]/g, '\\$&')}"` : trimmed;
-  return trimmed.length > 0 ? `${phrase} <${email}>` : email;
-}
 
 /** The mailbox being edited; separators inside a quoted name/path are not tokens. */
 export function recipientToken(value: string, caret = value.length): {start:number;end:number;query:string} {
@@ -67,74 +63,107 @@ export function replaceRecipientToken(value:string,caret:number,address:string):
   return {value:replaced,caret:suffix?head.length+address.length:replaced.length};
 }
 
-/**
- * Score a (card, email) pair against a lowercased query. Higher is better; a
- * score of 0 means "no match" (dropped). Scoring, strongest first:
- *   - exact email / exact full-name match
- *   - name or email *starts with* the query (word-boundary aware for names)
- *   - substring match anywhere in name / email / nickname / org
- * with small boosts for favorites, the email's `pref`, and its context.
- */
-function scorePair(card: ContactCard, email: string, pref: number, context: string, q: string, favoritesFirst: boolean): number {
-  const name = card.name.full.toLowerCase();
-  const addr = email.toLowerCase();
-  const given = card.name.given.toLowerCase();
-  const surname = card.name.surname.toLowerCase();
-  const nicks = card.nicknames.map((n) => n.toLowerCase());
-  const orgs = card.organizations.map((o) => o.toLowerCase());
+function prepareCard(card:ContactCard){
+  return {
+    name:card.name.full.toLowerCase(),given:card.name.given.toLowerCase(),surname:card.name.surname.toLowerCase(),
+    nicks:card.nicknames.map(n=>n.toLowerCase()),orgs:card.organizations.map(o=>o.toLowerCase()),
+    emails:card.emails.map(e=>e.value.toLowerCase()),
+  };
+}
+type PreparedCard=ReturnType<typeof prepareCard>;
 
-  let score = 0;
-  if (addr === q || name === q) score = 1000;
-  else if (addr.startsWith(q)) score = 800;
-  else if (name.startsWith(q) || given.startsWith(q) || surname.startsWith(q)) score = 700;
-  else if (nicks.some((n) => n.startsWith(q))) score = 650;
-  else if (name.includes(q) || addr.includes(q)) score = 400;
-  else if (nicks.some((n) => n.includes(q)) || orgs.some((o) => o.includes(q))) score = 300;
-  else return 0;
-
-  if (card.isFavorite && favoritesFirst) score += FAVORITE_FIRST_BOOST;
-  score += Math.min(pref, 9) * 2;
-  score += CONTEXT_ORDER[context] ?? 0;
-  return score;
+function nameScore({name,given,surname,nicks,orgs}:PreparedCard,q:string):number{
+  if(name===q)return 1000;
+  if(name.startsWith(q)||given.startsWith(q)||surname.startsWith(q))return 700;
+  if(nicks.some(n=>n.startsWith(q)))return 650;
+  if(name.includes(q))return 400;
+  if(nicks.some(n=>n.includes(q))||orgs.some(o=>o.includes(q)))return 300;
+  return 0;
 }
 
-/**
- * Rank the cards' emails against `prefix`, best first, capped at `limit`. Each
- * card contributes at most one suggestion (its best-scoring email). An empty or
- * whitespace prefix yields no suggestions (autocomplete opens only on input).
- */
-export function rankSuggestions(
-  cards: readonly ContactCard[],
-  prefix: string,
-  limit = 8,
-  favoritesFirst: boolean = favoritesFirstEnabled(),
-): ContactSuggestion[] {
-  const q = prefix.trim().toLowerCase();
-  if (q.length === 0) return [];
+// A longer prefix can only lose matches. Keep all matches, not just the
+// visible winners, because the next character can promote a different card.
+class SearchWindow {
+  // Retain a short path for backspace and editing the end of a token.
+  path:{prefix:string;matches:number[]}[]=[];
+  candidates(q:string){
+    while(this.path.length&&!q.startsWith(this.path.at(-1)!.prefix))this.path.pop();
+    return this.path.at(-1)?.matches;
+  }
+  remember(prefix:string,matches:number[]){
+    if(this.path.at(-1)?.prefix===prefix)return;
+    if(this.path.length===3)this.path.shift();
+    this.path.push({prefix,matches});
+  }
+  fields:PreparedCard[]=[];
+}
 
-  const best: ContactSuggestion[] = [];
-  for (const card of cards) {
-    let top: ContactSuggestion | null = null;
-    for (const e of card.emails) {
-      if (e.value.length === 0) continue;
-      const score = scorePair(card, e.value, e.pref, e.context, q, favoritesFirst);
-      if (score === 0) continue;
-      if (top === null || score > top.score) {
-        top = {
-          cardId: card.id,
-          name: card.name.full,
-          email: e.value,
-          display: suggestionDisplay(card.name.full, e.value),
-          isFavorite: card.isFavorite,
-          score,
-        };
+function bookSearch(cards:readonly ContactCard[],limit:number){
+  const all=new SearchWindow();
+  const priority=new SearchWindow();
+  let favorites:ContactCard[]|undefined;
+  return (q:string,first:boolean)=>{
+    if(first&&limit>0&&cards.length>limit){
+      favorites??=cards.filter(c=>c.isFavorite);
+      if(favorites.length>=limit&&favorites.length<cards.length){
+        const top=rank(favorites,q,limit,true,priority);
+        // The largest ordinary score is exact match + preference + work.
+        if(top.length===limit&&top[limit-1]!.score>1021)return top;
       }
     }
-    if (top !== null) best.push(top);
-  }
+    return rank(cards,q,limit,first,all);
+  };
+}
 
-  best.sort((a, b) => b.score - a.score || a.display.localeCompare(b.display));
-  return best.slice(0, limit);
+const compareSuggestions=(a:ContactSuggestion,b:ContactSuggestion)=>b.score-a.score||a.display.localeCompare(b.display);
+
+/** One best email per card. For interactive lists retain only the visible
+ * winners. Insert after equal scores and labels to preserve stable ordering. */
+function rank(cards:readonly ContactCard[],prefix:string,limit:number,favoritesFirst:boolean,
+  search?:SearchWindow):ContactSuggestion[]{
+  const q=prefix.trim().toLowerCase();
+  if(!q||limit<=0)return [];
+  const best:ContactSuggestion[]=[];
+  const bounded=limit<=32;
+  const previous=search?.candidates(q);
+  const matches=search?[] as number[]:undefined;
+  const count=previous?.length??cards.length;
+  for(let pos=0;pos<count;pos++){
+    const index=previous?previous[pos]!:pos;
+    const card=cards[index]!;
+    if(!card.emails.length)continue;
+    const fields=search?(search.fields[index]??=prepareCard(card)):prepareCard(card);
+    const shared=nameScore(fields,q);
+    let winner=-1,score=0;
+    for(let i=0;i<card.emails.length;i++){
+      const address=fields.emails[i]!;
+      if(!address)continue;
+      const match=Math.max(shared,address===q?1000:address.startsWith(q)?800:address.includes(q)?400:0);
+      if(!match)continue;
+      const e=card.emails[i]!;
+      const value=match+Math.min(e.pref,9)*2+(CONTEXT_ORDER[e.context]??0);
+      if(winner<0||value>score){winner=i;score=value;}
+    }
+    if(winner<0)continue;
+    matches?.push(index);
+    if(card.isFavorite&&favoritesFirst)score+=FAVORITE_FIRST_BOOST;
+    if(bounded&&best.length===limit&&score<best[limit-1]!.score)continue;
+    const email=card.emails[winner]!.value,name=card.name.full;
+    const item={cardId:card.id,name,email,display:suggestionDisplay(name,email),isFavorite:card.isFavorite,score};
+    if(!bounded){best.push(item);continue;}
+    if(best.length===limit&&compareSuggestions(item,best[limit-1]!)>=0)continue;
+    let at=best.length;
+    while(at>0&&compareSuggestions(item,best[at-1]!)<0)at--;
+    best.splice(at,0,item);
+    if(best.length>limit)best.pop();
+  }
+  if(matches)search?.remember(q,matches);
+  return bounded?best:best.sort(compareSuggestions).slice(0,limit);
+}
+
+export function rankSuggestions(cards:readonly ContactCard[],prefix:string,limit=8,
+  favoritesFirst:boolean=favoritesFirstEnabled()):ContactSuggestion[]{
+  return rank(cards,prefix,limit,favoritesFirst);
 }
 
 /**
@@ -172,21 +201,42 @@ export interface ContactAutocomplete {
  */
 export function createContactAutocomplete(
   source: () => readonly ContactCard[],
-  opts: { limit?: number; lookup?:(query:string)=>Promise<ContactSuggestion[]>; scope?:()=>unknown; debounceMs?:number } = {},
+  opts: { limit?: number; lookup?:(query:string,signal:AbortSignal)=>Promise<ContactSuggestion[]>; scope?:()=>unknown; debounceMs?:number } = {},
 ): ContactAutocomplete {
   const limit = opts.limit ?? 8;
   const [query, setQuery] = createSignal('');
-  const [remote,setRemote]=createSignal<ContactSuggestion[]>([]);
+  // Do not rerender local rows when an empty remote list is cleared or returned.
+  const [remote,setRemote]=createSignal<ContactSuggestion[]>([],{
+    equals:(a,b)=>a===b||(!a.length&&!b.length),
+  });
   let generation=0;
   createEffect(()=>{
     const q=query().trim();opts.scope?.();const ticket=++generation;setRemote([]);
     if(!q||!opts.lookup)return;
-    const timer=setTimeout(()=>{void opts.lookup!(q).then(rows=>{if(ticket===generation)setRemote(rows);}).catch(()=>undefined);},opts.debounceMs??120);
-    onCleanup(()=>{clearTimeout(timer);generation++;});
+    let request:AbortController|undefined;
+    const timer=setTimeout(()=>{
+      request=new AbortController();
+      void opts.lookup!(q,request.signal).then(rows=>{
+        if(ticket===generation)setRemote(rows);
+      }).catch(()=>undefined);
+    },opts.debounceMs??120);
+    onCleanup(()=>{clearTimeout(timer);generation++;request?.abort();});
+  });
+  // A new book invalidates the indexes even if the input hasn't changed.
+  // Build only on demand, so opening a draft does no address book work.
+  let book:readonly ContactCard[]|undefined;
+  let search:ReturnType<typeof bookSearch>|undefined;
+  const local=createMemo(()=>{
+    const q=query().trim().toLowerCase();
+    const cards=source();
+    if(cards!==book){book=cards;search=undefined;}
+    if(!q)return [];
+    search??=bookSearch(cards,limit);
+    return search(q,favoritesFirstEnabled());
   });
   const suggestions = createMemo(() => {
     const seen=new Set<string>();
-    const merged=[...rankSuggestions(source(),query(),limit),...remote()].filter(s=>{
+    const merged=[...local(),...remote()].filter(s=>{
       const key=s.email.toLowerCase();if(!s.email||seen.has(key))return false;seen.add(key);return true;
     });
     // Server matches arrive after the local ones; the favorites group still leads (stable partition).

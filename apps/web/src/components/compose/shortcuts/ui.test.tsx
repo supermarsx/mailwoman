@@ -106,6 +106,9 @@ describe('find and replace bar', () => {
     fireEvent.input(screen.getByRole('searchbox', { name: 'Find text' }), { target: { value: 'cat' } });
     const replacement = screen.getByRole('textbox', { name: 'Replace with' });
     fireEvent.input(replacement, { target: { value: 'dog' } });
+    expect(fireEvent.keyDown(replacement, { key: 'Enter', code: 'Enter', ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(replacement, { key: 'Enter', code: 'Enter', metaKey: true })).toBe(false);
+    expect(found.calls).toEqual([]);
     fireEvent.keyDown(replacement, { key: 'Enter', code: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: 'Replace all matches' }));
     expect(found.calls).toEqual(['replace:cat:dog:false:false', 'replace:cat:dog:true:false']);

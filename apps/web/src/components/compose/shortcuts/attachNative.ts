@@ -11,6 +11,9 @@
 import { attachNativeAutoformat, type NativeAutoformat, type NativeAutoformatOptions } from './autoformat/nativeAutoformat.ts';
 import { isApplePlatform } from './display.ts';
 import { buildKeymap, handleShortcutKey, type ComposeKeymap } from './keymap.ts';
+import { resolveKey } from './keys.ts';
+import { activeBindings } from '../../../keymap/dispatcher.ts';
+import { chordId, chordOf } from '../../../keymap/chords.ts';
 import { createNativeShortcutCommands, type NativeShortcutCommands, type NativeShortcutOptions } from './nativeCommands.ts';
 import type { ComposeShortcutHost } from './types.ts';
 
@@ -47,12 +50,18 @@ export function isParentKey(event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlK
   return event.key.toLowerCase() === 'h' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
+function workspaceCloseKey(event: KeyboardEvent): boolean {
+  if (event.altKey || event.ctrlKey === event.metaKey) return false;
+  const action = activeBindings().get(chordId(chordOf(event)));
+  return action === 'closeTab' || action === 'closeOtherTabs' || action === 'closeAllTabs';
+}
+
 /** Re-dispatch a key of the frame's document on the frame element, so listeners of the parent document see it. */
 export function forwardKeyToFrame(frame: HTMLElement): (event: KeyboardEvent) => void {
   return (event) => {
     const view = frame.ownerDocument.defaultView;
-    if (!view) return;
-    const copy = new view.KeyboardEvent('keydown', { key: event.key, code: event.code, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, bubbles: true, cancelable: true });
+    if (!view || frame.closest('[hidden],[inert],[aria-hidden="true"]')) return;
+    const copy = new view.KeyboardEvent('keydown', { key: event.key, code: event.code, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, repeat: event.repeat, bubbles: true, cancelable: true });
     if (!frame.dispatchEvent(copy)) event.preventDefault();
   };
 }
@@ -64,8 +73,16 @@ export function attachNativeShortcuts<Bookmark = unknown>(doc: Document, options
   const keymap = (): ComposeKeymap => options.keymap?.() ?? fixed!;
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (options.enabled?.() !== false && handleShortcutKey(event, keymap(), commands, options.host?.())) return;
-    if (options.forward && !event.defaultPrevented && !event.isComposing && !composing && isParentKey(event)) options.forward(event);
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || composing || event.getModifierState('AltGraph')) return;
+    const enabled = options.enabled?.() !== false;
+    const host = options.host?.();
+    if (enabled && handleShortcutKey(event, keymap(), commands, host)) return;
+    if (!options.forward) return;
+    // The iframe has no bubbling path to the compose form. Only pass known
+    // parent commands, so ordinary editor keystrokes stay in this document.
+    const composer = enabled && !host && (event.ctrlKey || event.metaKey || event.key === 'F6')
+      && resolveKey(event, keymap())?.some(candidate => candidate.id.startsWith('compose.'));
+    if (composer || isParentKey(event) || workspaceCloseKey(event)) options.forward(event);
   };
   const onCompositionStart = (): void => { composing = true; };
   const onCompositionEnd = (): void => { composing = false; };

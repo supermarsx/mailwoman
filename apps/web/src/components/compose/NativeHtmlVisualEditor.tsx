@@ -338,7 +338,7 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
   const input=()=>{commands.remember();emit();};const paste=(event:ClipboardEvent)=>insert(shortcuts?.pasteEvent(event)??event);const drop=(event:Event)=>{const dragEvent=event as DragEvent;const range=doc.caretRangeFromPoint?.(dragEvent.clientX,dragEvent.clientY);if(range){const selection=doc.getSelection();selection?.removeAllRanges();selection?.addRange(range);}insert(dragEvent);};
   const before=(event:Event)=>{const type=(event as InputEvent).inputType;if(['insertFromPaste','insertFromDrop'].includes(type))event.preventDefault();if(type==='historyUndo'||type==='historyRedo'){event.preventDefault();moveHistory(type==='historyUndo'?-1:1);}};
   const key=(event:KeyboardEvent)=>{
-   if(event.defaultPrevented||event.isComposing||shortcuts?.commands.composing())return;
+   if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.getModifierState('AltGraph')||shortcuts?.commands.composing())return;
    if(event.ctrlKey||event.metaKey||event.altKey||event.key==='Tab'||event.key==='ContextMenu'||event.key==='F10')commands.remember();
    if(editor)textMenu.onKeyDown(event,editor,frame);
    if(event.defaultPrevented)return;

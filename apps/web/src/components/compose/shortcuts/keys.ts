@@ -18,6 +18,7 @@ export interface ShortcutKeyEvent {
   isComposing?: boolean;
   keyCode?: number;
   defaultPrevented?: boolean;
+  repeat?: boolean;
   getModifierState?: (key: string) => boolean;
 }
 

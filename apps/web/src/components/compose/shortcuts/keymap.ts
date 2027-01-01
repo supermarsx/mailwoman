@@ -137,6 +137,7 @@ export function handleShortcutKey(
     if (command === undefined) continue;
     let ran = false;
     if (command.scope === 'composer') {
+      if (event.repeat) continue;
       ran = host !== undefined && runComposerCommand(candidate.id, host);
     } else if (editor !== undefined) {
       if (candidate.when !== undefined && !editor.inContext(candidate.when)) continue;

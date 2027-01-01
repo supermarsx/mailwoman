@@ -49,14 +49,20 @@ export function FindReplaceBar(props: { engine: FindEngine; onClose: () => void;
     run: (id) => { step(id === 'edit.findPrevious' ? -1 : 1); return true; },
   };
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && !event.isComposing) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.getModifierState('AltGraph')) return;
+    if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       props.onClose();
       return;
     }
+    // Modified Enter must not submit the enclosing compose form.
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey || event.altKey)) {
+      event.preventDefault();
+      return;
+    }
     // In the Replace field Enter replaces the selected match (the bar's inputs are the scope of F3 and Enter).
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && (event.target as HTMLElement).dataset['role'] === 'replacement') {
+    if (event.key === 'Enter' && !event.shiftKey && (event.target as HTMLElement).dataset['role'] === 'replacement') {
       event.preventDefault();
       replace(false);
       return;

@@ -1,8 +1,12 @@
+import {relatedRecipients} from '../modules/contacts/relatedRecipients.ts';
+import {createSentRecipients,recipientAutocompleteEnabled,sentSuggestionsEnabled} from '../state/sentRecipients.ts';
+import './compose/recipientDropdown.css';
 import {createConfirm} from './confirm.tsx';
 import {ApiError} from '../api/errors.ts';
 import {attachPlainShortcuts} from './compose/shortcuts/plain.ts';
 import {attachTypingFocusGestures,type TypingFocusGestures} from './compose/typingFocus.ts';
-import {autoformatFamilies,bodyKeymap} from './compose/shortcuts/features.ts';
+import {autoformatFamilies,bodyKeymap,composerKeymap} from './compose/shortcuts/features.ts';
+import {composeKeys,createComposeShortcutHost,inModalSurface} from './compose/shortcuts/host.ts';
 import {composeFeatureOn} from './compose/composeFeatures.ts';
 import {autoPairsOn,continueListsOn,officeShortcutsOn} from './compose/editingPreferences.ts';
 import {createTextareaContextMenu} from './compose/editorContextMenu.ts';
@@ -83,6 +87,7 @@ import {
   batch,
   on,
   createMemo,
+  createSelector,
   createSignal,
   createUniqueId,
   lazy,
@@ -141,9 +146,11 @@ import {blobUrlToDataUrl} from '../viewers/sandbox.ts';
 // fallback, so the Body field is usable (and its label present) before the
 // chunk resolves.
 const RichTextEditor = lazy(() => import('./compose/RichTextEditor.tsx'));
+const ComposeShortcutsHelp = lazy(() => import('./compose/shortcuts/ComposeShortcutsHelp.tsx'));
 const HtmlSourceEditor = lazy(() => import('./compose/HtmlSourceEditor.tsx'));
 import {
   createContactAutocomplete,
+  suggestionDisplay,
   recipientToken,
   replaceRecipientToken,
   type ContactSuggestion,
@@ -315,7 +322,7 @@ export function Compose(props: DraftAttachmentHandlers & {
         if(/^\n{2,}-- \n/.test(area.value))area.setSelectionRange(0,0);
         onCleanup(attachPlainMentions(area,mentionSource,value=>{setBody(value);setBodyHtml(plainToHtml(value));}));
         const keymap=createMemo(()=>bodyKeymap('plain',composeFeatureOn));
-        onCleanup(attachPlainShortcuts(area,{keymap,shortcuts:officeShortcutsOn,autoPairs:autoPairsOn,continueLists:continueListsOn,families:()=>autoformatFamilies(composeFeatureOn),lang:composeLanguage}));
+        onCleanup(attachPlainShortcuts(area,{keymap,host:activeShortcutHost,shortcuts:()=>props.active!==false&&officeShortcutsOn(),autoPairs:autoPairsOn,continueLists:continueListsOn,families:()=>autoformatFamilies(composeFeatureOn),lang:composeLanguage}));
       });}}
       aria-label={t('mail-compose-body')}
       lang={composeLanguage()}
@@ -451,7 +458,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   // The recipient field whose in-progress token the contact suggestions are
   // for, or `null` when no list is open.
   const [acField, setAcField] = createSignal<RecipientField | null>(null);
-  const [acIndex,setAcIndex]=createSignal(-1);
+  const [highlightedAddress,setHighlightedAddress]=createSignal<string>();
   const [recipientComposing,setRecipientComposing]=createSignal(false);
   const recipientInputs:Partial<Record<RecipientField,HTMLInputElement>>={};
   const recipientCarets:Partial<Record<RecipientField,number>>={};
@@ -459,6 +466,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   // autocomplete as an ADDITIONAL source beside contacts. `pickedGroup` holds a
   // distribution group the sender may expand-before-send into its leaf recipients.
   const [galToken, setGalToken] = createSignal('');
+  let galContainer: HTMLDivElement | undefined;
   const [pickedGroup, setPickedGroup] = createSignal<GalEntry | null>(null);
   // V7 Nextcloud attach (plan §18.4): materialised attachments + the picker toggle.
   const [attachments, setAttachments] = createSignal<AttachedFile[]>(initial?.attachments ?? []);
@@ -626,7 +634,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   // ranking is client-side over `app.contacts()`; we load contacts on open so a
   // fresh session can still complete. Load failures are non-fatal (empty list).
   const contactAc = createContactAutocomplete(() => app.contacts(),{
-    lookup:prefix=>app.autocompleteContacts?.(prefix)??Promise.resolve([]),
+    lookup:(prefix,signal)=>app.autocompleteContacts?.(prefix,signal)??Promise.resolve([]),
     scope:()=>[app.accountId(),acField(),app.contacts()],
   });
 
@@ -645,7 +653,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       root.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    ).filter((el) => el.offsetParent !== null || el === root.ownerDocument.activeElement);
   }
 
   function onDialogKeyDown(e: KeyboardEvent): void {
@@ -660,7 +668,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     if (items.length === 0) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;
-    const activeEl = document.activeElement as HTMLElement | null;
+    const activeEl = backdropEl.ownerDocument.activeElement as HTMLElement | null;
     if (e.shiftKey && activeEl === first) {
       e.preventDefault();
       last.focus();
@@ -891,6 +899,16 @@ export function Compose(props: DraftAttachmentHandlers & {
   const autoChip=()=>settings()['mail.compose.autoChipRecipients']?.value!==false;
   const separator=():RecipientSeparator=>{const value=settings()['mail.compose.recipientSeparator']?.value;return isRecipientSeparator(value)?value:'comma';};
   const [focusedRecipient,setFocusedRecipient]=createSignal<RecipientField|null>(null);
+  const history=app.recipientHistory?.(createSentRecipients);
+  function loadRecent(){
+    if(!history||!sentSuggestionsEnabled()||isOffline())return;
+    const account=app.accountId(),sent=app.mailboxes().find(box=>box.role==='sent');
+    if(account&&sent&&sent.myRights?.mayReadItems!==false)void history.load(account,sent.id);
+  }
+  createEffect(()=>{
+    if(props.active===false||!recipientAutocompleteEnabled())dismissRecipients();
+    else if(focusedRecipient())loadRecent();
+  });
   const fieldValue=(field:RecipientField)=>field==='to'?to():field==='cc'?cc():bcc();
   /** Finished recipients only: the token still being typed in the focused field is not judged yet. */
   const liveInvalid=createMemo(()=>{
@@ -1781,15 +1799,17 @@ export function Compose(props: DraftAttachmentHandlers & {
 
   /** Typing in To, Cc or Bcc: the token after the last separator drives the
    *  contact suggestions for that field. The directory lookup stays on To. */
-  function onRecipientInput(field: RecipientField, value: string, caret=value.length): void {
-    if(field==='bcc'&&value!==bcc())bccEdited=true;
-    recipientFields[field][1](value);
-    recipientCarets[field]=caret;setAcIndex(-1);
-    if(recipientComposing())return;
-    const token = recipientToken(value,caret).query;
-    contactAc.setQuery(token);
-    setGalToken(field==='to'?token:'');
-    setAcField(token.length > 0 ? field : null);
+  function onRecipientInput(field: RecipientField, value: string, caret=value.length, showRecent=false): void {
+    batch(()=>{
+      if(field==='bcc'&&value!==bcc())bccEdited=true;
+      recipientFields[field][1](value);
+      recipientCarets[field]=caret;setAcIndex(-1);
+      if(props.active===false||recipientComposing()||!recipientAutocompleteEnabled())return;
+      const token = recipientToken(value,caret).query;
+      contactAc.setQuery(token);
+      setGalToken(field==='to'?token:'');
+      setAcField(token.length > 0 || showRecent ? field : null);
+    });
   }
 
   /** Replace the in-progress recipient token of `field` with a resolved
@@ -1799,31 +1819,114 @@ export function Compose(props: DraftAttachmentHandlers & {
     const [value, setValue] = recipientFields[field];
     const replacement=replaceRecipientToken(value(),recipientCarets[field]??value().length,address);
     if(separator()==='semicolon'&&replacement.value.endsWith(', ')&&replacement.caret===replacement.value.length)replacement.value=`${replacement.value.slice(0,-2)}; `;
-    setValue(replacement.value);
-    recipientCarets[field]=replacement.caret;
-    contactAc.reset();
-    if (field === 'to') setGalToken('');
-    setAcField(null);
-    setAcIndex(-1);
+    batch(()=>{
+      setValue(replacement.value);
+      recipientCarets[field]=replacement.caret;
+      dismissRecipients();
+    });
     const input=recipientInputs[field];input?.focus();input?.setSelectionRange(replacement.caret,replacement.caret);
   }
 
+  // The three fields share a single lookup. Only addresses are retained,
+  // never the original field (especially Bcc) or the message subject.
+  const rankedRecipients=createMemo(()=>{
+    const field=acField();
+    if(!field||!recipientAutocompleteEnabled())return [];
+    const query=contactAc.query().toLowerCase();
+    const contacts=contactAc.suggestions();
+    const recent=sentSuggestionsEnabled()?history?.people():undefined;
+    if(!recent?.length)return contacts;
+    const used=new Set(parseRecipients([to(),cc(),bcc()].join(',')).map(a=>a.email.toLowerCase()));
+    used.add(effectiveSenderAddress().toLowerCase());
+    used.add(app.me()?.username.toLowerCase()??'');
+    for(const card of contacts)used.add(card.email.toLowerCase());
+    // At most eight rows can be shown. Keep Sent order within each rank,
+    // and only format names for addresses that can actually be displayed.
+    const exact:typeof recent=[],prefix:typeof recent=[],partial:typeof recent=[];
+    for(const address of recent){
+      const email=address.email,key=email.toLowerCase(),name=address.name??'';
+      if(used.has(key))continue;
+      const label=name.toLowerCase();
+      if(key===query)exact.push(address);
+      else if(key.startsWith(query)||label.startsWith(query)){
+        if(prefix.length<8)prefix.push(address);
+        if(!query&&prefix.length===8)break;
+      }else if(partial.length<8&&(key.includes(query)||label.includes(query)))partial.push(address);
+    }
+    const matches=[...exact,...prefix,...partial];
+    // Retain contact ordering and give matching history a place even with a full contact list.
+    const lead=Math.max(contacts.filter(c=>c.isFavorite).length,8-Math.min(3,matches.length));
+    const rows=contacts.slice(0,lead);
+    for(const address of matches){
+      if(rows.length===8)break;
+      const email=address.email,name=address.name??'';
+      rows.push({cardId:'sent:'+email.toLowerCase(),name,email,display:suggestionDisplay(name,email),isFavorite:false,score:0});
+    }
+    return rows.concat(contacts.slice(lead,lead+8-rows.length));
+  });
+  const [related,setRelated]=createSignal<ContactSuggestion[]>([]);
+  createEffect(()=>{
+    setRelated([]);
+    const query=contactAc.query();
+    if(!acField()||!recipientAutocompleteEnabled()||query.trim().length<3)return;
+    const direct=rankedRecipients();
+    if(direct.length>=8)return;
+    const exclude=new Set(direct.map(row=>row.email.toLowerCase()));
+    for(const a of parseRecipients([to(),cc(),bcc()].join(',')))exclude.add(a.email.toLowerCase());
+    exclude.add(effectiveSenderAddress().toLowerCase());
+    exclude.add(app.me()?.username.toLowerCase()??'');
+    const cancel=relatedRecipients(query,app.contacts(),sentSuggestionsEnabled()?history?.people()??[]:[],
+      exclude,8-direct.length,setRelated);
+    if(cancel)onCleanup(cancel);
+  });
+  // Solid's For keys on object identity. Reuse unchanged options across
+  // keystrokes and late responses, even if a ranking score or position moved.
+  const recipientSuggestions=createMemo<ContactSuggestion[]>(previous=>{
+    const rows=rankedRecipients().concat(related()).map(row=>
+      previous.find(old=>old.approximate===row.approximate&&old.email===row.email&&old.cardId===row.cardId&&old.name===row.name&&old.display===row.display)??row
+    );
+    return rows.length===previous.length&&rows.every((row,index)=>row===previous[index])?previous:rows;
+  },[]);
+  // The remote contacts and Sent responses can arrive in either order.
+  // Keep the keyboard highlight attached to an address when results move.
+  const acIndex=createMemo(()=>{
+    const address=highlightedAddress();
+    return address===undefined?-1:recipientSuggestions().findIndex(s=>s.email.toLowerCase()===address);
+  });
+  const selectedRecipient=createSelector(acIndex);
+  const setAcIndex=(index:number)=>setHighlightedAddress(index<0?undefined:recipientSuggestions()[index]?.email.toLowerCase());
+  const openRecipients=(field:RecipientField,input:HTMLInputElement)=>{
+    const caret=caretOf(field,input);
+    if(acField()===field&&recipientCarets[field]===caret)return;
+    onRecipientInput(field,fieldValue(field),caret,true);
+  };
   const recipientListId=(field:RecipientField)=>`${composeId}-${field}-suggestions`;
-  const recipientListOpen=(field:RecipientField)=>!recipientComposing()&&acField()===field&&contactAc.suggestions().length>0;
-  function dismissRecipients():void {setAcField(null);setAcIndex(-1);contactAc.reset();setGalToken('');}
+  const recipientListOpen=(field:RecipientField)=>!recipientComposing()&&acField()===field&&recipientSuggestions().length>0;
+  function dismissRecipients():void {batch(()=>{setAcField(null);setAcIndex(-1);contactAc.reset();setGalToken('');});}
   const caretOf=(field:RecipientField,input:HTMLInputElement):number=>autoChip()?fieldValue(field).length:(input.selectionStart??input.value.length);
   const recipientAttrs=(field:RecipientField):JSX.InputHTMLAttributes<HTMLInputElement>=>({
     role:'combobox','aria-autocomplete':'list','aria-haspopup':'listbox',
     'aria-label':t(field==='to'?'mail-compose-to':field==='cc'?'mail-compose-cc':'mail-compose-bcc'),
     get 'aria-expanded'(){return recipientListOpen(field);},
     get 'aria-controls'(){return recipientListOpen(field)?recipientListId(field):undefined;},
-    get 'aria-activedescendant'(){return recipientListOpen(field)&&acIndex()>=0&&acIndex()<contactAc.suggestions().length?`${recipientListId(field)}-${acIndex()}`:undefined;},
+    get 'aria-activedescendant'(){return recipientListOpen(field)&&acIndex()>=0?`${recipientListId(field)}-${acIndex()}`:undefined;},
   });
-  const contactName=(email:string):string|null=>{
-    const lower=email.toLowerCase();
-    for(const card of app.contacts())if(card.name.full&&card.emails.some(entry=>entry.value.toLowerCase()===lower))return card.name.full;
-    return null;
-  };
+  // Chips and their contact cards share one lazy index per contacts snapshot.
+  const contactNames=createMemo(()=>{
+    const cards=app.contacts();
+    let names:Map<string,string>|undefined;
+    return (email:string)=>{
+      if(!names){
+        names=new Map();
+        for(const card of cards)if(card.name.full)for(const entry of card.emails){
+          const key=entry.value.toLowerCase();
+          if(!names.has(key))names.set(key,card.name.full);
+        }
+      }
+      return names.get(email.toLowerCase())??null;
+    };
+  });
+  const contactName=(email:string)=>contactNames()(email);
   // One contact card for the three fields: a chip click opens it, as an address does in the reader.
   const addressCard=createAddressContactCard({scope:()=>JSON.stringify([app.accountId(),'compose']),active:()=>true});
   /** Props of the token field for To, Cc or Bcc. The contact suggestions are its children. */
@@ -1840,8 +1943,12 @@ export function Compose(props: DraftAttachmentHandlers & {
     isComposing:recipientComposing,
     openCard:addressCard.open,
     closeCard:addressCard.close,
-    onInputFocus:()=>setFocusedRecipient(field),
-    onInputClick:(event:MouseEvent&{currentTarget:HTMLInputElement})=>onRecipientInput(field,fieldValue(field),caretOf(field,event.currentTarget)),
+    onInputFocus:()=>{
+      setFocusedRecipient(field);
+      const input=recipientInputs[field];
+      if(input&&!fieldValue(field).trim())openRecipients(field,input);
+    },
+    onInputClick:(event:MouseEvent&{currentTarget:HTMLInputElement})=>openRecipients(field,event.currentTarget),
     onCompositionStart:()=>{setRecipientComposing(true);dismissRecipients();},
     onCompositionEnd:(event:CompositionEvent&{currentTarget:HTMLInputElement})=>{setRecipientComposing(false);onRecipientInput(field,fieldValue(field),caretOf(field,event.currentTarget));},
     onInputKeyUp:(event:KeyboardEvent&{currentTarget:HTMLInputElement})=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)&&!event.isComposing&&!recipientComposing())onRecipientInput(field,fieldValue(field),caretOf(field,event.currentTarget));},
@@ -1849,11 +1956,14 @@ export function Compose(props: DraftAttachmentHandlers & {
       const next=event.relatedTarget as Node|null;
       if(next?.nodeType&&event.currentTarget.ownerDocument.getElementById(recipientListId(field))?.contains(next))return;
       // Keep the separate GAL picker mounted while focus moves into its buttons.
-      setAcField(null);setAcIndex(-1);contactAc.reset();
-      setFocusedRecipient(current=>current===field?null:current);
+      batch(()=>{
+        if(!next?.nodeType||!galContainer?.contains(next))setGalToken('');
+        setAcField(null);setAcIndex(-1);contactAc.reset();
+        setFocusedRecipient(current=>current===field?null:current);
+      });
     },
     onInputKeyDown:(event:KeyboardEvent&{currentTarget:HTMLInputElement})=>{
-      if(event.isComposing||recipientComposing()||event.keyCode===229)return;
+      if(event.defaultPrevented||props.active===false||event.isComposing||recipientComposing()||event.keyCode===229)return;
       if(event.key==='Escape'&&(acField()===field||galToken())){event.preventDefault();event.stopPropagation();dismissRecipients();return;}
       if(event.key==='Enter'){
         const input=event.currentTarget;
@@ -1866,20 +1976,27 @@ export function Compose(props: DraftAttachmentHandlers & {
         // An explicitly highlighted suggestion wins; otherwise a complete
         // typed mailbox must not silently become a different contact match.
         if(acIndex()<0&&addresses.length===1&&isMailbox(addresses[0]!.email)){insertRecipient(field,typed);handled=true;}
-        else if(recipientListOpen(field)){
-          const pick=contactAc.suggestions()[Math.max(0,acIndex())];
-          if(pick){insertRecipient(field,pick.display);handled=true;}
+        else if(recipientListOpen(field)&&(acIndex()>=0||typed.length>0)){
+          const pick=recipientSuggestions()[Math.max(0,acIndex())];
+          if(pick){
+            if(!pick.approximate||acIndex()>=0)insertRecipient(field,pick.display);
+            handled=true;
+          }
         }
         // Nothing to pick: the token field finishes the typed text itself.
         if(handled||!autoChip()){event.preventDefault();event.stopPropagation();}
         return;
       }
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        if(event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
         const caret=caretOf(field,event.currentTarget);
-        if(!recipientListOpen(field)||recipientCarets[field]!==caret)onRecipientInput(field,fieldValue(field),caret);
-        const count=contactAc.suggestions().length;if(!recipientListOpen(field)||!count)return;
+        if(!recipientListOpen(field)||recipientCarets[field]!==caret)openRecipients(field,event.currentTarget);
+        const count=recipientSuggestions().length;if(!recipientListOpen(field)||!count)return;
         event.preventDefault();event.stopPropagation();
-        const next=event.key==='ArrowDown'?(acIndex()+1)%count:(acIndex()<0?count-1:(acIndex()+count-1)%count);setAcIndex(next);
+        const current=acIndex();
+        const next=event.key==='ArrowDown'?(current+1)%count:(current<0?count-1:(current+count-1)%count);
+        if(next===current)return;
+        setAcIndex(next);
         event.currentTarget.ownerDocument.getElementById(`${recipientListId(field)}-${next}`)?.scrollIntoView?.({block:'nearest'});
       }
     },
@@ -1889,7 +2006,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const suggestionList = (field: RecipientField): JSX.Element => (
     <Show when={recipientListOpen(field)}>
       <ul id={recipientListId(field)} class="compose__ac" role="listbox" aria-label={t('mail-compose-contact-suggestions')}>
-        <For each={contactAc.suggestions()}>
+        <For each={recipientSuggestions()}>
           {(s: ContactSuggestion,index) => (
             <li role="presentation">
               <button
@@ -1897,17 +2014,19 @@ export function Compose(props: DraftAttachmentHandlers & {
                 role="option"
                 id={`${recipientListId(field)}-${index()}`}
                 tabindex={-1}
-                aria-selected={acIndex()===index()}
+                aria-selected={selectedRecipient(index())}
                 class="compose__ac-item"
                 title={s.email}
                 data-testid="contact-suggestion"
                 onPointerDown={e=>e.preventDefault()}
                 onMouseDown={e=>e.preventDefault()}
-                onPointerMove={()=>setAcIndex(index())}
+                onPointerMove={()=>{if(!s.approximate&&index()!==acIndex())setAcIndex(index());}}
                 onClick={()=>insertRecipient(field,s.display)}
               >
                 <Show when={s.name.trim() && s.name.trim() !== s.email}><bdi class="compose__ac-name">{s.name}</bdi></Show>
                 <bdi class="compose__ac-email">{s.email}</bdi>
+                <Show when={s.approximate}><small class="compose__ac-recent">{t('mail-compose-close-match')}</small></Show>
+                <Show when={s.cardId==='sent:'+s.email.toLowerCase()}><small class="compose__ac-recent">{t('mail-compose-recent-recipient')}</small></Show>
               </button>
             </li>
           )}
@@ -2114,12 +2233,6 @@ export function Compose(props: DraftAttachmentHandlers & {
   const featAttachFile = useComposeFeature('insert.attachFile');
   const requestComposeLink = (caption:string):void => {
     if(featLink()&&!busy())setLinkRequest({caption,href:'',title:'',newTab:false,existing:false});
-  };
-  const insertKeys = (e: KeyboardEvent): void => {
-    if (!e.defaultPrevented&&officeShortcutsOn()&&(e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && featLink() && !busy()) {
-      e.preventDefault();
-      requestComposeLink(insertHost.selectedText());
-    }
   };
   const dropHost: DropHost = {
     root: () => backdropEl,
@@ -2523,6 +2636,48 @@ export function Compose(props: DraftAttachmentHandlers & {
   const CloseAction=()=>(<Show when={!props.embedded}><button type="button" class={`btn btn--ghost ${a11y.iconButton}`} aria-label={t('mail-compose-close')} onClick={() => void closeWithDraftSave()}>
               <Icon name="close" />
             </button></Show>);
+  const [shortcutHelp,setShortcutHelp]=createSignal(false);
+  const rootKeymap=createMemo(()=>composerKeymap(composeFeatureOn));
+  const pane = (selector:string) => backdropEl?.querySelector<HTMLElement>(selector);
+  const shortcutHost=createComposeShortcutHost({
+    form:()=>backdropEl?.querySelector<HTMLFormElement>('form.compose'),
+    busy:()=>!mailFeature('allowSend')||busy()||uploading()||resolvingReplySender()||discardCurrentOpen()||discardCurrentBusy(),
+    saveDraft:()=>{if(!draftCommandBusy()&&remoteStatus()!=='saving')void saveDraftNow();},
+    openShortcutsHelp:()=>setShortcutHelp(true),
+    requestLink:({selectedText})=>requestComposeLink(selectedText),
+    panes:()=>({
+      recipients:toInputEl&&(()=>{revealHeader();toInputEl?.focus();}),
+      subject:subjectInput&&(()=>{revealHeader();subjectInput?.focus();}),
+      ribbon:pane('[role="tablist"]'),
+      body:showTypingControls,
+      attachments:pane('.compose__attachments'),
+      status:pane('.compose-status'),
+    }),
+    currentPane:()=>{
+      const focused=backdropEl?.ownerDocument.activeElement;
+      if(!focused)return null;
+      if(focused===subjectInput)return 'subject';
+      if(focused.closest('.field--grow'))return 'body';
+      if(focused.closest('.compose__attachments'))return 'attachments';
+      if(focused.closest('.compose-status'))return 'status';
+      if(focused.closest('[role="tablist"],[role="tabpanel"]')?.closest('form.compose'))return 'ribbon';
+      return 'recipients';
+    },
+  });
+  let composing=false;
+  const activeShortcutHost=()=>props.active!==false&&!shortcutHelp()&&!composing&&!recipientComposing()&&checkPrompt()===null?shortcutHost:undefined;
+  const rootKeys=composeKeys({host:activeShortcutHost,root:()=>backdropEl,keymap:rootKeymap});
+  const onComposeKeyDown=(event: KeyboardEvent):void=>{
+    if(!event.ctrlKey&&!event.metaKey&&event.key!=='F6'&&event.key!=='Tab'&&event.key!=='Escape')return;
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||!activeShortcutHost()||inModalSurface(event.target,backdropEl))return;
+    if(officeShortcutsOn()&&rootKeys(event))return;
+    // A disabled or repeated send chord must not activate the form implicitly.
+    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&(event.target as Element).matches('input,button')){
+      event.preventDefault();
+      return;
+    }
+    if(!event.ctrlKey&&!event.metaKey&&!event.altKey)onDialogKeyDown(event);
+  };
   return (
     <div
       class={props.embedded ? "workspace-compose" : "compose__backdrop"}
@@ -2530,10 +2685,15 @@ export function Compose(props: DraftAttachmentHandlers & {
       aria-modal={props.embedded ? undefined : "true"}
       aria-label={t('mail-compose-label')}
       ref={backdropEl}
-      onKeyDown={(e)=>{insertKeys(e);onDialogKeyDown(e);}}
+      onCompositionStart={()=>{composing=true;}}
+      onCompositionEnd={()=>{composing=false;}}
+      onKeyDown={onComposeKeyDown}
     >
       <form id={composeId} class="compose" classList={{'compose--compact':compact()}} data-typing-focus={typingFocused()?'true':undefined} onSubmit={(e) => void onSubmit(e)}>
         <retrySendConfirm.Dialog/>
+        <Show when={shortcutHelp()&&props.active!==false}>
+          <Suspense><ComposeShortcutsHelp featureOn={composeFeatureOn} onClose={()=>setShortcutHelp(false)}/></Suspense>
+        </Show>
         <ComposeDropZone host={dropHost}/>
         <Show when={!centralizedCommands()}><header class="compose__header">
           <SendAction/>
@@ -2630,8 +2790,12 @@ export function Compose(props: DraftAttachmentHandlers & {
             contacts. Mounted only when a directory is configured, so an unconfigured
             deployment's To field is unchanged. Picking a distribution group also
             offers expand-before-send below. */}
-        <Show when={app.directory.enabled() && galToken().length > 0}>
-          <div class="compose__gal" data-testid="compose-gal">
+        <Show when={recipientAutocompleteEnabled() && app.directory.enabled() && galToken().length > 0}>
+          <div class="compose__gal" data-testid="compose-gal" ref={galContainer}
+            onFocusOut={event=>{
+              const next=event.relatedTarget as Node|null;
+              if(next!==toInputEl&&(!next?.nodeType||!event.currentTarget.contains(next)))setGalToken('');
+            }}>
             <DirectorySearch
               query={galToken()}
               onPick={pickGalEntry}
@@ -2770,7 +2934,7 @@ export function Compose(props: DraftAttachmentHandlers & {
             </>,after:()=><>
               <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} priority={62} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={84} icon="users" testId="compose-group-recipients">
-                <Show when={featureOn('contacts')}><RibbonItem><AddressBookAction cards={()=>app.contacts()} lookup={query=>app.autocompleteContacts?.(query)??Promise.resolve([])} scope={composerAuthority}
+                <Show when={featureOn('contacts')}><RibbonItem><AddressBookAction cards={()=>app.contacts()} lookup={(query,signal)=>app.autocompleteContacts?.(query,signal)??Promise.resolve([])} scope={composerAuthority}
                   disabled={busy()||!ownsDraft()} onPick={(field,contact)=>{
                     if(!ownsDraft()||busy())return;
                     const [read,write]=recipientFields[field];

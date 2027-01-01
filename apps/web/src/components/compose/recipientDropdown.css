@@ -1,0 +1,63 @@
+/* ── V3 PIM: contacts recipient autocomplete in Compose (t5-e10) ── */
+/* A popover: 2px rule, hard shadow. The 2px gap above it went into the
+   thicker border, so its bottom edge stays where it was. */
+.compose__to {
+  position: relative;
+}
+.compose__ac {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: var(--border-rule) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-2);
+}
+.compose__ac-item {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+.compose__ac-item:hover,
+.compose__ac-item[aria-selected="true"] {
+  background: var(--bg-alt);
+}
+.compose__ac-email {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+.compose__ac-name,
+.compose__ac-email {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.compose__ac-item:has(.compose__ac-recent) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+}
+.compose__ac-recent {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.compose__ac-email:first-child {
+  color: inherit;
+  font-size: inherit;
+}
