@@ -11,7 +11,7 @@ import { makeContactsClient, defaultSeed, type ContactsSeed } from './mockClient
 
 function renderModule(seed: ContactsSeed = defaultSeed()): { app: AppState } {
   const app = createAppState(makeContactsClient(seed));
-  render(() => <AppContext.Provider value={app}>{ContactsModule()}</AppContext.Provider>);
+  render(() => <AppContext.Provider value={app}><ContactsModule/></AppContext.Provider>);
   return { app };
 }
 
@@ -88,7 +88,7 @@ describe('ContactsModule', () => {
     };
     const app = createAppState(makeContactsClient(defaultSeed()), { directoryFetcher });
     app.directory.setEnabled(true);
-    render(() => <AppContext.Provider value={app}>{ContactsModule()}</AppContext.Provider>);
+    render(() => <AppContext.Provider value={app}><ContactsModule/></AppContext.Provider>);
     fireEvent.click(await screen.findByText('Alan Turing'));
     const sec = await screen.findByTestId('contact-security');
     expect(within(sec).getByText('alan@example.org')).toBeInTheDocument();
@@ -202,10 +202,12 @@ describe('ContactsModule', () => {
   });
 });
 
-it('opens contact editing and group management from context menus',async()=>{
+it('opens contact editing from the contact row context menu',async()=>{
  const {app}=renderModule();
- fireEvent.contextMenu(await screen.findByText('Ada Lovelace'));
- fireEvent.click(await screen.findByRole('menuitem',{name:'Edit'}));
+ const row=(await screen.findByText('Ada Lovelace')).closest<HTMLElement>('[role="button"]')!;
+ fireEvent.contextMenu(row);
+ const menu=await screen.findByRole('menu');
+ fireEvent.click(within(menu).getByRole('menuitem',{name:'Edit'}));
  expect(app.selectedContact()?.id).toBe('c1');
  expect(await screen.findByRole('button',{name:'Save'})).toBeInTheDocument();
 });
