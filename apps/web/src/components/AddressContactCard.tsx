@@ -49,7 +49,7 @@ export function createAddressContactCard(options: { scope: Accessor<string>; act
 /** Actual address buttons are separate from the disclosure's summary control. */
 export function ContactAddresses(props: { addresses: EmailAddress[]|null|undefined; onOpen: (address: string, name: string, trigger: HTMLElement) => void }): JSX.Element {
   return <span class="contact-addresses"><For each={props.addresses ?? []}>{(address, index) => <><Show when={index() > 0}><span aria-hidden="true">, </span></Show><Show when={normalizeContactAddress(address.email)} fallback={<bdi>{address.name || address.email}</bdi>}>
-    <button type="button" class="contact-address" title={address.email} aria-haspopup="dialog" aria-label={`${t('contacts-address-card')}: ${address.name || address.email}`}
+    <button type="button" class="contact-address" title={address.email} aria-haspopup="dialog" aria-label={`${t('contacts-address-card')}: ${address.name ? `${address.name} <${address.email}>` : address.email}`}
       on:click={event => { event.preventDefault(); event.stopPropagation(); props.onOpen(address.email, address.name ?? '', event.currentTarget); }}><bdi>{address.name || address.email}</bdi><Show when={address.name}><span class="contact-address__email"> &lt;<bdi>{address.email}</bdi>&gt;</span></Show></button>
   </Show></>}</For></span>;
 }

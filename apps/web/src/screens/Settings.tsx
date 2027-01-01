@@ -597,6 +597,7 @@ function ThemeGallery(props: { locked: boolean }): JSX.Element {
                       // decorative and the description/appearance are supporting
                       // detail, not part of what the control is called.
                       aria-label={t(entry.labelId)}
+                      aria-description={entry.appearance === 'dark' ? t('appearance-dark') : t('appearance-light')}
                       data-tooltip={t(entry.descriptionId)}
                       aria-pressed={app.theme() === entry.id}
                       aria-describedby={props.locked ? 'settings-theme-lock' : undefined}
@@ -606,9 +607,13 @@ function ThemeGallery(props: { locked: boolean }): JSX.Element {
                       <ThemePreview entry={entry} />
                       <span class={picker.cardName}>{t(entry.labelId)}</span>
                       <span class={picker.cardDescription}>{t(entry.descriptionId)}</span>
-                      <span class={picker.cardMeta}>
-                        {entry.appearance === 'dark' ? t('appearance-dark') : t('appearance-light')}
-                        <Show when={app.theme() === entry.id}> · {t('appearance-active')}</Show>
+                      <span class={picker.cardMeta} aria-hidden="true" title={entry.appearance === 'dark' ? t('appearance-dark') : t('appearance-light')}>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <Show when={entry.appearance === 'dark'} fallback={<><circle cx="12" cy="12" r="4" /><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3" /></>}>
+                            <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" />
+                          </Show>
+                        </svg>
+                        <Show when={app.theme() === entry.id}><span title={t('appearance-active')}><Icon name="check" /></span></Show>
                       </span>
                     </button>
                   )}

@@ -373,7 +373,8 @@ export function TimeGridView(props: ViewProps): JSX.Element {
                 data-date={dateToCalDate(d)}
                 tabindex={sameDay(d, hdrActive()) ? 0 : -1}
                 aria-current={isToday(d) ? 'date' : undefined}
-                aria-label={t('calendar-cell', { date: formatFull(d), events: eventsCount(c.instancesForDay(d).length) })}
+                aria-label={formatDayHeader(d)}
+                aria-description={t('calendar-cell', { date: formatFull(d), events: eventsCount(c.instancesForDay(d).length) })}
                 class={css.dayHeader}
                 onKeyDown={onHeaderKey}
                 onFocus={() => setHdrActive(startOfDay(d))}
