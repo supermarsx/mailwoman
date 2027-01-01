@@ -1018,6 +1018,23 @@ async fn saving_identity_profiles_preserves_sender_authority_and_personal_owners
         200,
         "valid profiles can be saved by default"
     );
+    // Unrestricted IMAP accounts delegate Send As to the upstream. Require a
+    // local allowlist here so saving a profile cannot itself authorize a sender.
+    use mw_store::settings_policy::{SettingScope, SettingValueRow};
+    server
+        .store()
+        .await
+        .put_setting_value(&SettingValueRow {
+            scope: SettingScope::AdminUser,
+            scope_id: account.clone(),
+            key: "mail.senderRestrictions".into(),
+            value: json!({"addresses":[ENGINE_USER]}).to_string(),
+            locked: true,
+            updated_by: "identity-profile-test".into(),
+            updated_at: 1,
+        })
+        .await
+        .unwrap();
     let sender = client
         .post(format!("{}/api/account/sender/resolve", server.base))
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
