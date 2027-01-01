@@ -39,6 +39,7 @@
 // Run after `pnpm -C apps/web build`:  node scripts/perf/check-catalog-weight.mjs
 
 import { readFile, readdir } from 'node:fs/promises';
+import { buildPacks, readLocaleSources } from '../../apps/web/scripts/catalogPacks.ts';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -144,8 +145,8 @@ if (!chunkByName.has(entryName)) {
   console.error(`check-catalog-weight: entry ${entryName} named by index.html is not in dist/assets`);
   process.exit(1);
 }
-// Translation packs (b4b94e200): production ships each locale as two JSON
-// assets, `catalog.<locale>.app-<hash>.json` and `.admin-…`, each
+// Translation packs (b4b94e200): production ships each locale as three JSON
+// assets, `catalog.<locale>.app-<hash>.json`, `.admin-…` and `.extra-…`, each
 // `{module: ftl text}`, named by a JSON table in index.html
 // (`<script type="application/json" id="mw-catalog-packs">`). A pack is data
 // fetched at run time, never part of a JS chunk, so it cannot ride the critical
@@ -155,15 +156,17 @@ const packTable = html.match(/<script type="application\/json" id="mw-catalog-pa
 const referencedPacks = new Set(
   packTable ? Object.values(JSON.parse(packTable[1])).map((url) => toAssetName(String(url))) : [],
 );
-const packs = []; // { name, locale, modules: Map<module, Set<line>> }
+// Compare complete modules after applying the production Fluent normalization
+// and English fallback. Raw source lines no longer survive pack minification.
+const expectedModules = new Map(buildPacks(readLocaleSources(localesDir))
+  .map(({ locale, kind, files }) => [locale + '/' + kind, files]));
+const packs = [];
 for (const name of allAssetFiles) {
-  const m = name.match(/^catalog\.([^.]+)\.(?:app|admin|extra)-[^.]+\.json$/);
+  const m = name.match(/^catalog\.([^.]+)\.(app|admin|extra)-[^.]+\.json$/);
   if (!m || !referencedPacks.has(name)) continue;
   const files = JSON.parse(await readFile(join(assetsDir, name), 'utf8'));
-  const modules = new Map();
-  for (const [module, text] of Object.entries(files)) {
-    if (typeof text === 'string') modules.set(module, new Set(text.split(/\r?\n/).map((l) => l.trimEnd())));
-  }
+  const expected = expectedModules.get(m[1] + '/' + m[2]);
+  const modules = new Set(Object.keys(files).filter((key) => typeof files[key] === 'string' && files[key] === expected?.[key]));
   packs.push({ name, locale: m[1], modules });
 }
 
@@ -220,7 +223,6 @@ if (catalogs.length === 0) {
 // chooses, so lines containing them are not used.
 const usable = (line) => line.length >= MIN_FINGERPRINT_LENGTH && !/[`'"\\$]/.test(line);
 const owners = new Map(); // line -> Set of the catalog keys that contain it
-const packOwners = new Map(); // the same for the Fluent lines a pack keeps
 for (const c of catalogs) {
   c.key = `${c.locale}/${c.module}`;
   const source = await readFile(c.path);
@@ -230,13 +232,6 @@ for (const c of catalogs) {
   );
   const lines = source.toString('utf8').split(/\r?\n/).map((l) => l.trimEnd());
   c.lines = [...new Set(lines)].filter(usable);
-  // Pack text is parsed JSON, so no character is escaped there; only the
-  // first-column comments the pack build drops are left out.
-  c.packLines = [...new Set(lines)].filter((l) => l.length >= MIN_FINGERPRINT_LENGTH && !l.startsWith('#'));
-  for (const line of c.packLines) {
-    if (!packOwners.has(line)) packOwners.set(line, new Set());
-    packOwners.get(line).add(c.key);
-  }
   for (const line of c.lines) {
     if (!owners.has(line)) owners.set(line, new Set());
     owners.get(line).add(c.key);
@@ -259,15 +254,9 @@ for (const c of catalogs) {
   }
   c.carrying = chunks.filter((ch) => c.fingerprints.some((fp) => ch.text.includes(fp))).map((ch) => ch.f);
   c.inCritical = c.carrying.filter((f) => criticalNames.has(f));
-  // The pack of this catalog's own locale, under this catalog's own module. The
-  // pack build drops first-column `#` comments (catalogPacks.ts buildPacks), so
-  // the evidence is the catalog's Fluent lines: its own unique ones when it has
-  // any, else any of its Fluent lines (the pack and module are already its own).
-  const own = c.packLines.filter((l) => packOwners.get(l).size === 1);
-  const packPrints = (own.length > 0 ? own : c.packLines).slice(0, FINGERPRINT_LINES);
   c.assetCarrying.push(
     ...packs
-      .filter((p) => p.locale === c.locale && packPrints.some((fp) => p.modules.get(c.module)?.has(fp)))
+      .filter((p) => p.locale === c.locale && p.modules.has(c.module))
       .map((p) => p.name),
   );
   if (c.carrying.length === 0 && c.assetCarrying.length === 0) {

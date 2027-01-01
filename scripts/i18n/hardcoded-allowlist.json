@@ -1,6 +1,10 @@
 {
   "_comment": "Literals accepted by no-hardcoded-strings.mjs without t(). Matched on the exact text in any in-scope file. Every entry needs a reason. Prefer t() or a `// i18n-ignore: <reason>` comment at the site; add an entry here only for text that is the same in every language or cannot be translated where it renders. BASELINE DEBT entries are pre-t32 untranslated copy that the t32 i18n pass removes; delete an entry once its text is gone (the script lists unused entries).",
   "entries": [
+    {"text": "px", "reason": "CSS pixel unit for the compose letter width."},
+    {"text": "OIDC sub", "reason": "OpenID Connect protocol acronym and exact case-sensitive subject claim key."},
+    {"text": "Authentik", "reason": "Identity provider product name."},
+    {"text": "https://auth.example.org", "reason": "Reserved example URL for the Authentik server field."},
     {"text": "https://stats.example.com", "reason": "RFC 2606 example origin used as a placeholder (Admin/AnalyticsTag.tsx origin fields); reserved names are left as they are in every language."},
     {"text": "https://cloud.example.com", "reason": "RFC 2606 example origin used as a placeholder (Admin/ConfigBackupNextcloud.tsx server URL); reserved names are left as they are in every language."},
     {"text": "https://cdn.example.com/tag.js", "reason": "RFC 2606 example URL used as a placeholder (Admin/AnalyticsTag.tsx script URL); reserved names are left as they are in every language."},
