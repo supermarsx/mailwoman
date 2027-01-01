@@ -191,7 +191,7 @@ test.describe('what a send delivers (engine mode)', () => {
     await page.getByRole('button', { name: 'Compose', exact: true }).click();
     const dialog = composeSurface(page);
     await expect(dialog).toBeVisible();
-    await selectSelfSender(page, dialog);
+    await selectSelfSender(dialog);
     return dialog;
   }
 

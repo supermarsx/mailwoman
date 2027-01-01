@@ -43,7 +43,7 @@ test.describe('IMAP account through the unmodified web UI (engine mode)', () => 
     await page.getByRole('button', { name: 'Compose', exact: true }).click();
     const dialog = composeSurface(page);
     await expect(dialog).toBeVisible();
-    await selectSelfSender(page, dialog);
+    await selectSelfSender(dialog);
     await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
     await dialog.getByLabel('Subject', { exact: true }).fill(subject);
     await dialog.frameLocator('iframe[title="Visual editor"]').getByRole('textbox', { name: 'Body', exact: true }).fill(bodyText);

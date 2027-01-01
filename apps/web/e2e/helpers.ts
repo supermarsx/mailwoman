@@ -394,7 +394,7 @@ export async function selectComposeFormat(page: Page, dialog: Locator, format: '
 
 /** GreenMail authenticates with a bare login. Select the fixture's advertised
  * sender explicitly, without changing production identity defaults. */
-export async function selectSelfSender(page: Page, dialog: Locator): Promise<void> {
+export async function selectSelfSender(dialog: Locator): Promise<void> {
   if (ENGINE_CREDS.username.includes('@')) return;
   const from = dialog.getByRole('combobox', { name: 'From', exact: true });
   if (!(await from.isVisible())) {
@@ -457,7 +457,7 @@ export async function composeSelf(
   await page.getByRole('button', { name: 'Compose', exact: true }).click();
   const dialog = composeSurface(page);
   await expect(dialog).toBeVisible();
-  await selectSelfSender(page, dialog);
+  await selectSelfSender(dialog);
   if (opts.format !== undefined) await selectComposeFormat(page, dialog, opts.format);
   await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
   await dialog.getByLabel('Subject', { exact: true }).fill(subject);
