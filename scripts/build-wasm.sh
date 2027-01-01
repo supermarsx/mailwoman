@@ -137,6 +137,8 @@ echo "wasm bundle built into ${OUT_DIR}/mw-crypto"
 # mw-sanitize → in-worker sanitize of decrypted E2EE HTML (plan §1.3 / risk #5). Pure
 # ammonia; small bundle. Same `--target web` + prune as mw-crypto.
 echo "building mw-sanitize → ${OUT_DIR}/mw-sanitize"
+# Keep the offline sanitizer small without changing the native or crypto profiles.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_LTO=fat \
 wasm-pack build "${ROOT}/crates/mw-sanitize" \
   --target web --out-dir "${OUT_DIR}/mw-sanitize" --out-name mw_sanitize
 rm -f "${OUT_DIR}/mw-sanitize/package.json" "${OUT_DIR}/mw-sanitize/.gitignore"
