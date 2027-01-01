@@ -416,6 +416,10 @@ async fn native_policy_compatibility_and_user_override_are_preserved() {
     let me: Value = response.json().await.unwrap();
     let raw = me["accountId"].as_str().unwrap();
     let authority = me["storageAuthority"].as_str().unwrap();
+    // Login itself can populate personal records. A native preference write
+    // must leave this namespace untouched and update the legacy user row.
+    let owner = store.native_personal_subject(raw).await.unwrap().unwrap();
+    let before = store.personal_records(&owner, "").await.unwrap();
     let setting = SettingValueRow {
         scope: SettingScope::AdminUser,
         scope_id: raw.into(),
@@ -458,13 +462,9 @@ async fn native_policy_compatibility_and_user_override_are_preserved() {
             .value,
         "false"
     );
-    let owner = store.native_personal_subject(raw).await.unwrap().unwrap();
-    assert!(
-        store
-            .personal_setting_values(&owner)
-            .await
-            .unwrap()
-            .is_empty(),
+    assert_eq!(
+        store.personal_records(&owner, "").await.unwrap(),
+        before,
         "native existing namespace remains compatible"
     );
     store
