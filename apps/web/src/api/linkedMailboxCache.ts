@@ -1,3 +1,4 @@
+import {byteLength} from './utf8Size.ts';
 import type {Me} from './client.ts';
 import type {LinkedAccountContext} from './linkedAccountContext.ts';
 import type {JmapRequest,JmapResponse,JmapSession} from './jmap-types.ts';
@@ -10,7 +11,7 @@ export function rememberLinkedMailbox(root:string,link:string|null,value:Omit<Li
  const id=key(root,link),snapshot={...value,at:Date.now()};
  const maxBytes=Math.max(0,Math.min(8*1024*1024,limits.maxBytes)),maxEntries=Math.max(0,Math.min(17,limits.maxEntries));
  const entryLimit=Math.min(2*1024*1024,maxBytes);
- const sizeOf=()=>new TextEncoder().encode(JSON.stringify(snapshot)).length;
+ const sizeOf=()=>byteLength(JSON.stringify(snapshot));
  let size=sizeOf();
  if(size>entryLimit&&snapshot.page){delete snapshot.page;size=sizeOf();}
  bytes-=rows.get(id)?.bytes??0;rows.delete(id);

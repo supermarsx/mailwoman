@@ -1,3 +1,4 @@
+import {byteLength} from '../api/utf8Size.ts';
 import type {PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import type {MailCachePolicy} from './mailCachePolicy.ts';
 import type {PersistentMailStore} from '../offline/persistentMail.ts';
@@ -83,7 +84,7 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
  }
  function store(job:Pick<Job<T>,'publish'|'epoch'|'owner'|'controller'|'kind'|'key'>,value:T){
   const p=syncPolicy();if(!job.publish||job.epoch!==epoch||!admitted(job.owner)||job.controller.signal.aborted||!enabled(job.kind,p))return;
-  let copy:T,size:number;try{copy=structuredClone(value);size=new TextEncoder().encode(JSON.stringify(copy)).byteLength;}catch{return;}
+  let copy:T,size:number;try{copy=structuredClone(value);size=byteLength(JSON.stringify(copy));}catch{return;}
   if(size>p.maxBytes)return;
   if(durable(job.kind,p)&&options.persistenceResolved?.()!==false&&options.persistent)void options.persistent.put(job.owner,job.key,job.kind,copy,p).catch(()=>undefined);
   const cacheKey=id(job.key,job.kind);remove(cacheKey);

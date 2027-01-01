@@ -1,3 +1,4 @@
+import {byteLength} from './utf8Size.ts';
 import {nativeReadIntentHeaders} from './nativeReadIntent.ts';
 import {createsSubmission} from './jmapReadOnly.ts';
 import {ApiError,NetworkError,terminalActionError,type ApiErrorDetails} from './errors.ts';
@@ -484,8 +485,11 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
     jmap(body, opts) {
       const text = JSON.stringify(body);
       const submitsMessage=createsSubmission(body);
-      const size = new TextEncoder().encode(text).length;
-      const keepalive = opts?.keepalive === true && keepaliveInFlight + size <= KEEPALIVE_BUDGET;
+      // Only a keepalive candidate needs an exact byte count. UTF-8 cannot
+      // fit if the UTF-16 code unit count already exceeds the remaining room.
+      const room=KEEPALIVE_BUDGET-keepaliveInFlight;
+      const size=opts?.keepalive===true&&text.length<=room?byteLength(text):Infinity;
+      const keepalive=size<=room;
       if (keepalive) keepaliveInFlight += size;
       return guarded(async () => {
         try {

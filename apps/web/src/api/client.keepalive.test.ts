@@ -85,6 +85,16 @@ describe('jmap keepalive', () => {
     await pending;
   });
 
+  it('accounts for multibyte text whose UTF-16 length fits but UTF-8 exceeds the budget',async()=>{
+    const held=heldFetch();
+    globalThis.fetch=held.fetch as unknown as typeof fetch;
+    const pending=createClient('').jmap(setRequest('界'.repeat(24000)),{keepalive:true});
+    await vi.waitFor(()=>expect(held.fetch).toHaveBeenCalledTimes(1));
+    expect(initOf(held.fetch,0).keepalive).not.toBe(true);
+    held.release();
+    await pending;
+  });
+
   it('keeps the keepalive bodies in flight under the limit, and frees the room when one answers', async () => {
     const held = heldFetch();
     globalThis.fetch = held.fetch as unknown as typeof fetch;
