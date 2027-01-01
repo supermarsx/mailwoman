@@ -1516,9 +1516,8 @@ async fn review_r5_full_queue_answers_by_decision_under_both_settings() {
 
 /// R2: the same database opened through another name shares one witness, so
 /// two instances never both own: a directory junction (Windows) or symbolic
-/// link (Unix), and another spelling of the file name (case on Windows, a
-/// file symbolic link on Unix). The store resolves only the parent directory;
-/// the witness now resolves the whole path.
+/// link (Unix), and another spelling of the file name (case on Windows).
+/// A link to the SQLite file itself must fail the generation-file checks.
 #[tokio::test]
 async fn review_r2_an_aliased_path_shares_the_witness() {
     let dir = tempfile::tempdir().unwrap();
@@ -1533,7 +1532,10 @@ async fn review_r2_an_aliased_path_shares_the_witness() {
         .output()
         .is_ok_and(|output| output.status.success());
     #[cfg(unix)]
-    let linked = std::os::unix::fs::symlink(&real, &alias).is_ok();
+    let linked = {
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        true
+    };
     #[cfg(not(any(windows, unix)))]
     let linked = false;
     let key = ServerKey::generate();
@@ -1551,9 +1553,13 @@ async fn review_r2_an_aliased_path_shares_the_witness() {
     #[cfg(unix)]
     {
         let file_link = real.join("other-name.db");
-        if std::os::unix::fs::symlink(real.join("aliased.db"), &file_link).is_ok() {
-            names.push(file_link);
-        }
+        std::os::unix::fs::symlink(real.join("aliased.db"), &file_link).unwrap();
+        let result = Store::open(file_link.to_str().unwrap(), key.clone()).await;
+        assert!(matches!(
+            result,
+            Err(StoreError::Db(sqlx::Error::Protocol(message)))
+                if message.contains("generation path is not a regular unlinked file")
+        ));
     }
     let first = WriteBehind::new(direct, config(250, 4096));
     first.check_ownership().await;

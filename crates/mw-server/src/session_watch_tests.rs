@@ -611,15 +611,20 @@ fn a_dropped_settings_revision_trigger_disables_preference_reuse() {
     run(|| async {
         let f = detecting().await;
         let state = f.ready().await;
-        f.mirror(&state, SHORT).await;
+        let mirror = f.mirror(&state, SHORT).await;
         f.reusing(HOME, FIREFOX, SHORT, true).await;
         f.raw("DROP TRIGGER settings_revision_setting_policy_update", &[])
             .await;
+        // A separate connection cannot expedite the mirror. Let the last
+        // pre-DDL poll expire before testing the bounded reuse guarantee.
+        tokio::time::sleep(mirror.bound()).await;
         // Long enough for the worker to rebuild the entry after the schema change
         // (which, without the required definition, it would publish again).
         let mut reused = 0;
         for _ in 0..80 {
             let reply = f.get(HOME, FIREFOX, SHORT).await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            assert_eq!(reply.watch.prefs_fresh, 1, "{:?}", reply.watch);
             reused += reply.watch.prefs_reused;
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
