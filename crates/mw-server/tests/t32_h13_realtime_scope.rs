@@ -737,7 +737,12 @@ async fn a_session_past_its_idle_timeout_ends_its_streams() {
 #[tokio::test]
 async fn recent_request_telemetry_cannot_extend_persisted_idle_deadline_of_streams() {
     let _g = serial().await;
-    let srv = spawn(HardeningConfig::default()).await;
+    // Exercise a 30-minute policy independently of the default mailbox lifetime.
+    let srv = spawn(HardeningConfig {
+        idle_timeout: Duration::from_secs(30 * 60),
+        ..HardeningConfig::default()
+    })
+    .await;
     let user = cookie_login(&srv, A_USER, A_PASS).await;
     let mut streams = open_both(&srv, &user).await;
     assert_alive(&srv, &mut streams, &user, "before-idle").await;
