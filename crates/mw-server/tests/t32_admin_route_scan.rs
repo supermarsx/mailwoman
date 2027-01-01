@@ -44,6 +44,9 @@ const KNOWN_DYNAMIC: &[(&str, &str)] = &[
     ("admin_router.rs", "&mw_admin::config::admin_route(suffix)"),
     // The client-access unlock page: a fixed path held in a constant (`UNLOCK`), not an admin route.
     ("client_access.rs", "UNLOCK"),
+    // Native admission interns domain routing data via self.route(&entry, ...).
+    // This is a Published snapshot, not an Axum router path.
+    ("publication.rs", "&entry"),
 ];
 
 const CALLS: &[&str] = &[".route(", ".route_service(", ".nest(", ".nest_service("];
