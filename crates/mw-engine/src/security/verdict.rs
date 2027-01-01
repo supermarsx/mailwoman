@@ -9,7 +9,7 @@
 use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
 use std::net::IpAddr;
@@ -127,26 +127,16 @@ impl Engine {
         }
         let mut list = Vec::new();
         let mut not_found = Vec::new();
-        let mut authenticator = None;
-        let mut resolver_initialized = false;
-        // Resolver creation and all DNS work happen only after an owned source
-        // has passed the raw/posture boundary, never for a foreign stable ID.
+        // Initialize at most once per request, after the source/posture checks
+        // and only if a verified cache miss actually needs a new verdict.
+        let resolver = LazyLock::new(|| MessageAuthenticator::new_system_conf().ok());
         for id in &ids {
             let verdict = match self.raw_for_email(account_id, id).await {
                 Some((source, raw)) => {
-                    if !resolver_initialized {
-                        authenticator = MessageAuthenticator::new_system_conf().ok();
-                        resolver_initialized = true;
-                    }
                     self.verdict_from_source(account_id, &source, &raw, || async {
-                        compute_verdict(
-                            id,
-                            &raw,
-                            authenticator.as_ref(),
-                            None,
-                            authenticator.is_some(),
-                        )
-                        .await
+                        let authenticator = resolver.as_ref();
+                        compute_verdict(id, &raw, authenticator, None, authenticator.is_some())
+                            .await
                     })
                     .await
                 }
@@ -258,15 +248,14 @@ pub(crate) async fn compute_verdict(
     allow_network: bool,
 ) -> SecurityVerdict {
     let parsed = MessageParser::default().parse(raw);
-    // The connecting-client context (IP/HELO/MAIL-FROM) SPF is evaluated against,
-    // recovered from the Received chain (no live SMTP session here).
-    let spf_ctx = parsed.as_ref().and_then(spf_context);
-
-    let auth = match (authenticator, AuthenticatedMessage::parse(raw)) {
-        (Some(a), Some(msg)) => {
-            compute_auth(a, txt_cache, allow_network, &msg, spf_ctx.as_ref()).await
-        }
-        _ => empty_auth(),
+    let auth = if let Some(a) = authenticator
+        && let Some(msg) = AuthenticatedMessage::parse(raw)
+    {
+        // Recover SPF context from the Received chain only when it can be used.
+        let spf_ctx = parsed.as_ref().and_then(spf_context);
+        compute_auth(a, txt_cache, allow_network, &msg, spf_ctx.as_ref()).await
+    } else {
+        empty_auth()
     };
 
     let received = parsed.as_ref().map(received_chain).unwrap_or_default();
@@ -781,9 +770,24 @@ fn encrypted_zip(b: &[u8]) -> bool {
 
 // ── Signature / encryption detection ─────────────────────────────────────────
 
+/// A large ASCII MIME message is often almost entirely base64. Reject only
+/// definite non-matches before copying and lowercasing the entire attachment.
+/// Non-ASCII input retains the original lossy UTF-8 and Unicode casing rules.
+fn crypto_marker_text(raw: &[u8]) -> String {
+    static HINTS: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+        regex::bytes::Regex::new(
+            "(?i-u:multipart/encrypted|multipart/signed|application/pgp-|application/pkcs7-|-----begin pgp |smime-type=)",
+        )
+        .expect("static MIME marker prefixes")
+    });
+    if raw.len() >= 32 * 1024 && raw.is_ascii() && !HINTS.is_match(raw) {
+        return String::new();
+    }
+    String::from_utf8_lossy(raw).to_lowercase()
+}
+
 fn detect_crypto(raw: &[u8]) -> (Option<SignatureVerdict>, EncryptionInfo) {
-    let text = String::from_utf8_lossy(raw);
-    let lower = text.to_lowercase();
+    let lower = crypto_marker_text(raw);
     // Encryption.
     let encryption = if lower.contains("multipart/encrypted")
         || lower.contains("application/pgp-encrypted")
@@ -955,6 +959,37 @@ mod tests {
     use mail_auth::dkim::DkimSigner;
     use mail_parser::decoders::base64::base64_decode;
     use std::path::Path;
+
+    #[test]
+    fn large_ascii_messages_skip_body_copies_without_missing_late_markers() {
+        let mut raw =
+            b"Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n".to_vec();
+        raw.extend(b"dGVzdA==\r\n".repeat(8192));
+        assert_eq!(crypto_marker_text(&raw).capacity(), 0);
+        let offset = raw.len();
+        for marker in [
+            "MULTIPART/ENCRYPTED",
+            "Application/PGP-Encrypted",
+            "-----BEGIN PGP MESSAGE-----",
+            "APPLICATION/PKCS7-MIME",
+            "SMIME-TYPE=enveloped-data",
+            "application/pgp-signature",
+            "-----BEGIN PGP SIGNATURE-----",
+            "application/PKCS7-SIGNATURE",
+            "smime-type=SIGNED-DATA",
+            "multipart/SIGNED",
+            "application/pKcs7-signature",
+        ] {
+            raw.truncate(offset);
+            raw.extend_from_slice(marker.as_bytes());
+            assert_eq!(
+                crypto_marker_text(&raw),
+                String::from_utf8_lossy(&raw).to_lowercase()
+            );
+            let (signature, encryption) = detect_crypto(&raw);
+            assert!(signature.is_some() || encryption.is_encrypted, "{marker}");
+        }
+    }
 
     // RFC 8463 ed25519 test key (same vector mail-auth ships).
     const ED_SEED: &str = "nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A=";
