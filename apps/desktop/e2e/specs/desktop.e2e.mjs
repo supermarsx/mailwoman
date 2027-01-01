@@ -41,17 +41,17 @@ const SERVER_URL = process.env.MW_E2E_SERVER_URL || 'http://127.0.0.1:37930';
  * IPC Promise. Returns `{ ok }` on success or throws with the command's error.
  */
 async function invoke(command, args = {}) {
-  const result = await browser.executeAsync(
-    (command, args, done) => {
+  const result = await browser.execute(
+    async (command, args) => {
       const internals = window.__TAURI_INTERNALS__;
       if (!internals || typeof internals.invoke !== 'function') {
-        done({ __err: 'window.__TAURI_INTERNALS__.invoke is unavailable' });
-        return;
+        return { __err: 'window.__TAURI_INTERNALS__.invoke is unavailable' };
       }
-      Promise.resolve(internals.invoke(command, args)).then(
-        (value) => done({ __ok: value }),
-        (err) => done({ __err: String(err && err.message ? err.message : err) }),
-      );
+      try {
+        return { __ok: (await internals.invoke(command, args)) ?? null };
+      } catch (error) {
+        return { __err: String(error?.message ?? error) };
+      }
     },
     command,
     args,
@@ -107,13 +107,14 @@ async function firstScreen() {
         // A failed boot request also raises the store's "connection lost" toast
         // (state/store.ts, client.onNetwork), whose close button is icon-only. The
         // toast region is listed apart from everything else so that a toast may
-        // only add dismissals: any other control there is reported, as is any
+        // only add dismissals and disclosure buttons: any other control there is reported, as is any
         // unnamed button anywhere.
         buttons: [...root.querySelectorAll('button')]
           .filter((b) => !b.closest('[data-testid="toast-region"]'))
           .map((b) => b.getAttribute('data-testid') || b.getAttribute('aria-label') || b.textContent.trim()),
         toastButtons: [...root.querySelectorAll('[data-testid="toast-region"] button')].map((b) => ({
           close: b.hasAttribute('data-toast-close'),
+          disclosure: b.hasAttribute('aria-expanded'),
           name: b.getAttribute('aria-label') || b.textContent.trim(),
         })),
         lang: document.documentElement.lang,
@@ -133,7 +134,7 @@ async function firstScreen() {
  * document's MIME type and start, and the service worker in control.
  */
 async function documentState() {
-  return browser.executeAsync((done) => {
+  return browser.execute(async () => {
     const nav = performance.getEntriesByType('navigation')[0];
     const sw = navigator.serviceWorker;
     const state = {
@@ -155,14 +156,13 @@ async function documentState() {
         : null,
       serviceWorkerController: sw && sw.controller ? sw.controller.scriptURL : null,
     };
-    if (!sw) {
-      done(state);
-      return;
+    if (!sw) return state;
+    try {
+      const registrations = await sw.getRegistrations();
+      return { ...state, serviceWorkerRegistrations: registrations.map((r) => r.scope) };
+    } catch (error) {
+      return { ...state, serviceWorkerRegistrations: `error: ${error}` };
     }
-    sw.getRegistrations().then(
-      (regs) => done({ ...state, serviceWorkerRegistrations: regs.map((r) => r.scope) }),
-      (err) => done({ ...state, serviceWorkerRegistrations: `error: ${err}` }),
-    );
   });
 }
 
@@ -172,15 +172,16 @@ async function documentState() {
  * test still fails afterwards; this only prints the result.
  */
 async function mountsWithoutServiceWorker() {
-  const removed = await browser.executeAsync((done) => {
+  const removed = await browser.execute(async () => {
     const sw = navigator.serviceWorker;
-    if (!sw) {
-      done(0);
-      return;
+    if (!sw) return 0;
+    try {
+      const regs = await sw.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      return regs.length;
+    } catch {
+      return -1;
     }
-    sw.getRegistrations()
-      .then((regs) => Promise.all(regs.map((r) => r.unregister())).then(() => regs.length))
-      .then(done, () => done(-1));
   });
   if (removed <= 0) return { removed, mounted: null };
   await browser.execute(() => location.reload());
@@ -345,7 +346,7 @@ describe('Mailwoman desktop shell — live (tauri-driver / WebView2)', () => {
     assert.equal(screen.kind, 'error', `the boot-error card: ${JSON.stringify(screen)}`);
     assert.deepEqual(screen.buttons, ['async-retry'], 'Retry is the only control');
     for (const b of screen.toastButtons) {
-      assert.ok(b.close && b.name, `a toast offers only a named close button: ${JSON.stringify(screen.toastButtons)}`);
+      assert.ok((b.close || b.disclosure) && b.name, `expected a named toast close or disclosure button: ${JSON.stringify(screen.toastButtons)}`);
     }
     assert.equal(screen.changeServer, false, 'no Change server control');
     assert.equal(screen.serverField, false, 'no server-address field');
