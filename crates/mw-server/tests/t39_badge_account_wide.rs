@@ -339,10 +339,9 @@ async fn put_setting(
     assert_eq!(status, 200, "put {key}: {}", r.text().await.unwrap());
 }
 
-/// The counter-bubble settings are one choice for the sign-in and its links;
-/// an unrelated setting stays per mailbox.
+/// Counter preferences inherit only after opt-in. Child writes stay local.
 #[tokio::test]
-async fn counter_bubble_settings_are_shared_by_linked_mailboxes() {
+async fn linked_counter_preferences_require_explicit_inheritance() {
     let srv = spawn(&["parent@example.org", "child@example.org"]).await;
     let parent = login(&srv, "parent@example.org").await;
     let (link_id, child_authority) = link(&srv, &parent, "child@example.org").await;
@@ -369,6 +368,18 @@ async fn counter_bubble_settings_are_shared_by_linked_mailboxes() {
     .await;
     assert_eq!(
         setting(&srv, &parent, child, "mail.folderCountScope").await,
+        "all"
+    );
+    put_setting(
+        &srv,
+        &parent,
+        child,
+        "accounts.settings.inheritGroups",
+        json!(["mail"]),
+    )
+    .await;
+    assert_eq!(
+        setting(&srv, &parent, child, "mail.folderCountScope").await,
         "main"
     );
     assert_eq!(
@@ -378,8 +389,12 @@ async fn counter_bubble_settings_are_shared_by_linked_mailboxes() {
 
     put_setting(&srv, &parent, child, "mail.accountUnreadBadge", json!(true)).await;
     assert_eq!(
-        setting(&srv, &parent, None, "mail.accountUnreadBadge").await,
+        setting(&srv, &parent, child, "mail.accountUnreadBadge").await,
         true
+    );
+    assert_eq!(
+        setting(&srv, &parent, None, "mail.accountUnreadBadge").await,
+        false
     );
 
     // Not account wide: the child's own choice does not reach the parent.
