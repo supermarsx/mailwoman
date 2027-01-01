@@ -412,6 +412,19 @@ pub(crate) async fn push_permission(
             .await?
             .iter()
             .any(|row| endpoint_matches(row, &query.endpoint_hash));
+        // Proxy accounts have no native account row. Use the same verified
+        // subject as subscribe, and never expand an upstream id into a family.
+        if state.engine.is_none() {
+            let allowed = if account_registered {
+                let subject =
+                    crate::settings_routes::UserSubject::resolved(&state.store, &session).await?;
+                subject.proxy_policy_owner.as_deref() == Some(owner.as_str())
+                    && wake_allowed_for(&state.store, &session.account_id, &subject, &owner).await
+            } else {
+                false
+            };
+            return Ok((account_registered, allowed, account_registered));
+        }
         let mut registered = account_registered;
         let mut allowed = false;
         // The service worker shares one endpoint across the verified family.
@@ -595,9 +608,6 @@ pub(crate) async fn processing_allowed(store: &Store, account: &str) -> bool {
 /// Whether `account`'s policy lets a content-free wake surface now: the same
 /// test the dispatcher applies before it sends one.
 async fn wake_allowed(store: &Store, account: &str) -> bool {
-    if quiet_now(store).await || !processing_allowed(store, account).await {
-        return false;
-    }
     let Ok(Some(subject)) = crate::notification_policy::account_subject(store, account).await
     else {
         return false;
@@ -605,8 +615,20 @@ async fn wake_allowed(store: &Store, account: &str) -> bool {
     let Ok(Some(owner)) = store.native_personal_subject(account).await else {
         return false;
     };
+    wake_allowed_for(store, account, &subject, &owner).await
+}
+
+async fn wake_allowed_for(
+    store: &Store,
+    account: &str,
+    subject: &crate::settings_routes::UserSubject,
+    owner: &str,
+) -> bool {
+    if quiet_now(store).await || !processing_allowed(store, account).await {
+        return false;
+    }
     let Ok(config) =
-        crate::notification_policy::for_subject(store, &subject.as_subject(), &owner).await
+        crate::notification_policy::for_subject(store, &subject.as_subject(), owner).await
     else {
         return false;
     };

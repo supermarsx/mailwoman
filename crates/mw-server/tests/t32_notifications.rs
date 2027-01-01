@@ -204,7 +204,18 @@ async fn notification_policy_and_push_ownership_are_enforced_hot() {
         .await
         .unwrap();
     assert_eq!(config["enabled"], false);
-    assert_eq!(config["persistentStorageAllowed"], false);
+    // Permission to request persistent storage is independent of push opt-in.
+    assert_eq!(config["persistentStorageAllowed"], true);
+    setting(&pool, "offline.persistentStorageAllowed", json!(false)).await;
+    let restricted: Value = client
+        .get(&config_url)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(restricted["persistentStorageAllowed"], false);
     let endpoint = "https://push.example/owned";
     let subscribe = json!({"transport":"unifiedpush","endpoint":endpoint});
     assert_eq!(
