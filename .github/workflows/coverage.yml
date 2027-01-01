@@ -99,13 +99,23 @@ jobs:
         run: |
           free -h
           df -h /
+      # The instrumented server can exceed the runner's 15 GiB of RAM even
+      # with two build jobs. Keep spill space local to this ephemeral runner.
+      - name: provide headroom for instrumented server builds
+        run: |
+          swapfile="$RUNNER_TEMP/coverage.swap"
+          sudo fallocate -l 16G "$swapfile"
+          sudo chmod 600 "$swapfile"
+          sudo mkswap "$swapfile"
+          sudo swapon "$swapfile"
+          free -h
       - name: instrumented workspace test run
         # Coverage comes from -C instrument-coverage, not from DWARF, so the
         # line tables [profile.dev] keeps for backtraces are not needed here.
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_TEST_DEBUG: "0"
-          CARGO_BUILD_JOBS: "2"
+          CARGO_BUILD_JOBS: "1"
         run: >-
           cargo llvm-cov --workspace
           --exclude mailwoman-desktop --exclude mailwoman-mobile
