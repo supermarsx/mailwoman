@@ -3007,7 +3007,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function readFromCache(id: Id, current:()=>boolean, probe?: MessageLoad): Promise<void> {
     const saved=await restoredMessage(id);if(!current())return;
     const cached = saved?.email??messages().find((m) => m.id === id) ?? null;
-    const html=cached !== null ? await sanitizeStrip(extractHtmlBody(cached)) : null;
+    // restoredMessage already sanitizes the original body with today's policy.
+    // Only the list fallback still needs a pass through the sanitizer.
+    const html=saved?.email ? saved.html : cached !== null ? await sanitizeStrip(extractHtmlBody(cached)) : null;
     if(!current())return;
     if(cached)probe?.done(true);
     setOpenEmail(cached);

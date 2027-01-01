@@ -485,3 +485,23 @@ describe('clear offline data', () => {
     }, s);
   });
 });
+
+it('sanitizes a restored message once and ignores HTML kept by earlier releases', async () => {
+  const s = stub();
+  const {NetworkError} = await import('../../api/client.ts');
+  const sanitizer = await import('../../sanitize/index.ts');
+  await settingsWith({'mail.cache.keepIndefinitely': true});
+  await inRoot(async mail => {
+    await mail.init();
+    const id = 'restored-message';
+    const key = JSON.stringify([s.user.storageAuthority, s.user.accountId, 'message', JSON.stringify(['message', id])]);
+    lists.set(key, {kind: 'message', html: 'old', email: {id, keywords: {$seen: true}, htmlBody: [{partId: '1'}], bodyValues: {'1': {value: '<b>body</b>'}}}});
+    const strip = vi.spyOn(sanitizer, 'sanitizeStrip').mockResolvedValue('fresh');
+    try {
+      vi.mocked(s.client.jmap).mockRejectedValueOnce(new NetworkError('offline'));
+      await mail.openMessage(id);
+      expect(mail.sanitizedHtml()).toBe('fresh');
+      expect(strip).toHaveBeenCalledExactlyOnceWith('<b>body</b>');
+    } finally { strip.mockRestore(); }
+  }, s);
+});
