@@ -37,9 +37,9 @@ export function entryMatches(entry:string,folder:Matchable):boolean {
 }
 /** The ids the administrator force-pinned, in the order of the entries; entries that match no folder are skipped. */
 export function forcePinnedIds(folders:readonly Matchable[],entries:readonly string[]):string[] {
- const out:string[]=[];
- for(const entry of entries)for(const folder of folders)if(entryMatches(entry,folder)&&!out.includes(folder.id)&&folder.mailwomanSearchQuery===undefined)out.push(folder.id);
- return out;
+ const out=new Set<string>();
+ for(const entry of entries)for(const folder of folders)if(entryMatches(entry,folder)&&folder.mailwomanSearchQuery===undefined)out.add(folder.id);
+ return [...out];
 }
 /**
  * The folders merged with the stored arrangement, as ids in display order: the user's own order first, then
@@ -47,22 +47,37 @@ export function forcePinnedIds(folders:readonly Matchable[],entries:readonly str
  * Unknown ids in the stored order are ignored; folders missing from it are slotted in, never lost.
  */
 export function mergeOrder(folders:readonly Matchable[],stored:readonly string[]|undefined,template:readonly string[],placement:'end'|'alphabetical'):string[] {
- const ids=new Set(folders.map(f=>f.id)),known=(stored??[]).filter((id,i,all)=>ids.has(id)&&all.indexOf(id)===i);
- if(known.length)return slotNew(folders,known,placement);
- const templated=forcePinnedIds(folders,template);
- return slotNew(folders,templated,placement);
-}
-function slotNew(folders:readonly Matchable[],known:readonly string[],placement:'end'|'alphabetical'):string[] {
- const placed=new Set(known),fresh=folders.filter(f=>!placed.has(f.id));
- if(placement==='end'||!known.length)return [...known,...fresh.map(f=>f.id)];
- const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}),out=[...known];
- // Alphabetical: a new folder goes before the first placed sibling that sorts after it, else after the last sibling.
- for(const folder of [...fresh].sort((a,b)=>collator.compare(a.name,b.name))){
-  const siblings=out.map(id=>folders.find(f=>f.id===id)!).filter(f=>(f.parentId??null)===(folder.parentId??null));
-  const after=siblings.find(s=>collator.compare(s.name,folder.name)>0);
-  if(after)out.splice(out.indexOf(after.id),0,folder.id);else{const last=siblings.at(-1);out.splice(last?out.indexOf(last.id)+1:out.length,0,folder.id);}
+ if(!stored?.length&&!template.length)return folders.map(f=>f.id);
+ const ids=new Set(folders.map(f=>f.id));
+ // Deleting on first match drops stale and duplicate saved IDs in one pass.
+ let known=(stored??[]).filter(id=>ids.delete(id));
+ if(!known.length){known=forcePinnedIds(folders,template);for(const id of known)ids.delete(id);}
+ if(!known.length)return folders.map(f=>f.id);
+ const fresh=folders.filter(f=>ids.has(f.id));
+ if(!fresh.length||placement==='end')return known.concat(fresh.map(f=>f.id));
+ const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+ // Saved siblings can be in arbitrary order. With new folders sorted, a
+ // sibling passed over once can never be the insertion point for a later
+ // name. Keep one cursor per parent and emit the interleaved slots once.
+ type Slot={folder:Matchable;before:string[];after:string[]};
+ const groups=new Map<string|null,{slots:Slot[];at:number}>(),order:Slot[]=[];
+ function append(folder:Matchable){
+  const key=folder.parentId??null,slot:Slot={folder,before:[],after:[]};
+  const group=groups.get(key);
+  if(group)group.slots.push(slot);else groups.set(key,{slots:[slot],at:0});
+  order.push(slot);
  }
- return out;
+ const byId=new Map<string,Matchable>();
+ for(const folder of folders)if(!byId.has(folder.id))byId.set(folder.id,folder);
+ for(const id of known)append(byId.get(id)!);
+ for(const folder of fresh.sort((a,b)=>collator.compare(a.name,b.name))){
+  const group=groups.get(folder.parentId??null);
+  if(!group){append(folder);continue;}
+  const {slots}=group;
+  while(group.at<slots.length&&collator.compare(slots[group.at]!.folder.name,folder.name)<=0)group.at++;
+  (slots[group.at]?.before??slots.at(-1)!.after).push(folder.id);
+ }
+ return order.flatMap(slot=>[...slot.before,slot.folder.id,...slot.after]);
 }
 /** The effective starting preferences for the arrangement: stored order, or the admin template, merged. */
 export function effectiveOrder(folders:readonly Matchable[],prefs:AccountUiPreferences,policy:FolderLayoutPolicy):string[] {

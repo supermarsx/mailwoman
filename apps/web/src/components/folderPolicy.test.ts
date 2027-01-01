@@ -26,3 +26,33 @@ describe('merging the stored order with the server folders',()=>{
   expect(mergeOrder(folders,['3'],['role:sent'],'end')).toEqual(['3','1','2','4','5']);
  });
 });
+
+it('bounds folder ID reads when placing hundreds of new siblings into a partial order',()=>{
+ let reads=0;
+ const folders=Array.from({length:500},(_,i)=>({
+  ...f(String(i),'Folder '+(500-i)),parentId:String(i%12),
+  get id(){reads++;return String(i);},
+ }));
+ const order=mergeOrder(folders,Array.from({length:250},(_,i)=>String(i)),[],'alphabetical');
+ expect(reads).toBeLessThanOrEqual(6*folders.length);
+ expect(new Set(order).size).toBe(500);
+ expect(order.filter(id=>Number(id)<250)).toEqual(Array.from({length:250},(_,i)=>String(i)));
+});
+
+it('matches sequential sibling insertion for interleaved manual order, ties and new parent groups',()=>{
+ const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+ const names=['Team 11','team 2','Team 1','Alpha','Beta','Beta','Zulu'];
+ for(let trial=0;trial<32;trial++){
+  const rows=Array.from({length:35},(_,i)=>f(String(i),names[(i*3+trial)%names.length]!,{parentId:i%5?String((i+trial)%6):null}));
+  const known=rows.filter((_,i)=>i%(2+trial%5)===0);
+  const expected=known.slice();
+  for(const row of rows.filter(row=>!known.includes(row)).sort((a,b)=>collator.compare(a.name,b.name))){
+   const siblings=expected.filter(item=>item.parentId===row.parentId);
+   const next=siblings.find(item=>collator.compare(item.name,row.name)>0);
+   const at=next?expected.indexOf(next):siblings.length?expected.indexOf(siblings.at(-1)!)+1:expected.length;
+   expected.splice(at,0,row);
+  }
+  const saved=['missing',...known.map(row=>row.id),known[0]!.id];
+  expect(mergeOrder(rows,saved,[],'alphabetical')).toEqual(expected.map(row=>row.id));
+ }
+});
