@@ -234,13 +234,21 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   // What is shown of this visit's settings so far can only narrow the read.
   return p.enabled&&p.mailboxes?recorded:undefined;
  }
- function purge(predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean):Promise<void>{
-  const captured=options.currentOwner();invalidate(predicate,{abort:false});
+ // A late mutation response still owns its original disk partition, but
+ // cannot evict in-memory entries or cancel jobs belonging to a later login.
+ function purgeDestroyed(keys:ReadonlySet<string>,captured=options.currentOwner()):Promise<void>{
+  const predicate=(key:string,kind:MailCacheKind)=>kind==='mailbox'||keys.has(key);
+  if(!captured||!options.persistent?.clearKind)return purge(predicate,captured);
+  if(sameOwner(captured,options.currentOwner()))invalidate(predicate,{abort:false});
+  return options.persistent.clearKind(captured,'mailbox',keys).catch(()=>undefined);
+ }
+ function purge(predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean,captured=options.currentOwner()):Promise<void>{
+  if(sameOwner(captured,options.currentOwner()))invalidate(predicate,{abort:false});
   return captured&&options.persistent?options.persistent.clear(captured,predicate).catch(()=>undefined):Promise.resolve();
  }
  /** `since`: a `generation()` read when the value's request was sent. When the cache was
   * invalidated or cleared after it (a mutation, a refresh, an owner or policy change), the
   * value may predate that change and is not kept, like an in-flight load's result. */
  function remember(captured:PreferenceAccount,key:string,kind:MailCacheKind,value:T,since?:number):void{syncPolicy();if(since!==undefined&&since!==restoreEpoch)return;store({publish:true,epoch,owner:captured,controller:new AbortController(),kind,key},value);}
- return {peek,load,prefetch,remember,generation:()=>restoreEpoch,invalidate,clear,purge,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
+ return {peek,load,prefetch,remember,generation:()=>restoreEpoch,invalidate,clear,purge,purgeDestroyed,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
 }

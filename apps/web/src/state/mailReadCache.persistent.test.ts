@@ -122,3 +122,27 @@ it('uses key-only policy cleanup once per change and clears the partition when b
  expect(s.store.clear).toHaveBeenCalledExactlyOnceWith(s.owner());
  disabled.dispose();
 });
+
+it('purges the issuing partition after a switch without evicting the new session',async()=>{
+ const s=setup(),cache=s.make(),original=s.owner();
+ await cache.load(original,'same','message',async()=>'old');
+ await cache.load(original,'other','message',async()=>'other');
+ s.switch();
+ await cache.load(s.owner(),'same','message',async()=>'new');
+ await cache.load(s.owner(),'folder','mailbox',async()=>'new list');
+ const generation=cache.generation(),keys=new Set(['same']);
+ await cache.purgeDestroyed(keys,original);
+ expect(await s.store.get(original,'same','message')).toBeUndefined();
+ expect(await s.store.get(original,'other','message')).toBe('other');
+ const clearKind=s.store.clearKind=vi.fn(async()=>{});
+ await cache.purgeDestroyed(keys,original);
+ expect(clearKind).toHaveBeenCalledExactlyOnceWith(original,'mailbox',keys);
+ await cache.purge(undefined,original);
+ expect(await s.store.get(original,'other','message')).toBeUndefined();
+ expect(cache.generation()).toBe(generation);
+ expect(cache.peek(s.owner(),'same','message')?.value).toBe('new');
+ expect(cache.peek(s.owner(),'folder','mailbox')?.value).toBe('new list');
+ expect(await cache.restore(s.owner(),'same','message')).toBe('new');
+ expect(await cache.restore(s.owner(),'folder','mailbox')).toBe('new list');
+ cache.dispose();
+});

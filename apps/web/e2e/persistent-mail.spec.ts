@@ -165,3 +165,40 @@ test('policy cleanup removes legacy and hashed body keys without reading ciphert
  });
  expect(result).toEqual([0,1,'list','other']);
 });
+
+test('bulk destruction expires lists and matching legacy and hashed bodies without reading other bodies',async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const store=fixture.persistentMailStore<string>(),owner={storageAuthority:'realm',generation:1,id:'a'};
+  const limits={maxBytes:100000,maxEntries:20};
+  for(const key of ['0','31','65','keep'])await store.put(owner,key,'message',key,limits);
+  await store.put(owner,'folder','mailbox','list',limits);
+  const db=(await fixture.mailCacheConnection().db())!;
+  const partition=JSON.stringify([owner.storageAuthority,owner.id]);
+  await db.put('entries',{partition,id:JSON.stringify([partition,'message','32']),kind:'message',encrypted:new Uint8Array()});
+  const get=IDBObjectStore.prototype.get;
+  let reads=0;
+  IDBObjectStore.prototype.get=function(key){reads++;return get.call(this,key);};
+  try{await store.clearKind!(owner,'mailbox',new Set(Array.from({length:66},(_,i)=>String(i))));}
+  finally{IDBObjectStore.prototype.get=get;}
+  return [reads,await db.countFromIndex('entries','partition',partition),await store.get(owner,'keep','message')];
+ });
+ expect(result).toEqual([0,1,'keep']);
+});
+
+test('a failed digest during permanent deletion clears only the issuing cache partition',async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const store=fixture.persistentMailStore<string>(),owner={storageAuthority:'realm',generation:1,id:'a'};
+  const other={...owner,storageAuthority:'other'},limits={maxBytes:100000,maxEntries:4};
+  await store.put(owner,'same','message','body',limits);
+  await store.put(owner,'folder','mailbox','list',limits);
+  await store.put(other,'same','message','other',limits);
+  const digest=SubtleCrypto.prototype.digest;
+  SubtleCrypto.prototype.digest=async()=>{throw new Error('Digest failed');};
+  try{await store.clearKind!(owner,'mailbox',new Set(['same']));}
+  finally{SubtleCrypto.prototype.digest=digest;}
+  const db=(await fixture.mailCacheConnection().db())!;
+  return [await db.countFromIndex('entries','partition',JSON.stringify([owner.storageAuthority,owner.id])),
+   await store.get(other,'same','message')];
+ });
+ expect(result).toEqual([0,'other']);
+});

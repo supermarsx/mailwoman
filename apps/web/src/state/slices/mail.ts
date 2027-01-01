@@ -943,6 +943,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   // `NetworkError`, so a superseded query does not register as going offline.
   const jmapCall: Client['jmap'] = async (request,options) => {
     const mutation=request.methodCalls.some(([method])=>method.endsWith('/set')||method.endsWith('/import'));
+    const mutationOwner=mutation?cacheOwner():null;
     if(mutation)readCache.invalidate(undefined,{abort:false});
     try{
       const response=await client.jmap(request,options);
@@ -951,10 +952,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         if(method==='Email/set'&&Array.isArray(result['destroyed']))for(const id of result['destroyed'])if(typeof id==='string')destroyed.add(messageCacheKey(id));
         if(method==='Mailbox/set'&&Array.isArray(result['destroyed'])&&result['destroyed'].length>0)removedFolder=true;
       }
-      if(removedFolder)await readCache.purge();
-      else if(destroyed.size)await readCache.purge((key,kind)=>kind==='mailbox'||destroyed.has(key));
+      if(removedFolder)await readCache.purge(undefined,mutationOwner);
+      else if(destroyed.size)await readCache.purgeDestroyed(destroyed,mutationOwner);
       return response;
-    }finally{if(mutation)readCache.invalidate(undefined,{abort:false});}
+    }finally{if(mutation&&mutationOwner===cacheOwner())readCache.invalidate(undefined,{abort:false});}
   };
 
   const [inboxTab, setInboxTab] = createSignal<InboxTab>('focused');
