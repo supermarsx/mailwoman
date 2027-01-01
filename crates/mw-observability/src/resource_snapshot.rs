@@ -253,9 +253,13 @@ pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
         return None;
     }
     let stat = unsafe { stat.assume_init() };
+    // libc's block counts and fragment size vary in width across Unix targets.
+    fn bytes(blocks: impl Into<u64>, fragment_size: impl Into<u64>) -> Option<u64> {
+        blocks.into().checked_mul(fragment_size.into())
+    }
     Some((
-        (stat.f_blocks as u64).checked_mul(stat.f_frsize as u64)?,
-        (stat.f_bavail as u64).checked_mul(stat.f_frsize as u64)?,
+        bytes(stat.f_blocks, stat.f_frsize)?,
+        bytes(stat.f_bavail, stat.f_frsize)?,
     ))
 }
 #[cfg(windows)]

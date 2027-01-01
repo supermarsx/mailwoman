@@ -48,7 +48,10 @@ async fn serve(capacity: Arc<tokio::sync::Semaphore>) -> SocketAddr {
 /// POST `OVERSIZED` bytes with a plain client that does not send
 /// `Expect: 100-continue` (as browsers and most HTTP libraries do not).
 async fn post_oversized(address: SocketAddr) -> std::result::Result<u16, String> {
-    let response = reqwest::Client::new()
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("build loopback client")
         .post(format!("http://{address}/api/import/mbox"))
         .header("content-type", "application/mbox")
         .body(vec![b'x'; OVERSIZED])
@@ -70,7 +73,10 @@ async fn an_oversized_upload_receives_the_413() {
 async fn a_busy_import_capacity_upload_receives_the_429() {
     let capacity = Arc::new(tokio::sync::Semaphore::new(0));
     let address = serve(capacity).await;
-    let response = reqwest::Client::new()
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("build loopback client")
         .post(format!("http://{address}/api/import/mbox"))
         .body(vec![b'x'; 16 * 1024 * 1024])
         .send()

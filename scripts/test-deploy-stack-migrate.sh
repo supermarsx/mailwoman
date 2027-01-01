@@ -11,7 +11,7 @@ set -Eeuo pipefail
 ROOT=$1 CASE=$2 STATE=$3 TRACE=$3/trace ACTIVE=$3/active WORK=$3/.work.fixture
 EXPOSURE=$4
 PROJECT=fixture DATA_VOLUME=original_sqlite IMAGE_ID=fixture-image POSTGRES_IMAGE=fixture-postgres TIMEOUT=30 ACTION=deploy PROGRESS_STARTED=0
-RESUME_CONTAINER='' HELPER_CONTAINER='' EXTRACT='' LOG_ERROR='' LOCKED=false
+RESUME_CONTAINER='' HELPER_CONTAINER='' EXTRACT='' LOG_ERROR='' LOCKED=false BUILD_WAIT_LOG=''
 LAST_BACKUP=$STATE/backup
 mkdir -p "$ACTIVE" "$WORK" "$LAST_BACKUP"
 printf 'original configuration\n' > "$ACTIVE/compose.yaml"
