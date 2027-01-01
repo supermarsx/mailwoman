@@ -12,10 +12,12 @@ use tokio::sync::{oneshot, watch};
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_minimum_console_save_can_be_undone_from_the_console() {
     let (release, gate) = watch::channel(false);
+    let (started, mut entered) = watch::channel(false);
     let app = Router::new()
         .route(
             "/slow",
             get(move || {
+                started.send_replace(true);
                 let mut gate = gate.clone();
                 async move {
                     let _ = gate.wait_for(|open| *open).await;
@@ -64,18 +66,11 @@ async fn a_minimum_console_save_can_be_undone_from_the_console() {
         let (client, url) = (client.clone(), format!("http://{addr}/slow"));
         tokio::spawn(async move { client.get(url).send().await })
     };
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let status = get("/plain").await.unwrap().status();
-        if status == 503 {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the slot was never taken"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    tokio::time::timeout(Duration::from_secs(5), entered.changed())
+        .await
+        .expect("slow handler did not start")
+        .unwrap();
+    assert_eq!(get("/plain").await.unwrap().status(), 503);
     // The console still gets in and puts the values back.
     assert_eq!(get("/admin/limits").await.unwrap().status(), 200);
     assert_eq!(get("/plain").await.unwrap().status(), 200);
