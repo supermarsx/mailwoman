@@ -768,11 +768,14 @@ async fn finish_draft_save(
         return None;
     }
     // Text-only drafts already have the complete editor state in the claim.
-    // Only drafts with uploads need a MIME read and replacement blob references.
+    // Files need replacement blob references. Only inline images also need CIDs.
     let rebound = if draft.attachments.is_empty() && draft.inline.is_empty() {
         true
     } else {
-        let parts = engine.account_draft_parts(account, email).await.ok()?;
+        let parts = engine
+            .account_draft_parts_for_rebind(account, email, !draft.inline.is_empty())
+            .await
+            .ok()?;
         rebind(&mut draft, &parts).ok()?;
         let bytes = serde_json::to_vec(&draft).ok()?;
         state

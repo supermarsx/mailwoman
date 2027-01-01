@@ -819,6 +819,12 @@ async fn an_inline_image_becomes_a_related_part_the_draft_reports() {
     let parts = got["mailwomanInlineParts"].as_array().unwrap();
     assert_eq!(parts.len(), 1, "{got}");
     assert_eq!(parts[0]["cid"], "chart-1@inline.invalid");
+    let rebound = h
+        .engine
+        .account_draft_parts_for_rebind(&h.account_id, &id, true)
+        .await
+        .unwrap();
+    assert_eq!(rebound["mailwomanInlineParts"], got["mailwomanInlineParts"]);
     assert_eq!(parts[0]["type"], "image/png");
     assert_eq!(parts[0]["name"], "chart.png");
     let served = h

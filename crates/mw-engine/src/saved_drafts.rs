@@ -567,10 +567,27 @@ impl Engine {
         Ok(())
     }
     pub async fn account_draft_parts(&self, account_id: &str, email_id: &str) -> Result<Value> {
+        self.account_draft_parts_for_rebind(account_id, email_id, true)
+            .await
+    }
+
+    /// Regular attachments already have ordered blob IDs in the stored envelope.
+    /// Only CID rebinding needs the raw message and its reconnect fallback.
+    pub async fn account_draft_parts_for_rebind(
+        &self,
+        account_id: &str,
+        email_id: &str,
+        include_inline: bool,
+    ) -> Result<Value> {
+        let properties = if include_inline {
+            json!(["id", "attachments", "mailwomanInlineParts"])
+        } else {
+            json!(["id", "attachments"])
+        };
         let result = self
             .email_get(
                 account_id,
-                &json!({"ids":[email_id],"properties":["id","attachments","mailwomanInlineParts"]}),
+                &json!({"ids":[email_id],"properties":properties}),
             )
             .await;
         let mut email = result
@@ -582,7 +599,7 @@ impl Engine {
             .ok_or_else(|| {
                 EngineError::Protocol("saved draft parts could not be confirmed".into())
             })?;
-        if !email["mailwomanInlineParts"].is_array() {
+        if include_inline && !email["mailwomanInlineParts"].is_array() {
             // Listing raw-derived properties alone uses the sealed cache. A
             // reconnect may leave only the metadata; resume from the same
             // upstream copy instead of repeatedly failing to rebind its CIDs.

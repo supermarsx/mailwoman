@@ -3733,9 +3733,10 @@ mod t129_account_draft_send {
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
         let parts =
             f.h.engine
-                .account_draft_parts(&f.h.account_id, &email)
+                .account_draft_parts_for_rebind(&f.h.account_id, &email, false)
                 .await
                 .unwrap();
+        assert!(parts.get("mailwomanInlineParts").is_none());
         let rebound = parts["attachments"][0]["blobId"]
             .as_str()
             .unwrap_or_else(|| panic!("{parts}"))
@@ -4228,9 +4229,17 @@ mod t129_account_draft_send {
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
         let parts =
             f.h.engine
+                .account_draft_parts_for_rebind(&f.h.account_id, &email, false)
+                .await
+                .unwrap();
+        assert!(parts.get("mailwomanInlineParts").is_none());
+        let full =
+            f.h.engine
                 .account_draft_parts(&f.h.account_id, &email)
                 .await
                 .unwrap();
+        assert_eq!(full["mailwomanInlineParts"], json!([]));
+        assert_eq!(parts["attachments"], full["attachments"]);
         let rebound = parts["attachments"][0]["blobId"]
             .as_str()
             .unwrap_or_else(|| panic!("{parts}"))
