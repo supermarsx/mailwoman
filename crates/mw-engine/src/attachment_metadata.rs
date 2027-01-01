@@ -13,6 +13,23 @@ static BACKGROUND_REPAIRS: tokio::sync::Semaphore =
 static BACKGROUND_REPAIR_BYTES: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(MAX_BACKGROUND_REPAIR_BYTES);
 
+// A list or reader can still be releasing its SQL connection when the repair
+// starts. Retry briefly within the work and byte caps so a single-connection
+// store does not defer every attempt behind the request that triggered it.
+async fn repair_database_permit(
+    store: &mw_store::Store,
+) -> Option<tokio::sync::OwnedSemaphorePermit> {
+    let mut permit = store.try_database_background_permit().await;
+    for millis in [2, 8, 32, 128] {
+        if permit.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
+        permit = store.try_database_background_permit().await;
+    }
+    permit
+}
+
 #[derive(Clone, Copy)]
 enum RepairKind {
     Attachment,
@@ -277,7 +294,7 @@ impl crate::engine::Engine {
         let (account, id) = (account.to_owned(), id.to_owned());
         tokio::spawn(async move {
             let (_permit, _guard) = (permit, guard);
-            let Some(_database_permit) = store.try_database_background_permit().await else {
+            let Some(_database_permit) = repair_database_permit(&store).await else {
                 return;
             };
             if posture.posture_live(&account).await == crate::v6::AccountPosture::Standard
@@ -327,7 +344,7 @@ impl crate::engine::Engine {
         );
         tokio::spawn(async move {
             let (_permit, _guard, _bytes) = (permit, guard, bytes);
-            let Some(_database_permit) = store.try_database_background_permit().await else {
+            let Some(_database_permit) = repair_database_permit(&store).await else {
                 return;
             };
             let result: Result<()> = async {
@@ -507,18 +524,7 @@ impl crate::engine::Engine {
         );
         tokio::spawn(async move {
             let (_pending, _permit, _bytes, _guard) = (pending, permit, bytes, guard);
-            // The reader can still be releasing its SQL connection when
-            // this task starts. Retry briefly off the response path, keeping
-            // the existing work and byte caps and yielding to foreground use.
-            let mut permit = store.try_database_background_permit().await;
-            for millis in [2, 8, 32, 128] {
-                if permit.is_some() {
-                    break;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
-                permit = store.try_database_background_permit().await;
-            }
-            let Some(_database_permit) = permit else {
+            let Some(_database_permit) = repair_database_permit(&store).await else {
                 return;
             };
             if let Err(error) =
