@@ -150,7 +150,7 @@
         var url = new URL(files[f], document.baseURI).href;
         var init = { credentials: 'same-origin' };
         // A suspended prefetch must release the route waiting on its promise.
-        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(12000);
+        if (window.AbortSignal && window.AbortSignal.timeout) init.signal = window.AbortSignal.timeout(12000);
         var sri = manifest.sri && manifest.sri[files[f]];
         if (typeof sri === 'string') init.integrity = sri;
         if (!early[url]) early[url] = fetch(url, init).then(function (r) { return r.ok ? r.arrayBuffer().then(function () { return true; }) : false; }).catch(function () { return false; });
