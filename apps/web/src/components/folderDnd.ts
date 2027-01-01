@@ -1,4 +1,4 @@
-import {TOP_LEVEL,descendantsOf,type TreeFolder} from './folderTree.ts';
+import {TOP_LEVEL,type TreeFolder} from './folderTree.ts';
 /**
  * Folder drag-and-drop, as pure functions (the sidebar and the Settings folder list share them).
  *
@@ -61,22 +61,19 @@ function depthOf(by:ReadonlyMap<string,DndFolder>,id:string):number {
  while(cursor&&by.has(cursor)&&guard++<64){depth++;cursor=by.get(cursor)?.parentId;}
  return depth;
 }
-function heightOf(folders:readonly DndFolder[],id:string):number {
- let height=0,frontier=[id];
- const seen=new Set([id]);
- while(frontier.length){
-  const next=folders.filter(f=>f.parentId&&frontier.includes(f.parentId)&&!seen.has(f.id));
-  if(!next.length)break;
-  height++;next.forEach(f=>seen.add(f.id));frontier=next.map(f=>f.id);
- }
- return height;
-}
 /** Whether the folders may be placed there. `folders` carry their visual parents already. */
 export function validatePlacement(folders:readonly DndFolder[],moving:readonly string[],placement:Placement,policy:DndPolicy):DropResult {
  if(!policy.enabled)return {ok:false,problem:'disabled'};
  if(policy.locked)return {ok:false,problem:'locked'};
  if(!moving.length)return {ok:false,problem:'noop'};
- const by=new Map(folders.map(f=>[f.id,f]));
+ // A drag can validate hundreds of roots on every pointer movement.
+ // Index the complete visual forest once, including collapsed descendants.
+ const by=new Map<string,DndFolder>(),children=new Map<string|null,DndFolder[]>(),movingIds=new Set(moving);
+ for(const folder of folders){
+  by.set(folder.id,folder);
+  const parent=folder.parentId??null,siblings=children.get(parent);
+  if(siblings)siblings.push(folder);else children.set(parent,[folder]);
+ }
  for(const id of moving){
   const f=by.get(id);
   if(!f||f.mailwomanSearchQuery!==undefined)return {ok:false,problem:'unknown'};
@@ -87,27 +84,40 @@ export function validatePlacement(folders:readonly DndFolder[],moving:readonly s
  const parent=placement.parentId?by.get(placement.parentId):null;
  if(placement.parentId&&!parent)return {ok:false,problem:'unknown'};
  if(placement.beforeId&&!by.has(placement.beforeId))return {ok:false,problem:'unknown'};
- for(const id of moving){
-  if(placement.parentId===id||(placement.parentId&&moving.includes(placement.parentId)))return {ok:false,problem:'self'};
-  if(placement.parentId&&descendantsOf(folders,id).some(d=>d.id===placement.parentId))return {ok:false,problem:'descendant'};
+ if(placement.parentId!==null&&movingIds.has(placement.parentId))return {ok:false,problem:'self'};
+ const changesParent=moving.some(id=>(by.get(id)!.parentId??null)!==placement.parentId);
+ let height=0;
+ if(placement.parentId||changesParent)for(const id of moving){
+  if(!children.has(id))continue;
+  const seen=new Set([id]),pending=[{id,depth:0}];
+  while(pending.length){
+   const node=pending.pop()!;
+   const branch=children.get(node.id);
+   if(!branch)continue;
+   for(const child of branch){
+    if(seen.has(child.id))continue;
+    if(child.id===placement.parentId)return {ok:false,problem:'descendant'};
+    seen.add(child.id);
+    height=Math.max(height,node.depth+1);
+    pending.push({id:child.id,depth:node.depth+1});
+   }
+  }
  }
- if(policy.pinned&&moving.every(id=>(by.get(id)!.parentId??null)===placement.parentId)){
-  const siblings=folders.filter(f=>(f.parentId??null)===placement.parentId&&!moving.includes(f.id)&&!f.role);
+ if(policy.pinned&&!changesParent){
+  const siblings=children.get(placement.parentId)?.filter(f=>!movingIds.has(f.id)&&!f.role)??[];
   const neighbour=placement.beforeId?by.get(placement.beforeId):siblings.at(-1);
   if(neighbour&&moving.some(id=>policy.pinned!.has(id)!==policy.pinned!.has(neighbour.id)))return {ok:false,problem:'pin'};
  }
- const changesParent=moving.some(id=>(by.get(id)!.parentId??null)!==placement.parentId);
  if(changesParent){
   if(!policy.allowNesting)return {ok:false,problem:'nesting-off'};
   if(parent&&parent.myRights?.mayCreateChild===false)return {ok:false,problem:'no-children'};
   const base=parent?depthOf(by,parent.id)+1:0;
-  if(moving.some(id=>base+heightOf(folders,id)+1>policy.maxDepth))return {ok:false,problem:'depth'};
+  if(base+height+1>policy.maxDepth)return {ok:false,problem:'depth'};
  }
  if(policy.positionLocked?.size){
-  const movingIds=new Set(moving);
   const affected=new Set([placement.parentId,...moving.map(id=>by.get(id)?.parentId??null)]);
   for(const group of affected){
-   const siblings=folders.filter(folder=>!folder.role&&(folder.parentId??null)===group).map(folder=>folder.id);
+   const siblings=children.get(group)?.filter(folder=>!folder.role).map(folder=>folder.id)??[];
    const next=siblings.filter(id=>!movingIds.has(id));
    if(group===placement.parentId){
     const before=placement.beforeId===null?-1:next.indexOf(placement.beforeId);

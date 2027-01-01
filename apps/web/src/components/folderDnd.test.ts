@@ -122,3 +122,19 @@ describe('pinned folders',()=>{
   expect(validatePlacement(folders,['a'],{parentId:null,beforeId:'e'},{...DEFAULT_POLICY,pinned:new Set(['a','e'])}).ok).toBe(true);
  });
 });
+
+it('bounds parent lookups for dragging 500 collapsed subtrees among 2,000 folders',()=>{
+ let reads=0;
+ const many=Array.from({length:2000},(_,i)=>({...f(String(i)),get parentId(){reads++;return i<1000?null:String(i-1000);}}));
+ const moving=Array.from({length:500},(_,i)=>String(i));
+ const placement={parentId:'998',beforeId:null};
+ expect(validatePlacement(many,moving,placement,DEFAULT_POLICY)).toEqual({ok:true,placement});
+ expect(reads).toBeLessThanOrEqual(2*many.length);
+ expect(validatePlacement(many,moving,{parentId:'1499',beforeId:null},DEFAULT_POLICY)).toEqual({ok:false,problem:'descendant'});
+ expect(validatePlacement(many,moving,placement,{...DEFAULT_POLICY,maxDepth:2})).toEqual({ok:false,problem:'depth'});
+});
+it('terminates on cyclic parent data and checks the deepest moving branch',()=>{
+ const bad=[f('a','b'),f('b','a'),f('c','a'),f('d','c'),f('e')];
+ expect(validatePlacement(bad,['a'],{parentId:'d',beforeId:null},DEFAULT_POLICY)).toEqual({ok:false,problem:'descendant'});
+ expect(validatePlacement(bad,['e','a'],{parentId:null,beforeId:null},{...DEFAULT_POLICY,maxDepth:2})).toEqual({ok:false,problem:'depth'});
+});
