@@ -119,7 +119,35 @@ async fn shipped_bundle_is_served_under_enforced_trusted_types_and_registers_the
     // …and it REGISTERS the default TT policy (the passthrough `createHTML`), which a
     // browser installs before the Solid boot innerHTML sinks run — so `require-trusted-
     // types-for 'script'` does not throw a TrustedTypes violation at startup.
-    let js = asset.text().await.unwrap();
+    let entry_js = asset.text().await.unwrap();
+    // Vite may move the policy into the statically imported core module.
+    // The dependency lookup table also lists lazy chunks, which cannot prove
+    // startup registration. Follow only the entry's actual import declaration.
+    let js = if entry_js.contains("defaultPolicy") {
+        entry_js
+    } else {
+        let (_, tail) = entry_js
+            .split_once("}from\"./core-")
+            .expect("static import of the boot core");
+        let (hash, _) = tail.split_once(".js\"").expect("core module filename");
+        assert!(
+            !hash.is_empty()
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        );
+        let core = reqwest::get(format!("{base}/assets/core-{hash}.js"))
+            .await
+            .unwrap();
+        assert_eq!(core.status(), 200);
+        assert!(
+            core.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("require-trusted-types-for 'script'")
+        );
+        core.text().await.unwrap()
+    };
     assert!(
         js.contains("createPolicy(\"default\"") || js.contains("createPolicy('default'"),
         "the shipped entry bundle registers the default Trusted-Types policy"
