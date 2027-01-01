@@ -33,11 +33,17 @@ export function createIncomingMail(options:Options):{start:()=>void;stop:()=>voi
   const epoch=generation;const current=()=>started&&epoch===generation&&preferenceAccountIsCurrent(owner)&&options.accountId()===accountId;
   const abort=new AbortController();controller=abort;busy=true;
   const request=async<T>(name:string,args:Record<string,unknown>):Promise<T>=>result<T>(await options.client.jmap({using:[CAP_MAIL],methodCalls:[[name,{accountId,...args},'incoming']]},{signal:abort.signal}),name);
+  // Inactive accounts expose no live folder list. Share verified metadata
+  // across pages of this drain only, never across ticks or account changes.
+  let pageBoxes:readonly Mailbox[]=[];
   const classify=async(list:Email[]):Promise<{messages:Email[];boxes:readonly Mailbox[]}>=>{
-   let boxes=options.mailboxes();
+   const live=options.mailboxes();
+   let boxes=live.length?live:pageBoxes;
    if(list.some(message=>Object.keys(message.mailboxIds??{}).some(id=>!boxes.some(box=>box.id===id)))){
     const refreshed=await request<MailboxGetResponse>('Mailbox/get',{});
-    if(!current()||refreshed.accountId!==accountId||!Array.isArray(refreshed.list))throw new Error('Incoming mailbox metadata unavailable');boxes=refreshed.list;
+    if(!current()||refreshed.accountId!==accountId||!Array.isArray(refreshed.list))throw new Error('Incoming mailbox metadata unavailable');
+    boxes=refreshed.list;
+    if(!live.length)pageBoxes=boxes;
    }
    return {messages:list.filter(message=>incomingUnread(message,boxes,true)),boxes};
   };

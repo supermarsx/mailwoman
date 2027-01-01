@@ -6,7 +6,7 @@ import type {Client} from '../api/client.ts';import type {Email,Mailbox} from '.
 const monitors:ReturnType<typeof createIncomingMail>[]=[];
 afterEach(()=>{for(const monitor of monitors.splice(0))monitor.stop();suspendAccountPreferences();});
 const message=(id:string,box='inbox',keywords:Record<string,boolean>={}):Email=>({id,subject:id,from:[],to:[],keywords,mailboxIds:{[box]:true},receivedAt:'2026-11-12T12:00:00Z',preview:'',hasAttachment:false});
-function fixture(changes:{created:string[];updated?:string[];hasMoreChanges?:boolean;newState:string}[],emails:Email[],accountId:()=>string|null=()=>'account'){
+function fixture(changes:{created:string[];updated?:string[];hasMoreChanges?:boolean;newState:string}[],emails:Email[],accountId:()=>string|null=()=>'account',mailboxes?:()=>readonly Mailbox[]){
  const delivered:IncomingMail[]=[];const response=(method:string,data:unknown)=>({methodResponses:[[method,data,'incoming']],sessionState:'session'});
  const jmap=vi.fn(async(request:{methodCalls:[string,Record<string,unknown>,string][]})=>{
   const [method,args]=request.methodCalls[0]!;
@@ -14,7 +14,7 @@ function fixture(changes:{created:string[];updated?:string[];hasMoreChanges?:boo
   const change=changes.shift()!;return response(method,{accountId:'account',oldState:args.sinceState,updated:[],destroyed:[],hasMoreChanges:false,...change});
  });
  const boxes=[{id:'inbox',name:'Inbox',role:'inbox'},{id:'other',name:'Filed mail',role:null},{id:'spam',name:'Spam',role:'junk'}] as Mailbox[];
- const monitor=createIncomingMail({client:{jmap}as unknown as Client,accountId,now:()=>Date.parse('2026-11-12T12:00:00Z'),mailboxes:()=>boxes,deliver:batch=>delivered.push(batch)});monitors.push(monitor);activateAccountPreferences('owner','notification_realm');monitor.start();return {monitor,jmap,delivered};
+ const monitor=createIncomingMail({client:{jmap}as unknown as Client,accountId,now:()=>Date.parse('2026-11-12T12:00:00Z'),mailboxes:mailboxes??(()=>boxes),deliver:batch=>delivered.push(batch)});monitors.push(monitor);activateAccountPreferences('owner','notification_realm');monitor.start();return {monitor,jmap,delivered};
 }
 it('seeds silently and only announces created unread mail, independent of the displayed folder',async()=>{
  const f=fixture([{created:['new','spam','draft','seen','filed','historical'],newState:'next'},{created:[],updated:['old'],newState:'after-mark-unread'}],[message('old'),message('new'),message('spam','spam'),message('draft','inbox',{$draft:true}),message('seen','inbox',{$seen:true}),message('filed','other'),{...message('historical'),receivedAt:'2020-01-01T00:00:00Z'}]);
@@ -43,6 +43,28 @@ it('recovers an expired delta token and deduplicates a message seen again in the
   return original(request);
  });f.monitor.changed();await vi.waitFor(()=>expect(f.delivered).toHaveLength(1),{timeout:2500});
  await vi.waitFor(()=>expect(f.jmap.mock.calls.filter(([request])=>request.methodCalls[0]![0]==='Email/changes')).toHaveLength(2));expect(f.delivered[0]!.messages.map(row=>row.id)).toEqual(['new']);
+});
+
+it('reuses inactive folder metadata across pages, refreshes unknown folders and starts fresh next time',async()=>{
+ const emails=[message('one'),message('two'),message('three','filed'),message('four','filed'),message('next','filed')];
+ const changes=emails.map(({id},index)=>({created:[id],newState:id,hasMoreChanges:index<3}));
+ const f=fixture(changes,emails,()=>'account',()=>[]);
+ const original=f.jmap.getMockImplementation()!;
+ let reads=0;
+ f.jmap.mockImplementation(async request=>{
+  if(request.methodCalls[0]![0]!=='Mailbox/get')return original(request);
+  reads++;
+  const list=[{id:'inbox',role:'inbox'}];
+  if(reads>1)list.push({id:'filed',role:reads===2?'archive':'trash'});
+  return {sessionState:'s',methodResponses:[['Mailbox/get',{accountId:'account',list},'incoming']]};
+ });
+ f.monitor.changed();
+ await vi.waitFor(()=>expect(f.delivered).toHaveLength(4));
+ expect(reads).toBe(2);
+ expect(f.delivered.flatMap(batch=>batch.messages.map(row=>row.id))).toEqual(['one','two','three','four']);
+ f.monitor.changed();
+ await vi.waitFor(()=>expect(reads).toBe(3));
+ expect(f.delivered).toHaveLength(4);
 });
 
 it('loads a newly created folder’s metadata before deciding whether to notify',async()=>{
