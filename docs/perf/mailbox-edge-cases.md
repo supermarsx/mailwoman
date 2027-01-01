@@ -122,3 +122,32 @@ exclude the mail server, full body retrieval, sanitization and display.
 ```powershell
 pnpm exec vitest run src/state/slices/messageView.test.ts src/state/mailReadCache.test.ts src/state/slices/mail.test.ts src/api/remote-content.test.ts src/sanitize/pool.test.ts
 ```
+
+## Folder header batches before SQLite has statistics
+
+The header snapshot, lightweight envelope, legacy fallback and metadata
+reads now seek the requested stable IDs. SQLite's unary plus excludes the
+account column from index selection. The ownership predicate still compares
+the TEXT account ID against a string parameter. PostgreSQL keeps its original
+predicates. The SQLite plan test checks the actual migrated schema.
+
+A Python SQLite in-memory fixture used the message indexes, 20,000 owned
+rows, one foreign row and empty metadata and envelope tables. Every batch
+also requested a duplicate, a missing ID and the foreign ID. Both variants
+returned exactly the owned rows. Median execute and fetch times in ms over
+13 runs were as follows.
+
+| Requested owned IDs | Before ANALYZE, old | Before ANALYZE, new | After ANALYZE, old | After ANALYZE, new |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.662 | 0.023 | 0.022 | 0.022 |
+| 50 | 6.914 | 0.314 | 0.309 | 0.325 |
+| 500 | 15.344 | 3.170 | 3.155 | 3.296 |
+| 5,000 | 42.285 | 35.280 | 37.186 | 35.863 |
+
+The main gain is on databases without statistics. With statistics the old
+plan already used the primary key. These timings exclude decryption,
+network time, fallback reads and rendering.
+
+```powershell
+cargo test --locked -p mw-store --lib sqlite_header_batches_seek_message_ids_without_planner_statistics
+```

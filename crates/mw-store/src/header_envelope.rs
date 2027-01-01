@@ -12,7 +12,10 @@ pub const MAX_HEADER_ENVELOPE_BYTES: usize = 128 * 1024;
 /// Bump when the metadata whitelist or encoding semantics change. Cache users
 /// include this version independently of the full message's cache revision.
 pub const HEADER_ENVELOPE_VERSION: u64 = 1;
-const LIGHT_SQLITE: &str = "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))";
+// SQLite may prefer the account index to IN(json_each(...)) before ANALYZE.
+// Unary + disqualifies only that index. Both account IDs are TEXT (including
+// the bound &str), so the ownership check remains an exact string comparison.
+const LIGHT_SQLITE: &str = "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE +m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))";
 const LIGHT_POSTGRES: &str = "SELECT m.stable_id,m.cache_revision,CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light FROM messages m LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))";
 const PURPOSE: &str = "message-list-envelope-v1";
 const KEYS: &[&str] = &[
@@ -334,6 +337,25 @@ pub(crate) async fn lock_parent(tx: &mut Tx, account: &str) -> Result<(), StoreE
     Ok(())
 }
 
+fn list_snapshot_sql(dialect: Dialect) -> &'static str {
+    const SNAPSHOT: &str = "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,
+            m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,
+            mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,
+            CAST(CASE WHEN z.account_id IS NULL OR z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access,
+            CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light
+            FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id
+            LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id
+            LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id
+            WHERE ";
+    static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+    &SQL.get_or_init(|| {
+            [
+                format!("{SNAPSHOT}+m.account_id=?2 AND m.stable_id IN (SELECT value FROM json_each(?1))"),
+                format!("{SNAPSHOT}m.account_id=?2 AND m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))"),
+            ]
+        })[usize::from(dialect == Dialect::Postgres)]
+}
+
 impl Store {
     pub async fn get_account_header_envelope(
         &self,
@@ -388,22 +410,7 @@ impl Store {
                 "message projection batch exceeds 5000 IDs",
             ));
         }
-        const SNAPSHOT: &str = "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,
-            m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,
-            mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,
-            CAST(CASE WHEN z.account_id IS NULL OR z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access,
-            CASE WHEN length(h.sealed_envelope)<=?3 THEN h.sealed_envelope ELSE NULL END AS light
-            FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id
-            LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id
-            LEFT JOIN message_list_envelope h ON h.stable_id=m.stable_id AND h.account_id=m.account_id
-            WHERE m.account_id=?2 AND m.stable_id IN ";
-        static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
-        let sql = &SQL.get_or_init(|| {
-            [
-                format!("{SNAPSHOT}(SELECT value FROM json_each(?1))"),
-                format!("{SNAPSHOT}(SELECT value FROM json_array_elements_text(?1::json))"),
-            ]
-        })[usize::from(self.backend.dialect() == Dialect::Postgres)];
+        let sql = list_snapshot_sql(self.backend.dialect());
         let rows = if ids.is_empty() {
             Vec::new()
         } else {
@@ -459,7 +466,7 @@ impl Store {
         }
         let sql = match self.backend.dialect() {
             Dialect::Sqlite => {
-                "SELECT stable_id,cache_revision,envelope_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
+                "SELECT stable_id,cache_revision,envelope_json FROM messages WHERE +account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
             }
             Dialect::Postgres => {
                 "SELECT stable_id,cache_revision,envelope_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_array_elements_text(?1::json))"

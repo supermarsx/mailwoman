@@ -20,9 +20,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+// As in header_envelope, + prevents SQLite from scanning the account index
+// for bounded ID batches. Account columns and bound values are both TEXT.
 const MESSAGE_MEMBERSHIP_SELECTS: [&str; 3] = [
     "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE stable_id=?2 AND account_id=?1",
-    "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?1 AND stable_id IN (SELECT value FROM json_each(?2))",
+    "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE +account_id=?1 AND stable_id IN (SELECT value FROM json_each(?2))",
     "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?1 AND stable_id IN (SELECT value FROM json_array_elements_text(?2::json))",
 ];
 
@@ -2192,7 +2194,7 @@ impl Store {
             Dialect::Sqlite => {
                 "SELECT stable_id, account_id, mailbox_id, uid, uidvalidity, message_id, thread_id,
                         internaldate, size, flags_json, blob_ref, cache_revision
-                 FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
+                 FROM messages WHERE +account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
             }
             Dialect::Postgres => {
                 "SELECT stable_id, account_id, mailbox_id, uid, uidvalidity, message_id, thread_id,
@@ -2240,9 +2242,9 @@ impl Store {
         static SQL: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         let sql = &SQL.get_or_init(|| {
             [
-                "m.stable_id = ?1",
-                "m.stable_id IN (SELECT value FROM json_each(?1))",
-                "m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
+                "m.account_id = ?2 AND m.stable_id = ?1",
+                "+m.account_id = ?2 AND m.stable_id IN (SELECT value FROM json_each(?1))",
+                "m.account_id = ?2 AND m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
             ]
             .map(|id_filter| {
                 format!(
@@ -2252,7 +2254,7 @@ impl Store {
                  FROM messages m
                  LEFT JOIN mailboxes mb ON mb.id = m.mailbox_id AND mb.account_id = m.account_id
                                        AND m.uidvalidity <> 0
-                 WHERE m.account_id = ?2 AND {id_filter}"
+                 WHERE {id_filter}"
                 )
             })
         })[variant];
@@ -2392,7 +2394,7 @@ impl Store {
                     $flag,
                     " FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id",
                     $join,
-                    " WHERE m.account_id=?2 AND m.stable_id ", $predicate
+                    " WHERE ", $predicate
                 )
             };
         }
@@ -2410,12 +2412,18 @@ impl Store {
             };
         }
         if let [id] = ids {
-            return q(statement!("=?1")).bind(id).bind(account_id);
+            return q(statement!("m.account_id=?2 AND m.stable_id=?1"))
+                .bind(id)
+                .bind(account_id);
         }
         let sql = match self.backend.dialect() {
-            Dialect::Sqlite => statement!("IN(SELECT value FROM json_each(?1))"),
+            Dialect::Sqlite => {
+                statement!("+m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))")
+            }
             Dialect::Postgres => {
-                statement!("IN(SELECT value FROM json_array_elements_text(?1::json))")
+                statement!(
+                    "m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
+                )
             }
         };
         q(sql).bind(id_list_json(ids)).bind(account_id)
@@ -2562,7 +2570,7 @@ impl Store {
         let sql = match self.backend.dialect() {
             Dialect::Sqlite => {
                 "SELECT stable_id, envelope_json FROM messages
-                 WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
+                 WHERE +account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))"
             }
             Dialect::Postgres => {
                 "SELECT stable_id, envelope_json FROM messages

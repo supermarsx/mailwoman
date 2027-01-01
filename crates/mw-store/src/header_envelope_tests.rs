@@ -459,3 +459,28 @@ async fn projection_write_failure_rolls_back_the_full_envelope_update() {
         .unwrap();
     store.close().await;
 }
+
+#[tokio::test]
+async fn sqlite_header_batches_seek_message_ids_without_planner_statistics() {
+    let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    static EXPLAIN: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+    for sql in EXPLAIN.get_or_init(|| {
+        [LIGHT_SQLITE, list_snapshot_sql(Dialect::Sqlite)]
+            .map(|sql| format!("EXPLAIN QUERY PLAN {sql}"))
+    }) {
+        let rows = q(sql)
+            .bind(r#"["a","b","a"]"#)
+            .bind("owner")
+            .bind(131072_i64)
+            .fetch_all(&store.backend)
+            .await
+            .unwrap();
+        let details: Vec<_> = rows.iter().map(|row| row.get_string("detail")).collect();
+        assert!(
+            details
+                .iter()
+                .any(|d| d.contains("SEARCH m ") && d.contains("stable_id=?")),
+            "{details:?}"
+        );
+    }
+}
