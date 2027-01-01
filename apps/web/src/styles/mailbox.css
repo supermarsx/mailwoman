@@ -97,6 +97,9 @@
   font: inherit;
   cursor: pointer;
   text-align: start;
+  /* Switch the accent and its contrasting ink together. Interpolating either
+     through the normal row colours makes the label unreadable mid-transition. */
+  transition-property: border-color, opacity, box-shadow, scale;
 }
 .sidebar__box:hover:not(.sidebar__box--active) {
   background: var(--bg-alt);

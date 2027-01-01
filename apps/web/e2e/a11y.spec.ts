@@ -58,6 +58,13 @@ function settingsSurface(page: Page) {
   return page.getByRole('tabpanel', { name: 'Settings' }).getByRole('region', { name: 'Settings' });
 }
 
+// A settled axe snapshot can miss the low-contrast frames of a colour fade.
+async function assertActiveSidebarContrastSwitch(page: Page): Promise<void> {
+  const active = page.locator('#shell-nav .sidebar__box--active');
+  await expect(active).toBeVisible();
+  await expect(active).not.toHaveCSS('transition-property', /(?:^|,\s*)(?:all|color|background(?:-color)?)(?=,|$)/);
+}
+
 interface ScanOptions {
   /** Restrict the scan to this selector (e.g. a dialog) instead of the whole page. */
   include?: string;
@@ -130,6 +137,7 @@ test.describe('axe WCAG 2.2 AA gate', () => {
     // The Ribbon is a WAI-ARIA tablist in the mailbox chrome; scan the whole shell.
     await expect(page.getByRole('tablist')).toBeVisible();
     await scanAxe(page, 'mailbox+ribbon');
+    await assertActiveSidebarContrastSwitch(page);
   });
 
   test('Settings (workspace tab)', async ({ page }) => {
@@ -202,6 +210,7 @@ test.describe('axe WCAG 2.2 AA gate', () => {
     await expect(messageRow(page, subject)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('region', { name: 'Messages', exact: true })).toHaveAttribute('aria-busy', 'false');
     await scanAxe(page, 'events-view');
+    await assertActiveSidebarContrastSwitch(page);
   });
 
   // t73: the Focused / Other pair, shown only when mail.focusedInbox is on.
