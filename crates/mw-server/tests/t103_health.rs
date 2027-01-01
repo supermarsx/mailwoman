@@ -294,22 +294,26 @@ async fn fresh_health_retries_cached_submission_failure_and_preserves_it_until_c
 }
 
 #[tokio::test]
-async fn ews_owned_submission_is_reported_as_unmeasured_without_a_smtp_probe() {
+async fn ews_owned_submission_checks_the_ews_endpoint_without_dialing_disabled_smtp() {
+    let (port, opened, task) =
+        submission_server(Duration::ZERO, Arc::new(AtomicBool::new(false)), None).await;
     let (base, db) = server(ServerMode::Engine).await;
     saved_submission(&db, json!({"version":2,"backends":[
-        {"id":"ews","role":"mail","protocol":"ews","ews":{"endpointUrl":"https://provider.example/EWS/Exchange.asmx"}},
-        {"id":"unused-smtp","role":"submission","protocol":"smtp","enabled":false,"endpoint":{"host":"127.0.0.1","port":1,"tls":"none","allowPrivate":true}}
+        {"id":"ews","role":"mail","protocol":"ews","ews":{"endpointUrl":"https://127.0.0.1:1/EWS/Exchange.asmx"}},
+        {"id":"unused-smtp","role":"submission","protocol":"smtp","enabled":false,"endpoint":{"host":"127.0.0.1","port":port,"tls":"none","allowPrivate":true}}
     ]})).await;
     let c = root(&base).await;
     let outbox = settled_outbox(&c, &base).await;
     let submission = &outbox["metrics"]["submission"];
-    assert_ne!(outbox["status"], "fail", "{outbox}");
+    assert_eq!(outbox["status"], "fail", "{outbox}");
     assert_eq!(submission["configured"], 1);
     assert_eq!(submission["checked"], 1);
-    assert_eq!(submission["notCheckable"], 1);
-    assert_eq!(submission["unreachable"], 0);
+    assert_eq!(submission["notCheckable"], 0);
+    assert_eq!(submission["unreachable"], 1);
     assert_eq!(submission["reachable"], 0);
-    assert!(submission["slowestHandshakeMs"].is_null());
+    assert!(submission["slowestHandshakeMs"].is_number());
+    assert_eq!(opened.load(Ordering::SeqCst), 0);
+    task.abort();
     assert_eq!(submission["credentialsSent"], false);
 }
 
