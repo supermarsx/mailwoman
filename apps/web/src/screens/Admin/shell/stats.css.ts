@@ -69,7 +69,7 @@ export const card = style({
 });
 export const cardHead = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: vars.space[3] });
 export const cardHeading = style({ display: 'flex', flexDirection: 'column', gap: vars.space[1], minInlineSize: 0 });
-export const cardTitle = style({ margin: 0, fontSize: '0.95rem', fontWeight: vars.weight.bold });
+export const cardTitle = style({ margin: 0, color: vars.color.text, fontSize: '0.95rem', fontWeight: vars.weight.bold });
 export const cardUnit = style({ margin: 0, fontSize: '0.75rem', color: vars.color.textDim });
 export const cardSummary = style({ margin: 0, fontSize: '0.8rem', color: vars.color.textDim, fontVariantNumeric: 'tabular-nums' });
 export const cardEmpty = style({ margin: 0, paddingBlock: vars.space[5], fontSize: '0.85rem', color: vars.color.textDim, textAlign: 'center' });

@@ -63,7 +63,11 @@ globalStyle(`${rowStacked} > ${rowControl} textarea`, { inlineSize: '100%', maxI
 
 // A toggle is small: keep it beside its label even in a narrow card.
 globalStyle(`${row}:has(> ${rowControl} > input[type="checkbox"])`, { '@container': { '(max-width: 22rem)': { gridTemplateColumns: 'minmax(0,1fr) auto' } } });
-globalStyle(`${row} > ${rowControl}:has(> input[type="checkbox"])`, { '@container': { '(max-width: 22rem)': { gridColumn: 2, gridRow: '1 / span 2', alignItems: 'flex-end' } } });
+// The label and checkbox share row one. Help and reset belong on row two,
+// so wrapping help or a reset link cannot shift the checkbox vertically.
+globalStyle(`${row} > ${rowControl}:has(> input[type="checkbox"])`, { display: 'contents' });
+globalStyle(`${row} > ${rowControl} > input[type="checkbox"]`, { gridColumn: 2, gridRow: 1, justifySelf: 'end' });
+globalStyle(`${row} > ${rowControl} > input[type="checkbox"] + ${rowReset}`, { gridColumn: 2, gridRow: 2, justifySelf: 'end' });
 
 // A toolbar line above a list or table: a search field and a few buttons.
 export const toolRow = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `${vars.space[1]} ${vars.space[3]}` });
