@@ -828,8 +828,18 @@ async fn the_admin_path_is_in_no_file_of_the_real_build() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        let a = get(&format!("{}/mail/{rel}", s.url), &[]).await;
-        assert_eq!(a.status, 200, "GET /mail/{rel}");
+        let a = get(
+            &format!("{}/mail/{rel}", s.url),
+            &[("accept-encoding", "identity")],
+        )
+        .await;
+        // PDF.js is served from the embedded library. Its on-disk encoded
+        // copies are negotiation inputs only, never individual public URLs.
+        // Source maps are private to the admin symbolicator.
+        let raw = rel.strip_suffix(".br").or_else(|| rel.strip_suffix(".gz"));
+        let private =
+            raw.unwrap_or(&rel).ends_with(".map") || (rel.starts_with("pdfjs/") && raw.is_some());
+        assert_eq!(a.status, if private { 404 } else { 200 }, "GET /mail/{rel}");
         assert_no_leak(&format!("GET /mail/{rel}"), &a);
     }
     let shell = get(&format!("{}/mail/", s.url), NAVIGATION).await;
@@ -865,10 +875,13 @@ async fn an_invalid_admin_path_stops_the_start() {
         "/dav",
         "/caldav",
         "/carddav",
+        "/scim",
         "/mcp",
         "/__mw_error.css",
         "/__mw_base.js",
         "/sw.js",
+        "/sw.js.br",
+        "/software-bom.frontend.json",
         "/index.html",
         "/favicon.ico",
         "/manifest.webmanifest",
