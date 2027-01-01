@@ -731,6 +731,22 @@ impl Row {
         }
     }
 
+    /// Borrow the driver's binary value for synchronous consumers. In
+    /// particular, opening a sealed envelope already allocates its output.
+    pub(crate) fn blob_slice(&self, col: &str) -> &[u8] {
+        match self {
+            Row::Sqlite(r) => r.get(col),
+            Row::Postgres(r) => r.get(col),
+        }
+    }
+
+    pub(crate) fn opt_blob_slice(&self, col: &str) -> Option<&[u8]> {
+        match self {
+            Row::Sqlite(r) => r.get(col),
+            Row::Postgres(r) => r.get(col),
+        }
+    }
+
     pub(crate) fn get_opt_blob(&self, col: &str) -> Option<Vec<u8>> {
         match self {
             Row::Sqlite(r) => r.get(col),

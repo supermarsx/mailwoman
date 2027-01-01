@@ -429,8 +429,8 @@ impl Store {
         for row in &rows {
             let (id, message) = Self::message_with_meta_from_row(row);
             if let Some(envelope) = row
-                .get_opt_blob("light")
-                .and_then(|sealed| open_projection(&self.key, account, &id, &sealed))
+                .opt_blob_slice("light")
+                .and_then(|sealed| open_projection(&self.key, account, &id, sealed))
             {
                 headers.insert(
                     id.clone(),
@@ -478,8 +478,8 @@ impl Store {
             .fetch_all(&self.backend)
             .await?
         {
-            if let Some(sealed) = row.get_opt_blob("envelope_json") {
-                let full = self.key.open(&sealed)?;
+            if let Some(sealed) = row.opt_blob_slice("envelope_json") {
+                let full = self.key.open(sealed)?;
                 let compact = project(&full);
                 let needs_projection = compact.is_some();
                 found.insert(
@@ -542,8 +542,8 @@ impl Store {
             let revision = row
                 .try_get_opt_string("cache_revision")?
                 .ok_or_else(|| StoreError::Corrupt("prepared header revision missing".into()))?;
-            if let Some(sealed) = row.get_opt_blob("light")
-                && let Some(envelope) = open_projection(&self.key, account, &id, &sealed)
+            if let Some(sealed) = row.opt_blob_slice("light")
+                && let Some(envelope) = open_projection(&self.key, account, &id, sealed)
             {
                 found.insert(
                     id,
@@ -569,10 +569,10 @@ impl Store {
             let row=q("SELECT envelope_json,cache_revision,blob_ref FROM messages WHERE account_id=?1 AND stable_id=?2")
                 .bind(account).bind(id).fetch_optional(&self.backend).await?;
             let Some(row) = row else { return Ok(None) };
-            let Some(sealed) = row.get_opt_blob("envelope_json") else {
+            let Some(sealed) = row.opt_blob_slice("envelope_json") else {
                 return Ok(None);
             };
-            let envelope = self.key.open(&sealed)?;
+            let envelope = self.key.open(sealed)?;
             let revision = row.get_string("cache_revision");
             let original_blob = row.get_opt_string("blob_ref");
             let Some(projected) = seal_projection(&self.key, account, id, &envelope)? else {

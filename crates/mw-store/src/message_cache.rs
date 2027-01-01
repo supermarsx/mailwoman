@@ -29,8 +29,9 @@ impl Store {
             .bind(stable_id)
             .fetch_optional(&self.backend)
             .await?;
-        row.and_then(|r| r.get_opt_blob("envelope_json"))
-            .map(|sealed| self.key.open(&sealed).map_err(StoreError::from))
+        row.as_ref()
+            .and_then(|r| r.opt_blob_slice("envelope_json"))
+            .map(|sealed| self.key.open(sealed).map_err(StoreError::from))
             .transpose()
     }
     pub async fn get_account_body(
@@ -45,7 +46,7 @@ impl Store {
             .await?;
         row.map(|r| {
             self.key
-                .open(&r.get_blob("sealed_bytes"))
+                .open(r.blob_slice("sealed_bytes"))
                 .map_err(StoreError::from)
         })
         .transpose()
@@ -138,6 +139,20 @@ mod tests {
             second.cache_revision
         );
         let blob = first.blob_ref.as_deref().unwrap();
+        // Both readers must point at the same driver buffer, including BYTEA.
+        let row = q(
+            "SELECT sealed_bytes, NULL AS absent FROM bodies WHERE account_id=?1 AND blob_ref=?2",
+        )
+        .bind(account.as_str())
+        .bind(blob)
+        .fetch_one(&store.backend)
+        .await
+        .unwrap();
+        assert!(std::ptr::eq(
+            row.blob_slice("sealed_bytes"),
+            row.opt_blob_slice("sealed_bytes").unwrap(),
+        ));
+        assert_eq!(row.opt_blob_slice("absent"), None);
         assert!(
             store
                 .repair_message_envelope(&account, &id, blob, b"repaired")

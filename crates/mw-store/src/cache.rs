@@ -1917,8 +1917,8 @@ impl Store {
                 let same_envelope = if same_fields {
                     match m.envelope {
                         None => true,
-                        Some(incoming) => match previous.get_opt_blob("envelope_json") {
-                            Some(sealed) => self.key.open(&sealed).is_ok_and(|plaintext| {
+                        Some(incoming) => match previous.opt_blob_slice("envelope_json") {
+                            Some(sealed) => self.key.open(sealed).is_ok_and(|plaintext| {
                                 plaintext.as_slice() == incoming || matches!(
                                     (serde_json::from_slice::<serde_json::Value>(&plaintext), serde_json::from_slice::<serde_json::Value>(incoming)),
                                     (Ok(left), Ok(right)) if left == right
@@ -2094,8 +2094,8 @@ impl Store {
         .await?
         .ok_or(StoreError::NotFound)?;
         let envelope = row
-            .get_opt_blob("envelope_json")
-            .map(|sealed| self.key.open(&sealed))
+            .opt_blob_slice("envelope_json")
+            .map(|sealed| self.key.open(sealed))
             .transpose()?;
         Ok((Self::message_from_row(&row), envelope))
     }
@@ -2547,8 +2547,8 @@ impl Store {
             .await?;
         let mut found: HashMap<String, Vec<u8>> = HashMap::with_capacity(rows.len());
         for r in &rows {
-            if let Some(sealed) = r.get_opt_blob("envelope_json") {
-                found.insert(r.get_string("stable_id"), self.key.open(&sealed)?);
+            if let Some(sealed) = r.opt_blob_slice("envelope_json") {
+                found.insert(r.get_string("stable_id"), self.key.open(sealed)?);
             }
         }
         Ok(project_in_order(stable_ids, found))
@@ -2584,8 +2584,8 @@ impl Store {
             .await?;
         let mut found: HashMap<String, Vec<u8>> = HashMap::with_capacity(rows.len());
         for r in &rows {
-            if let Some(sealed) = r.get_opt_blob("envelope_json") {
-                found.insert(r.get_string("stable_id"), self.key.open(&sealed)?);
+            if let Some(sealed) = r.opt_blob_slice("envelope_json") {
+                found.insert(r.get_string("stable_id"), self.key.open(sealed)?);
             }
         }
         Ok(project_in_order(stable_ids, found))
@@ -3864,8 +3864,8 @@ impl Store {
             .fetch_optional(&self.backend)
             .await?
             .ok_or(StoreError::NotFound)?;
-        match row.get_opt_blob("envelope_json") {
-            Some(bytes) => Ok(Some(self.key.open(&bytes)?)),
+        match row.opt_blob_slice("envelope_json") {
+            Some(bytes) => Ok(Some(self.key.open(bytes)?)),
             None => Ok(None),
         }
     }
