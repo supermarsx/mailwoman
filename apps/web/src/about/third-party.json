@@ -2,7 +2,7 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "80cec72c1b7be0643c675c8866a8eccf92bb394eca50e75027671b2897c6f345",
+    "cargoLock": "f257d026458243decb034bfddd35e568f9a6810ea45ee0c26dd800607dd0db29",
     "mediaWasmLock": "2084fe1af07e64d380d35cefd8dfd668c085eb7e5ddde03c82b085034ccd03d5",
     "pnpmLock": "a09401fc4df0633f92531f73da0371039b83ae119daca3a9bca3db687845bacd"
   },
@@ -4511,7 +4511,7 @@
       "texts": [
         {
           "file": "LICENSE",
-          "id": "1e881ecf2862d01e"
+          "id": "6c6afce6c44e0449"
         }
       ],
       "artifacts": [
@@ -4527,7 +4527,7 @@
       "texts": [
         {
           "file": "LICENSE",
-          "id": "1e881ecf2862d01e"
+          "id": "6c6afce6c44e0449"
         }
       ],
       "artifacts": [
@@ -5066,7 +5066,7 @@
     {
       "kind": "crate",
       "name": "hyper",
-      "version": "1.13.1",
+      "version": "1.10.1",
       "licence": "MIT",
       "repository": "https://github.com/hyperium/hyper",
       "homepage": "https://hyper.rs",
@@ -11883,7 +11883,7 @@
     {
       "kind": "crate",
       "name": "tonic",
-      "version": "0.14.11",
+      "version": "0.14.9",
       "licence": "MIT",
       "repository": "https://github.com/grpc/grpc-rust",
       "texts": [
@@ -11899,7 +11899,7 @@
     {
       "kind": "crate",
       "name": "tonic-prost",
-      "version": "0.14.11",
+      "version": "0.14.9",
       "licence": "MIT",
       "repository": "https://github.com/grpc/grpc-rust",
       "texts": [
@@ -20154,26 +20154,6 @@
         "web",
         "desktop",
         "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "itertools",
-      "version": "0.15.0",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-itertools/itertools",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "fdd1c2117bcf8157"
-        }
-      ],
-      "artifacts": [
-        "server"
       ]
     },
     {

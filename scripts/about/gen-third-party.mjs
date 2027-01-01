@@ -512,7 +512,14 @@ function attachTexts(entry, dir, extraFiles, texts) {
     if (!existsSync(full)) continue;
     const st = statSync(full);
     if (!st.isFile() || st.size === 0 || st.size > MAX_TEXT_BYTES) continue;
-    out.push({ file: dir ? relative(dir, full).replace(/\\/g, '/') : f.split(/[\\/]/).pop(), id: texts.add(readFileSync(full, 'utf8')) });
+    let text = readFileSync(full, 'utf8');
+    // Git on Windows can materialize h3's LICENSE symlink as a one-line file.
+    // Resolve only the known repository layout, never an arbitrary file's contents.
+    if (dir && entry.kind === 'crate' && entry.repository === 'https://github.com/hyperium/h3'
+        && (entry.name === 'h3' || entry.name === 'h3-quinn') && text.trim() === '../LICENSE') {
+      text = readFileSync(join(dir, '..', 'LICENSE'), 'utf8');
+    }
+    out.push({ file: dir ? relative(dir, full).replace(/\\/g, '/') : f.split(/[\\/]/).pop(), id: texts.add(text) });
   }
   if (out.length === 0) {
     for (const id of licenceIds(parseSpdx(entry.licence))) {

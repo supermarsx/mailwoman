@@ -304,6 +304,19 @@ test('without --image the previous image entries are kept while the Dockerfile s
   });
 });
 
+test('h3 Windows checkout uses the same repository licence as a native Git symlink', () => {
+  withFixture((f) => {
+    write(join(f.root, 'registry', 'LICENSE'), 'h3 licence text\n');
+    const h3 = f.crate('h3', '0.0.8', { repository: 'https://github.com/hyperium/h3' }, { LICENSE: '../LICENSE' });
+    f.dep('mw-server 0.0.0', h3);
+    f.rebuild();
+    const { doc, texts } = f.run();
+    const ref = doc.rust.find((p) => p.name === 'h3').texts[0];
+    assert.equal(ref.file, 'LICENSE');
+    assert.equal(texts[ref.id], 'h3 licence text');
+  });
+});
+
 test('identical licence texts are stored once; a package without a file gets the marked standard text', () => {
   withFixture((f) => {
     const { doc, texts } = f.run();
