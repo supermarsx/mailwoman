@@ -16,7 +16,7 @@ import { HOVER_OPEN_MS } from './bars/index.ts';
 import { AppContext } from '../state/context.ts';
 import { createAppState } from '../state/store.ts';
 import { allowSendChecks } from './compose/sendChecksTestSettings.ts';
-import { recipientList } from './compose/recipientTestUtils.ts';
+import { composerHeader, composerButton, recipientList } from './compose/recipientTestUtils.ts';
 import { reportOffline } from '../offline/runtime.ts';
 import { clearFeatures, loadFeatures } from '../state/features.ts';
 
@@ -152,22 +152,23 @@ describe('composer ribbon (t38)', () => {
     const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
     const editor = await structuredComposeEditor();
     const message = within(tabPanel('message'));
-    fireEvent.click(message.getByRole('button', {name:'Bold'}));
-    expect(message.getByRole('button', {name:'Bold'})).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('tab', {name:'Format text'}));
-    expect(within(tabPanel('format')).getByRole('button', {name:'Bold'})).toHaveAttribute('aria-pressed', 'true');
+    const bold = within(message.getByTestId('rt-group-message-format')).getByRole('button', {name:'Bold'});
+    fireEvent.click(bold);
+    expect(bold).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(bar()).getByRole('tab', {name:'Format text'}));
+    expect(within(screen.getByTestId('rt-group-font')).getByRole('button', {name:'Bold'})).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('compose-richtext')).toBe(editor);
-    fireEvent.click(screen.getByRole('tab', {name:'Message'}));
+    fireEvent.click(within(bar()).getByRole('tab', {name:'Message'}));
 
-    fireEvent.click(message.getByRole('button', {name:'Labels'}));
+    fireEvent.click(within(message.getByTestId('compose-message-labels')).getByRole('button', {name:'Labels'}));
     const labels = within(message.getByRole('dialog', {name:'Labels'}));
     fireEvent.click(labels.getByRole('checkbox', {name:'Work'}));
     fireEvent.click(labels.getByRole('checkbox', {name:'Personal'}));
     fireEvent.click(labels.getByRole('checkbox', {name:'Personal'}));
     fireEvent.keyDown(labels.getByRole('checkbox', {name:'Work'}), {key:'Escape'});
-    fireEvent.input(screen.getByLabelText('To'), {target:{value:'someone@example.org'}});
-    fireEvent.input(screen.getByLabelText('Subject'), {target:{value:'Quick commands'}});
-    fireEvent.click(screen.getByRole('button', {name:'Send'}));
+    fireEvent.input(composerHeader().getByLabelText('To'), {target:{value:'someone@example.org'}});
+    fireEvent.input(composerHeader().getByLabelText('Subject'), {target:{value:'Quick commands'}});
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({tagIds:['work']})));
   }, 15_000);
 
@@ -183,8 +184,8 @@ describe('composer ribbon (t38)', () => {
     fireEvent.input(book.getByRole('searchbox', {name:'Search contacts'}), {target:{value:'Alex'}});
     expect(await book.findByRole('button', {name:/alex@north.test/})).toBeInTheDocument();
     fireEvent.click(book.getByRole('button', {name:/alex@south.test/}));
-    expect(recipientList(screen.getByLabelText('Bcc'))).toContain('alex@south.test');
-    expect(recipientList(screen.getByLabelText('To'))).toBe('');
+    expect(recipientList(composerHeader().getByLabelText('Bcc'))).toContain('alex@south.test');
+    expect(recipientList(composerHeader().getByLabelText('To'))).toBe('');
     expect(screen.queryByRole('dialog', {name:'Address book'})).toBeNull();
   }, 15_000);
 
@@ -197,9 +198,9 @@ describe('composer ribbon (t38)', () => {
     fireEvent.click(within(screen.getByRole('dialog', {name:'Labels'})).getByRole('checkbox', {name:'Work'}));
     await loadFeatures({refresh:true,fetcher:async()=>json(200,{features:{labels:{enabled:false,limits:{},settings:{}}}})});
     expect(screen.queryByRole('button', {name:'Labels'})).toBeNull();
-    fireEvent.input(screen.getByLabelText('To'), {target:{value:'someone@example.org'}});
-    fireEvent.input(screen.getByLabelText('Subject'), {target:{value:'With labels disabled'}});
-    fireEvent.click(screen.getByRole('button', {name:'Send'}));
+    fireEvent.input(composerHeader().getByLabelText('To'), {target:{value:'someone@example.org'}});
+    fireEvent.input(composerHeader().getByLabelText('Subject'), {target:{value:'With labels disabled'}});
+    fireEvent.click(composerButton('Send'));
     await waitFor(() => expect(send).toHaveBeenCalledOnce());
     expect(send.mock.calls[0]?.[0]).not.toHaveProperty('tagIds');
   }, 15_000);
@@ -241,7 +242,7 @@ describe('composer ribbon (t38)', () => {
     await structuredComposeEditor();
     await screen.findByTestId('rt-bold');
     fireEvent.keyDown(screen.getByTestId('format-toggle'),{key:'Escape'});
-    const subject = screen.getByLabelText('Subject');
+    const subject = composerHeader().getByLabelText('Subject');
     subject.focus();
     fireEvent.keyDown(subject, { key: 'a' });
     fireEvent.pointerEnter(bar());
