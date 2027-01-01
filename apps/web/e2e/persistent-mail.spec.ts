@@ -143,3 +143,25 @@ test('closing a blocked cleanup tab only revokes the marked partition on the nex
  },owner);
  expect(result).toEqual({revoked:true,kept:'other',markers:[]});
 });
+
+test('policy cleanup removes legacy and hashed body keys without reading ciphertext',async({page})=>{
+ const result=await page.evaluate(async()=>{
+  const store=fixture.persistentMailStore<string>(),owner={storageAuthority:'realm',generation:1,id:'a"b'};
+  const other={...owner,storageAuthority:'other'};
+  const limits={maxBytes:100000,maxEntries:4};
+  await store.put(owner,'same','message','body',limits);
+  await store.put(owner,'same','mailbox','list',limits);
+  await store.put(other,'same','message','other',limits);
+  const db=(await fixture.mailCacheConnection().db())!;
+  const partition=JSON.stringify([owner.storageAuthority,owner.id]);
+  const legacy=JSON.stringify([partition,'message','old']);
+  await db.put('entries',{partition,id:legacy,kind:'message',encrypted:new Uint8Array()});
+  const get=IDBObjectStore.prototype.get;
+  let reads=0;
+  IDBObjectStore.prototype.get=function(key){reads++;return get.call(this,key);};
+  try{await store.clearKind!(owner,'message');}finally{IDBObjectStore.prototype.get=get;}
+  return [reads,await db.countFromIndex('entries','partition',partition),
+   await store.get(owner,'same','mailbox'),await store.get(other,'same','message')];
+ });
+ expect(result).toEqual([0,1,'list','other']);
+});

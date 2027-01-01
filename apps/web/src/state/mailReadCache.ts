@@ -40,8 +40,13 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   if(options.persistenceResolved?.()!==false){
    const persistentStamp=JSON.stringify([policy.enabled,policy.mailboxes,policy.messages,policy.keepIndefinitely,policy.persistLists]);
    if(persistenceFingerprint!==persistentStamp&&owner&&options.persistent){
-    const disallowed=new Set((['mailbox','message'] as const).filter(kind=>!durable(kind,policy)));
-    if(disallowed.size)void options.persistent.clear(owner,(_key,kind)=>disallowed.has(kind)).catch(()=>undefined);
+    const store=options.persistent;
+    const disallowed=(['mailbox','message'] as const).filter(kind=>!durable(kind,policy));
+    if(disallowed.length===2)void store.clear(owner).catch(()=>undefined);
+    else if(disallowed.length){
+     const kind=disallowed[0]!;
+     void (store.clearKind?.(owner,kind)??store.clear(owner,(_key,k)=>k===kind)).catch(()=>undefined);
+    }
    }
    persistenceFingerprint=persistentStamp;
   }

@@ -109,3 +109,16 @@ it('drops a recorded read when the policy is resolved against it during the read
  s.state.resolved=true;finish('stored list');
  expect(await pending).toBeUndefined();
 });
+
+it('uses key-only policy cleanup once per change and clears the partition when both kinds are disabled',()=>{
+ const s=setup(false),clearKind=s.store.clearKind=vi.fn(async()=>{});
+ const cache=s.make();
+ cache.syncPolicy();cache.syncPolicy();
+ expect(clearKind).toHaveBeenCalledExactlyOnceWith(s.owner(),'message');
+ expect(s.store.clear).not.toHaveBeenCalled();
+ cache.dispose();
+ const disabled=createMailReadCache<string>({policy:()=>({...DEFAULT_MAIL_CACHE_POLICY,enabled:false}),currentOwner:s.owner,persistent:s.store});
+ disabled.syncPolicy();
+ expect(s.store.clear).toHaveBeenCalledExactlyOnceWith(s.owner());
+ disabled.dispose();
+});

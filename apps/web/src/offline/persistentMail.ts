@@ -7,6 +7,7 @@ import {decryptJson,encryptJson,generateProfileKey} from './crypto.ts';
 export interface PersistentMailStore<T> {
  get(owner:PreferenceAccount,key:string,kind:MailCacheKind,options?:{maxAgeSeconds:number}):Promise<T|undefined>;
  put(owner:PreferenceAccount,key:string,kind:MailCacheKind,value:T,limits:{maxBytes:number;maxEntries:number}):Promise<void>;
+ clearKind?(owner:PreferenceAccount,kind:MailCacheKind):Promise<void>;
  clear(owner:PreferenceAccount,predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean):Promise<void>;
 }
 interface Row {id:string;partition:string;key:string;kind:MailCacheKind;at:number;savedAt?:number;bytes:number;encrypted:Uint8Array}
@@ -211,6 +212,13 @@ export function persistentMailStore<T>():PersistentMailStore<T> {
    }
    await tx.store.put({id:rowId,partition:scope,key:hashed,kind,at:Date.now(),savedAt:Date.now(),bytes:encrypted.byteLength,encrypted} satisfies Row);
    await tx.done;
+  });},
+  clearKind(owner,kind){return serial(async()=>{
+   const scope=partition(owner);if(!scope||typeof indexedDB==='undefined')return;
+   // Both legacy and hashed IDs encode [scope, kind, key]. Policy changes
+   // don't need to read ciphertext or unlock the profile key.
+   const prefix=JSON.stringify([scope,kind]).slice(0,-1)+',';
+   await purge(scope,database=>clearPartition(database,scope,key=>key.startsWith(prefix)));
   });},
   clear(owner,predicate){return serial(async()=>{
    const scope=partition(owner);if(!scope||typeof indexedDB==='undefined')return;
