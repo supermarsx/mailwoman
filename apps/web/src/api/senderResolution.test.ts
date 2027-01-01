@@ -3,12 +3,14 @@ import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} 
 import {resolveSender} from './senderResolution.ts';
 const request=vi.hoisted(()=>vi.fn());
 vi.mock('./http.ts',()=>({apiFetch:request}));
-vi.mock('../i18n/index.ts',()=>({t:(key:string)=>key,isolate:(value:string)=>value}));
+const loadCatalog=vi.hoisted(()=>vi.fn(async(_catalog:string)=>{}));
+vi.mock('../i18n/index.ts',()=>({loadCatalog,t:(key:string)=>key,isolate:(value:string)=>value}));
 describe('one-message sender resolution',()=>{
- beforeEach(()=>{request.mockReset();suspendAccountPreferences();activateAccountPreferences('a','0123456789abcdef');});
+ beforeEach(()=>{request.mockReset();loadCatalog.mockClear();suspendAccountPreferences();activateAccountPreferences('a','0123456789abcdef');});
  it('carries the account authority when resolving a sender without a saved identity',async()=>{
   request.mockResolvedValue(new Response(JSON.stringify({email:'alias@example.org',identityId:null})));
   expect(await resolveSender('alias@example.org',preferenceAccount())).toEqual({email:'alias@example.org',identityId:null});
+  expect(loadCatalog).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledWith('/api/account/sender/resolve',expect.objectContaining({method:'POST',body:'{"email":"alias@example.org"}',headers:expect.objectContaining({'x-mailwoman-storage-authority':'0123456789abcdef'})}));
  });
  it('uses an exact upstream identity for proxies',async()=>{
@@ -33,6 +35,12 @@ describe('one-message sender resolution',()=>{
   request.mockResolvedValue(Response.json({code:'forbiddenFrom'},{status:403}));
   await expect(resolveSender('alias@example.org',preferenceAccount())).rejects.toThrow('mail-compose-from-refused');
   expect(request).toHaveBeenCalledTimes(1);
+ });
+ it('loads sender errors for background replay and falls back when catalogs are offline',async()=>{
+  loadCatalog.mockRejectedValueOnce(new Error('offline'));
+  await expect(resolveSender('invalid',preferenceAccount())).rejects.toThrow('common-error-network');
+  expect(loadCatalog).toHaveBeenCalledExactlyOnceWith('mail');
+  expect(request).not.toHaveBeenCalled();
  });
  it('distinguishes a rejected request from an unauthorized sending address',async()=>{
   request.mockResolvedValue(Response.json({error:'missing or invalid CSRF token'},{status:403}));
