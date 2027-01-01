@@ -95,7 +95,21 @@ export function withSharedNetwork(client:Client):Client{
   session:options=>run<JmapSession>('session',()=>client.session(options),options?options.linkId:activeLinkedMailbox()?.linkId??null),
   jmap:(body,options)=>{
    const scope=context(),linkId=scope.linkId;
-   const send=(key?:string)=>{const opts=key?{...options,idempotencyKey:key}:options;return run<JmapResponse>('jmap',()=>client.jmap(body,opts),linkId,body,opts);};
+   const owner=options?.keepalive?preferenceAccount():null;
+   const send=(key?:string)=>{
+    const opts=key?{...options,idempotencyKey:key}:options;
+    // The last tab can close before the worker gets a turn. Dispatch bounded
+    // keepalive saves from this window with the same verified mailbox binding.
+    if(owner&&scope.owner&&!jmapReadsOnly(body)){
+     return client.jmap(body,{...opts,mailboxTarget:{linkId,...scope.owner,owner}}).then(result=>{
+      // Other windows retain the worker's read cache. Notify them only after
+      // the write lands, without extending the lifetime of the save.
+      void channel.call('invalidate',scope).catch(()=>{});
+      return result;
+     });
+    }
+    return run<JmapResponse>('jmap',()=>client.jmap(body,opts),linkId,body,opts);
+   };
    // The shared path bypasses createClient.jmap's automatic keys. Keep one key
    // for an ambiguous create so a manual retry or leader failover cannot
    // create the same task, contact or folder twice.

@@ -10,7 +10,7 @@ import {createPushClient,type PushClientImpl,type PushStatus,type PushStatusDeta
 import type {PushTransport} from '../contracts/push.ts';
 
 export interface NetworkContext {preferWebSocket?:boolean;base:string;linkId:string|null;owner?:{accountId:string;storageAuthority:string}}
-export interface NetworkRequest {id:string;method:'me'|'session'|'jmap'|'push.start'|'push.stop'|'push.reconnect'|'reset'|'lease'|'view.put'|'view.get';context:NetworkContext;body?:JmapRequest;idempotencyKey?:string|false;composeIdentities?:boolean|'compose-v2';primaryAuthority?:string;view?:{topic:string;value?:unknown;sender:string}}
+export interface NetworkRequest {id:string;method:'me'|'session'|'jmap'|'push.start'|'push.stop'|'push.reconnect'|'reset'|'lease'|'invalidate'|'view.put'|'view.get';context:NetworkContext;body?:JmapRequest;idempotencyKey?:string|false;composeIdentities?:boolean|'compose-v2';primaryAuthority?:string;view?:{topic:string;value?:unknown;sender:string}}
 export type NetworkReply={id:string;result?:unknown;error?:{name:string;message:string;status?:number;code?:string;retryAfterSecs?:number}}|{event:string;value:unknown};
 interface Peer {send(reply:NetworkReply):void;lastSeen:number;authority?:string;push:boolean}
 /** One actor owns upstream network state, request coalescing, bounded snapshots
@@ -76,6 +76,7 @@ export function createNetworkCore(){
   const context=message.context,base=new URL(context.base),prefix=base.pathname.replace(/\/$/,'');
   if(base.origin!==globalThis.location?.origin)throw new ApiError(400,'Shared worker requires this Mailwoman origin');
   if(message.method==='lease')return true;
+  if(message.method==='invalidate'){clear();broadcast('invalidate',null);return true;}
   if(message.method==='reset'){clearWebSocketActions();generation++;forgetIdentity();views.clear();clear();push?.close();push=undefined;for(const value of peers.values()){value.push=false;value.send({event:'reset',value:null});}return true;}
   if(message.method==='push.stop'){peer.push=false;stopUnused();return true;}
   if(message.method.startsWith('push.')){

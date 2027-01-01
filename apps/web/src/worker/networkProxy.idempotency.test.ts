@@ -24,3 +24,16 @@ it('respects caller supplied keys and opt-out, and isolates uncertain creates by
  const first=fixture.call.mock.calls.at(-1)![2].idempotencyKey;activateAccountPreferences('a','different-owner-authority');
  await client.jmap(envelope());expect(fixture.call.mock.calls.at(-1)![2].idempotencyKey).not.toBe(first);
 });
+it('starts a keepalive save immediately with the current mailbox binding and invalidates worker reads on confirmation',async()=>{
+ const jmap=vi.fn().mockResolvedValue({methodResponses:[],sessionState:'s'});
+ const client=withSharedNetwork({jmap} as unknown as Client);
+ const request=envelope();
+ const save=client.jmap(request,{keepalive:true,idempotencyKey:'fixed'});
+ expect(jmap).toHaveBeenCalledWith(request,expect.objectContaining({
+  keepalive:true,idempotencyKey:'fixed',mailboxTarget:expect.objectContaining({accountId:'a',storageAuthority:'owner-authority-a',linkId:null}),
+ }));
+ expect(fixture.call).not.toHaveBeenCalled();
+ await save;
+ expect(fixture.call).toHaveBeenCalledTimes(1);
+ expect(fixture.call.mock.calls[0]![0]).toBe('invalidate');
+});

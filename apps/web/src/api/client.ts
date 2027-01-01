@@ -224,6 +224,8 @@ export interface JmapCallOptions {
   offlineReplay?:boolean;
   signal?: AbortSignal;
   keepalive?: boolean;
+  /** Keep deferred saves bound to the verified account even across a tab switch. */
+  mailboxTarget?: ApiRequestInit['mailboxTarget'];
   /**
    * t91: `Idempotency-Key` for this request, the same on every retry of the
    * action (`recovery.ts`, server `idempotency.rs`). Left out, a request that
@@ -500,6 +502,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
             body: text,
             ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
             ...(keepalive ? { keepalive: true } : {}),
+            ...(opts?.mailboxTarget ? { mailboxTarget: opts.mailboxTarget } : {}),
             ...(opts?.pace === 'background' ? { pace: 'background' as const } : {}),
             ...(key !== undefined ? keyedWrite(key, {...(opts?.onSlow?{onSlow:opts.onSlow}:{}),...(submitsMessage?{timeoutMs:90_000}:{})}) : {}),
           });

@@ -58,11 +58,13 @@ test.describe('saves started just before the page goes (engine mode)', () => {
     // A fresh page, at normal speed, asks the server.
     const fresh = await page.context().newPage();
     await page.close();
-    await openShell(fresh);
     await expect(async () => {
+      // Retained workspace tabs reuse their first snapshot. Ask the server
+      // again on each attempt while the throttled save finishes.
+      await openShell(fresh);
       await gotoModule(fresh, 'calendar');
       await gotoModule(fresh, 'notes');
-      await notes(fresh).getByLabel('Search notes').fill(title);
+      await notes(fresh).getByRole('searchbox', { name: 'Search notes', exact: true }).fill(title);
       await expect(notes(fresh).getByRole('option').filter({ hasText: title })).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20_000 });
   });
@@ -86,8 +88,10 @@ test.describe('saves started just before the page goes (engine mode)', () => {
     await page.close();
 
     const fresh = await context.newPage();
-    await openShell(fresh);
     await expect(async () => {
+      // Retained workspace tabs reuse their first snapshot. Ask the server
+      // again on each attempt while the throttled save finishes.
+      await openShell(fresh);
       await gotoModule(fresh, 'notes');
       await gotoModule(fresh, 'tasks');
       await expect(tasks(fresh).getByRole('list', { name: 'Tasks' }).getByText(after)).toBeVisible({ timeout: 2000 });
