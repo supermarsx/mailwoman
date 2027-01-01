@@ -182,7 +182,9 @@ export default defineConfig({
       // itself (src/modules/calendar/decode.ts). Run by the CI `e2e-pim` job
       // beside `pim`, on the stack it starts (whose strictness `pim` checks).
       testMatch: ['pim-calendar.spec.ts'],
-      use: { ...devices['Desktop Firefox'], baseURL: engineBaseURL },
+      // Keep Firefox's own UA for pages and workers. A Windows descriptor
+      // on a Linux runner triggers repeated session OS mismatch challenges.
+      use: { browserName: 'firefox', viewport: devices['Desktop Firefox'].viewport, baseURL: engineBaseURL },
     },
     {
       name: 'editor-frame-chromium',
