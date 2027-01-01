@@ -86,6 +86,39 @@ async fn inventory(store: &Store, now: i64) -> (Vec<String>, Vec<String>) {
     (rows, events)
 }
 
+/// A second cancellation during settlement must leave the original task
+/// available to the next drain, even when it has not finished yet.
+#[tokio::test]
+async fn g3_repeated_cancellation_keeps_the_same_orphan_until_booked() {
+    let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    let accounting = WriteBehind::new(store, config());
+    let (release, wait) = tokio::sync::oneshot::channel();
+    *lock(&accounting.orphan) = Some(Orphan {
+        batch: Vec::new(),
+        epoch: 0,
+        task: tokio::spawn(async move {
+            wait.await.unwrap();
+            Ok(Vec::new())
+        }),
+    });
+    let _flushing = accounting.flushing.lock().await;
+    for _ in 0..2 {
+        let mut settle = Box::pin(accounting.settle_orphan());
+        assert!(
+            poll_fn(|cx| Poll::Ready(settle.as_mut().poll(cx)))
+                .await
+                .is_pending()
+        );
+        drop(settle);
+        assert!(lock(&accounting.orphan).is_some());
+    }
+    release.send(()).unwrap();
+    accounting.settle_orphan().await;
+    accounting.settle_orphan().await;
+    assert!(lock(&accounting.orphan).is_none());
+    assert_eq!(accounting.status().batches, 1);
+}
+
 /// G3: a write-through whose request is cancelled at any await point (also
 /// after its group was handed to the group writer) is booked once: the next
 /// drain books an orphaned group instead of writing it again. Rows and audit

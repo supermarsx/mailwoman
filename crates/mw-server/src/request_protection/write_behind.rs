@@ -1251,11 +1251,19 @@ impl WriteBehind {
     /// Book a group whose caller was cancelled after handing it to its task.
     /// Caller holds `flushing`, so no other group of the queue is in flight.
     async fn settle_orphan(&self) {
-        let orphan = lock(&self.orphan).take();
-        let Some(Orphan { batch, epoch, task }) = orphan else {
+        // A successor can itself be cancelled while the original write is still
+        // running. Keep the handle guarded until the join has actually returned,
+        // or the next drain could submit the same observations a second time.
+        let mut guard = OrphanGuard {
+            owner: self,
+            orphan: lock(&self.orphan).take(),
+        };
+        let Some(orphan) = guard.orphan.as_mut() else {
             return;
         };
-        match task.await {
+        let joined = (&mut orphan.task).await;
+        let Orphan { batch, epoch, .. } = guard.orphan.take().expect("orphan present");
+        match joined {
             Ok(Ok(results)) => self.committed(&batch, results, epoch),
             // Not stored: the observations stay queued and the next group
             // writes them, as after any failed flush.
