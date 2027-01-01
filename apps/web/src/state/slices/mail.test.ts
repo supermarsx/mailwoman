@@ -384,6 +384,9 @@ describe('mail slice — sweep', () => {
       expect(mail.messages().map(row=>row.id)).toEqual(['msg2']);
       await mail.undoNow();
       expect(writes()).toEqual([5000,2,5000,1]);
+      const batches=jmap.mock.calls.map(([body])=>(body as JmapRequest).methodCalls)
+        .filter(calls=>calls.some(([method])=>method==='Email/set'));
+      expect(batches.map(calls=>calls.filter(([method])=>method==='Mailbox/get').length)).toEqual([0,1,0,1]);
       expect(mail.messages().map(row=>row.id)).toEqual(seed.map(row=>row.id));
     });
   });

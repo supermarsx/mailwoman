@@ -6,11 +6,10 @@ export function request(using: string[], methodCalls: Invocation[]): JmapRequest
   return { using, methodCalls };
 }
 
-export function updateEmails(accountId: Id, patches: Record<Id, Record<string, unknown>>): JmapRequest {
-  return request(MAIL_USING, [
-    ['Email/set', { accountId, update: patches }, 'set'],
-    ['Mailbox/get', { accountId, ids: null }, COUNTS_CALL_ID],
-  ]);
+export function updateEmails(accountId: Id, patches: Record<Id, Record<string, unknown>>, includeCounts = true): JmapRequest {
+  const calls: Invocation[] = [['Email/set', { accountId, update: patches }, 'set']];
+  if (includeCounts) calls.push(['Mailbox/get', { accountId, ids: null }, COUNTS_CALL_ID]);
+  return request(MAIL_USING, calls);
 }
 export function responseFor<T>(res: JmapResponse, callId: string): T {
   const found = res.methodResponses.find((m) => m[2] === callId);

@@ -1344,7 +1344,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(!current())throw new UndoUnavailable();
       const chunk=ids.slice(start,start+limit);
       try {
-        last=await jmapCall(updateEmails(account,Object.fromEntries(chunk.map(id=>[id,patches[id]!]))));
+        last=await jmapCall(updateEmails(account,Object.fromEntries(chunk.map(id=>[id,patches[id]!])),start+chunk.length===ids.length));
         const response=last.methodResponses.find(row=>row[2]==='set');
         if(!response) throw new Error(t('mail-toast-update-failed'));
         if(response[0]==='error'){
