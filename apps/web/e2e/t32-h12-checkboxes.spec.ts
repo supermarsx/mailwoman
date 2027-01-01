@@ -400,6 +400,7 @@ async function settingsDialog(page: Page): Promise<Locator> {
   await page.addLocatorHandler(page.getByRole('dialog', { name: 'Allow notifications?', exact: true }), async prompt => {
     await prompt.getByRole('button', { name: 'Not now', exact: true }).click();
   });
+  await page.addLocatorHandler(page.locator('[data-toast-close]').first(), async close => { await close.click(); });
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   const dialog = settingsSurface(page);
   await expect(dialog).toBeVisible();

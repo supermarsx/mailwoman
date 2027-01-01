@@ -1,6 +1,6 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './csrf.ts';
 import net from 'node:net';
-import { composeSurface, engineLogin, revealRibbonControl, selectComposeFormat } from './helpers.ts';
+import { withUserSetting, composeSurface, engineLogin, revealRibbonControl, selectComposeFormat } from './helpers.ts';
 import { uid } from './pim-helpers.ts';
 
 /**
@@ -261,43 +261,48 @@ test.describe('compose: read receipt, inline images, open tracking (engine mode)
 
   test('with open tracking on, the image URL is in the delivered HTML and loading it counts one open', async ({
     page,
-    playwright,
+    playwright, baseURL,
   }) => {
     test.slow();
-    await engineLogin(page);
-    test.skip(!(await openTrackingOn(page)), 'this stack has no MW_PUBLIC_URL (see the next case)');
-    const tag = uid();
-    const rcpt = `trk-${tag}@example.org`;
-    const subject = `Tracked ${tag}`;
+    // This case inspects the binding PUT. Use the user's HTTP transport
+    // preference so that action is visible to Playwright as an HTTP request.
+    const restore = await withUserSetting(playwright.request, baseURL!, 'realtime.actions.preferWebSocket', false);
+    try {
+      await engineLogin(page);
+      test.skip(!(await openTrackingOn(page)), 'this stack has no MW_PUBLIC_URL (see the next case)');
+      const tag = uid();
+      const rcpt = `trk-${tag}@example.org`;
+      const subject = `Tracked ${tag}`;
 
-    const dialog = await compose(page, rcpt, subject, 'tracked message');
-    const track = dialog.getByTestId('compose-track-opens');
-    await expect(track).not.toBeChecked();
-    await track.check();
-    const bind = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/api/track/open/'));
-    await send(dialog);
-    const emailId = (JSON.parse((await bind).postData() ?? '{}') as { emailId?: string }).emailId;
-    expect(emailId).toBeTruthy();
+      const dialog = await compose(page, rcpt, subject, 'tracked message');
+      const track = dialog.getByTestId('compose-track-opens');
+      await expect(track).not.toBeChecked();
+      await track.check();
+      const bind = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/api/track/open/'));
+      await send(dialog);
+      const emailId = (JSON.parse((await bind).postData() ?? '{}') as { emailId?: string }).emailId;
+      expect(emailId).toBeTruthy();
 
-    const html = htmlOf(await deliveredTo(rcpt, subject));
-    const url = /<img src="(https?:\/\/[^"]+\/t\/[A-Za-z0-9_-]+\.gif)"/.exec(html)?.[1];
-    expect(url, 'an absolute image URL in the delivered HTML').toBeDefined();
+      const html = htmlOf(await deliveredTo(rcpt, subject));
+      const url = /<img src="(https?:\/\/[^"]+\/t\/[A-Za-z0-9_-]+\.gif)"/.exec(html)?.[1];
+      expect(url, 'an absolute image URL in the delivered HTML').toBeDefined();
 
-    // Precondition: nothing is counted before the image is loaded.
-    const count = async (): Promise<number> => {
-      const res = await page.request.get(`/api/track/open?emailId=${encodeURIComponent(emailId!)}`);
-      expect(res.status()).toBe(200);
-      return ((await res.json()) as { count: number }).count;
-    };
-    expect(await count()).toBe(0);
+      // Precondition: nothing is counted before the image is loaded.
+      const count = async (): Promise<number> => {
+        const res = await page.request.get(`/api/track/open?emailId=${encodeURIComponent(emailId!)}`);
+        expect(res.status()).toBe(200);
+        return ((await res.json()) as { count: number }).count;
+      };
+      expect(await count()).toBe(0);
 
-    // The recipient's mail program, without the sender's session.
-    const reader = await playwright.request.newContext();
-    const img = await reader.get(url!);
-    expect(img.status()).toBe(200);
-    expect(img.headers()['content-type']).toBe('image/gif');
-    await reader.dispose();
-    await expect.poll(count).toBe(1);
+      // The recipient's mail program, without the sender's session.
+      const reader = await playwright.request.newContext();
+      const img = await reader.get(url!);
+      expect(img.status()).toBe(200);
+      expect(img.headers()['content-type']).toBe('image/gif');
+      await reader.dispose();
+      await expect.poll(count).toBe(1);
+    } finally { await restore(); }
   });
 
   test('without MW_PUBLIC_URL the open-tracking option is absent', async ({ page }) => {
