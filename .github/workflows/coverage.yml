@@ -170,7 +170,9 @@ jobs:
       - name: install
         run: pnpm -C apps/web install --frozen-lockfile
       - name: test with coverage
-        run: pnpm -C apps/web test:coverage
+        # V8 coverage on shared runners adds variable overhead to DOM tests.
+        # Preserve normal test deadlines and explicit performance assertions.
+        run: pnpm -C apps/web test:coverage --testTimeout=20000
       - uses: actions/upload-artifact@v4
         with:
           name: web-coverage
