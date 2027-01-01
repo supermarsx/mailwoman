@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 test('keeps calendar tasks and notes usable in narrow retained panes',async({page},info)=>{
  await new Promise(resolve=>setTimeout(resolve,3100));await page.goto('/');await page.getByLabel('Email or username',{exact:true}).fill('testuser');await page.getByLabel('Password',{exact:true}).fill('testpass');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Compose',exact:true})).toBeVisible();
@@ -6,7 +7,7 @@ test('keeps calendar tasks and notes usable in narrow retained panes',async({pag
  const endpoint='/api/account/preferences';const initial=await page.request.get(endpoint);const original=await initial.json() as {version:number;preferences:Record<string,unknown>};const me=await (await page.request.get('/api/me')).json() as {storageAuthority:string};
  const group=page.getByRole('group',{name:'View arrangement'});const observations=[];
  try{
-  for(const name of ['Calendar','Tasks','Notes']){if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();await page.locator('#shell-nav').getByRole('button',{name,exact:true}).click();await expect(page.getByRole('tabpanel',{name,exact:true})).toBeVisible();}
+  for(const name of ['Calendar','Tasks','Notes']){if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();await page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) }).click();await expect(page.getByRole('tabpanel',{name,exact:true})).toBeVisible();}
   for(const label of ['Side by side','Masonry side by side','Masonry stacked']){
    await group.getByRole('button',{name:label,exact:true}).click();await expect.poll(async()=>(await (await page.request.get(endpoint)).json()).preferences.workspaceLayout).toBe(label==='Side by side'?'side-by-side':label==='Masonry side by side'?'masonry-side-by-side':'masonry-stack');
    for(const name of ['Calendar','Tasks','Notes']){const pane=page.getByRole('tabpanel',{name,exact:true});if(!await pane.isVisible())continue;const width=await pane.evaluate(node=>node.getBoundingClientRect().width);observations.push({label,name,width});if(width>640)continue;

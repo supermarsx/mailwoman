@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 import {readFile,writeFile,unlink,mkdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -36,7 +37,7 @@ test('persists the delivery default, sends actual DSN options, and shows uncerta
   await compose(uncertain);await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect.poll(async()=> (await accepted()).length,{timeout:35000}).toBe(start+2);
   if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();
-  await page.getByRole('button',{name:'Outbox',exact:true}).click();
+  await page.getByRole('button', { name: sidebarName('Outbox') }).click();
   const row=page.locator('.outbox__row').filter({hasText:uncertain});await expect(row).toHaveAttribute('data-state','uncertain');
   await expect(row).toContainText('Delivery status unknown');await expect(row).toContainText('will not be resent automatically');await expect(row.getByRole('button')).toHaveCount(0);
   await page.waitForTimeout(1500);expect((await accepted()).length).toBe(start+2);

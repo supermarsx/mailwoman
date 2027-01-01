@@ -14,6 +14,7 @@
 // Runs in chromium and firefox, each at 1440 and 390 px wide (the `phone`
 // project is skipped: the widths are set here). MW_EVENT_SHOTS: a directory
 // for screenshots.
+import { sidebarName } from '../sidebarName.ts';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../csrf.ts';
 import { drawerButton, injectViaSmtp, messageRow, messageSlot } from '../helpers.ts';
@@ -52,7 +53,7 @@ function nav(page: Page) {
 
 /** Click a sidebar entry, through the drawer at phone width. */
 async function sidebar(page: Page, name: string, narrow: boolean): Promise<void> {
-  const entry = nav(page).getByRole('button', { name, exact: true });
+  const entry = nav(page).getByRole('button', { name: sidebarName(name) });
   if (narrow && !(await entry.isVisible())) await drawerButton(page).click();
   await entry.click();
 }

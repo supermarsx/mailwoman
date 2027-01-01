@@ -1,10 +1,11 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 import {engineLogin} from '../helpers.ts';
 
 test('sidebar context menus offer relevant actions and stay inside the viewport',async({page})=>{
  await engineLogin(page);
  for(const [label,id] of [['Calendar','calendar'],['Tasks','tasks'],['Notes','notes'],['Contacts','contacts'],['Keys','keys'],['Attachments','attachments'],['Events','events'],['Outbox','outbox']]){
-  const trigger=['calendar','tasks','notes','contacts','keys'].includes(id!)?page.getByTestId(`nav-${id}`):id==='events'?page.getByTestId('sidebar-events'):page.getByRole('button',{name:label!,exact:true});
+  const trigger=['calendar','tasks','notes','contacts','keys'].includes(id!)?page.getByTestId(`nav-${id}`):id==='events'?page.getByTestId('sidebar-events'):page.getByRole('button', { name: sidebarName(label!) });
   await trigger.click({button:'right'});
   const menu=page.getByRole('menu');await expect(menu.getByRole('menuitem',{name:'Open',exact:true})).toBeVisible();
   await expect(menu.getByRole('menuitem',{name:'Refresh',exact:true})).toBeVisible();

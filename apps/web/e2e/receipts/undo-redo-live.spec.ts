@@ -19,6 +19,7 @@
 //   MW_DETACHED_DIST      optional web build served over the server's shell
 //   MW_T80_SHOTS          screenshot directory (default: the test output dir)
 //   MW_T80_PHASE          screenshot name prefix (before / after)
+import { sidebarName } from '../sidebarName.ts';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../csrf.ts';
 import { readFile } from 'node:fs/promises';
@@ -218,7 +219,7 @@ async function signIn(page: Page): Promise<void> {
 }
 async function navigate(page: Page, name: string): Promise<void> {
   if ((page.viewportSize()?.width ?? 1440) < 600) await page.getByRole('button', { name: 'Open folders and apps' }).click();
-  await page.locator('#shell-nav').getByRole('button', { name, exact: true }).click();
+  await page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) }).click();
 }
 /** The core light or dark pack on :root (state/slices/theme.ts sets the same attributes). */
 async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {

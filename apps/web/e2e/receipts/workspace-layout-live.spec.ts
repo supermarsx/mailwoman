@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 
 test('five persisted workspace modes retain panes and fit the viewport',async({page},info)=>{
@@ -27,7 +28,7 @@ test('five persisted workspace modes retain panes and fit the viewport',async({p
     if(info.project.name==='phone')await page.keyboard.press('Escape');
     for(const name of ['Contacts','Tasks','Notes','Settings']){
       if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();
-      await page.locator('#shell-nav').getByRole('button',{name,exact:true}).click();
+      await page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) }).click();
       await expect(page.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
     }
     const panes=page.locator('.workspace-panes > .workspace-pane');

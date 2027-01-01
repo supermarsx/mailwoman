@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 import {ADMIN} from '../admin/admin-path.ts';
 import {login,pinComposerRibbonOnPhone,revealRibbonControl,useTabbedWorkspace,withUserSetting} from '../helpers.ts';
@@ -64,7 +65,7 @@ test('the Templates sidebar opens a full message as a draft', async ({ page }) =
   });
   try {
     await login(page);
-    await page.locator('.sidebar').getByRole('button', { name: 'Templates', exact: true }).click();
+    await page.locator('.sidebar').getByRole('button', { name: sidebarName('Templates') }).click();
     const pane = page.getByRole('tabpanel', { name: 'Templates', exact: true });
     await pane.getByRole('button', { name: 'Welcome draft', exact: true }).click();
     await pane.getByRole('button', { name: 'Compose from template', exact: true }).click();

@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 import {sendRawSmtp} from '../crypto-helpers.ts';
 import {postJmap,useTabbedWorkspace,withUserSetting} from '../helpers.ts';
@@ -24,7 +25,7 @@ test('reply from a folder tab saves its originating folder instead of the main I
   await expect.poll(async()=>(await call('Email/get',{ids:[emailId],properties:['id','mailboxIds']})).list[0]?.mailboxIds).toEqual({[folderId]:true});expect(folderId).not.toBe(inbox.id);
   await page.reload();await expect(page.getByRole('toolbar',{name:'Workspace layout'})).toBeVisible();
   const mainFolder=await page.locator('#shell-nav .sidebar__box--active').first().getAttribute('aria-label');expect(mainFolder).toBe('Inbox');
-  await page.locator('#shell-nav').getByRole('button',{name:folderName,exact:true}).click({button:'right'});await page.getByRole('menuitem',{name:'Open in new tab',exact:true}).click();
+  await page.locator('#shell-nav').getByRole('button', { name: sidebarName(folderName) }).click({button:'right'});await page.getByRole('menuitem',{name:'Open in new tab',exact:true}).click();
   const pane=page.getByRole('tabpanel',{name:folderName,exact:true});await pane.getByRole('button').filter({hasText:subject}).click();await page.getByTestId('reader-reply').click();
   const compose=page.locator('form.compose').last();await expect(compose).toBeVisible();
   await expect.poll(()=>page.evaluate(expected=>{const drafts=JSON.parse(localStorage.getItem('mw.compose.drafts.v2')??'[]') as {subject:string;sentMailboxId?:string}[];return drafts.find(draft=>draft.subject.includes(expected))?.sentMailboxId;},subject)).toBe(folderId);

@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 
 test('user folders collapse persists and hidden folders remain manageable without deleting mailboxes',async({page},info)=>{
@@ -25,13 +26,13 @@ test('user folders collapse persists and hidden folders remain manageable withou
   const nested=await call('Mailbox/set',{create:{c:{name:`Child ${name}`,parentId:parent}}});child=(nested.created as Record<string,{id:string}>|undefined)?.c?.id;expect(child,JSON.stringify(nested)).toBeTruthy();
   await writePrefs({userFoldersCollapsed:false});await page.reload();await drawer();
   const toggle=nav.getByRole('button',{name:'User folders',exact:true});
-  await expect(nav.getByRole('button',{name,exact:true})).toBeVisible();
+  await expect(nav.getByRole('button', { name: sidebarName(name) })).toBeVisible();
   await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','false');
-  await expect(nav.getByRole('button',{name,exact:true})).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: sidebarName(name) })).toHaveCount(0);
   await expect(nav.getByRole('button', { name: /^Inbox(?: \d+(?: \/ \d+)?)?$/ })).toBeVisible();
   await expect.poll(async()=>(await readPrefs()).body.preferences.userFoldersCollapsed).toBe(true);
   await page.reload();await drawer();await expect(toggle).toHaveAttribute('aria-expanded','false');await toggle.click();
-  const folder=nav.getByRole('button',{name,exact:true});await folder.focus();await folder.press('Shift+F10');
+  const folder=nav.getByRole('button', { name: sidebarName(name) });await folder.focus();await folder.press('Shift+F10');
   await page.getByRole('menuitem',{name:'Hide from sidebar',exact:true}).click();
   await expect(folder).toHaveCount(0);await expect(nav.getByRole('button',{name:`Child ${name}`,exact:true})).toHaveCount(0);
   await expect.poll(async()=>((await readPrefs()).body.preferences.folderHidden as string[]|undefined)?.includes(parent!)).toBe(true);

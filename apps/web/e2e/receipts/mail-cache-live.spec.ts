@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 
 test('session cache paints a warm folder before refresh and preloading stays opt-in without read side effects',async({page},info)=>{
@@ -16,7 +17,7 @@ test('session cache paints a warm folder before refresh and preloading stays opt
  const put=async(key:string,value:unknown)=>expect((await page.request.put(`/api/settings/mail.cache.${key}`,{headers,data:{value}})).ok()).toBe(true);
  let release:(()=>void)|undefined;
  const openFolders=async()=>{const button=page.getByRole('button',{name:'Open folders and apps',exact:true});if(await button.isVisible()&&await button.getAttribute('aria-expanded')!=='true')await button.click();};
- const choose=async(label:string)=>{await openFolders();await page.locator('#shell-nav').getByRole('button',{name:label,exact:true}).click();};
+ const choose=async(label:string)=>{await openFolders();await page.locator('#shell-nav').getByRole('button', { name: sidebarName(label) }).click();};
  const queries:{methods:string[];mailbox?:string}[]=[];
  page.on('request',request=>{if(request.method()!=='POST'||!new URL(request.url()).pathname.endsWith('/jmap/api'))return;const body=request.postDataJSON() as {methodCalls:[string,{filter?:{inMailbox?:string}},string][]};queries.push({methods:body.methodCalls.map(call=>call[0]),...(body.methodCalls.find(call=>call[0]==='Email/query')?.[1].filter?.inMailbox?{mailbox:body.methodCalls.find(call=>call[0]==='Email/query')![1].filter!.inMailbox!}:{})});});
  try{
@@ -30,10 +31,10 @@ test('session cache paints a warm folder before refresh and preloading stays opt
   await expect(page.locator(`section.list [data-email-id="${firstId}"]`)).toBeVisible();await expect(page.locator('section.list')).toHaveAttribute('aria-busy','false');await expect(page.locator('.list__scroll')).not.toHaveAttribute('inert');
   await page.screenshot({path:info.outputPath('cached-folder-before-refresh.png'),animations:'disabled'});
   release?.();await page.unrouteAll({behavior:'wait'});
-  await openFolders();queries.length=0;await page.locator('#shell-nav').getByRole('button',{name,exact:true}).hover();await page.waitForTimeout(350);expect(queries.filter(q=>q.mailbox===folder)).toHaveLength(0);
+  await openFolders();queries.length=0;await page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) }).hover();await page.waitForTimeout(350);expect(queries.filter(q=>q.mailbox===folder)).toHaveLength(0);
   await put('prefetchEnabled',true);await put('hoverEnabled',true);await put('focusEnabled',false);await put('dwellMs',200);await put('preloadMessages',true);
   await page.mouse.move(0,0);await page.reload();await expect(page.locator('section.list [data-email-id]').first()).toBeVisible();await openFolders();queries.length=0;
-  const target=page.locator('#shell-nav').getByRole('button',{name,exact:true});await target.hover();await page.waitForTimeout(30);await page.mouse.move(0,0);await page.waitForTimeout(300);expect(queries.filter(q=>q.mailbox===folder)).toHaveLength(0);
+  const target=page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) });await target.hover();await page.waitForTimeout(30);await page.mouse.move(0,0);await page.waitForTimeout(300);expect(queries.filter(q=>q.mailbox===folder)).toHaveLength(0);
   await target.hover();await expect.poll(()=>queries.filter(q=>q.mailbox===folder).length).toBe(1);
   if(info.project.name==='phone')await page.keyboard.press('Escape');
   queries.length=0;await page.locator('section.list [data-email-id]').first().hover();await expect.poll(()=>queries.some(q=>q.methods.length===1&&q.methods[0]==='Email/get')).toBe(true);

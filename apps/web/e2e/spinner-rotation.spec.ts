@@ -1,3 +1,4 @@
+import { sidebarName } from './sidebarName.ts';
 import {test,expect,type Locator} from '@playwright/test';
 import {login} from './helpers.ts';
 
@@ -12,7 +13,7 @@ test('a real loading ring rotates with normal, OS-reduced and root-reduced motio
   await route.continue();
  });
  try{
-  await page.getByRole('navigation',{name:'Mailboxes'}).getByRole('button',{name:'Sent',exact:true}).click();
+  await page.getByRole('navigation',{name:'Mailboxes'}).getByRole('button', { name: sidebarName('Sent') }).click();
   const ring=page.locator('[data-mw-spinner]:visible').first();
   await expect(ring).toBeVisible();
   async function rotating(spinner:Locator,duration:string){

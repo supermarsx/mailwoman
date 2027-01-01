@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 test('audits remaining client surfaces without modifying account data',async({page},info)=>{
  await new Promise(resolve=>setTimeout(resolve,3100));await page.goto('/');await page.getByLabel('Email or username',{exact:true}).fill('testuser');await page.getByLabel('Password',{exact:true}).fill('testpass');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Compose',exact:true})).toBeVisible();
@@ -5,7 +6,7 @@ test('audits remaining client surfaces without modifying account data',async({pa
  const observations=[];await page.emulateMedia({reducedMotion:'reduce'});
  for(const name of ['Calendar','Tasks','Notes','Contacts','Keys','Attachments','Outbox']){
   if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();
-  const button=page.locator('#shell-nav').getByRole('button',{name,exact:true});await expect(button).toBeVisible();await button.click();
+  const button=page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) });await expect(button).toBeVisible();await button.click();
   const pane=page.getByRole('tabpanel',{name,exact:true});await expect(pane).toBeVisible();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(pane).not.toContainText('Something went wrong');await expect(pane.getByTestId('async-pending')).toHaveCount(0);
   if(name==='Calendar'&&info.project.name==='phone'){const toggle=pane.getByRole('button',{name:'Calendars',exact:true});await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(pane.getByRole('complementary',{name:'Calendars'})).not.toBeVisible();await toggle.click();await expect(pane.getByRole('complementary',{name:'Calendars'})).toBeVisible();await toggle.click();}
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

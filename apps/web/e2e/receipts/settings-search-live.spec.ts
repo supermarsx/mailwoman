@@ -3,6 +3,7 @@
 //     a match opens its section.
 //   - The calendar's mini month (Date navigator): next/previous month move it,
 //     and choosing a day moves the main calendar to that day.
+import { sidebarName } from '../sidebarName.ts';
 import { test, expect, type Page } from '../csrf.ts';
 
 const touch = (page: Page): boolean => (page.viewportSize()?.width ?? 1280) < 600;
@@ -49,7 +50,7 @@ test('the mini calendar moves by month and a chosen day moves the main calendar'
   page.setDefaultTimeout(15000);
   await signIn(page);
   await openNav(page);
-  await page.locator('.sidebar, #shell-nav').getByRole('button', { name: 'Calendar', exact: true }).first().click();
+  await page.locator('.sidebar, #shell-nav').getByRole('button', { name: sidebarName('Calendar') }).first().click();
   const mini = page.getByRole('region', { name: 'Date navigator', exact: true });
   // b3e515d5: on a phone the calendar sidebar, which holds the date navigator, is
   // folded behind its "Calendars" button.

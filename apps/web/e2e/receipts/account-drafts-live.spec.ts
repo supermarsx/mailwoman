@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect,type Page} from '../csrf.ts';
 
 // Account Drafts need an upstream with UIDPLUS or IMAP4rev2 (APPENDUID for the
@@ -33,7 +34,7 @@ test('account Drafts resumes on a fresh device and explicit discard removes the 
   expect(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await other.getByRole('button',{name:`Close ${subject}`,exact:true}).click();await expect(other.getByRole('tab',{name:subject,exact:true})).toHaveCount(0);
   if(info.project.name==='phone')await other.getByRole('button',{name:'Open folders and apps'}).click();
-  await other.locator('#shell-nav').getByRole('button',{name:'Drafts',exact:true}).click();
+  await other.locator('#shell-nav').getByRole('button', { name: sidebarName('Drafts') }).click();
   await other.locator('.list__row').filter({hasText:subject}).click();
   await expect(other.getByLabel('Subject',{exact:true})).toHaveValue(subject);
   await other.getByTestId('open-drafts').click();

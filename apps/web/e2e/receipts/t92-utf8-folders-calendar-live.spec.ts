@@ -16,6 +16,7 @@
 //    grid (cut at the week edge, "+N more" past three lanes, right-to-left), and
 //    free / tentative / cancelled events styled apart from busy ones with their
 //    state in the accessible name.
+import { sidebarName } from '../sidebarName.ts';
 import { test, expect } from '../csrf.ts';
 import type { Locator, Page } from '@playwright/test';
 
@@ -90,7 +91,7 @@ test('non-ASCII folders sign in, show decoded and rename', async ({ page }, info
   const set = await call('Mailbox/set', { create: { n: { name: created } } });
   const id = (set.created as Record<string, { id: string }>).n!.id;
   try {
-    const row = nav.getByRole('button', { name: created, exact: true });
+    const row = nav.getByRole('button', { name: sidebarName(created) });
     await expect(row).toBeVisible({ timeout: 20000 });
     // A touch screen has no right button: the keyboard opens the same menu.
     if (phone) {

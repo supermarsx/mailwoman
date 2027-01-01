@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 test('folder tabs retain independent selection and scroll without replacing the main folder',async({page},info)=>{
  page.setDefaultTimeout(15000);
@@ -20,7 +21,7 @@ test('folder tabs retain independent selection and scroll without replacing the 
  const initial=await page.locator('#shell-nav .sidebar__box--active').first().getAttribute('aria-label');
  async function openFolder(name:string){
   if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();
-  const folder=page.locator('#shell-nav').getByRole('button',{name,exact:true});await expect(folder).toBeVisible();
+  const folder=page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) });await expect(folder).toBeVisible();
   await folder.click({button:'right'});await page.getByRole('menuitem',{name:'Open in new tab',exact:true}).click();
   return name;
  }

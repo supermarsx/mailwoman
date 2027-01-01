@@ -1,4 +1,5 @@
 // Response-only metadata pages: no real message mutation or attachment download.
+import { sidebarName } from './sidebarName.ts';
 import {test,expect,type Page} from '@playwright/test';
 import {login} from './helpers.ts';
 test.use({serviceWorkers:'block'});test.setTimeout(120_000);
@@ -33,7 +34,7 @@ async function fixture(page:Page){
 }
 for(const width of [1280,390])test(`friendly attachment filters scan all metadata pages and fit ${width}px`,async({page},info)=>{
  const state=await fixture(page);await login(page);if(width===390){await page.setViewportSize({width,height:844});await page.getByRole('button',{name:'Open folders and apps',exact:true}).click();}
- await page.locator('#shell-nav').getByRole('button',{name:'Attachments',exact:true}).click();
+ await page.locator('#shell-nav').getByRole('button', { name: sidebarName('Attachments') }).click();
  const screen=page.locator('section.mw-attach');await expect(screen).toBeVisible();const form=screen.getByRole('form',{name:'Attachment filters'});await expect(form).toBeVisible();
  const row=(name:string)=>screen.getByRole('row').filter({hasText:name});await expect(row('report-2026.pdf')).toBeVisible();
  await expect(form.getByRole('combobox',{name:'Search in',exact:true})).toHaveCount(0);

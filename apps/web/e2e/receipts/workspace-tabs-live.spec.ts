@@ -1,7 +1,8 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 test('retains main views, reorders tabs and resumes an owned draft after reload',async({page},info)=>{
  await page.goto('/');await page.getByLabel('Email or username',{exact:true}).fill('testuser');await page.getByLabel('Password',{exact:true}).fill('testpass');await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Compose',exact:true})).toBeVisible();
- const navigate=async(name:string)=>{if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();await page.locator('#shell-nav').getByRole('button',{name,exact:true}).click();};
+ const navigate=async(name:string)=>{if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();await page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) }).click();};
  for(const name of ['Calendar','Tasks','Notes','Contacts','Keys','Attachments','Outbox']){await navigate(name);await expect(page.getByRole('tab',{name,exact:true})).toBeVisible();}
  expect(await page.locator('.workspace-panes > .workspace-pane').count()).toBe(7);// t74: the reading pane is a .workspace-pane outside .workspace-panes
  await page.getByRole('tab',{name:'Attachments',exact:true}).click();

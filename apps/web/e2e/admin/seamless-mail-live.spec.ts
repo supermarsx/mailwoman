@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import { test, expect } from '../csrf.ts';
 import { signInManually } from '../helpers.ts';
 
@@ -54,7 +55,7 @@ test('folder loading retains its viewport and menus do not blank the page @phone
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await page.getByRole('button').first().evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
   if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Open folders and apps' }).click();
-  await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: 'Attachments', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: sidebarName('Attachments') }).click();
   await expect(page.locator('.sidebar__nav').first()).toBeAttached();
   await expect(page.getByRole('heading', { name: 'Attachments', exact: true })).toBeVisible();
 });

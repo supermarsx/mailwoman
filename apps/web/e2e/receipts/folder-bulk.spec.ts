@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 
 // Controlled mail responses; every Email/set is intercepted, never sent to the
@@ -33,7 +34,7 @@ test('folder bulk actions target only its selection and permanent deletion requi
   return route.fulfill({json:{sessionState:'s',methodResponses:responses}});
  });
  await page.reload();await expect(page.getByRole('toolbar',{name:'Workspace layout'})).toBeVisible();
- async function open(name:string){if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();const folder=page.locator('#shell-nav').getByRole('button',{name,exact:true});await folder.focus();await folder.press('Shift+F10');await page.getByRole('menuitem',{name:'Open in new tab',exact:true}).click();return page.getByRole('tabpanel',{name,exact:true});}
+ async function open(name:string){if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();const folder=page.locator('#shell-nav').getByRole('button', { name: sidebarName(name) });await folder.focus();await folder.press('Shift+F10');await page.getByRole('menuitem',{name:'Open in new tab',exact:true}).click();return page.getByRole('tabpanel',{name,exact:true});}
  // A narrow selection bar folds its later actions into "More selection actions"
  // (SelectionBar fits the bar to its pane); a folded action is the same action.
  const selection=async(scope:import('@playwright/test').Locator,name:string)=>{await expect(scope.getByRole('list')).toHaveAttribute('aria-busy','false');const bar=scope.getByRole('toolbar',{name:'Selection actions'});await bar.scrollIntoViewIfNeeded();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));const direct=bar.getByRole('button',{name,exact:true});if(await direct.isVisible()){await direct.click();return;}await bar.getByRole('button',{name:'More selection actions',exact:true}).click();await page.getByRole('menuitem',{name:new RegExp(`^${name}…?$`)}).click();};

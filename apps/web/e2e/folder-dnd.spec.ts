@@ -1,3 +1,4 @@
+import { sidebarName } from './sidebarName.ts';
 import { test, expect } from './csrf.ts';
 import { login } from './helpers.ts';
 import type { Locator, Page } from '@playwright/test';
@@ -34,7 +35,7 @@ async function seedFolders(page: Page): Promise<[string, string, string]> {
 }
 
 const nav = (page: Page): Locator => page.getByRole('navigation', { name: 'Mailboxes' });
-const folder = (page: Page, name: string): Locator => nav(page).getByRole('button', { name, exact: true });
+const folder = (page: Page, name: string): Locator => nav(page).getByRole('button', { name: sidebarName(name) });
 /** The row element (the draggable one) that holds a folder's button. */
 const row = (page: Page, name: string): Locator => folder(page, name).locator('xpath=ancestor::*[@draggable][1]');
 

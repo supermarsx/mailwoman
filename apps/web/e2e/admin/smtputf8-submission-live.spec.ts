@@ -1,3 +1,4 @@
+import { sidebarName } from '../sidebarName.ts';
 import {test,expect} from '../csrf.ts';
 import {readFile,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -60,7 +61,7 @@ test('SMTPUTF8 preserves Unicode recipients and header-only addresses and refuse
    await writeFile(path.join(directory,'no-smtputf8'),'1');
   });
   if(info.project.name==='phone')await page.getByRole('button',{name:'Open folders and apps'}).click();
-  await page.locator('#shell-nav').getByRole('button',{name:'Outbox',exact:true}).click();
+  await page.locator('#shell-nav').getByRole('button', { name: sidebarName('Outbox') }).click();
   const row=page.locator('.outbox__row').filter({hasText:rejected});await expect(row).toHaveAttribute('data-state','failed',{timeout:40_000});
   await expect.poll(async()=> (await rows<Session>('sessions.jsonl')).slice(sessionsBefore).some(session=>!session.smtpUtf8Offered&&session.commands.includes('EHLO')),{timeout:20_000}).toBe(true);
   const refused=(await rows<Session>('sessions.jsonl')).slice(sessionsBefore).filter(session=>!session.smtpUtf8Offered&&session.commands.includes('EHLO'));

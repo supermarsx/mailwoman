@@ -104,7 +104,7 @@ const FRAME={
   // The account switcher's own box and the first row under the folders: the
   // folder placeholders keep it where the folders put it.
   account:'.sidebar__account',
-  belowFolders:'#shell-nav .sidebar__nav > button[aria-label="Attachments"]',
+  belowFolders:'#shell-nav .sidebar__nav > button:is([aria-label="Attachments"],[aria-label^="Attachments "])',
 } as const;
 
 type Sample={t:number;missing:string[];replaced:string[];rects:Record<string,[number,number,number,number]|null>;pending:number;fullPending:boolean;animated:number};
