@@ -204,9 +204,8 @@ supported versions and the scope of Mailwoman's security properties.
 
 ## Contributing
 
-Issues and pull requests are welcome. Before a change, read
-[engineering practices](docs/engineering-practices.md); the test and coverage
-gates are described under [`docs/testing/`](docs/testing/coverage.md).
+Issues and pull requests are welcome. Start with the [contributing guide](contributing.md)
+and the [code of conduct](code_of_conduct.md).
 
 ## License
 
