@@ -467,6 +467,7 @@ mod tests {
         );
         assert_eq!(none.timeouts, mw_egress::FetchTimeouts::REMOTE_IMAGE);
         assert_eq!(none.queue_timeout, Duration::from_secs(60));
+        assert_eq!(none.decode_timeout, Duration::from_secs(20));
 
         let set = fetch_limits(|key| match key {
             "privacy.fetchConnectTimeoutMs" => Some(1500),
@@ -474,6 +475,7 @@ mod tests {
             "privacy.fetchIdleTimeoutMs" => Some(3500),
             "privacy.fetchTotalTimeoutMs" => Some(4500),
             "privacy.fetchQueueTimeoutMs" => Some(6500),
+            "privacy.imageDecodeTimeoutMs" => Some(10_000),
             "privacy.maxRedirects" => Some(0),
             "privacy.maxConcurrentPerMessage" => Some(2),
             "privacy.maxConcurrentPerAccount" => Some(3),
@@ -484,6 +486,7 @@ mod tests {
         assert_eq!(set.timeouts.idle, Duration::from_millis(3500));
         assert_eq!(set.timeouts.total, Duration::from_millis(4500));
         assert_eq!(set.queue_timeout, Duration::from_millis(6500));
+        assert_eq!(set.decode_timeout, Duration::from_secs(10));
         assert_eq!(set.overall_budget(), Duration::from_secs(21));
         assert_eq!(set.timeouts.max_redirects, 0);
         assert_eq!((set.per_message, set.per_account), (2, 3));
@@ -492,6 +495,7 @@ mod tests {
         assert_eq!(wild.timeouts.connect, Duration::from_millis(500));
         assert_eq!(wild.timeouts.total, Duration::from_secs(1));
         assert_eq!(wild.queue_timeout, Duration::from_secs(1));
+        assert_eq!(wild.decode_timeout, Duration::from_secs(1));
         assert_eq!(
             fetch_limits(|key| (key == "privacy.fetchQueueTimeoutMs").then_some(u64::MAX))
                 .queue_timeout,
