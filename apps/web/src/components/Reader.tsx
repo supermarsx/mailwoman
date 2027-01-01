@@ -1163,17 +1163,19 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const renderRevision = createReaderTextRevision();
   // Give fast policy responses one render. On a slow connection the reader
   // can display a sanitized, media-free document while both checks finish.
+  // Resolving just one check must not restart the delay or hide a preview.
+  const awaitingPolicy=createMemo(()=>privacy.loading||grants.loading);
   const [previewScope,setPreviewScope]=createSignal<string>();
   createEffect(()=>{
     const scope=htmlConsentScope();
     setPreviewScope(undefined);
-    if(!emailId()||props.active===false||(!privacy.loading&&!grants.loading))return;
+    if(!emailId()||props.active===false||!awaitingPolicy())return;
     const timer=setTimeout(()=>setPreviewScope(scope),100);
     onCleanup(()=>clearTimeout(timer));
   });
   const bodyInput=createMemo(()=>{
     const email=app.openEmail(),account=app.accountId();
-    const provisional=privacy.loading||grants.loading;
+    const provisional=awaitingPolicy();
     if (!email || !account || (provisional&&previewScope()!==htmlConsentScope())) {
       renderRevision();
       return null;
@@ -1229,7 +1231,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       const cancelled = () => ({ provisional:k.provisional, blocked: false, restored:false, original:false,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:undefined as ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']>|undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: '', sanitized: '', refs: { urls: [], cids: [], trackers: 0, files: [], links: [] },cidParts:{} as Record<string,string>, policy: BLOCKED_POLICY, failed: false, images: 0, imageSources:EMPTY_SIGNED.images });
       if (!current()) return cancelled();
       const prepared=prepareReaderContent(html);
-      const refs = original?.refs??(blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : prepared.references()); const cidParts: Record<string,string> = Object.create(null);
+      const refs = original?.refs??(k.provisional||blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : prepared.references()); const cidParts: Record<string,string> = Object.create(null);
       let visitedParts=0;
       const walk = (part: unknown, depth=0): void => {
         if (!part || typeof part !== 'object' || depth>32 || visitedParts++>=4096) return;
@@ -1244,7 +1246,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       const collect=(message:Record<string,unknown>|undefined):void=>{if(message)for(const property of ['mailwomanInlineParts','bodyStructure','attachments'])walk(message[property]);};
       // Some backends omit the extension in a later response. Retain owned
       // metadata already present on this exact message rather than blanking it.
-      collect(k.email as unknown as Record<string,unknown>);
+      if(!k.provisional)collect(k.email as unknown as Record<string,unknown>);
       const rules = JSON.parse(k.hostRules) as ImageHostLists;
       // A blocked host never loads (even in direct mode). Trusted hosts load in ask mode.
       if (effective.mode === 'direct' && rules.blocked.length > 0) effective = { ...effective, mode: 'proxy', allowDirect: false };

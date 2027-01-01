@@ -493,6 +493,34 @@ describe('Reader signed privacy pipeline',()=>{
     expect(requests).toHaveLength(1);
   });
 
+  it('keeps the same inert preview when one privacy check resolves ahead of the other',async()=>{
+    const standard=vi.mocked(fetch).getMockImplementation()!;
+    let policyReady!:()=>void,grantsReady!:()=>void;
+    const p=new Promise<void>(resolve=>{policyReady=resolve;});
+    const g=new Promise<void>(resolve=>{grantsReady=resolve;});
+    vi.mocked(fetch).mockImplementation(async(input,init)=>{
+      if(String(input).endsWith('/api/rc/policy'))await p;
+      if(String(input).endsWith('/api/remote-images/grants'))await g;
+      return standard(input,init);
+    });
+    try{
+      await open([message('m1','<p>First paint</p><img src="https://cdn.example.test/photo.png">')]);
+      await waitFor(()=>expect(frame()?.srcdoc).toContain('First paint'),{timeout:3000});
+      const preview=frame()!.srcdoc;
+      const changes=vi.fn();
+      const observer=new MutationObserver(changes);
+      observer.observe(frame()!,{attributes:true,attributeFilter:['srcdoc']});
+      try{
+        policyReady();
+        await new Promise(resolve=>setTimeout(resolve,150));
+        expect(frame()?.srcdoc).toBe(preview);
+        expect(changes).not.toHaveBeenCalled();
+        expect(requests).toEqual([]);
+      }finally{observer.disconnect();}
+    }finally{policyReady();grantsReady();}
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+  });
+
   it('makes the body readable while signing is still pending',async()=>{
     let finish!: (response: Response) => void;
     signOverride=()=>new Promise(resolve=>{finish=resolve;});
