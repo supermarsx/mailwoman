@@ -848,6 +848,9 @@ fn encrypted_file_migration_and_uncertain_delivery_resolution_require_admin_cont
 #[ignore = "exercised by the parent test in an isolated process"]
 async fn isolated_file_migration_and_delivery_resolution() {
     use base64::Engine as _;
+    // The production entry point starts the worker before building the router.
+    // Migration runs through that same queue even when file output is disabled.
+    mw_server::observability::log_files::start_output_worker().unwrap();
     let dir = test_db::unique_dir("mw-compliance-encrypted-logs");
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("mailwoman.log");
@@ -859,6 +862,15 @@ async fn isolated_file_migration_and_delivery_resolution() {
     .await;
     let c = client();
     let cookie = admin(&c, &base).await;
+    // The scheduler loads the effective directory asynchronously. Never issue
+    // a migration against the process default while that first refresh runs.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while mw_server::observability::log_files::policy().directory != dir {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("fixture log directory applied");
     let migration = c
         .post(format!("{base}/admin/encryption/encrypt-files"))
         .header("Cookie", &cookie)
@@ -872,6 +884,7 @@ async fn isolated_file_migration_and_delivery_resolution() {
         "{}",
         migration.text().await.unwrap()
     );
+    assert_eq!(migration.json::<Value>().await.unwrap()["logFiles"], 1);
     let bytes = std::fs::read(&log).unwrap();
     assert!(bytes.starts_with(b"MWLOG1:"));
     assert!(!String::from_utf8_lossy(&bytes).contains("privateperson@example.org"));
@@ -920,6 +933,7 @@ async fn isolated_file_migration_and_delivery_resolution() {
             .kind,
         "compliance-mail:pending"
     );
+    assert!(mw_server::observability::log_files::shutdown_output_worker().await);
 }
 
 #[tokio::test]
@@ -941,26 +955,33 @@ async fn operational_incidents_debounce_health_verify_recovery_and_separate_nis2
             .json(&body)
     };
     let at = chrono::Utc::now().timestamp();
-    let monitor_id = "operational-monitor:external-mail";
-    store
-        .put_compliance_record(&mw_store::compliance::ComplianceRecord {
-            id: monitor_id.into(),
-            kind: "operational-monitor".into(),
-            name: "external-mail".into(),
-            body_json: json!({"lastAt":at-61,"failures":1,"healthy":0,"since":at-120}).to_string(),
-            updated_by: "test".into(),
-            updated_at: at - 61,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        post("/observations", json!({"component":"mail","status":"fail"}))
+    // The default 15-minute window distinguishes sustained disruptions that
+    // need operator review from brief interruptions that can resolve on their own.
+    for (component, since) in [("mail", at - 20 * 60), ("brief", at - 120)] {
+        store
+            .put_compliance_record(&mw_store::compliance::ComplianceRecord {
+                id: format!("operational-monitor:external-{component}"),
+                kind: "operational-monitor".into(),
+                name: format!("external-{component}"),
+                body_json: json!({"lastAt":at-61,"failures":1,"healthy":0,"since":since})
+                    .to_string(),
+                updated_by: "test".into(),
+                updated_at: at - 61,
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            post(
+                "/observations",
+                json!({"component":component,"status":"fail"})
+            )
             .send()
             .await
             .unwrap()
             .status(),
-        200
-    );
+            200
+        );
+    }
     assert_eq!(
         post("/observations", json!({"component":"mail","status":"fail"}))
             .send()
@@ -989,26 +1010,41 @@ async fn operational_incidents_debounce_health_verify_recovery_and_separate_nis2
     );
     assert_eq!(rows[0]["incident"]["significance"], "unassessed");
     assert_eq!(rows[0]["deadlines"], json!({}));
-    let mut monitor = store
-        .get_compliance_record(monitor_id)
-        .await
-        .unwrap()
-        .unwrap();
-    let mut payload: Value = serde_json::from_str(&monitor.body_json).unwrap();
-    payload["lastAt"] = json!(at - 61);
-    payload["healthy"] = json!(1);
-    payload["healthySince"] = json!(at - 61);
-    monitor.body_json = payload.to_string();
-    store.put_compliance_record(&monitor).await.unwrap();
-    assert_eq!(
-        post("/observations", json!({"component":"mail","status":"ok"}))
+    for component in ["mail", "brief"] {
+        let mut monitor = store
+            .get_compliance_record(&format!("operational-monitor:external-{component}"))
+            .await
+            .unwrap()
+            .unwrap();
+        let mut payload: Value = serde_json::from_str(&monitor.body_json).unwrap();
+        payload["lastAt"] = json!(at - 61);
+        payload["healthy"] = json!(1);
+        payload["healthySince"] = json!(at - 61);
+        monitor.body_json = payload.to_string();
+        store.put_compliance_record(&monitor).await.unwrap();
+        assert_eq!(
+            post(
+                "/observations",
+                json!({"component":component,"status":"ok"})
+            )
             .send()
             .await
             .unwrap()
             .status(),
-        200
-    );
+            200
+        );
+    }
     let list = get_json(&c, format!("{base}/admin/incidents"), &cookie).await;
+    let brief = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["incident"]["component"] == "external-brief")
+        .unwrap();
+    assert_eq!(brief["incident"]["status"], "resolved");
+    assert_eq!(brief["recoveryVerified"], true);
+    assert_eq!(brief["incident"]["significance"], "unassessed");
+    assert_eq!(brief["deadlines"], json!({}));
     let row = list["items"]
         .as_array()
         .unwrap()
