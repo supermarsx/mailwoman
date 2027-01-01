@@ -88,3 +88,5 @@ admin-ct-metric-messageReadableCold = Wiadomość gotowa do odczytu, z sieci
 admin-ct-metric-messageReadableCached = Wiadomość gotowa do odczytu, z pamięci podręcznej lub wstępnie pobrana
 admin-ct-metric-messageImagesCold = Zakończono ładowanie obrazów, wiadomość z sieci
 admin-ct-metric-messageImagesCached = Zakończono ładowanie obrazów, wiadomość z pamięci podręcznej lub wstępnie pobrana
+admin-stats-copy = Kopiuj wszystkie metryki
+admin-stats-copy-failed = Przeglądarka nie zezwoliła na kopiowanie. Zaznacz tekst i skopiuj go ręcznie.

@@ -84,3 +84,5 @@ admin-ct-metric-messageReadableCold = Mensagem legível, pela rede
 admin-ct-metric-messageReadableCached = Mensagem legível, do cache ou pré-carregada
 admin-ct-metric-messageImagesCold = Carregamento de imagens concluído, mensagem pela rede
 admin-ct-metric-messageImagesCached = Carregamento de imagens concluído, mensagem do cache ou pré-carregada
+admin-stats-copy = Copiar todas as métricas
+admin-stats-copy-failed = O navegador não permitiu a cópia. Selecione o texto e copie-o manualmente.

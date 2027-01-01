@@ -82,3 +82,5 @@ admin-ct-empty-table = Não foram comunicados tempos de carregamento neste perí
 admin-ct-failed = Não foi possível carregar os tempos de carregamento.
 admin-ct-disabled = A recolha dos tempos de carregamento está desligada. Os valores abaixo são anteriores ao desligar.
 admin-ct-note = Apenas de navegadores com sessão iniciada, com { $rate }% das sessões amostradas, de forma anónima e agregada. O tempo até estar utilizável vai do início da navegação até a lista de mensagens mostrar as primeiras linhas. Os valores são estimativas, a cerca de { $error }% do valor real.
+admin-stats-copy = Copiar todas as métricas
+admin-stats-copy-failed = O navegador não permitiu copiar. Selecione o texto e copie-o manualmente.

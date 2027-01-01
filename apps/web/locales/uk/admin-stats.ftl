@@ -88,3 +88,5 @@ admin-ct-metric-messageReadableCold = Лист готовий до читанн�
 admin-ct-metric-messageReadableCached = Лист готовий до читання, з кешу або попереднього завантаження
 admin-ct-metric-messageImagesCold = Завантаження зображень завершено, лист із мережі
 admin-ct-metric-messageImagesCached = Завантаження зображень завершено, лист із кешу або попереднього завантаження
+admin-stats-copy = Скопіювати всі показники
+admin-stats-copy-failed = Браузер не дозволив копіювання. Виділіть текст і скопіюйте його вручну.

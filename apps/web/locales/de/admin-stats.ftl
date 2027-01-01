@@ -84,3 +84,5 @@ admin-ct-metric-messageReadableCold = Nachricht lesbar, aus dem Netz
 admin-ct-metric-messageReadableCached = Nachricht lesbar, aus Cache oder Vorabladen
 admin-ct-metric-messageImagesCold = Nachrichtenbilder abgeschlossen, Nachricht aus dem Netz
 admin-ct-metric-messageImagesCached = Nachrichtenbilder abgeschlossen, Nachricht aus Cache oder Vorabladen
+admin-stats-copy = Alle Messwerte kopieren
+admin-stats-copy-failed = Der Browser hat das Kopieren nicht erlaubt. Markieren Sie den Text und kopieren Sie ihn stattdessen.

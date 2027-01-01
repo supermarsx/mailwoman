@@ -7,7 +7,9 @@
 // refresh. Loading keeps the page in place: skeletons the size of the final
 // cards on the first load, the last render dimmed on later ones (t75).
 
-import {createResource,For,Show,onMount,type JSX} from 'solid-js';
+import {Icon} from '../../components/Icon.tsx';
+import {formatDateTime} from '../../i18n/format.ts';
+import {createSignal,createEffect,onCleanup,createResource,For,Show,onMount,type JSX} from 'solid-js';
 import {loadCatalog,t} from '../../i18n';
 import {useShell} from './shell/context.ts';
 import {adminPageSnapshot,DASHBOARD_SNAPSHOT} from './shell/readSnapshots.ts';
@@ -47,7 +49,20 @@ const ACCOUNT_KEYS=['provisionedUsers','accountsSignedIn24h','accountsSignedIn7d
 const STATISTICS_SNAPSHOT=Symbol('observability-statistics');
 
 function Group(props:{title:string;children:JSX.Element}):JSX.Element {
- return <div class={stats.group} role="group" aria-label={props.title}><h4 class={stats.groupTitle}>{props.title}</h4><div class={stats.tiles}>{props.children}</div></div>;
+ return <div data-metric-group="" class={stats.group} role="group" aria-label={props.title}><h4 class={stats.groupTitle}>{props.title}</h4><div class={stats.tiles}>{props.children}</div></div>;
+}
+
+// Read only the permitted key figures. Exclude chart descriptions, links,
+// request paths and the duplicate visual rendering of accessible deltas.
+function metricGroups(view:HTMLElement):string {
+ return Array.from(view.querySelectorAll('[data-metric-group]'),group=>{
+  const rows=Array.from(group.querySelectorAll('figure'),tile=>{
+   const cells=Array.from(tile.querySelectorAll('figcaption, p:not([data-delta]), [data-delta] span:not([aria-hidden])'),
+    node=>node.textContent?.trim().replace(/[\t\r\n]+/g,' '));
+   return cells.join('\t');
+  });
+  return [group.getAttribute('aria-label'),...(rows.length?rows:[t('admin-shell-not-available')])].join('\n');
+ }).join('\n\n');
 }
 
 export function ObservabilityStats(props:{title?:string}={}):JSX.Element {
@@ -72,15 +87,48 @@ export function ObservabilityStats(props:{title?:string}={}):JSX.Element {
  const dashFirstLoad=()=>canDash()&&result.loading&&dash()===undefined;
  const dashMissing=()=>canDash()&&!result.loading&&dash()===undefined;
  const busy=()=>history.loading()||result.loading;
+ let view!:HTMLDivElement;
+ const [copying,setCopying]=createSignal(false);
+ const [copied,setCopied]=createSignal(false);
+ const [manual,setManual]=createSignal('');
+ const copyBusy=()=>busy()||history.comparing()||timing.loading()||!(history.data()||timing.data()||dash());
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ let generation=0;
+ createEffect(()=>{
+  canDash();canTiming();copyBusy();history.data();timing.data();dash();
+  onCleanup(()=>{generation++;clearTimeout(timer);setManual('');setCopied(false);});
+ });
+ async function copyMetrics(){
+  if(copying()||copyBusy())return;
+  const current=generation;
+  const period=history.data()??timing.data();
+  const range=period?t('admin-history-range',{from:formatDateTime(period.from*1000),to:formatDateTime(period.to*1000),seconds:period.bucketSeconds}):'';
+  const text=[t('admin-stats-key-figures'),range,metricGroups(view)].filter(Boolean).join('\n\n');
+  setCopying(true);setManual('');setCopied(false);clearTimeout(timer);
+  try{
+   await navigator.clipboard.writeText(text);
+   if(current===generation){setCopied(true);timer=setTimeout(()=>setCopied(false),2500);}
+  }catch{
+   if(current===generation)setManual(text);
+  }finally{setCopying(false);}
+ }
  const stale=()=>busy()&&(history.data()!==undefined||dash()!==undefined);
  const unavailable=()=>t('admin-shell-not-available');
  const skeletons=(n:number)=><For each={Array.from({length:n})}>{()=><TileSkeleton/>}</For>;
  return <section class={css.page} aria-label={props.title??t('admin-obs-statistics')} aria-busy={busy()} data-testid="statistics">
-  <div class={css.head}><h2>{props.title??t('admin-obs-statistics')}</h2></div>
+  <div class={css.head}><h2>{props.title??t('admin-obs-statistics')}</h2>
+   <button type="button" class="btn btn--ghost" disabled={copyBusy()||copying()} onClick={()=>void copyMetrics()}><Icon name="copy"/>{t('admin-stats-copy')}</button>
+   <Show when={copied()}><span role="status">{t('ce-copied')}</span></Show>
+  </div>
+  <Show when={manual()}>{text=><div>
+   <p role="alert">{t('admin-stats-copy-failed')}</p>
+   <textarea readOnly rows={10} cols={60} aria-label={t('admin-stats-key-figures')} value={text()} ref={el=>queueMicrotask(()=>{if(el.isConnected){el.focus();el.select();}})}/>
+   <button type="button" class="btn btn--ghost" onClick={()=>setManual('')}>{t('common-close')}</button>
+  </div>}</Show>
   <PeriodPicker history={history} refreshLabel={t('admin-stats-refresh')} onRefresh={()=>{if(canDash())void refetch();}}/>
   <HistoryNotes history={history}/>
   <Show when={canTiming()}><ClientTimingNote timing={timing}/></Show>
-  <div class={`${stats.view} ${stale()?stats.stale:''}`}>
+  <div ref={view} class={`${stats.view} ${stale()?stats.stale:''}`}>
    <StatsSection kind="tiles" title={t('admin-stats-key-figures')} testId="stats-tiles">
     <Group title={t('admin-stats-group-traffic')}><TrafficTiles history={history}/></Group>
     <Show when={canTiming()}>

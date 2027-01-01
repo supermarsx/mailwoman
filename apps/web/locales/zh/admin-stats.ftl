@@ -82,3 +82,5 @@ admin-ct-metric-messageReadableCold = 邮件可读，来自网络
 admin-ct-metric-messageReadableCached = 邮件可读，来自缓存或预取
 admin-ct-metric-messageImagesCold = 图片加载结束，邮件来自网络
 admin-ct-metric-messageImagesCached = 图片加载结束，邮件来自缓存或预取
+admin-stats-copy = 复制所有指标
+admin-stats-copy-failed = 浏览器不允许复制。请选中文本后手动复制。

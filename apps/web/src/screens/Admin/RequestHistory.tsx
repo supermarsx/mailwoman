@@ -62,6 +62,7 @@ export interface HistoryController {
  failed:()=>boolean;
  data:()=>History|undefined;
  /** The window before, only when the server observed most of both windows. */
+ comparing:()=>boolean;
  previous:()=>History|undefined;
  paths:()=>NotFoundPaths|undefined;
  pathsFailed:()=>boolean;
@@ -131,6 +132,7 @@ export function createRequestHistory(options:{refreshToken?:()=>unknown}={}):His
   loading:()=>result.loading,
   failed:()=>{const v=latest();return !!v&&'failed' in v;},
   data:ok,
+  comparing:()=>comparison.loading,
   previous:()=>{const value=resourceValue(comparison);return value&&value.data===ok()?value.value:undefined;},
   paths:()=>{const v=matchedPaths();return v&&'value' in v?v.value:undefined;},
   pathsFailed:()=>{const v=matchedPaths();return v!==undefined&&'denied' in v&&!v.denied;},

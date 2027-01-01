@@ -92,3 +92,5 @@ admin-ct-metric-messageReadableCold = الرسالة جاهزة للقراءة،
 admin-ct-metric-messageReadableCached = الرسالة جاهزة للقراءة، من الذاكرة المؤقتة أو الجلب المسبق
 admin-ct-metric-messageImagesCold = انتهى تحميل الصور، والرسالة من الشبكة
 admin-ct-metric-messageImagesCached = انتهى تحميل الصور، والرسالة من الذاكرة المؤقتة أو الجلب المسبق
+admin-stats-copy = نسخ جميع المقاييس
+admin-stats-copy-failed = لم يسمح المتصفح بالنسخ. حدّد النص وانسخه يدويًا.

@@ -82,3 +82,5 @@ admin-ct-metric-messageReadableCold = 閲覧可能、ネットワークから取
 admin-ct-metric-messageReadableCached = 閲覧可能、キャッシュまたはプリフェッチから取得
 admin-ct-metric-messageImagesCold = 画像の読み込み終了、メールはネットワークから取得
 admin-ct-metric-messageImagesCached = 画像の読み込み終了、メールはキャッシュまたはプリフェッチから取得
+admin-stats-copy = すべての指標をコピー
+admin-stats-copy-failed = ブラウザーでコピーが許可されませんでした。テキストを選択して、手動でコピーしてください。

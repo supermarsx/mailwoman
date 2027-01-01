@@ -84,3 +84,5 @@ admin-ct-metric-messageReadableCold = Bericht leesbaar, via het netwerk
 admin-ct-metric-messageReadableCached = Bericht leesbaar, uit cache of vooraf geladen
 admin-ct-metric-messageImagesCold = Afbeeldingen afgehandeld, bericht via het netwerk
 admin-ct-metric-messageImagesCached = Afbeeldingen afgehandeld, bericht uit cache of vooraf geladen
+admin-stats-copy = Alle meetwaarden kopiëren
+admin-stats-copy-failed = De browser stond kopiëren niet toe. Selecteer de tekst en kopieer die handmatig.

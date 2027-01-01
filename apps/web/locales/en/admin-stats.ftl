@@ -80,3 +80,5 @@ admin-ct-empty-table = No browser load times were reported in this period.
 admin-ct-failed = Client load times could not be loaded.
 admin-ct-disabled = Collection of client load times is switched off. The figures below are from before it was switched off.
 admin-ct-note = From signed-in browsers only, { $rate }% of sessions sampled, anonymous and aggregated. Time to usable runs from navigation start until the message list shows its first rows. Figures are estimates, within about { $error }% of the true value.
+admin-stats-copy = Copy all metrics
+admin-stats-copy-failed = The browser did not allow copying. Select the text and copy it instead.

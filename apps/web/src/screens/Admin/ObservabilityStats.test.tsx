@@ -1,5 +1,5 @@
-import {it,expect,vi,beforeEach} from 'vitest';
-import {screen} from '@solidjs/testing-library';
+import {afterEach,it,expect,vi,beforeEach} from 'vitest';
+import {fireEvent,screen,waitFor,within} from '@solidjs/testing-library';
 import {ObservabilityStats} from './ObservabilityStats.tsx';
 import {engineDashboard} from './Dashboard/fixtures.ts';
 import {dashboardReturning,renderInShell,holding} from './shell/testkit.tsx';
@@ -29,4 +29,45 @@ it('loads request history without requiring dashboard access',async()=>{
  renderInShell(()=><Ready/>,{loadMe:holding(['observability.read']),loadDashboard:dashboard});
  expect(await screen.findByRole('region',{name:'Requests'})).toBeInTheDocument();
  expect(dashboard).not.toHaveBeenCalled();
+});
+
+const original=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+afterEach(()=>{
+ if(original)Object.defineProperty(navigator,'clipboard',original);
+ else Reflect.deleteProperty(navigator,'clipboard');
+});
+function clipboard(){
+ const writeText=vi.fn<(text:string)=>Promise<void>>().mockResolvedValue(undefined);
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+ return writeText;
+}
+it('copies each key figure once with the period and accessible comparisons',async()=>{
+ const write=clipboard();
+ renderInShell(()=><ObservabilityStats/>,{loadDashboard:dashboardReturning({kind:'ok',data:engineDashboard()})});
+ const button=await screen.findByRole('button',{name:'Copy all metrics'});
+ await waitFor(()=>expect(button).toBeEnabled());
+ fireEvent.click(button);
+ expect(await screen.findByText('Copied')).toBeInTheDocument();
+ const text=write.mock.calls[0]![0];
+ expect(text).toContain('seconds per bucket');
+ expect(text).toContain('Requests\t1\tThe same as the previous period.');
+ expect(text).toContain('Storage and delivery, now');
+ expect(text).not.toContain('→');
+ const rows=text.split('\n').filter(row=>row.includes('\t'));
+ const tiles=within(screen.getByTestId('stats-tiles')).getAllByRole('figure');
+ expect(rows.map(row=>row.split('\t')[0])).toEqual(tiles.map(tile=>tile.querySelector('figcaption')!.textContent));
+});
+it('offers selected text if clipboard access fails and omits restricted dashboard data',async()=>{
+ clipboard().mockRejectedValue(new Error('blocked'));
+ const Ready=()=>{const shell=useShell();return <Show when={shell.can.grants().kind==='listed'}><ObservabilityStats/></Show>;};
+ renderInShell(()=><Ready/>,{loadMe:holding(['observability.read'])});
+ const button=await screen.findByRole('button',{name:'Copy all metrics'});
+ await waitFor(()=>expect(button).toBeEnabled());
+ fireEvent.click(button);
+ const field=await screen.findByRole<HTMLTextAreaElement>('textbox',{name:'Key figures'});
+ expect(field.value).toContain('Requests\t1');
+ expect(field.value).not.toContain('Provisioned users');
+ expect(field.selectionEnd-field.selectionStart).toBe(field.value.length);
+ fireEvent.click(screen.getByRole('button',{name:'Close'}));
+ expect(field).not.toBeInTheDocument();
 });

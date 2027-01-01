@@ -88,3 +88,5 @@ admin-ct-metric-messageReadableCold = Письмо готово к чтению,
 admin-ct-metric-messageReadableCached = Письмо готово к чтению, из кэша или предварительной загрузки
 admin-ct-metric-messageImagesCold = Загрузка изображений завершена, письмо из сети
 admin-ct-metric-messageImagesCached = Загрузка изображений завершена, письмо из кэша или предварительной загрузки
+admin-stats-copy = Скопировать все метрики
+admin-stats-copy-failed = Браузер не разрешил копирование. Выделите текст и скопируйте его вручную.
