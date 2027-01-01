@@ -1284,28 +1284,39 @@ impl Store {
         new_name: &str,
         delimiter: Option<char>,
     ) -> Result<Vec<String>, StoreError> {
-        let mut renames: Vec<(String, String)> = Vec::new();
-        let child_prefix = delimiter.map(|d| format!("{old_name}{d}"));
-        for m in self.list_mailboxes(account_id).await? {
-            if m.name == old_name {
-                renames.insert(0, (m.id, new_name.to_string()));
-            } else if let Some(prefix) = &child_prefix
-                && let Some(rest) = m.name.strip_prefix(prefix.as_str())
-            {
-                let d = delimiter.expect("set with child_prefix");
-                renames.push((m.id, format!("{new_name}{d}{rest}")));
+        // A single statement keeps the selection and rename atomic. Compare
+        // literal prefixes (not LIKE patterns) and use SQL character offsets
+        // so that multibyte names and delimiters retain their full suffix.
+        let rows = if let Some(delimiter) = delimiter {
+            q(
+                "UPDATE mailboxes SET name = ?3 || substr(name, length(?2) + 1)
+               WHERE account_id = ?1 AND (name = ?2 OR substr(name, 1, length(?4)) = ?4)
+               RETURNING id, name",
+            )
+            .bind(account_id)
+            .bind(old_name)
+            .bind(new_name)
+            .bind(format!("{old_name}{delimiter}"))
+            .fetch_all(&self.backend)
+            .await?
+        } else {
+            q("UPDATE mailboxes SET name = ?3 WHERE account_id = ?1 AND name = ?2 RETURNING id, name")
+                .bind(account_id)
+                .bind(old_name)
+                .bind(new_name)
+                .fetch_all(&self.backend)
+                .await?
+        };
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id = row.get_string("id");
+            if row.get_string("name") == new_name {
+                ids.insert(0, id);
+            } else {
+                ids.push(id);
             }
         }
-        let mut tx = self.backend.begin().await?;
-        for (id, name) in &renames {
-            q("UPDATE mailboxes SET name = ?2 WHERE id = ?1")
-                .bind(id)
-                .bind(name)
-                .execute_tx(&mut tx)
-                .await?;
-        }
-        tx.commit().await?;
-        Ok(renames.into_iter().map(|(id, _)| id).collect())
+        Ok(ids)
     }
 
     /// Drop a mailbox row after an upstream DELETE (26.20 t28-e17). Its
@@ -6470,6 +6481,29 @@ mod tests {
                 .as_deref(),
             Some(cursor2)
         );
+    }
+
+    #[tokio::test]
+    async fn rename_mailbox_tree_handles_literal_unicode_prefixes_and_flat_names() {
+        let s = store().await;
+        let owner = seed_account(&s).await;
+        let parent = seed_mailbox(&s, &owner, "À_%", 7).await;
+        let child = seed_mailbox(&s, &owner, "À_%·東京", 8).await;
+        let other = seed_mailbox(&s, &owner, "À12·東京", 9).await;
+        let ids = s
+            .rename_mailbox_tree(&owner, "À_%", "新", Some('·'))
+            .await
+            .unwrap();
+        assert_eq!(ids, [parent.clone(), child.clone()]);
+        assert_eq!(s.get_mailbox(&child).await.unwrap().name, "新·東京");
+        assert_eq!(s.get_mailbox(&other).await.unwrap().name, "À12·東京");
+        assert_eq!(
+            s.rename_mailbox_tree(&owner, "新", "Done", None)
+                .await
+                .unwrap(),
+            [parent]
+        );
+        assert_eq!(s.get_mailbox(&child).await.unwrap().name, "新·東京");
     }
 
     /// 26.20 t28-e17: a rename carries the descendants' prefixes and keeps
