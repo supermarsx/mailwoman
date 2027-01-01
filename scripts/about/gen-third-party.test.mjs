@@ -304,6 +304,19 @@ test('without --image the previous image entries are kept while the Dockerfile s
   });
 });
 
+test('a vendored Cargo patch keeps its third-party licence even with a null source', () => {
+  withFixture((f) => {
+    const dir = join(f.root, 'vendor', 'patched-1.0.0');
+    write(join(dir, 'LICENSE'), 'patched licence');
+    const patched = f.crate('patched', '1.0.0', { source: null, manifest_path: join(dir, 'Cargo.toml') });
+    f.dep('mw-server 0.0.0', patched);
+    f.rebuild();
+    const { doc, texts } = f.run();
+    assert.equal(texts[doc.rust.find(p => p.name === 'patched').texts[0].id], 'patched licence');
+    assert.ok(!doc.rust.some(p => p.name === 'mw-server'));
+  });
+});
+
 test('h3 Windows checkout uses the same repository licence as a native Git symlink', () => {
   withFixture((f) => {
     write(join(f.root, 'registry', 'LICENSE'), 'h3 licence text\n');

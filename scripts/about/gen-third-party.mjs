@@ -457,7 +457,11 @@ export function walkCargo(metadata, roots) {
       }
     }
   }
-  const external = (map) => new Map([...map].filter(([, v]) => v.pkg && v.pkg.source !== null && v.pkg.source !== undefined));
+  // Cargo gives path-patched dependencies the same null source as workspace
+  // crates. Keep third-party releases vendored under vendor/<name>-<version>.
+  const external = (map) => new Map([...map].filter(([, {pkg}]) => pkg && (
+    pkg.source != null || pkg.manifest_path?.replaceAll('\\', '/').endsWith(`/vendor/${pkg.name}-${pkg.version}/Cargo.toml`)
+  )));
   return { shipped: external(shipped), tools: external(tools) };
 }
 
