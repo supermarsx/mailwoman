@@ -132,10 +132,10 @@ for proto in h2 h3; do
         [ -n "$token" ] || fail "no mw_csrf cookie after login"
         code=$($CURL $P -b "$jar" -c "$jar" -o /dev/null -w "%{http_code}" \
             -H "content-type: application/json" -H "origin: $BASE" -H "x-csrf-token: $token" \
-            --data "{\"password\":\"$MW_PASS\"}" "$BASE/api/security/step-up")
+            --data "{\"password\":\"$MW_PASS\",\"action\":\"apiKeyCreate\"}" "$BASE/api/security/step-up")
         case $code in 200|204) ;; *) fail "step-up answered $code" ;; esac
         token=$(csrf "$jar")
-        key=$($CURL $P -b "$jar" -c "$jar" -H "content-type: application/json" \
+        key=$($CURL $P --fail -b "$jar" -c "$jar" -H "content-type: application/json" \
             -H "origin: $BASE" -H "x-csrf-token: $token" \
             --data "{\"label\":\"t39-e12\",\"accountId\":\"$account\",\"scope\":{\"read\":true,\"send\":false,\"delete\":false,\"accounts\":{\"subset\":[\"$account\"]},\"folders\":\"all\",\"mail\":true,\"pim\":false,\"ip_allowlist\":[\"$net\"],\"expires_at\":null,\"rate_limit\":null,\"mcp_tools\":[],\"unattended_send\":false}}" \
             "$BASE/api/keys" | json "[\"displayToken\"]")
