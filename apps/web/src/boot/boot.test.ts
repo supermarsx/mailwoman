@@ -221,13 +221,19 @@ describe('boot.js first-screen downloads (t52w)', () => {
     page();
     run();
     expect(fetched.map((f) => f.url)).toEqual(MANIFEST.mail.map(abs));
-    expect(fetched[0]!.init).toEqual({ credentials: 'same-origin', integrity: 'sha384-mail' });
-    expect(fetched[2]!.init).toEqual({ credentials: 'same-origin' });
+    expect(fetched[0]!.init).toMatchObject({ credentials: 'same-origin', integrity: 'sha384-mail', signal: expect.any(AbortSignal) });
+    expect(fetched[2]!.init).toMatchObject({ credentials: 'same-origin', signal: expect.any(AbortSignal) });
     expect(Object.keys(parked())).toEqual(MANIFEST.mail.map(abs));
     expect(await parked()[abs('./assets/mail-AAAA.js')]).toBe(true);
     expect(links()).toEqual([
       { as: 'fetch', href: './assets/catalog.en.app-HHHH.json', cors: '' },
     ]);
+  });
+
+  it('releases the parked preload if a suspended response body aborts', async () => {
+    vi.stubGlobal('fetch', async () => ({ok:true,arrayBuffer:async()=>{throw new Error('aborted');}}));
+    page();run();
+    await expect(Promise.all(Object.values(parked()))).resolves.toEqual([false,false]);
   });
 
   it('without a session: the sign-in files instead; on a consent page: no chunk at all', () => {

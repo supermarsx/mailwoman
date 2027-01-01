@@ -172,14 +172,21 @@ test('assistant administration stays lazy while shared user controls remain in a
 test('emitted packs remove source-only comments while preserving Fluent patterns',()=>{
  const source='# Translator context\nhello = Hello\n    .title = Keep this attribute\n\n# Other context\n-term = Value\nchoice = { $count ->\n    [one] One\n   *[other] Many\n}\n';
  const pack=buildPacks(new Map([['en',new Map([['fixture',source]])]])).find(pack=>pack.kind==='app');
- assert.equal(pack.files.fixture,'hello=Hello\n    .title = Keep this attribute\n-term=Value\nchoice={ $count ->\n    [one] One\n   *[other] Many\n}');
+ assert.equal(pack.files.fixture,'hello=Hello\n    .title = Keep this attribute\n-term=Value\nchoice={ $count ->\n [one] One\n *[other] Many\n}');
  assert.deepEqual(new FluentResource(pack.files.fixture).body,new FluentResource(source).body);
  assert.ok(!pack.files.fixture.includes('# Translator'));assert.ok(pack.files.fixture.includes('.title = Keep this attribute'));
  const windows=buildPacks(new Map([['en',new Map([['fixture',source.replaceAll('\n','\r\n')]])]])).find(pack=>pack.kind==='app');
  assert.deepEqual(windows,pack);
 });
 
-test('variable compaction keeps the entire Fluent parse tree for each shipped catalog',()=>{
+test('select compaction preserves indentation in multiline variant bodies',()=>{
+ const source='items = { $n ->\n    [one] First\n        next line\n   *[other] Other\n}\n';
+ const pack=buildPacks(new Map([['en',new Map([['fixture',source]])]])).find(pack=>pack.kind==='app');
+ assert.equal(pack.files.fixture,source.trim().replace(' = ','='));
+ assert.deepEqual(new FluentResource(pack.files.fixture).body,new FluentResource(source).body);
+});
+
+test('variable and select compaction keeps the entire Fluent parse tree for each shipped catalog',()=>{
  const example='hello = Hi { $name }!\nquoted = { "Keep { $name }" }';
  const fixture=buildPacks(new Map([['en',new Map([['fixture',example]])]])).find(pack=>pack.kind==='app');
  assert.equal(fixture.files.fixture,'hello=Hi {$name}!\nquoted={ "Keep { $name }" }');

@@ -181,6 +181,10 @@ export function buildPacks(sources: LocaleSources): Pack[] {
             // literal strings, selectors and visible surrounding spaces intact.
             return entry.includes('"')?entry:entry.replace(/\{ *(\$[a-zA-Z][a-zA-Z0-9_-]*) *\}/g,'{$1}');
           }).join('\n')
+          // In simple Fluent selects, indentation before each variant key is
+          // syntax. Keep one space and leave multiline variant bodies alone.
+          .replace(/\{ *\$[a-zA-Z][a-zA-Z0-9_-]* +->\n(?: +\*?\[[a-zA-Z0-9_-]+\][^\n]*\n)+ *\}/g,
+            select=>select.replace(/^ +(?=\*?\[)/gm,' '))
           // Blank lines between entries are separators. Keep those inside patterns.
           .replace(/\n\n+(?=[-a-zA-Z])/g, '\n').replace(/^\n+|\n+$/g, '');
       }

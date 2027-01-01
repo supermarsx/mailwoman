@@ -64,14 +64,19 @@ export function setChunkRetryEnv(next: RetryEnv): RetryEnv { const previous = en
 export async function fetchWithRetry(url: string, io: RetryEnv = env): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
     let asked = 0;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12_000);
     try {
-      const response = await io.fetch(url, { credentials: 'same-origin' });
+      const response = await io.fetch(url, { credentials: 'same-origin', signal: controller.signal });
       if (response.ok) return await response.arrayBuffer(), true;
       if (!isTransientStatus(response.status)) return false;
       // Delta-seconds only (what the server sends); anything else reads as 0.
       asked = (Number(response.headers.get('retry-after')) || 0) * 1000;
     } catch {
+      if (controller.signal.aborted) return false;
       // Network error: same schedule as a 503 without Retry-After.
+    } finally {
+      clearTimeout(timeout);
     }
     const delay = RETRY_DELAYS_MS[attempt];
     if (delay === undefined) return false;
@@ -99,8 +104,10 @@ const sheet = (url: string): Promise<boolean> => new Promise((resolve) => {
   link.rel = 'stylesheet';
   link.crossOrigin = '';
   link.href = url;
-  link.onload = () => { resolve(true); };
-  link.onerror = () => { link.remove(); resolve(false); };
+  const fail = () => { clearTimeout(timer); link.remove(); resolve(false); };
+  const timer = setTimeout(fail, 12_000);
+  link.onload = () => { clearTimeout(timer); resolve(true); };
+  link.onerror = fail;
   document.head.appendChild(link);
 });
 
@@ -125,7 +132,10 @@ async function preloadOne(dep: string, importerUrl: string | undefined): Promise
   // it with the retry and load it again.
   if (first && !(await first)) await fetchWithRetry(url);
   if (await sheet(url)) return;
-  if (!(await fetchWithRetry(url)) || !(await sheet(url))) throw new Error(`Unable to preload CSS for ${url}`);
+  if (!(await fetchWithRetry(url)) || !(await sheet(url))) {
+    seen.delete(url);
+    throw new Error(`Unable to preload CSS for ${url}`);
+  }
 }
 
 function preloadError(error: unknown): void {

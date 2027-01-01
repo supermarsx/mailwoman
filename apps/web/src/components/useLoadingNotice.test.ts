@@ -45,3 +45,25 @@ it('honors disabled informational toasts',()=>{
  preferences.values['notifications.toasts.info']=false;
  loading();vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);expect(toasts()).toHaveLength(0);
 });
+
+it('expires even if the request never settles and allows a later load to notify',()=>{
+ loading();vi.advanceTimersByTime(15_000);
+ expect(toasts()).toHaveLength(0);
+ loading();vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);
+ expect(toasts()).toHaveLength(1);
+});
+
+it('drops pending and visible notices when the tab is backgrounded',()=>{
+ loading();vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);
+ expect(toasts()).toHaveLength(1);
+ loading();document.dispatchEvent(new Event('visibilitychange'));
+ vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);
+ expect(toasts()).toHaveLength(0);
+});
+
+it('does not announce slow work in an inactive workspace pane',()=>{
+ const el=document.createElement('div');el.hidden=true;document.body.append(el);
+ createRoot(dispose=>{disposers.push(dispose);useLoadingNotice(()=>true,()=>el);});
+ vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS);
+ expect(toasts()).toHaveLength(0);el.remove();
+});

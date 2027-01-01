@@ -124,12 +124,12 @@ export function AsyncPending(props: {
 }): JSX.Element {
   const timedOut = createElapsed(props.timeoutMs ?? PENDING_BOUND_MS);
   const elapsed = (): boolean => props.bounded !== false && timedOut();
-  useLoadingNotice(()=>!elapsed());
   // Mounted under the boot splash (t52): the splash has already waited and is
   // fading out over this, so this shows at once rather than fading in a second
   // time, and pulses in step with the splash instead of restarting.
   const takesOver = bootSplashActive();
   let panel: HTMLDivElement | undefined;
+  useLoadingNotice(()=>!elapsed(),()=>panel);
   onMount(() => { if (panel !== undefined) alignPulse(panel); });
   return (
     <Show

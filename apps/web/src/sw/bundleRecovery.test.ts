@@ -25,7 +25,12 @@ function deps(over: Partial<Parameters<typeof recoverFromChunkError>[1]> = {}) {
 }
 
 beforeEach(() => { sessionStorage.clear(); });
-afterEach(() => { sessionStorage.clear(); });
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+});
 
 describe('chunk-load failure recovery (t102)', () => {
   it('recognises the browsers\' module download failures and nothing else', () => {
@@ -102,6 +107,37 @@ describe('chunk-load failure recovery (t102)', () => {
     expect(el?.getAttribute('role')).toBe('status');
     expect(el?.textContent).toBe('A new version is available, reloading…');
     el?.remove();
+  });
+
+  it('offers a manual reload if navigation never leaves the document', async () => {
+    vi.useFakeTimers();
+    const d = deps({notify:showReloadNotice});
+    await recoverFromChunkError(chunkError,d.value);
+    expect(document.querySelector('[data-testid="bundle-reload-notice"]')).not.toBeNull();
+    vi.advanceTimersByTime(12_000);
+    expect(document.querySelector('[data-testid="bundle-reload-notice"]')).toBeNull();
+    expect(document.body.textContent).toContain('Reload application');
+    expect(d.reload).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(document.body.textContent).not.toContain('Reload application');
+  });
+
+  it('does not reload when a draft is opened while the notice is visible', async () => {
+    let remove: (()=>void) | undefined;
+    const d = deps({wait:async()=>{remove=registerNavigationGuard(()=>false,undefined);}});
+    try {
+      expect(await recoverFromChunkError(chunkError,d.value)).toBe(false);
+      expect(d.reload).not.toHaveBeenCalled();
+    } finally { remove?.(); }
+  });
+
+  it('leaves background tabs alone without consuming their reload attempt', async () => {
+    const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(true);
+    const d=deps();
+    expect(await recoverFromChunkError(chunkError,d.value)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    expect(await recoverFromChunkError(chunkError,d.value)).toBe(true);
   });
 
   it('listens for Vite preload errors and unhandled import rejections', () => {

@@ -203,3 +203,31 @@ describe('vitePreload (the build preload helper)', () => {
     expect(net.calls).toHaveLength(RETRY_DELAYS_MS.length + 1);
   });
 });
+
+it('releases a stalled fetch on timeout instead of retrying an entire timeout budget',async()=>{
+  vi.useFakeTimers();
+  try {
+    const sleep=vi.fn();
+    const result=fetchWithRetry(BASE+'slow.js',{sleep,fetch:(_url,init)=>new Promise((_resolve,reject)=>{
+      init.signal!.addEventListener('abort',()=>reject(new Error('aborted')));
+    })});
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await result).toBe(false);
+    expect(sleep).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
+});
+
+it('removes a stalled stylesheet and allows a fresh attempt after the tab resumes',async()=>{
+  vi.useFakeTimers();
+  try {
+    const url=BASE+'stalled.css';
+    realEnv=setChunkRetryEnv(network({[url]:[404]}));
+    const failed=expect(vitePreload(async()=>1,[url],importer)).rejects.toThrow(/Unable to preload CSS/);
+    await vi.advanceTimersByTimeAsync(12_000);
+    await failed;
+    expect(document.querySelector('link[rel="stylesheet"]')).toBeNull();
+    const retry=vitePreload(async()=>1,[url],importer);
+    document.querySelector('link[rel="stylesheet"]')!.dispatchEvent(new Event('load'));
+    expect(await retry).toBe(1);
+  } finally {vi.useRealTimers();}
+});

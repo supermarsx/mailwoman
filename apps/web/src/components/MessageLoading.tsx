@@ -11,8 +11,9 @@ import * as css from './MessageLoading.css.ts';
 function Skeleton(props:{delay:number;message:string;active:boolean;onVisible?:(()=>void)|undefined}):JSX.Element {
  const visible=useDelayedBusy(()=>props.active,props.delay);
  createEffect(()=>{if(visible())props.onVisible?.();});
- useLoadingNotice(()=>props.active);
- return <div class={css.root} role="status" aria-live="polite" aria-busy="true" data-testid="viewer-loading" data-visible={visible()}>
+ let noticeOwner:HTMLDivElement|undefined;
+ useLoadingNotice(()=>props.active,()=>noticeOwner);
+ return <div ref={noticeOwner} class={css.root} role="status" aria-live="polite" aria-busy="true" data-testid="viewer-loading" data-visible={visible()}>
   <span class={a11y.srOnly}>{props.message}</span>
   <Show when={visible()}><div class={css.skeleton} data-skeleton="viewer" aria-hidden="true">
    <div class={css.status}><Spinner class={css.spinner}/><span>{props.message}</span></div>

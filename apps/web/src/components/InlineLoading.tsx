@@ -23,10 +23,11 @@ export function InlineLoading(props: {
   const visible = useDelayedBusy(() => props.active !== false, props.delayMs ?? BUSY_DELAY_MS);
   createEffect(()=>{if(visible())props.onVisible?.();});
   const timedOut = createElapsed(PENDING_BOUND_MS);
-  useLoadingNotice(()=>props.active!==false&&!(props.onRetry!==undefined&&timedOut()));
+  let noticeOwner:HTMLElement|undefined;
+  useLoadingNotice(()=>props.active!==false&&!(props.onRetry!==undefined&&timedOut()),()=>noticeOwner);
   return (
     <Show when={!(props.onRetry !== undefined && timedOut())} fallback={<AsyncError onRetry={props.onRetry} />}>
-      <span class={`inline-loading ${css.root} ${props.class ?? ''}${visible() ? '' : ` ${css.quiet}`}`} role="status" aria-live="polite" data-testid="inline-loading" data-visible={visible() ? 'true' : 'false'}>
+      <span ref={noticeOwner} class={`inline-loading ${css.root} ${props.class ?? ''}${visible() ? '' : ` ${css.quiet}`}`} role="status" aria-live="polite" data-testid="inline-loading" data-visible={visible() ? 'true' : 'false'}>
         <Show when={visible()}><Spinner /></Show>
         <span>{props.message ?? t('common-loading')}</span>
       </span>

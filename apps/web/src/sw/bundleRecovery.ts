@@ -20,7 +20,7 @@
 
 import { withBase } from '../api/basePath.ts';
 import { toast, toastRegionMounted } from '../components/toast/toast.ts';
-import { hasNavigationGuards } from '../shell/navigationGuard.ts';
+import { confirmShellNavigation, hasNavigationGuards } from '../shell/navigationGuard.ts';
 import { t } from '../i18n';
 import * as css from './bundleRecovery.css.ts';
 
@@ -49,13 +49,16 @@ export function entryName(html: string): string | null {
 /** The entry script this tab is running. */
 function runningEntry(): string | null {
   if (typeof document === 'undefined') return null;
-  return entryName(document.documentElement.outerHTML);
+  return entryName(Array.from(document.scripts, script => script.outerHTML).join(''));
 }
 
 /** The entry script the server's shell names now; `null` when it cannot tell. */
 async function serverEntry(): Promise<string | null> {
+  const request = new AbortController();
+  const timer = setTimeout(() => request.abort(), 10_000);
   try {
     const response = await fetch(withBase('/index.html'), {
+      signal: request.signal,
       cache: 'no-store',
       credentials: 'same-origin',
       headers: { accept: 'text/html' },
@@ -64,6 +67,8 @@ async function serverEntry(): Promise<string | null> {
     return entryName(await response.text());
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -100,18 +105,55 @@ export interface RecoveryDeps {
 }
 
 /** The notice: a toast when a region is on screen, else a standalone status line. */
-export function showReloadNotice(message: string): void {
+const noticeId = 'bundle-reload';
+let notice: HTMLElement | undefined;
+let watchdog: ReturnType<typeof setTimeout>;
+function clearNotice(): void {
+  clearTimeout(watchdog);
+  window.removeEventListener('pagehide', clearNotice);
+  notice?.remove();
+  notice = undefined;
+  toast.dismiss(noticeId);
+}
+
+function offerReload(): void {
+  clearNotice();
+  const run = async () => {
+    if (await confirmShellNavigation()) window.location.reload();
+  };
+  const label = t('common-reload-app');
   if (toastRegionMounted()) {
-    toast.info(message, { id: 'bundle-reload', duration: Infinity, testId: 'bundle-reload-notice' });
+    toast.warning(t('common-error-page-help'), { id: noticeId, action: { label, run: () => void run() } });
+  } else {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = css.notice;
+    button.textContent = label;
+    button.onclick = () => void run();
+    notice = button;
+    document.body.append(button);
+    watchdog = setTimeout(clearNotice, 30_000);
+  }
+  window.addEventListener('pagehide', clearNotice);
+}
+
+export function showReloadNotice(message: string): void {
+  if (typeof document === 'undefined') return;
+  clearNotice();
+  window.addEventListener('pagehide', clearNotice);
+  // A cancelled beforeunload or a stalled navigation leaves this page alive.
+  watchdog = setTimeout(offerReload, NOTICE_MS + 10_000);
+  if (toastRegionMounted()) {
+    toast.info(message, { id: noticeId, duration: NOTICE_MS + 10_000, testId: 'bundle-reload-notice' });
     return;
   }
   // The failure may have taken down the surface that mounts the toast region.
-  if (typeof document === 'undefined') return;
   const el = document.createElement('div');
   el.className = css.notice;
   el.setAttribute('role', 'status');
   el.dataset['testid'] = 'bundle-reload-notice';
   el.textContent = message;
+  notice = el;
   document.body.append(el);
 }
 
@@ -142,11 +184,19 @@ export function recoverFromChunkError(error: unknown, deps: Partial<RecoveryDeps
     if (running === null || server === null || server === running) return false;
     const last = lastReload();
     if (last !== null && (last.entry === server || d.now() - last.at < RELOAD_WINDOW_MS)) return false;
+    const safe = () => !hasNavigationGuards() && !document.hidden && navigator.onLine !== false;
+    if (!safe()) return false;
     if (!remember({ at: d.now(), entry: server })) return false;
     d.notify(t('common-new-version-reloading'));
-    await d.wait(NOTICE_MS);
-    d.reload();
-    return true;
+    try {
+      await d.wait(NOTICE_MS);
+      if (safe()) {
+        d.reload();
+        return true;
+      }
+    } catch { /* The browser may refuse navigation. */ }
+    if (d.notify === showReloadNotice) offerReload();
+    return false;
   })().finally(() => { inFlight = null; });
   return inFlight;
 }
