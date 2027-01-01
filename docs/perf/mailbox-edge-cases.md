@@ -1,0 +1,124 @@
+# Mailbox performance under large workloads
+
+These are local synthetic measurements. They isolate work that grows with the
+address book, message body, folder count or history range. They exclude network
+latency and browser painting.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| First autocomplete query over 10,000 contacts | 76.6 ms | 44.9 ms |
+| Subsequent queries, median | 23.2 ms | 4.9 ms |
+| Subsequent queries, p95 | 61.3 ms | 9.7 ms |
+| Check Names for 100 pasted names | 904 ms | 21 ms |
+| List reads during repeated toolbar queries | 82 | 1 |
+| Folder role checks for 1,000 selected messages and 2,000 folders | 4,000,000 | ≤3,000 |
+| Reader armor detection across 20 metadata updates, 2 MiB armored body | 159.5 ms | 0.7 ms |
+| SQLite request history, 2,880 buckets of 4 KiB | 293 ms | 42 ms |
+| SQLite rejection of oversized history, 5,000 buckets of 4 KiB | 285 ms | 1.8 ms |
+
+## Repeating the checks
+
+From `apps/web` in PowerShell, run the timing fixture on an idle machine.
+It uses two addresses per card and separates the first of 42 queries from
+the remaining 41. The first query still prepares the searchable fields.
+The fixture intentionally exceeds the normal loaded address book size.
+
+### Recipient search follow-up
+
+A second pass kept a short history of matching card indexes for prefix
+extensions and backspace. When favorites fill the results above the highest
+possible ordinary score, the search can skip ordinary cards. The original
+42-query fixture then measured 26.8 ms cold, 0.12 ms median and 0.42 ms p95.
+The fixture repeats prefixes, so it favors this optimization.
+
+The additional 36 distinct queries include nine changes of direction. On the
+same 10,000-card fixture they measured 0.21 ms median and 10.53 ms p95 with
+favorites, and 0.41 ms median and 11.38 ms p95 without favorites. These are
+local ranking timings only. Host load affects individual runs.
+
+Separately, a 10,000-card SQLite fixture with 2 KiB of embedded data and a
+2 KiB projection per card measured 18.6 to 13.2 ms for a broad name lookup
+and 31.3 to 26.3 ms for an email domain. Ranking IDs before fetching complete
+cards reduces sorting costs. The substring lookup can still scan vCards.
+
+Compose starts close matching after 85 ms of inactivity if direct results
+leave room. It checks at most 250 loaded cards or recent recipients per
+batch. The ranking measurements above exclude this deferred pass. Changing
+the field, account, policy or input cancels pending work. Approximate rows
+require explicit selection.
+
+```powershell
+$env:MW_RECIPIENT_BENCH = '1'
+pnpm exec vitest run src/modules/contacts/autocomplete.perf.test.ts
+Remove-Item Env:MW_RECIPIENT_BENCH
+pnpm exec vitest run src/components/mailSelectionActions.test.ts src/components/messageGrouping.test.ts src/components/readerArmor.test.ts
+```
+
+The selection and grouping tests count work so they can run on busy CI hosts.
+The grouped scrolling fixture checks at most 32 of 50,000 headings in its
+visible window. Reader and contact memoization depend on replacing edited
+body values and contact cards instead of mutating them in place.
+
+The reader and SQL timings are medians of seven isolated trials. SQL timings
+measure fetching rows from in-memory SQLite with two simulated replicas.
+The query checks row and byte limits before returning documents in the same
+snapshot. Run `cargo test --locked -p mw-store --lib request_metrics` at the
+repository root to check range boundaries, ordering and rejection behavior.
+
+## Mailbox refresh and conversation opening
+
+| Synthetic workload | Previous work | Current work |
+| --- | ---: | ---: |
+| Conversation membership, 20,000 messages in 10 folders | 20,011 SQL lookups | 1 query |
+| 40 one-pixel scrolls within a row, 2,000 messages | 320 idle prefetch registrations and 320 cancellations | 0 of each |
+| One message patched, unrelated mounted subjects read | 14 | 0 |
+| Starred preference change, 240 folders | 415 large array scans | 7 |
+
+The conversation test used a four-message thread. An in-memory SQLite
+replay measured median SQL time of 232.9 ms before and 0.0284 ms after
+across seven alternating trials. These figures exclude the JMAP state
+lookup, message downloads and rendering. The database uses the existing
+thread index and checks both message and folder ownership.
+
+The web fixtures count operations in jsdom. Prefetch registration can be
+canceled before it ever sends a request. A 2,000-folder fixture checks that
+one count change updates only its own row. A separate 10,000-header fixture
+checks that an identical network response preserves the list and that an
+insertion with three edits reuses the other 9,997 existing headers.
+
+From `apps/web`, run the targeted regression tests with
+
+```powershell
+pnpm exec vitest run src/components/MessageList.lifecycle.test.tsx src/screens/Mailbox.folderScale.test.tsx src/state/slices/mailPage.test.ts src/state/slices/mail.crossdevice.test.ts
+```
+
+## Opening a message
+
+The message view publishes the owner, HTML and loading state in one batch.
+The cached switch fixture observed one reactive update instead of eight.
+A cold switch produced two updates, one pending and one complete. These
+are Solid effect observations. They do not measure screen paint time.
+
+A queued prefetch switches to the foreground loader when clicked. This
+requests the resource lease on the first fetch. A request already on the
+wire remains shared. When refresh on open is disabled, the reader can reuse
+its own copy of a fresh cache entry once. Replacing the entry invalidates
+that permission. The default refresh policy is unchanged.
+
+The reader parses sanitized HTML once for both reference discovery and the
+initial rewrite. A 240-link test reduced link reads from 57,600 to at most
+240. Later rewrites start from the original sanitizer output. The strip
+and reader modes share fingerprint work for the same large input within a
+microtask, while keeping their results separate. In a local Node 24 test
+with 1,015,001 UTF-16 code units, median time for the two key calculations
+fell from 17.2 to 7.1 ms over 23 timed iterations after four warmups.
+
+The SQLite metadata query now addresses a single message by its primary
+key. In a 20,000-message fixture without planner statistics, the median
+lookup fell from 6.875 ms to 0.017 ms. With statistics it was already fast
+at 0.0165 ms and measured 0.013 ms after the change. These measurements
+exclude the mail server, full body retrieval, sanitization and display.
+
+```powershell
+pnpm exec vitest run src/state/slices/messageView.test.ts src/state/mailReadCache.test.ts src/state/slices/mail.test.ts src/api/remote-content.test.ts src/sanitize/pool.test.ts
+```
