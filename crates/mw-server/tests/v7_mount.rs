@@ -482,5 +482,10 @@ async fn mcp_transport_and_countersign_are_wired() {
         .json()
         .await
         .unwrap();
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 10);
+    let tools = list["result"]["tools"].as_array().expect("tools array");
+    let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let mut expected = mw_mcp::ALL_TOOLS.map(|tool| tool.wire_name());
+    names.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(names, expected);
 }

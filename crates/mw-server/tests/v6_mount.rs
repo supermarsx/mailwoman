@@ -885,7 +885,11 @@ async fn mcp_streamable_http_is_wired() {
         .await
         .unwrap();
     let tools = list["result"]["tools"].as_array().expect("tools array");
-    assert_eq!(tools.len(), 10, "the frozen §2.4 MCP tool set is exposed");
+    let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let mut expected = mw_mcp::ALL_TOOLS.map(|tool| tool.wire_name());
+    names.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(names, expected);
     assert!(
         tools.iter().any(|t| t["name"] == json!("mail.send")),
         "mail.send is enumerated (gated at call time)"
