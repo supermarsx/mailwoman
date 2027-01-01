@@ -22,7 +22,7 @@
 # ---------------------------------------------------------------------------
 ARG MW_BUILD_REVISION
 ARG MW_BUILD_RELEASE_TAG=
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS web
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 RUN corepack enable
 WORKDIR /web
 # Copy manifests first so `pnpm install` layer caches on unchanged deps.
@@ -186,7 +186,7 @@ CMD ["serve"]
 
 # Opt-in glibc image for Linux system GSSAPI. The normal scratch and distroless
 # images carry no system authentication libraries.
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime-gssapi
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime-gssapi
 ARG MW_BUILD_REVISION
 LABEL org.opencontainers.image.revision=${MW_BUILD_REVISION}
 RUN apt-get update \
