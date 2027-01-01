@@ -128,10 +128,10 @@ it('saves the recipient entry behaviour and separator, and honours the administr
     fireEvent.click(checkbox);
     expect(handles.save).toHaveBeenCalledWith('mail.compose.'+key,false);
   }
-  expect(screen.getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'})).toBeChecked();
-  fireEvent.click(screen.getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'}));
+  expect(settingRow('auto-chip').getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'})).toBeChecked();
+  fireEvent.click(settingRow('auto-chip').getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'}));
   expect(handles.save).toHaveBeenCalledWith('mail.compose.autoChipRecipients', false);
-  fireEvent.change(screen.getByRole('combobox',{name:'Recipient separator'}), { target: { value: 'semicolon' } });
+  fireEvent.change(settingRow('recipient-separator').getByRole('combobox',{name:'Recipient separator'}), { target: { value: 'semicolon' } });
   expect(handles.save).toHaveBeenCalledWith('mail.compose.recipientSeparator', 'semicolon');
 });
 
@@ -142,5 +142,5 @@ it('locks the pre-send checks and recipient entry settings for an administrator'
   expect(screen.getByRole('combobox',{name:'Empty subject',hidden:true})).toBeDisabled();
   expect(settingRow('recipient-autocomplete').getByRole('checkbox')).toBeDisabled();
   expect(settingRow('suggest-sent-recipients').getByRole('checkbox')).toBeDisabled();
-  expect(screen.getByRole('combobox',{name:'Recipient separator'})).toBeDisabled();
+  expect(settingRow('recipient-separator').getByRole('combobox',{name:'Recipient separator'})).toBeDisabled();
 });
