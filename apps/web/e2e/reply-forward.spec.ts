@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from './csrf.ts';
 import net from 'node:net';
-import { ENGINE_CREDS, composeSurface, engineLogin, messageRow, ribbonControl, selectComposeFormat, waitForInboxMessage } from './helpers.ts';
+import { ENGINE_CREDS, composeSurface, engineLogin, messageRow, ribbonControl, selectComposeFormat, selectSelfSender, waitForInboxMessage } from './helpers.ts';
 import { uid } from './pim-helpers.ts';
 
 /**
@@ -458,6 +458,7 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
     await page.getByRole('button', { name: 'Compose', exact: true }).click();
     const dialog = composeSurface(page);
     await expect(dialog).toBeVisible();
+    await selectSelfSender(page, dialog);
     await selectComposeFormat(page, dialog, 'rich');
     // At 1280 px the ribbon folds the Recipients group into its dropdown (t38).
     await (await ribbonControl(dialog, 'Recipients', dialog.getByRole('button', { name: 'Add Cc or Bcc' }))).click();
