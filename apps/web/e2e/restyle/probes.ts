@@ -204,11 +204,13 @@ async function signedIn(page: Page, ctx: ScreenContext): Promise<void> {
 // Walk the virtualized viewport until the original fixture row is mounted.
 async function revealSeed(page: Page, subject: string): Promise<void> {
   const scroller = page.locator('.list__scroll');
+  // Each attempt advances one viewport. Playwright's default backoff reaches
+  // only ~130 of 188 messages on a phone after the preceding login probes.
   await expect(async () => {
     if (await messageRow(page, subject).count()) return;
     await scroller.evaluate(el => { el.scrollTop += el.clientHeight; });
     await expect(messageRow(page, subject)).toBeAttached({ timeout: 300 });
-  }).toPass({ timeout: 15_000 });
+  }).toPass({ timeout: 15_000, intervals: [50] });
   await messageRow(page, subject).scrollIntoViewIfNeeded();
 }
 
