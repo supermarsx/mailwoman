@@ -151,3 +151,43 @@ network time, fallback reads and rendering.
 ```powershell
 cargo test --locked -p mw-store --lib sqlite_header_batches_seek_message_ids_without_planner_statistics
 ```
+
+## Folder ordering and idle accounts
+
+The saved order is merged using a cursor per parent. A Chromium run of the
+isolated minified merge measured 293.2 ms before and 0.5 ms after for 500
+folders with 250 saved and alphabetical placement. For 5,000 fully saved
+folders with new items placed at the end it measured 31.6 ms and 1.0 ms.
+Both are medians over seven runs and exclude fetching and painting. The
+folder policy tests compare mixed saved orders against the earlier algorithm.
+
+On an inactive linked account, the initial catch-up and five idle ticks
+previously requested the full folder inventory six times. The test now
+observes zero such requests. A nonempty change can still require a folder
+lookup for classification. Verified metadata is shared only within the
+current pass and refreshed if an unknown folder appears.
+
+## Authenticated local HTTP diagnostic, 2027-01-01
+
+This run used the debug fixture built during the preceding release work,
+before the later store and reader changes. It used SQLite with SQLCipher,
+100 principals with five synthetic messages each, enforced policies,
+cleartext HTTP/2 on the local machine and three-second measurement windows.
+The host was also compiling release code. This is a diagnostic sample.
+Production sizing requires a release build, longer windows and realistic
+mailboxes. No upstream network, TLS or reverse proxy was measured.
+
+| Operation | RPS at 8 concurrent | p95 ms | RPS at 24 concurrent | p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Reader | 17.3 | 524 | 10.3 | 3,320 |
+| List batch | 25.3 | 470 | 44.7 | 784 |
+| Headers | 48.7 | 248 | 63.7 | 402 |
+| Paged headers | 40.7 | 216 | 56.3 | 463 |
+| Mixed reads and writes, 65/35 target | 18.3 | 757 | 19.3 | 1,940 |
+
+RPS counts successful requests completed during each scheduled window.
+There were no workload errors, timeouts or throttles. Reader and mixed
+latency exceeded budget at 24 concurrent requests. For the reader, both
+the generator principal queue and response validation had p95 of 1 ms.
+The next comparison should isolate server processing and HTTP time with
+the release build on an otherwise idle host.
