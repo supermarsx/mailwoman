@@ -1,3 +1,4 @@
+import {createSentRecipients} from '../sentRecipients.ts';
 import {ApiError,NetworkError,type JmapCallOptions} from '../../api/client.ts';
 import {onMessagesMoved} from '../moveEvents.ts';
 import {onMessagesTrashed} from '../trashEvents.ts';
@@ -513,6 +514,26 @@ describe('mail slice — focused / unified inbox', () => {
 
 describe('mail slice — undo-send', () => {
   beforeEach(() => localStorage.clear());
+
+  it('learns direct recipients but waits for Sent for recallable submissions',async()=>{
+    await withInbox([email('a')],async(mail,{jmap})=>{
+      await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{}}))});
+      const history=mail.recipientHistory(createSentRecipients);
+      const send={to:'June Rivera <june@example.org>',cc:'copy@example.org',subject:'Hi',htmlBody:'<p>x</p>',holdSeconds:0};
+      await mail.sendMessage(send);
+      expect(history.people()).toEqual([]);
+      const accepted=()=>jmap.mockResolvedValueOnce({methodResponses:[
+        ['Email/set',{accountId:'acct1',created:{draft:{id:'draft1'}}},'set'],
+        ['EmailSubmission/set',{accountId:'acct1',created:null,notCreated:null},'submit'],
+      ],sessionState:'s'});
+      accepted();
+      await mail.sendMessage({...send,skipSentCopy:true});
+      expect(history.people()).toEqual([]);
+      accepted();
+      await mail.sendMessage(send);
+      expect(history.people()).toEqual([{name:'June Rivera',email:'june@example.org'},{name:null,email:'copy@example.org'}]);
+    });
+  });
 
   it('sending shows a Cancel toast; cancel calls EmailSubmission/set canceled', async () => {
     await withInbox([email('a')], async (mail, { jmap }) => {
@@ -1125,12 +1146,31 @@ describe('mail slice — archive / trash / spam / move', () => {
       }finally{stop();clearSettings();}
     });
   });
+  it('clears the whole selection after a move and keeps it cleared on undo',async()=>{
+    await withInbox([email('a'),email('b'),email('c')],async mail=>{
+      mail.setSelection(['a','b','c']);
+      await mail.moveMessage(['a','b'],'archive');
+      expect([...mail.selectedIds()]).toEqual([]);
+      await mail.undoNow();
+      expect([...mail.selectedIds()]).toEqual([]);
+    });
+  });
+  it('preserves a new selection made while a move is pending',async()=>{
+    await withInbox([email('a'),email('b')],async mail=>{
+      mail.setSelection(['a']);
+      const moving=mail.moveMessage('a','archive');
+      mail.setSelection(['b']);
+      await moving;
+      expect([...mail.selectedIds()]).toEqual(['b']);
+    });
+  });
   it('keeps the reader open and emits no navigation event when a move is refused',async()=>{
     await withInbox([email('a'),email('b')],async(mail,{jmap})=>{
       await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.afterMove':{value:'close',source:'user',locked:false}}}))});
       await mail.openMessage('a');const events:unknown[]=[];const stop=onMessagesMoved(event=>events.push(event));const original=jmap.getMockImplementation()!;
       jmap.mockImplementation(request=>request.methodCalls.some(([method]:[string])=>method==='Email/set')?Promise.resolve({methodResponses:[['Email/set',{notUpdated:{a:{type:'forbidden'}}},'set']],sessionState:'s'}):original(request));
-      try{await mail.moveMessage('a','archive');expect(mail.openEmail()?.id).toBe('a');expect(events).toEqual([]);}finally{stop();clearSettings();}
+      mail.setSelection(['a']);
+      try{await mail.moveMessage('a','archive');expect([...mail.selectedIds()]).toEqual(['a']);expect(mail.openEmail()?.id).toBe('a');expect(events).toEqual([]);}finally{stop();clearSettings();}
     });
   });
 
@@ -2293,6 +2333,27 @@ describe('mail bootstrap authority', () => {
 });
 
 describe('session mail cache integration',()=>{
+ it('turns a queued idle hint into a single foreground read including the body lease',async()=>{
+  const message=email('clicked',{htmlBody:[part('body','text/html')],bodyValues:{body:{value:'<p>Open<img src="cid:test"></p>'}}});
+  await withInbox([message],async(mail,{jmap})=>{
+   await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+    'mail.cache.prefetchEnabled':{value:true,source:'user',locked:false},
+    'mail.cache.preloadMessages':{value:true,source:'user',locked:false},
+    'mail.cache.idleEnabled':{value:true,source:'user',locked:false},
+   }})});
+   mail.clearMailCache();jmap.mockClear();
+   const stop=mail.prefetchMessage('clicked','idle');
+   expect(mail.mailCacheStats().queued).toBe(1);
+   const reader=mail.createReaderView();
+   const opening=reader.openMessage('clicked');
+   stop();
+   await opening;
+   expect(reader.openEmail()?.id).toBe('clicked');
+   const reads=jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls.filter(call=>call[0]==='Email/get'));
+   expect(reads.map(call=>call[1]['mailwomanBodyUse'])).toEqual([true]);
+   reader.dispose();
+  });
+ });
  it('refreshes incomplete cached attachment metadata for the open reader even with refresh on open disabled',async()=>{
   const incomplete={...email('attachment',{hasAttachment:true}),attachments:[]};
   const complete={...incomplete,attachments:[part('pdf','application/pdf')]};

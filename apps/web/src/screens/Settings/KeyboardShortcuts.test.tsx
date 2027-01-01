@@ -23,6 +23,7 @@ it('opens a dedicated editor and saves through the account settings authority',a
   fireEvent.click(screen.getByRole('button',{name:'Save shortcut'}));
   await waitFor(()=>expect(data.save).toHaveBeenCalledWith('shortcuts.compose','Ctrl+Shift+K'));
   await waitFor(()=>expect(screen.getByRole('table')).toBeVisible());
+  expect(screen.getByRole('button',{name:'Edit Compose shortcut'})).toHaveFocus();
 });
 it('shows the preset keys for the tab-closing shortcuts and supports customizing them',async()=>{
   data.values['shortcuts.closeTab']={value:'inherit',source:'user',locked:false};
@@ -48,7 +49,11 @@ it('shows a locked binding without offering a writable control',()=>{
   data.values['shortcuts.compose']!.locked=true;
   const navigation=createSettingsNavigation({section:'shortcuts',editor:{kind:'edit',id:'compose'}});
   render(()=><KeyboardShortcuts navigation={navigation}/>);
-  expect(screen.getByLabelText('Binding')).toBeDisabled();expect(screen.getByRole('button',{name:'Save shortcut'})).toBeDisabled();
+  expect(screen.getByLabelText('Binding')).toBeDisabled();
+  expect(screen.getByLabelText('Binding')).toHaveAccessibleDescription(/Set by your administrator/);
+  for (const name of ['Record shortcut', 'Use preset c', 'Disable shortcut', 'Save shortcut']) {
+    expect(screen.getByRole('button',{name})).toBeDisabled();
+  }
 });
 
 it('offers optional shortcut feedback off by default and saves it through user settings',async()=>{
@@ -60,4 +65,107 @@ it('keeps administrator-held shortcut feedback read-only',()=>{
  data.values['shortcuts.activationToast']={value:true,source:'user',locked:true};
  render(()=><KeyboardShortcuts navigation={createSettingsNavigation({section:'shortcuts'})}/>);
  const checkbox=screen.getByRole('checkbox',{name:'Show keyboard shortcut toasts'});expect(checkbox).toBeChecked();expect(checkbox).toBeDisabled();
+});
+
+function editCompose() {
+  const navigation = createSettingsNavigation({section:'shortcuts',editor:{kind:'edit',id:'compose'}});
+  render(() => <KeyboardShortcuts navigation={navigation}/>);
+  return {
+    navigation,
+    binding: screen.getByLabelText('Binding'),
+    record: screen.getByRole('button', {name:'Record shortcut'}),
+    save: screen.getByRole('button', {name:'Save shortcut'}),
+  };
+}
+
+it('records one chord with the dispatcher syntax, keeping it local until saved', async () => {
+  const {binding, record, save, navigation} = editCompose();
+  const appKeys = vi.fn();
+  document.addEventListener('keydown', appKeys);
+  try {
+    fireEvent.click(record);
+    expect(record).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Escape cancels');
+    expect(save).toBeDisabled();
+    for (const event of [{key:'Control'}, {key:'j',repeat:true}, {key:'k',isComposing:true}]) fireEvent.keyDown(record,event);
+    expect(binding).toHaveValue('inherit');
+    expect(fireEvent.keyDown(record,{key:'F7',metaKey:true,altKey:true,shiftKey:true})).toBe(false);
+    expect(appKeys).not.toHaveBeenCalled();
+    expect(record).toHaveAttribute('aria-pressed','false');
+    expect(binding).toHaveValue('Ctrl+Alt+Shift+F7');
+    expect(binding).toHaveFocus();
+    expect(navigation.isDirty()).toBe(true);
+    expect(data.save).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    await waitFor(() => expect(data.save).toHaveBeenCalledWith('shortcuts.compose','Ctrl+Alt+Shift+F7'));
+  } finally { document.removeEventListener('keydown', appKeys); }
+});
+
+it('cancels recording on Escape, Tab or blur without changing the binding', () => {
+  const {binding, record, navigation} = editCompose();
+  fireEvent.click(record);
+  expect(fireEvent.keyDown(record,{key:'Escape'})).toBe(false);
+  expect(record).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(record);
+  expect(fireEvent.keyDown(record,{key:'Tab'})).toBe(true);
+  expect(record).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(record);
+  binding.focus();
+  expect(record).toHaveAttribute('aria-pressed','false');
+  expect(binding).toHaveValue('inherit');
+  expect(navigation.isDirty()).toBe(false);
+});
+
+it('reports only the clashing actions even with shortcuts off, and clears errors on correction', async () => {
+  data.values['shortcuts.enabled']!.value = false;
+  data.values['shortcuts.refresh'] = {value:'j',source:'user',locked:false};
+  const {binding, record, save} = editCompose();
+  fireEvent.click(record);
+  fireEvent.keyDown(record,{key:'r'});
+  fireEvent.click(save);
+  expect(screen.getByRole('alert')).toHaveTextContent('Also used by Reply.');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('Refresh messages');
+  expect(binding).toHaveAttribute('aria-invalid','true');
+  expect(data.save).not.toHaveBeenCalled();
+  fireEvent.input(binding,{target:{value:'not a chord'}});
+  fireEvent.click(save);
+  expect(screen.getByRole('alert')).toHaveTextContent('valid single key');
+  fireEvent.click(screen.getByRole('button',{name:'Disable shortcut'}));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(binding).toHaveValue('disabled');
+  fireEvent.click(save);
+  await waitFor(() => expect(data.save).toHaveBeenCalledWith('shortcuts.compose','disabled'));
+});
+
+it('restores the selected preset and shows all of its alternative keys', async () => {
+  data.values['shortcuts.compose']!.value = 'disabled';
+  const {binding,save} = editCompose();
+  fireEvent.click(screen.getByRole('button',{name:'Use preset c'}));
+  expect(binding).toHaveValue('inherit');
+  fireEvent.click(save);
+  await waitFor(() => expect(data.save).toHaveBeenCalledWith('shortcuts.compose','inherit'));
+  const zoom = await screen.findByRole('row',{name:/Zoom message in/});
+  expect(within(zoom).getByText('Ctrl+=')).toBeVisible();
+  expect(within(zoom).getByText('Ctrl++')).toBeVisible();
+});
+
+it('exposes locked shortcuts, identifies inactive rows and offers a clear search', () => {
+  data.values['shortcuts.compose'] = {value:'r',source:'user',locked:true};
+  render(() => <KeyboardShortcuts navigation={createSettingsNavigation({section:'shortcuts'})}/>);
+  const row = screen.getByRole('row',{name:/^Compose Set by your administrator/});
+  expect(within(row).getByRole('button')).toBeDisabled();
+  expect(row).toHaveTextContent('Also used by Reply.');
+  expect(row).toHaveTextContent('Set by your administrator');
+  fireEvent.input(screen.getByRole('searchbox',{name:'Search shortcuts'}),{target:{value:'no matching action'}});
+  expect(screen.getByRole('status')).toHaveTextContent('No matching settings');
+  fireEvent.click(screen.getByRole('button',{name:/clear.*search shortcuts/i}));
+  expect(screen.getByRole('table')).toBeVisible();
+});
+
+it('saves manually typed key names with the same spelling as recorded shortcuts', async () => {
+  const {binding,save} = editCompose();
+  fireEvent.input(binding,{target:{value:' ctrl+enter '}});
+  fireEvent.click(save);
+  await waitFor(() => expect(data.save).toHaveBeenCalledWith('shortcuts.compose','Ctrl+Enter'));
+  expect(await screen.findByRole('table')).toBeVisible();
 });

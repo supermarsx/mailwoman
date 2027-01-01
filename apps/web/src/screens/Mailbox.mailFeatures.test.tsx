@@ -78,6 +78,16 @@ describe('Mailbox move targets and mail.showSpam',()=>{
     if(mark)fireEvent.click(mark);
     return screen.getAllByRole('menuitem').map(item=>item.textContent?.trim());
   };
+  it('exits selection mode after a move even when the reader is set to keep',async()=>{
+    const {app}=await mount({'mail.afterMove':'keep'});
+    await moveTargets();
+    fireEvent.click(screen.getByRole('menuitem',{name:'Junk'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Select messages'})).toHaveAttribute('aria-pressed','false'));
+    expect(app.selectedIds().size).toBe(0);
+    expect(screen.queryByTestId('bulk-bar')).toBeNull();
+    fireEvent.click(screen.getByText('Subject b',{selector:'.list__subject'}));
+    expect(app.selectedIds().size).toBe(0);
+  });
   it('offers Junk as a bulk move target and a Mark spam row by default',async()=>{
     values={};await selectOne();
     expect(await moveTargets()).toContain('Junk');
@@ -174,4 +184,33 @@ it('opens the on-demand Outbox pane without replacing the retained mailbox list'
  fireEvent.click(screen.getByRole('button',{name:/^Outbox$/}));
  await waitFor(()=>expect(realtime.subTabs.tabs().some(tab=>tab.id==='surface:acct1:outbox')).toBe(true));
  expect(await screen.findByText('Nothing waiting to send')).toBeVisible();expect(subject.isConnected).toBe(true);
+});
+
+it('keeps ribbon sidebar controls independent from the ribbon and other layouts',async()=>{
+ const {app}=await mount({'mail.showCreateFolderButton':true});
+ app.setLayout('ribbon');
+ const button=(name:string)=>document.querySelector('.sidebar__'+name);
+ for(const id of ['compose','create-folder','settings','logout'])expect(button(id)).toBeNull();
+ await apply({'mail.showRibbonSidebarCreateFolder':true,'mail.showRibbonSidebarSettings':true});
+ expect(button('compose')).toBeNull();
+ expect(button('create-folder')).toHaveAccessibleName('Create folder');
+ expect(button('settings')).toBeInTheDocument();
+ expect(button('logout')).toBeNull();
+ await apply({'mail.showRibbonSidebarCompose':true,'mail.showRibbonSidebarLogout':true});
+ expect(button('compose')).toHaveAccessibleName('Compose');
+ expect(button('create-folder')).toBeNull();
+ expect(button('settings')).toBeNull();
+ expect(button('logout')).toHaveAccessibleName('Log out');
+ expect(document.querySelector('[data-bar=mailRibbon] .sidebar__compose')).toBeNull();
+});
+
+it.each(['pinned','auto'])('opens the %s ribbon Search tab before focusing its input',async mode=>{
+ const {app}=await mount({'ui.bar.mailRibbon':mode});
+ app.setLayout('ribbon');
+ const box=document.querySelector<HTMLInputElement>('.mail-search__input')!;
+ expect(box.closest('[hidden],[inert]')).not.toBeNull();
+ fireEvent.keyDown(document.body,{key:'/'});
+ await waitFor(()=>expect(box).toHaveFocus());
+ expect(box.closest('[hidden],[inert]')).toBeNull();
+ expect(document.getElementById('ribbon-tab-search')).toHaveAttribute('aria-selected','true');
 });

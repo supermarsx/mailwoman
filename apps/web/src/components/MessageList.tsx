@@ -22,6 +22,8 @@ import {createMessageListMotion} from './messageListMotion.ts';
 import {onMessageMotion} from '../state/moveEvents.ts';
 import {observePreferenceAccount,preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {createMessageContextMenu} from './MessageContextMenu.tsx';
+import {replyAllowed, replyFromList, type ReplyAction} from './messageQuickActions.ts';
+import {isDraftMessage} from './draftMessage.ts';
 import {PersonAvatar} from './PersonAvatar.tsx';
 import {EmptyTrash} from './EmptyTrash.tsx';
 import { Icon } from './Icon.tsx';
@@ -59,7 +61,7 @@ import {settings} from '../api/settings.ts';
 import {readMailCachePolicy} from '../state/mailCachePolicy.ts';
 import {createContextMenu} from './ContextMenu.tsx';
 import {createMessageOrder,isMessageListOrder,MESSAGE_LIST_ORDERS,type MessageOrderController} from './messageOrder.ts';
-import {groupMessageRows,groupedWindow,groupedRowTop,groupedIndexAt} from './messageGrouping.ts';
+import {groupMessageRows,groupedWindow,groupedRowTop,groupedIndexAt,visibleGroupHeaders} from './messageGrouping.ts';
 import * as groupCss from './messageGrouping.css.ts';
 import {MessageOrderMenu} from './MessageOrderMenu.tsx';
 import {PriorityMark} from './PriorityMark.tsx';
@@ -484,6 +486,8 @@ export function rowRefCount(): number {
  * the host's decision (t74: Mailbox routes by the reading pane).
  */
 export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideReadingPane?:boolean; hideSelectionToggle?:boolean; hideOrderControl?:boolean; selectionMode?:()=>boolean; onSelectionModeChange?:(enabled:boolean)=>void; selectionReset?:()=>number; onOpenMessage?: (id: string) => void; onOpenMessageTab?: (id: string) => void; onCompose?: (initial:ComposeInitial)=>void;
+  /** A retained list may navigate for its own reader, never for a different workspace. */
+  shortcutContext?: () => 'list' | { readerId: string; tab: boolean } | null;
   /** t109: a message to bring to the top once the list has loaded (a reload's scroll anchor); one that is not loaded is skipped. */
   restoreAnchor?: () => string | null;
   /** Seed the chrome motion observer after a programmatic position change. */
@@ -520,7 +524,6 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const [localSelecting,setLocalSelecting]=createSignal(false);
   const selecting=()=>props.selectionMode?.()??localSelecting();
   const setSelecting=(value:boolean|((previous:boolean)=>boolean)):boolean=>{const next=typeof value==='function'?value(selecting()):value;setLocalSelecting(next);props.onSelectionModeChange?.(next);return next;};
-  createEffect(on(()=>props.selectionReset?.()??0,()=>setSelecting(false),{defer:true}));
   createEffect(()=>{app.accountId();app.selectedMailboxId();setSelecting(false);});
   const [scrollTop, setScrollTop] = createSignal(0);
   const [scrollLeft,setScrollLeft]=createSignal(0);
@@ -543,9 +546,18 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const [rangePending,setRangePending]=createSignal(false);
   const rangeToast=createBackgroundLoadToast({id:`mail-selection:${Math.random().toString(36).slice(2)}`,testId:'mail-selection-loading'});
   function cancelPendingRange():void{selectingAll=false;rangeController?.abort();rangeController=undefined;setRangePending(false);rangeToast.cancel();}
+  function resetRange():void {
+    cancelPendingRange();
+    setAnchor(null);
+    rangeAdded=[];
+  }
+  createEffect(on(()=>props.selectionReset?.()??0,()=>{
+    resetRange();
+    setSelecting(false);
+  },{defer:true}));
   async function selectAllMatching():Promise<void>{
     if(selectingAll||app.listLoading())return;
-    cancelPendingRange();setAnchor(null);rangeAdded=[];
+    resetRange();
     const controller=new AbortController();rangeController=controller;selectingAll=true;setRangePending(true);rangeToast.start(t('mail-selecting-all',{count:0}));
     try{
       const snapshot=await app.captureMatchingMessages(controller.signal,count=>{if(rangeController===controller)rangeToast.start(t('mail-selecting-all',{count}));});
@@ -554,7 +566,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       rangeController=undefined;selectingAll=false;setRangePending(false);rangeToast.finish();app.setSelection(snapshot.messages.map(message=>message.id),snapshot.messages);
     }catch{if(rangeController===controller){rangeController=undefined;selectingAll=false;setRangePending(false);rangeToast.finish(controller.signal.aborted?undefined:t('mail-select-all-failed'));}}
   }
-  createEffect(on(()=>JSON.stringify([orderScope(),app.searchActive(),app.search?.(),order.value(),order.group(),messageTimeZone(),app.inboxTab(),app.focusedInboxShown()]),()=>{cancelPendingRange();setAnchor(null);rangeAdded=[];}));
+  createEffect(on(()=>JSON.stringify([orderScope(),app.searchActive(),app.search?.(),order.value(),order.group(),messageTimeZone(),app.inboxTab(),app.focusedInboxShown()]),resetRange));
   createEffect(on(app.selectedIds,()=>{if(rangeController)cancelPendingRange();},{defer:true}));
   onCleanup(cancelPendingRange);
 
@@ -571,7 +583,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // tail. This is what makes the scrollbar and `aria-setsize` describe the FOLDER
   // rather than the page — before paging they described `rows().length`, so a
   // 20 000-message folder announced "1 of 50" behind a 3 600px scrollbar.
-  const spanRows = createMemo(() => rangeOffset()+(app.loadMoreFailed?.() === true ? rows().length : projectedRowCount(rows().length, app.total(), app.loadedRange().end)));
+  const spanRows = createMemo(() => rangeOffset()+(!app.hasMore() || app.loadMoreFailed?.() === true ? rows().length : projectedRowCount(rows().length, app.total(), app.loadedRange().end)));
   // An unknown query total stays unknown. Reserve only one viewport of
   // continuation space while more may exist. Keeping it between requests
   // avoids repeatedly shrinking and growing the scrollbar during paging.
@@ -767,7 +779,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // Fill the measured viewport on arrival/resize, then prefetch near the loaded
   // edge on a scroll gesture. The state slice retains page-size and exhaustion
   // policy; this layer only decides when the visible list needs another page.
-  const pagingScope = (): string => JSON.stringify([app.accountId(),preferenceAccount()?.generation,app.selectedMailboxId(),app.searchActive(),app.search?.(),settings()['mail.messageListOrder']?.value,order.group(),messageTimeZone()]);
+  const pagingScope = createMemo(() => JSON.stringify([app.accountId(),preferenceAccount()?.generation,app.selectedMailboxId(),app.searchActive(),app.search?.(),settings()['mail.messageListOrder']?.value,order.group(),messageTimeZone()]));
   let lastPageExtent: string | undefined;
   let pagingDisposed = false;
   let noVisualProgress = 0;
@@ -781,7 +793,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     // A cached first page can already contain the entire folder. Reading
     // clientHeight here flushes layout before the browser paints the new rows.
     // Keep measuring partial windows, including jumps back from the final page.
-    if (!app.hasMore() && rangeOffset() === 0 && scrollTop() === 0) return;
+    if (!app.hasMore() && rangeOffset() === 0 && (scrollTop() === 0 || !directPaging() || scrollTop() < rows().length * rowHeight())) return;
     const host = scroller ?? listHost;
     // Hidden retained lists have no viewport to fill, including scroll events
     // delivered by a layout change while the list is hidden.
@@ -843,11 +855,13 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
 
   function onScroll(): void {
     if (scroller !== undefined) {
+      // Read layout before moving the virtual window changes the mounted rows.
+      const top=scroller.scrollTop,height=scroller.clientHeight;
       setScrollLeft(scroller.scrollLeft);
       const focused=focusedRowEl();
-      if(focused){const index=positionOf(focused[0]);const top=rowTop(index);if(top+rowHeight()<scroller.scrollTop||top>scroller.scrollTop+(scroller.clientHeight||viewportH())){focusedRowId=null;focused[1].blur();}}
-      setScrollTop(scroller.scrollTop);
-      if (scroller.clientHeight > 0) setViewportH(scroller.clientHeight);
+      if(focused){const index=positionOf(focused[0]);const position=rowTop(index);if(position+rowHeight()<top||position>top+(height||viewportH())){focusedRowId=null;focused[1].blur();}}
+      setScrollTop(top);
+      if (height > 0) setViewportH(height);
       reportAnchor();
     }
     maybeLoadMore(true);
@@ -970,8 +984,15 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     selectRange(from, next);
   }
 
+  function shortcutContext() {
+    if (!listHost?.isConnected || listHost.ownerDocument !== document) return null;
+    const context = props.shortcutContext ? props.shortcutContext() : 'list';
+    if (context === 'list' && listHost.closest('[hidden], [inert]')) return null;
+    return context;
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
-    if (app.listLoading()) return;
+    if (shortcutContext() !== 'list' || app.listLoading()) return;
     const count = rows().length;
     if (count === 0) return;
     // Selection keys act on a row, not on the thread toggle or a row's action
@@ -1004,46 +1025,105 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       cancelPendingRange();setAnchor(selectionAnchor(row));
       rangeAdded=[];
       app.toggleSelection(idsOf(row));
-    } else if (e.key === 'Escape' && (app.selectedIds().size > 0||rangePending())) {cancelPendingRange();rangeAdded=[];app.clearSelection();}
+    } else if (e.key === 'Escape' && (app.selectedIds().size > 0||rangePending())) {resetRange();app.clearSelection();}
     else return;
     e.preventDefault();
   }
 
-  /** `next` / `previous` shortcuts: move to the neighbouring row and open it.
-   *  Counted from the open message's row when there is one, else the cursor. */
+  /** A hidden list only supplies neighbours for an explicitly associated
+   * reader. A reader outside this page must never inherit the old cursor. */
   function step(delta: number): boolean {
+    const context = shortcutContext();
+    if (!context || app.listLoading()) return false;
     const all = rows();
-    if (all.length === 0) return false;
-    const openId = app.openEmail()?.id;
-    const at = openId === undefined ? -1 : all.findIndex((r) => r.email.id === openId);
-    const from = at >= 0 ? at : cursor();
-    const to = Math.max(0, Math.min(all.length - 1, from + delta));
-    moveCursor(to);
+    if (!all.length) return false;
+    const openId = context === 'list' ? app.openEmail()?.id : context.readerId;
+    let at = openId === undefined ? -1 : positionOf(`m:${openId}`);
+    if (at < 0 && openId !== undefined && conversationsEnabled()) {
+      at = all.findIndex(row => row.kind === 'head' && idsOf(row).includes(openId));
+    }
+    if (at < 0 && context !== 'list') return false;
+    const to = Math.max(0, Math.min(all.length - 1, (at >= 0 ? at : cursor()) + delta));
     const row = all[to];
-    if (row !== undefined && row.email.id !== openId) open(row.email.id);
+    if (context === 'list') moveCursor(to);
+    if (row && to !== at && row.email.id !== openId) {
+      if (context !== 'list' && context.tab) openTab(row.email.id);
+      else open(row.email.id);
+    }
     return true;
   }
+
+  function focusedShortcutRow() {
+    if (shortcutContext() !== 'list') return undefined;
+    const focused = focusedRowEl();
+    return focused && rowById(focused[0]);
+  }
+
+  function rowAction(run: (ids: Id[]) => Promise<void>): boolean {
+    if (shortcutContext() !== 'list' || app.listLoading() || matchingMessageBusy()) return false;
+    // A partially resolved range has no safe mutation target yet. Do not
+    // fall through to the mailbox handler and act on the earlier selection.
+    if (rangePending()) return true;
+    const row = focusedShortcutRow();
+    if (!row) return false;
+    const selected = app.selectedIds();
+    void run(selected.size ? [...selected] : idsOf(row));
+    return true;
+  }
+
+  let replyIntent = 0;
+  function replyToRow(action: ReplyAction): boolean {
+    const row = focusedShortcutRow();
+    if (!row || !props.onCompose || app.listLoading() || rangePending() || app.selectedIds().size ||
+        !replyAllowed(action) || isDraftMessage(row.email, app.mailboxes())) return false;
+    const id = row.email.id;
+    // The reader owns quoting and decryption. It will handle an already
+    // displayed row directly, including the redispatch from replyFromList.
+    if (app.openEmail()?.id === id) return false;
+    const intent = ++replyIntent;
+    const scope = pagingScope();
+    const current = () => {
+      if (intent !== replyIntent || scope !== pagingScope() || app.selectedIds().size) return false;
+      const context = shortcutContext();
+      return context === 'list' ? focusedShortcutRow()?.email.id === id : context?.readerId === id;
+    };
+    void replyFromList({
+      accountId: app.accountId,
+      openMessage: async messageId => {
+        if (props.onOpenMessage) await props.onOpenMessage(messageId);
+        else await app.openMessage(messageId);
+      },
+      openEmail: () => current() ? app.openEmail() : null,
+      showToast: (tone, message) => { if (current()) app.showToast(tone, message); },
+    }, id, action).catch(() => { if (current()) app.showToast('error', t('mail-reply-failed')); });
+    return true;
+  }
+
   useActions({
     next: () => step(1), previous: () => step(-1),
-    // Shift+Enter by default (t74): the focused row's message in its own tab.
     openInTab: () => {
-      const focused = focusedRowEl();
-      const row = focused && rowById(focused[0]);
-      if (!row) return false;
-      if (app.listLoading()) return true;
-      openTab(row.email.id);
+      const context = shortcutContext();
+      if (!context || app.listLoading()) return false;
+      const row = context === 'list' && focusedShortcutRow();
+      if (row) openTab(row.email.id);
+      else {
+        if (context !== 'list' && context.tab) return false;
+        const reader = document.activeElement?.closest('.reader');
+        if (!reader || reader.closest('[hidden], [inert], [data-reader-source="attachment"]')) return false;
+        const id = context === 'list' ? app.openEmail()?.id : context.readerId;
+        if (!id) return false;
+        openTab(id);
+      }
       return true;
     },
-    trash: () => {
-      const focused = focusedRowEl();
-      const row = focused && rowById(focused[0]);
-      if (!row) return false;
-      if (app.listLoading()) return true;
-      const selected = app.selectedIds();
-      const targets = selected.size > 0 ? [...selected] : idsOf(row);
-      void app.trashMessage(targets);
-      return true;
-    },
+    trash: () => rowAction(ids => app.trashMessage(ids)),
+    markRead: () => rowAction(ids => app.markRead(ids, true)),
+    markUnread: () => rowAction(ids => app.markRead(ids, false)),
+    spam: () => mailFeature('showSpam') && rowAction(ids => app.markSpam(ids)),
+    archive: () => rowAction(ids => app.archiveMessage(ids)),
+    reply: () => replyToRow('reply'),
+    replyAll: () => replyToRow('replyAll'),
+    forward: () => replyToRow('forward'),
   });
 
   // No wrapper objects: `<For>` keys on reference, and a fresh `{row, index}`
@@ -1055,12 +1135,15 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     const s = split();
     return rowIndex().ids.slice(s.loadedStart, s.loadedEnd);
   });
+  // Only crossing a row boundary should restart the idle queue. Pixel scrolls
+  // inside the same row otherwise repeatedly cancel all pending body loads.
+  const firstVisible = createMemo(() => indexAt(scrollTop()));
   // Start at the viewport, ahead of overscan rows; scrolling cancels obsolete work.
   // The read cache owns idle delay, exclusions, deduplication and pacing.
   createEffect(()=>{
     const policy=readMailCachePolicy();
     if(app.listLoading()||!policy.prefetchEnabled||!policy.preloadMessages||!policy.idleEnabled)return;
-    const window=split(),start=Math.max(window.loadedStart,indexAt(scrollTop()));
+    const window=split(),start=Math.max(window.loadedStart,firstVisible());
     const stops=rows().slice(start,Math.min(window.loadedEnd,start+policy.maxQueued))
       .map(row=>app.prefetchMessage?.(row.email.id,'idle'));
     onCleanup(()=>stops.forEach(stop=>stop?.()));
@@ -1144,7 +1227,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
               aria-label={t('mail-list-label')}
               style={{ height: `${win().totalHeight}px` }}
             >
-              <For each={grouping().headers.filter(header=>header.index>=split().loadedStart&&header.index<split().loadedEnd)}>{header=><li role="presentation" class={groupCss.header} style={{top:`${header.top}px`}}><span class={groupCss.label} title={header.label}>{header.label}</span><span class={groupCss.count}>{header.count}</span></li>}</For>
+              <For each={grouping().headers.length>0&&visibleGroupHeaders(grouping().headers,split())}>{header=><li role="presentation" class={groupCss.header} style={{top:`${header.top}px`}}><span class={groupCss.label} title={header.label}>{header.label}</span><span class={groupCss.count}>{header.count}</span></li>}</For>
               <For each={pendingSlots()}>
                 {(index) => (
                   <PlaceholderRow
@@ -1162,8 +1245,14 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
                   const index = (): number => split().loadedStart + i();
                   // The current row for this id. The last one is kept for the
                   // moment between the id leaving the list and this slot's disposal.
-                  let last = rowById(id)!;
-                  const row = (): ThreadVisualRow => (last = rowById(id) ?? last);
+                  // Regrouping creates fresh wrappers for every message. Resolve
+                  // each mounted id once, and only invalidate its descendants
+                  // when its message or conversation metadata actually changes.
+                  const row = createMemo<ThreadVisualRow>(last => rowById(id) ?? last, rowById(id)!, {
+                    equals: (a,b) => a.email===b.email && a.kind===b.kind && a.key===b.key &&
+                      a.count===b.count && a.expanded===b.expanded && a.unread===b.unread &&
+                      a.senderCount===b.senderCount && a.hasAttachment===b.hasAttachment && a.priority===b.priority,
+                  });
                   const summary = () => summaries()?.get(row().key);
                   const setRef = (el: HTMLButtonElement | undefined): void => {
                     if (el) rowEls.set(id, el);
@@ -1227,7 +1316,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       </Show>
       {/* The floating selection bar (t58): over the list, after it in tab order.
           It never takes focus itself; Esc/F6 in it come back to the cursor row. */}
-      <MailSelectionBar onSelectAll={selectAllMatching} selecting={selecting()} onCompose={props.onCompose} onClear={()=>{cancelPendingRange();app.clearSelection();setSelecting(false);}} returnFocus={()=>moveCursor(cursor())}/>
+      <MailSelectionBar onSelectAll={selectAllMatching} selecting={selecting()} onCompose={props.onCompose} onClear={()=>{resetRange();app.clearSelection();setSelecting(false);}} returnFocus={()=>moveCursor(cursor())}/>
       {contextMenu.menu()}
       {orderContext.menu()}
     </section>

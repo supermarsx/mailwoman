@@ -1,5 +1,5 @@
 import {tagIconName} from './Icon.tsx';
-import {createSignal,onCleanup,type Accessor} from 'solid-js';
+import {createMemo,createSignal,onCleanup,type Accessor} from 'solid-js';
 import type {AppState} from '../state/store.ts';
 import {replacesArchive,smartArchivePolicy} from '../state/smartArchive.ts';
 import {arrangeBulkActions} from '../state/bulkActionLayout.ts';
@@ -24,16 +24,29 @@ export function createMailSelectionActions(app:AppState,options:{onCompose?:((in
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   const targets = (): Id[] => [...app.selectedIds()];
-  const chosen = () => {
+  // Toolbar layout, overflow and the labels menu read the same selection.
+  // Leave the full message list unsubscribed until something is selected.
+  const chosen = createMemo(() => {
     const sel = app.selectedIds();
-    return app.messages().filter((m) => sel.has(m.id));
-  };
+    return sel.size ? app.messages().filter(m => sel.has(m.id)) : [];
+  });
+  const state = createMemo(() => {
+    const list = chosen();
+    // A folder's role is independent of the message. Keep all junk folders
+    // (including hidden ones), and check inbox permissions against the full list.
+    const junk = list.length ? app.mailboxes().filter(box => box.role === 'junk') : [];
+    return {
+      spam: list.some(email => isSpamMessage(email, junk)),
+      anyUnread: list.some(m => m.keywords?.['$seen'] !== true),
+      allFlagged: list.length > 0 && list.every(m => m.keywords?.['$flagged'] === true),
+      attachments: list.some(m => m.hasAttachment === true),
+    };
+  });
   const failed = (): void => app.showToast('error', t('mail-bulk-transfer-failed'));
 
   function forward(): void {
     try {
-      const ids = new Set(targets());
-      options.onCompose?.(forwardMessages(app.messages().filter((message) => ids.has(message.id)), t('mail-bulk-forward-subject', { count: ids.size })));
+      options.onCompose?.(forwardMessages(chosen(), t('mail-bulk-forward-subject', { count: app.selectedIds().size })));
     } catch { failed(); }
   }
   async function download(): Promise<void> {
@@ -78,9 +91,7 @@ export function createMailSelectionActions(app:AppState,options:{onCompose?:((in
     });
 
   const actions = (): SelectionAction[] => {
-    const list = chosen();
-    const anyUnread = list.some((m) => m.keywords?.['$seen'] !== true);
-    const allFlagged = list.length > 0 && list.every((m) => m.keywords?.['$flagged'] === true);
+    const {anyUnread, allFlagged, spam, attachments} = state();
     const out: SelectionAction[] = [
       { id: 'archive', label: t(replacesArchive()?'mail-smart-archive':'mail-archive'), icon: replacesArchive()?'smartArchive':ACTION_ICONS.archive, testId: 'bulk-archive', run: () => app.archiveMessage(targets()) },
       ...(smartArchivePolicy().enabled&&!replacesArchive()?[{id:'smart-archive',label:t('mail-smart-archive'),icon:'smartArchive' as const,testId:'bulk-smart-archive',run:()=>app.smartArchiveMessage(targets())}]:[]),
@@ -91,16 +102,15 @@ export function createMailSelectionActions(app:AppState,options:{onCompose?:((in
         : { id: 'read', label: t('mail-mark-unread'), icon: ACTION_ICONS.markUnread, testId: 'bulk-read', run: () => app.markRead(targets(), false) },
       { id: 'flag', label: allFlagged ? t('mail-unflag-message') : t('mail-flag-message'), icon: allFlagged ? ACTION_ICONS.unflag : ACTION_ICONS.flag, testId: 'bulk-flag', run: () => app.flagMessage(targets(), !allFlagged) },
     ];
-    const boxes = app.mailboxes();
-    if (list.some(email => isSpamMessage(email, boxes))) {
-      if (spamRecoveryInbox(boxes)) out.push({ id: 'spam', label: t('props-act-not-spam'), icon: 'notSpam', testId: 'bulk-not-spam', run: () => app.markNotSpam(targets()) });
+    if (spam) {
+      if (spamRecoveryInbox(app.mailboxes())) out.push({ id: 'spam', label: t('props-act-not-spam'), icon: 'notSpam', testId: 'bulk-not-spam', run: () => app.markNotSpam(targets()) });
     } else if (mailFeature('showSpam')) {
       out.push({ id: 'spam', label: t('mail-mark-spam'), icon: 'spam', testId: 'bulk-spam', run: () => app.markSpam(targets()) });
     }
     if (app.tags().length > 0) out.push({ id: 'labels', label: t('selection-bar-labels'), icon: 'tag', testId: 'bulk-labels', menu: labelItems });
     if (options.onCompose && mailFeature('allowForward')) out.push({ id: 'forward', label: t('mail-bulk-forward'), icon: ACTION_ICONS.forwardAttachment, testId: 'bulk-forward', run: forward });
     if (mailFeature('allowDownload')) out.push({ id: 'download', label: t('mail-bulk-download'), icon: 'download', testId: 'bulk-download', disabled: busy(), run: download });
-    if (mailFeature('allowDownload') && list.some((m) => m.hasAttachment === true)) out.push({ id: 'download-attachments', label: t('mail-bulk-download-attachments'), icon: ACTION_ICONS.downloadAll, testId: 'bulk-download-attachments', disabled: busy(), run: downloadAttachments });
+    if (mailFeature('allowDownload') && attachments) out.push({ id: 'download-attachments', label: t('mail-bulk-download-attachments'), icon: ACTION_ICONS.downloadAll, testId: 'bulk-download-attachments', disabled: busy(), run: downloadAttachments });
     if(messageDialogEnabled())out.push({id:'properties',label:t('props-menu-properties'),icon:'info',testId:'bulk-properties-open',run:()=>{openBulkProperties(chosen());}});
     return arrangeBulkActions([...out,...(options.extraActions?.()??[])]);
   };

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { bindingsFor, createKeymap, activeBindings, type Keymap } from './dispatcher.ts';
-import { chordId, chordOf, parseChord } from './chords.ts';
+import { chordId, chordOf, formatChord, parseChord } from './chords.ts';
 import { DEFAULT_PREFS, PRESET_BINDINGS, savePrefs } from '../screens/Settings/prefs.ts';
 
 // The one key dispatcher (t28-e16). Each test builds its own dispatcher on a
@@ -38,6 +38,10 @@ describe('chords', () => {
     expect(chord({ key: 'U', shiftKey: true })).toBe(chordId(parseChord('Shift+U')!));
     expect(chord({ key: '?', shiftKey: true })).toBe(chordId(parseChord('?')!));
     expect(chord({ key: 'E' , shiftKey: true })).not.toBe(chordId(parseChord('e')!));
+  });
+
+  it.each(['Ctrl++','Shift+Space','Alt+ArrowUp','Ctrl+F7','Ctrl+Enter'])('round trips %s including mixed case input', spec => {
+    expect(formatChord(parseChord(spec.toLowerCase())!)).toBe(spec);
   });
 
   it('every binding in every preset parses', () => {
@@ -107,6 +111,31 @@ describe('dispatcher', () => {
     // A checkbox takes no text, so the shortcut still applies there.
     press(document.getElementById('box')!, 'e');
     expect(archive).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves repeated destructive keys, popups and editable widgets alone', () => {
+    const {root,archive}=setup();
+    press(root,'e',{repeat:true});
+    for(const role of ['menu','listbox','textbox','combobox']){
+      root.setAttribute('role',role);
+      press(root,'e');
+    }
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it('handles workspace close shortcuts in text controls without leaking typing or repeats', () => {
+    setup();
+    for (const [action,key] of [['closeTab','F7'],['closeOtherTabs','F8'],['closeAllTabs','F9']] as const) {
+      const close = vi.fn(() => true);
+      keymap!.register(action, close);
+      const chord = {ctrlKey:true,shiftKey:true};
+      expect(press(document.getElementById('field')!,key,chord).defaultPrevented).toBe(true);
+      expect(press(document.getElementById('para')!,key,{metaKey:true,shiftKey:true}).defaultPrevented).toBe(true);
+      press(document.getElementById('in-modal')!,key,chord);
+      press(document.getElementById('field')!,key,{...chord,repeat:true});
+      press(document.getElementById('field')!,key,{...chord,isComposing:true});
+      expect(close).toHaveBeenCalledTimes(2);
+    }
   });
 
   it('a handler that declines leaves the key alone', () => {

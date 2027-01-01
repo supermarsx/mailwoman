@@ -54,7 +54,9 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
   try{
    const outcome=await mutateFolderMessages(client,{accountId:owner.id,mailboxId:props.mailboxId,virtual:box()?.mailwomanSearchQuery!==undefined,ids,operation,current:admitted,signal:controller.signal});
    if(!admitted())return;
-   view.retainSelection([...outcome.refused,...outcome.uncertain]);
+   const clearMove=operation.kind==='move'&&outcome.updated.length>0;
+   view.retainSelection(clearMove?[]:[...outcome.refused,...outcome.uncertain]);
+   if(clearMove)props.onSelectionModeChange?.(false);
    setFailed(outcome.refused.length>0||outcome.uncertain.length>0);
    setResult(t('folder-tabs-result',{updated:outcome.updated.length,refused:outcome.refused.length,skipped:outcome.skipped.length,uncertain:outcome.uncertain.length}));
   }catch{if(admitted()){setFailed(true);setResult(t('folder-tabs-mutation-error'));}}

@@ -40,9 +40,12 @@ vi.mock('../i18n/presentation.ts',async importOriginal=>{
  const actual=await importOriginal<typeof import('../i18n/presentation.ts')>();
  return {...actual,displayText:(text:string|null|undefined):string=>{presentation.calls++;return actual.displayText(text);}};
 });
-vi.mock('../components/FolderCountBadge.tsx',async importOriginal=>{
- const actual=await importOriginal<typeof import('../components/FolderCountBadge.tsx')>();
- return {...actual,folderBadgeTip:(...args:Parameters<typeof actual.folderBadgeTip>)=>{presentation.badgeTips++;return actual.folderBadgeTip(...args);}};
+vi.mock('../i18n',async importOriginal=>{
+ const actual=await importOriginal<typeof import('../i18n')>();
+ return {...actual,t:(...args:Parameters<typeof actual.t>)=>{
+  if(/^mail-badge-(unread|drafts|total|both)$/.test(args[0]))presentation.badgeTips++;
+  return actual.t(...args);
+ }};
 });
 
 /** `count` folders: the three system folders, then user folders nested four levels (1 + 3 + 9 + 27 per root). */
@@ -201,6 +204,29 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
   expect(deltaTips).toBeLessThanOrEqual(BADGE_TIPS);
  },900_000);
 });
+
+it('shares each count description with its badge and indexes a large starred list once',async()=>{
+ const server=tree(240);
+ const app=await mount(server);
+ const changed='f34',at=server.findIndex(box=>box.id===changed);
+ const starred=server.filter(box=>!box.role).map(box=>box.id);
+ const work=await counted(160,async()=>{
+  setAccountUiPreferences({folderStarred:starred,folderProps:{[changed]:{counters:'total',compactBadge:false}}});
+  await settle(30);
+ });
+ const button=buttonOf(changed);
+ const badge=button.querySelector('.sidebar__badge')!;
+ expect(button.querySelector('.sidebar__box-star')).not.toBeNull();
+ presentation.badgeTips=0;
+ server[at]={...server[at]!,unreadEmails:1,totalEmails:12};
+ await app.refreshFolders();
+ await settle(20);
+ console.info(`[folderScale starred] preference scans=${work.scans} changed count formats=${presentation.badgeTips}`);
+ expect(badge.textContent).toBe('12');
+ expect(button.getAttribute('aria-description')).toContain(badge.getAttribute('aria-label'));
+ expect(presentation.badgeTips).toBe(1);
+ expect(work.scans).toBeLessThanOrEqual(32);
+},120_000);
 
 describe('the tree tab stop on a selection change',()=>{
  it('moves with the open folder while no row has had focus, and re-computes a bounded number of rows',async()=>{

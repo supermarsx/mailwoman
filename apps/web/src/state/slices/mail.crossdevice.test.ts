@@ -162,3 +162,50 @@ it('retries a failed pushed-list update without a second push or manual refresh'
   expect(failed).toBe(true);await vi.waitFor(()=>expect(mail.messages().map(row=>row.id)).toContain('arrived'),{timeout:2500});
  });
 });
+
+it('keeps unchanged rows mounted on a network refresh and replaces only edited headers',async()=>{
+  await withSlice([msg('a'),msg('b'),msg('c')],async(mail,s)=>{
+    const original=mail.messages();
+    expect(original).toHaveLength(3);
+    await mail.refreshCurrentMailbox();
+    expect(mail.messages()).toBe(original);
+    s.store.get('b')!.keywords={$seen:true,$flagged:true};
+    await mail.refreshCurrentMailbox();
+    const updated=mail.messages();
+    expect(updated[0]).toBe(original[0]);
+    expect(updated[1]).not.toBe(original[1]);
+    expect(updated[1]?.keywords?.['$flagged']).toBe(true);
+    expect(updated[2]).toBe(original[2]);
+    s.store.delete('a');
+    await mail.refreshCurrentMailbox();
+    expect(mail.messages()).toHaveLength(2);
+    expect(mail.messages()[0]).toBe(updated[1]);
+    expect(mail.messages()[1]).toBe(updated[2]);
+  });
+});
+
+it('cancels a superseded reader refresh and ignores its late deletion notice',async()=>{
+  await withSlice([msg('a')],async(mail,s)=>{
+    const view=mail.createReaderView();
+    await view.openMessage('a');
+    const original=s.client.jmap;
+    let signal:AbortSignal|undefined,finish!:(res:JmapResponse)=>void;
+    s.client.jmap=vi.fn(async(request:JmapRequest,options?:JmapCallOptions):Promise<JmapResponse>=>{
+      if(!signal&&request.methodCalls.some(([method,,id])=>method==='Email/get'&&id==='s')){
+        signal=options?.signal;
+        return new Promise(resolve=>{finish=resolve;});
+      }
+      return original(request,options);
+    });
+    await mail.refreshCurrentMailbox();
+    expect(signal?.aborted).toBe(false);
+    s.store.get('a')!.keywords={$seen:true,$flagged:true};
+    await mail.refreshCurrentMailbox();
+    expect(signal?.aborted).toBe(true);
+    await vi.waitFor(()=>expect(view.openEmail()?.keywords?.['$flagged']).toBe(true));
+    finish({sessionState:'old',methodResponses:[['Email/get',{accountId:'acct1',list:[],notFound:['a']},'s']]});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(view.remoteChange()).toBeNull();
+    view.dispose();
+  });
+});

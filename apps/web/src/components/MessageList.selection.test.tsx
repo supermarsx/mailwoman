@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi, type MockedFunction } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { MessageList,messageRowHeight } from './MessageList.tsx';
 import { makeClient, mkEmail } from './appHarness.tsx';
 import { createAppState, type AppState } from '../state/store.ts';
@@ -29,7 +30,7 @@ async function setup(emails: Email[] = EMAILS): Promise<{ app: AppState; jmap: M
   return { app, jmap: vi.mocked(client.jmap) };
 }
 
-async function setupPaged(){
+async function setupPaged(selectionReset = () => 0){
  const emails=Array.from({length:400},(_,index)=>mkEmail(`e${index}`,{subject:`Message ${index}`}));
  const client=makeClient({emails}),fallback=client.jmap;
  client.jmap=vi.fn<Client['jmap']>(async(request,options):Promise<JmapResponse>=>{
@@ -38,7 +39,7 @@ async function setupPaged(){
   const page=emails.slice(position,position+Number(args['limit']??50));
   return {sessionState:'s',methodResponses:[['Email/query',{accountId:'acct1',queryState:'stable',position,total:emails.length,ids:page.map(message=>message.id)},'q'],['Email/get',{accountId:'acct1',state:'s',list:page,notFound:[]},'g']]};
  });
- let app!:AppState;render(()=>{app=createAppState(client);return <AppContext.Provider value={app}><MessageList/></AppContext.Provider>;});
+ let app!:AppState;render(()=>{app=createAppState(client);return <AppContext.Provider value={app}><MessageList selectionReset={selectionReset}/></AppContext.Provider>;});
  await app.login({username:'me@example.org',password:'p'});
  const scroll=document.querySelector<HTMLElement>('.list__scroll')!,height=messageRowHeight(app.density(),false);
  const jump=async(position:number)=>{await app.loadMore({position});scroll.scrollTop=position*height;fireEvent.scroll(scroll);};
@@ -82,6 +83,29 @@ describe('MessageList selection', () => {
     complete(emails.slice(1,206));await Promise.resolve();await Promise.resolve();
     expect(app.selectedIds().size).toBe(0);expect(app.actionTargets()).toEqual([]);
   });
+  it('cancels a pending range and forgets the previous anchor on a workspace selection reset',async()=>{
+    const [reset,setReset]=createSignal(0);
+    const {app,jump,item}=await setupPaged(reset);
+    fireEvent.click(item(1),{ctrlKey:true});
+    await jump(200);
+    let signal!:AbortSignal;
+    const resolve=vi.spyOn(app,'resolveSelectionRange').mockImplementation((_from,_to,pending)=>{
+      signal=pending;
+      return new Promise(done=>pending.addEventListener('abort',()=>done([])));
+    });
+    fireEvent.click(item(205),{shiftKey:true});
+    expect(signal.aborted).toBe(false);
+    const trash=vi.spyOn(app,'trashMessage').mockResolvedValue(undefined);
+    expect(getKeymap().run('trash')).toBe(true);
+    expect(trash).not.toHaveBeenCalled();
+    setReset(1);
+    expect(signal.aborted).toBe(true);
+    app.clearSelection();
+    fireEvent.click(item(202),{shiftKey:true});
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect([...app.selectedIds()]).toEqual(['e202']);
+  });
+
   it('keeps the same anchor message when new rows are inserted before it',async()=>{
     const {app,emails,item}=await setupPaged();fireEvent.click(item(1),{ctrlKey:true});
     emails.unshift(mkEmail('inserted',{subject:'New arrival'}));await app.refreshCurrentMailbox();

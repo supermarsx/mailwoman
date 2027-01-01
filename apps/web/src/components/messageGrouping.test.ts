@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {mkEmail} from './appHarness.tsx';
-import {groupMessageRows,groupedWindow,groupedIndexAt,groupedRowTop} from './messageGrouping.ts';
+import {groupMessageRows,groupedWindow,groupedIndexAt,groupedRowTop,visibleGroupHeaders} from './messageGrouping.ts';
 import {setActiveLocale} from '../i18n/registry.ts';
 
 describe('message category grouping',()=>{
@@ -24,6 +24,21 @@ describe('message category grouping',()=>{
   expect(layout.rows[0]?.key).toBe('thread');
   expect(layout.tops).toEqual([32,104,176,280]);
   expect(layout.height).toBe(352);
+ });
+ it('bounds heading work on distant scrolls and reuses the visible heading objects',()=>{
+  let reads=0;
+  const headers=Array.from({length:50_000},(_,i)=>({
+   key:String(i),label:String(i),count:2,top:i*176,get index(){reads++;return i*2;},
+  }));
+  const shown=visibleGroupHeaders(headers,{loadedStart:97_001,loadedEnd:97_022});
+  expect(reads).toBeLessThanOrEqual(32);
+  expect(shown).toHaveLength(10);
+  expect(shown[0]).toBe(headers[48_501]);
+  expect(shown[9]).toBe(headers[48_510]);
+  expect(visibleGroupHeaders(headers,{loadedStart:0,loadedEnd:1})).toEqual([headers[0]]);
+  expect(visibleGroupHeaders(headers,{loadedStart:99_998,loadedEnd:100_000})).toEqual([headers.at(-1)]);
+  expect(visibleGroupHeaders(headers,{loadedStart:100_000,loadedEnd:100_000})).toEqual([]);
+  expect(visibleGroupHeaders(headers,{loadedStart:1,loadedEnd:2})).toEqual([]);
  });
  it('windows messages around short headings and keeps the unfetched tail aligned',()=>{
   const emails=Array.from({length:50},(_,i)=>mkEmail(String(i),{from:[{name:null,email:`sender-${i}@example.org`}]}));

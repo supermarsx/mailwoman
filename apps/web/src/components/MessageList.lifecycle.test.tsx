@@ -24,7 +24,8 @@
 // holds focus — not timings. jsdom performs no layout and no paint, so nothing
 // in this file says anything about frame cost.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {createSignal} from 'solid-js';
 import { render, waitFor, fireEvent } from '@solidjs/testing-library';
 import { MessageList, messageRowHeight, rowRefCount } from './MessageList.tsx';
 import { makeClient, mkEmail } from './appHarness.tsx';
@@ -117,6 +118,46 @@ async function mountList(n: number, subject = (i: number): string => `Message ${
 
 describe('MessageList lifecycle (t22-e5a)', () => {
   beforeEach(() => localStorage.clear());
+
+  it('keeps the idle queue intact during pixel scrolling and replaces it on a row change',async()=>{
+    const {app,scroller}=await mountList(2000);
+    const stop=vi.fn();
+    const prefetch=vi.spyOn(app,'prefetchMessage').mockImplementation(()=>stop);
+    try {
+      await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{
+        'mail.cache.maxQueued':{value:8,source:'user',locked:false},
+      }}))});
+      scrollTo(scroller,1000*ROW);
+      expect(prefetch).toHaveBeenCalledWith('m1000','idle');
+      prefetch.mockClear();stop.mockClear();
+      for(let pixel=1;pixel<=40;pixel++)scrollTo(scroller,1000*ROW+pixel);
+      expect(prefetch).not.toHaveBeenCalled();
+      expect(stop).not.toHaveBeenCalled();
+      scrollTo(scroller,1001*ROW);
+      expect(stop).toHaveBeenCalledTimes(8);
+      expect(prefetch).toHaveBeenCalledTimes(8);
+      expect(prefetch).toHaveBeenCalledWith('m1008','idle');
+    } finally {clearSettings();prefetch.mockRestore();}
+  });
+
+  it('does not re-read mounted subjects for an unrelated single-message patch',async()=>{
+    const app=createAppState(refetchingClient([mkEmail('m0')]));
+    let reads=0;
+    const initial=Array.from({length:2000},(_,i)=>({
+      ...mkEmail(`m${i}`),get subject(){reads++;return `Subject ${i}`;},
+    }));
+    const [listMessages,setListMessages]=createSignal<Email[]>(initial);
+    const {container}=render(()=><AppContext.Provider value={{...app,listMessages}}><MessageList/></AppContext.Provider>);
+    await app.login(CREDS);
+    await waitFor(()=>expect(container).toHaveTextContent('Subject 0'));
+    expect(reads).toBeGreaterThan(0);
+    const replacement=initial.slice();
+    const next:Email[]=[...replacement.slice(0,1),mkEmail('m1',{subject:'Updated subject'}),...replacement.slice(2)];
+    reads=0;
+    setListMessages(next);
+    expect(container).toHaveTextContent('Updated subject');
+    expect(reads).toBe(0);
+  });
 
   it('lets a selected focused row leave the viewport without restoring its scroll position',async()=>{
     const {app,container,scroller}=await mountList(200);

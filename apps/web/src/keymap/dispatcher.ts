@@ -61,17 +61,23 @@ export function bindingsFor(preset: KeyboardPreset): BindingMap {
   return out;
 }
 
+let cached: {preset: KeyboardPreset; values: ReturnType<typeof settings>; bindings: BindingMap} | undefined;
+
 /** The bindings of the preset chosen in Settings, read at each press so a change
  *  there applies to the next key without a reload. */
 export function activeBindings(): BindingMap {
   const preset = loadPrefs().keyboardPreset;
-  return preset === 'off' ? new Map() : resolveCustomBindings(bindingsFor(preset), settings()).bindings;
+  const values = settings();
+  if (cached?.preset === preset && cached.values === values) return cached.bindings;
+  const bindings = preset === 'off' ? new Map<string,string>() : resolveCustomBindings(bindingsFor(preset), values).bindings;
+  cached = { preset, values, bindings };
+  return bindings;
 }
 
 /** Where typing happens: keys there are text, not shortcuts. */
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
+  if (target.isContentEditable || target.matches('iframe[data-surface]')) return true;
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
   if (target instanceof HTMLInputElement) {
     // Buttons and checkboxes take no text; every other input type does.
@@ -79,11 +85,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
       target.type,
     );
   }
-  return target.closest('[contenteditable=""], [contenteditable="true"]') !== null;
+  return target.closest('[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]') !== null;
 }
 
 function insideModal(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[aria-modal="true"], dialog[open]') !== null;
+  return target instanceof Element && target.closest('[aria-modal="true"], dialog[open], [inert], [hidden], [role="menu"], [role="listbox"]') !== null;
 }
 
 export interface KeymapOptions {
@@ -99,11 +105,16 @@ export function createKeymap(opts: KeymapOptions = {}): Keymap {
   const handlers = new Map<ActionId, ActionHandler[]>();
 
   function dispatch(e: KeyboardEvent): boolean {
-    if (e.defaultPrevented || e.isComposing) return false;
-    if (isTypingTarget(e.target) || insideModal(e.target)) return false;
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.('AltGraph') || /^(Control|Meta|Alt|Shift|Dead|Process|Unidentified)$/.test(e.key)) return false;
+    if (insideModal(e.target)) return false;
+    // Keep normal typing and editor commands local. Only explicit workspace
+    // close chords may cross the editor boundary, never unmodified bindings.
+    const typing = isTypingTarget(e.target);
+    if (typing && (!(e.ctrlKey || e.metaKey) || e.altKey)) return false;
     const action = bindings().get(chordId(chordOf(e)));
     if (action === undefined) return false;
-    if (action === 'trash' && e.repeat) return false;
+    if (typing && action !== 'closeTab' && action !== 'closeOtherTabs' && action !== 'closeAllTabs') return false;
+    if (e.repeat && !['next','previous','zoomIn','zoomOut'].includes(action)) return false;
     const stack = handlers.get(action);
     // Retained workspace tabs stay mounted. An inactive tab declines so the
     // active reader's earlier registration can handle the action.

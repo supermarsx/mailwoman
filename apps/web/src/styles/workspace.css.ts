@@ -145,6 +145,7 @@ globalStyle('.list[data-list-style="table"] .tag-chips',{gridArea:'auto',gridCol
 
 // Structural layout belongs in the stylesheet so strict CSP cannot separate these controls.
 globalStyle('.workspace-shell .sidebar__compose-row',{display:'grid',gridTemplateColumns:'minmax(0, 1fr) auto',gap:vars.space[2],alignItems:'stretch',minWidth:0,width:'100%'});
+globalStyle('.workspace-shell .sidebar__compose-row > .btn:only-child',{gridColumn:'1 / -1',width:'100%'});
 globalStyle('.workspace-shell .sidebar__compose-row > .sidebar__compose',{width:'100%',minWidth:0,overflow:'hidden'});
 globalStyle('.workspace-shell .sidebar__create-folder',{flex:'none',paddingInline:vars.space[2]});
 globalStyle('.workspace-shell[data-folder-mode="compact"] .sidebar__compose-row',{'@media':{[desktop]:{gridTemplateColumns:'minmax(0, 1fr) minmax(0, 1fr)',gap:'2px'}}});

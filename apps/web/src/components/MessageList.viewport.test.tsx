@@ -35,6 +35,11 @@ async function mount(count = 200, options: { repeat?: boolean; held?: boolean; f
   const calls: { position: number; limit: number; box: string; signal?: AbortSignal }[] = [];
   let release: (() => void) | undefined;
   client.jmap = vi.fn(async (request: JmapRequest, call?: { signal?: AbortSignal }): Promise<JmapResponse> => {
+    const update = request.methodCalls.find(([method]) => method === 'Email/set');
+    if (update) {
+      const updated = Object.fromEntries(Object.keys(update[1]['update'] ?? {}).map(id => [id, null]));
+      return {methodResponses:[['Email/set',{accountId:'acct1',updated},update[2]]],sessionState:'s'};
+    }
     const query = request.methodCalls.find(([method]) => method === 'Email/query'); if (!query) return base(request, call);
     const args = query[1] as { position?: number; limit?: number; filter?: { inMailbox?: string }; calculateTotal?: boolean };
     const position = args.position ?? 0, limit = args.limit ?? 0, box = args.filter?.inMailbox ?? 'inbox';
@@ -51,6 +56,31 @@ async function mount(count = 200, options: { repeat?: boolean; held?: boolean; f
   await waitFor(() => expect(app.messages().length).toBeGreaterThan(0)); await flush();
   return { app, result, calls, setOnline, release: () => release?.() };
 }
+it.each([6,20])('removes moved slots without waiting for a refresh of a %i-message folder', async count => {
+  const { app, result, calls } = await mount(count);
+  const ids = app.messages().slice(0,2).map(row => row.id);
+  expect(app.total()).toBe(count);
+  await app.moveMessage(ids,'archive');
+  await flush();
+  expect(app.total()).toBe(count-2);
+  expect(app.hasMore()).toBe(false);
+  expect(result.container.querySelector('[data-skeleton="message-row"]:not([data-list-exit-ghost])')).toBeNull();
+  expect(result.container.querySelector('[aria-setsize]')).toHaveAttribute('aria-setsize',String(count-2));
+  expect(calls).toHaveLength(1);
+  await app.undoNow();
+  expect(app.total()).toBe(count);
+  expect(app.loadedRange().end).toBe(count);
+});
+
+it('keeps only the real unloaded tail after a move', async () => {
+  const {app} = await mount(200);
+  const remaining = app.total()! - app.loadedRange().end;
+  await app.moveMessage(app.messages()[0]!.id,'archive');
+  expect(app.total()).toBe(199);
+  expect(app.total()! - app.loadedRange().end).toBe(remaining);
+  expect(app.hasMore()).toBe(true);
+});
+
 it('measures a tall initial viewport and fetches exact bounded continuations without increasing the admin page limit', async () => {
   height = 2400; const { app, result, calls } = await mount();
   await waitFor(() => expect(app.messages()).toHaveLength(40)); await flush();

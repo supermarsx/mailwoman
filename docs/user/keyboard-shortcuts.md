@@ -31,18 +31,23 @@ applies at once on this device.
 
 | Action | Mailwoman | Gmail | Outlook | Vim |
 |---|---|---|---|---|
-| Compose | `c` | `c` | `Ctrl+N` | `o` |
+| Compose | `c` | `c` | `Ctrl+N` or `c` | `o` |
 | Archive | `e` | `e` | `Backspace` | `x` |
-| Reply | `r` | `r` | `Ctrl+R` | `r` |
+| Reply | `r` | `r` | `Ctrl+R` or `r` | `r` |
 | Next message | `j` | `j` | `↓` | `j` |
 | Previous message | `k` | `k` | `↑` | `k` |
-| Search | `/` | `/` | `Ctrl+E` | `/` |
+| Search | `/` | `/` | `Ctrl+E` or `/` | `/` |
 | Move to trash | `Delete` | `Delete` | `Delete` | `Delete` |
 | Zoom message in | `Ctrl+=` or `Ctrl++` | same | same | same |
 | Zoom message out | `Ctrl+-` | same | same | same |
 | Reset message zoom | `Ctrl+0` | same | same | same |
 | Rename folder | `F2` | `F2` | `F2` | `F2` |
 | Open message in its own tab | `Shift+Enter` | same | same | same |
+| Close current tab | `Ctrl+Shift+F7` | same | same | same |
+| Close other tabs | `Ctrl+Shift+F8` | same | same | same |
+| Close all tabs | `Ctrl+Shift+F9` | same | same | same |
+
+The Mail tab stays open. These three shortcuts also work while typing in a draft. If a browser intercepts an Outlook shortcut, use the alternative key shown in the table.
 
 On macOS, `Ctrl` means `Cmd`. These actions have no key in any preset, but you can give
 them one: **Reply all**, **Forward**, **Refresh messages**, **Open settings**,
@@ -53,7 +58,7 @@ How the keys work:
 - **Compose** opens a new message. **Search** puts the cursor in the search box.
 - **Next message** and **Previous message** move through the message list. **Open
   message in its own tab** opens the message that has focus.
-- **Reply**, **Reply all** and **Forward** act on the open message.
+- **Reply**, **Reply all** and **Forward** act on the focused message row or the active reader.
 - **Move to trash** acts on the selected messages, or on the focused one. Holding the
   key down does not repeat it.
 - **Rename folder** works when focus is on a folder in the sidebar.
@@ -96,7 +101,7 @@ with its **Binding**. **inherit** means the key from your preset.
 {.mw-callouts}
 
 1. Choose the edit button on the action's row.
-2. Enter **inherit** to use your preset's key, **disabled** for no shortcut, or a key
+2. Choose **Record shortcut** and press the keys, or type the combination. Enter **inherit** to use your preset's key, **disabled** for no shortcut, or a key
    such as `Ctrl+Shift+K`. A key can have the modifiers Ctrl, Alt and Shift.
 3. Choose **Save shortcut**, or **Back to shortcuts** to leave without saving.
 

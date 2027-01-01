@@ -71,9 +71,10 @@ type Column = typeof COLUMNS[number];
 
 function AttachmentsSkeleton(props:{onRetry?:(()=>void)|undefined}):JSX.Element {
   const timedOut=createElapsed(PENDING_BOUND_MS);
-  useLoadingNotice(()=>!props.onRetry||!timedOut());
+  let noticeOwner:HTMLDivElement|undefined;
+  useLoadingNotice(()=>!props.onRetry||!timedOut(),()=>noticeOwner);
   return <Show when={!props.onRetry||!timedOut()} fallback={<AsyncError onRetry={props.onRetry}/>}>
-    <div class={table.skeleton} role="status" aria-label={t('common-attach-loading')} data-testid="attachments-skeleton">
+    <div ref={noticeOwner} class={table.skeleton} role="status" aria-label={t('common-attach-loading')} data-testid="attachments-skeleton">
       <span class={a11y.srOnly}>{t('common-attach-loading')}</span>
       <div aria-hidden="true">
         <div class={table.skeletonHeader}><For each={COLUMNS}>{column=><span>{t(`common-attach-column-${column}`)}</span>}</For></div>

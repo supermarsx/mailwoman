@@ -5,7 +5,7 @@ import {calendarDateInZone} from '../i18n/timezones.ts';
 import {groupThreads,type ThreadVisualRow} from './threads.ts';
 import {priorityOf} from './messagePriority.ts';
 import type {MessageListGroup} from './messageOrder.ts';
-import {computeWindow,type Window} from './virtual.ts';
+import {computeWindow,type Window,type WindowSplit} from './virtual.ts';
 
 export const GROUP_HEADER_HEIGHT=32;
 export interface MessageGroupHeader {key:string;label:string;count:number;index:number;top:number}
@@ -50,6 +50,20 @@ export function groupMessageRows(emails:Email[],expanded:ReadonlySet<string>,gro
   for(const row of bucket.rows){rows.push(row);tops.push(top);top+=rowHeight;}
  }
  return {rows,headers,tops,height:top};
+}
+
+// Headers are ordered by the index of their first visual row. Seek into
+// that index once per window, then visit only the mounted headings.
+export function visibleGroupHeaders(headers:MessageGroupHeader[],{loadedStart,loadedEnd}:Pick<WindowSplit,'loadedStart'|'loadedEnd'>):MessageGroupHeader[] {
+ if(!headers.length||loadedStart>=loadedEnd)return [];
+ let start=0,end=headers.length;
+ while(start<end){
+  const middle=(start+end)>>>1;
+  if(headers[middle]!.index<loadedStart)start=middle+1;
+  else end=middle;
+ }
+ while(end<headers.length&&headers[end]!.index<loadedEnd)end++;
+ return headers.slice(start,end);
 }
 
 /** Locate message indices without turning decorative headings into keyboard or

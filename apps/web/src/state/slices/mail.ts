@@ -1,3 +1,4 @@
+import type {createSentRecipients} from '../sentRecipients.ts';
 import {markAccountVerified,markFoldersSet,markFolderRows} from '../../perf/sidebarTiming.ts';
 import {folderViewValue,folderViewFilter} from '../../components/folderViewPreferences.ts';
 import {notifyEvent} from '../../realtime/notificationEvents.ts';
@@ -41,7 +42,7 @@ import {createMailReadCache, type PrefetchTrigger, type RecordedListPolicy} from
 import {persistentMailStore} from '../../offline/persistentMail.ts';
 import {folderCachePredicate} from '../folderCache.ts';
 import {readMailCachePolicy} from '../mailCachePolicy.ts';
-import {mergeMailPage} from './mailPage.ts';
+import {mergeMailPage,reconcileHeaders} from './mailPage.ts';
 import {keyedAttempt} from '../../api/recovery.ts';
 import { ApiError, NetworkError, PasswordChangeRequired, type Client, type LoginInput, type Me } from '../../api/client.ts';
 import {
@@ -485,6 +486,7 @@ export interface MailSlice {
   setActiveReader(view: MessageView | null): void;
   openMessage(id: Id): Promise<void>;
   closeMessage(): void;
+  recipientHistory(factory:typeof createSentRecipients): ReturnType<typeof createSentRecipients>;
   sendMessage(input: SendInput): Promise<void>;
 }
 
@@ -611,7 +613,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     for(const entry of pendingBodyUse.values())entry.controller.abort();
     pendingBodyUse.clear();
   }
+  // Compose supplies its lazy history factory on first use. The mail
+  // session owns the result across composers and clears it on account changes.
+  let sentHistory:ReturnType<typeof createSentRecipients>|undefined;
   const stopCacheAuthority=observePreferenceAccount(()=>{
+    sentHistory?.clear();
     treeFrom=null;rowsKept=false;firstListPending=true;snapshotOpen=null;recordedPolicy=null;keptPreferences=null;syncedPreferences=null;firstPageKey=null;
     clearTimeout(sidebarWriteTimer);sidebarWriteTimer=undefined;sidebarStored={shape:'',at:0};
     readCache.syncPolicy();
@@ -622,7 +628,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setEventsCounts(null);
   });
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
-  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner?.storageAuthority)void sidebarStore.removeAll({id:owner.id,storageAuthority:owner.storageAuthority}).catch(()=>undefined);void readCache.purge();};
+  const purgeOfflineCache=()=>{sentHistory?.clear();clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner?.storageAuthority)void sidebarStore.removeAll({id:owner.id,storageAuthority:owner.storageAuthority}).catch(()=>undefined);void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
   if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();resetBodyUse();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);
@@ -644,6 +650,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const bodyUseScope=bodyUseGeneration;
     const response=await jmapCall(emailGetFull(account,id,1_000_000,!background),background?{signal,pace:'background'}:{signal});
     const email=responseFor<EmailGetResponse>(response,'g').list[0]??null;
+    signal.throwIfAborted();
     if(email&&missingBodyValues(email)){
       if(background)throw new SpeculativeBodyMissing();
       throw new Error(t('common-error-retry-help'));
@@ -656,7 +663,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(body)prefetchSanitized({op:'reader',html:body,blockTrackers:false,cleanLinks:true});
     return {kind:'message',email,html:await stripped};
   }
-  async function loadFullMessage(account:string,id:Id,signal:AbortSignal):Promise<Extract<CachedMailRead,{kind:'message'}>> {
+  async function loadFullMessage(account:string,id:Id,signal:AbortSignal,preview?:object):Promise<Extract<CachedMailRead,{kind:'message'}>> {
     const owner=cacheOwner();
     const bodyUseScope=bodyUseGeneration;
     let fetched=false;
@@ -664,7 +671,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const reload=()=>owner?readCache.load(owner,messageCacheKey(id),'message',fetch,{signal,force:true}):fetch(signal);
     let value:CachedMailRead;
     try{value=owner?await readCache.load(owner,messageCacheKey(id),'message',fetch,
-      {signal,force:readMailCachePolicy().refreshOnOpen}):await fetch(signal);}
+      {signal,preview,force:readMailCachePolicy().refreshOnOpen}):await fetch(signal);}
     catch(error){
       if(!(error instanceof SpeculativeBodyMissing)||signal.aborted||isOffline())throw error;
       // A failed speculative read has no cached result. A forced reader
@@ -743,8 +750,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       {trigger,folderId:id,...(box.role?{folderRole:box.role}:{})});
   }
   function prefetchMessage(id:Id,trigger:PrefetchTrigger):()=>void {
-    const owner=cacheOwner(),account=accountId(),email=messages().find(value=>value.id===id);
-    if(!owner||!account||!email)return ()=>undefined;
+    const owner=cacheOwner(),account=accountId();
+    if(!owner||!account||!listIndex().has(id))return ()=>undefined;
     const selected=selectedMailboxId(),box=selected===null?undefined:mailboxById().get(selected);
     return readCache.prefetch(owner,messageCacheKey(id),'message',signal=>fetchFullMessage(account,id,signal,true),
       {trigger,...(box?{folderId:box.id,...(box.role?{folderRole:box.role}:{})}:{})});
@@ -756,10 +763,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const view = createMessageView({
       account: accountId,
       cached:(_account,id)=>cachedForReader(id),
-      async load(account, id, signal) {
+      async load(account, id, signal, preview) {
         try {
           if (isOffline()) throw new NetworkError('offline');
-          return await loadFullMessage(account,id,signal);
+          return await loadFullMessage(account,id,signal,preview);
         } catch (error) {
           if (!(error instanceof NetworkError)) {if(error instanceof ApiError&&[401,403,404].includes(error.status)){readCache.clear();forgetSidebar();}throw error;}
           const cached=cachedMessage(id)??await restoredMessage(id);if(cached)return cached;
@@ -941,11 +948,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const response=await client.jmap(request,options);
       const destroyed=new Set<string>();let removedFolder=false;
       for(const [method,result] of response.methodResponses){
-        if(method==='Email/set'&&Array.isArray(result['destroyed']))for(const id of result['destroyed'])if(typeof id==='string')destroyed.add(id);
+        if(method==='Email/set'&&Array.isArray(result['destroyed']))for(const id of result['destroyed'])if(typeof id==='string')destroyed.add(messageCacheKey(id));
         if(method==='Mailbox/set'&&Array.isArray(result['destroyed'])&&result['destroyed'].length>0)removedFolder=true;
       }
       if(removedFolder)await readCache.purge();
-      else if(destroyed.size)await readCache.purge((key,kind)=>kind==='mailbox'||[...destroyed].some(id=>key===messageCacheKey(id)));
+      else if(destroyed.size)await readCache.purge((key,kind)=>kind==='mailbox'||destroyed.has(key));
       return response;
     }finally{if(mutation)readCache.invalidate(undefined,{abort:false});}
   };
@@ -1100,6 +1107,18 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     index: number;
   }
 
+  // The virtual list reserves one slot per unfetched message. Keep that tail
+  // stable across local moves and rollback, even before queryChanges arrives.
+  // Retained off-window headers are outside the paging cursor.
+  function replaceMovedRows(next: Email[]): void {
+    const before = windowMessages().length;
+    batch(() => {
+      setMessages(next);
+      const delta = windowMessages().length - before;
+      if (delta) setTotal(count => count === null ? null : Math.max(0, count + delta));
+    });
+  }
+
   /** Remove messages from the current list, returning each with its index for undo. */
   function takeFromList(ids: readonly Id[], keepOpen=false, trash=false): Taken[] {
     const want = new Set(ids);
@@ -1111,7 +1130,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if (taken.length === 0) return taken;
     const account=accountId();
     if(trash&&account!==null)messageMotion({kind:'deleting',accountId:account,ids:taken.map(item=>item.email.id)});
-    setMessages(msgs.filter((m) => !want.has(m.id)));
+    replaceMovedRows(msgs.filter((m) => !want.has(m.id)));
     const open = openEmail();
     if (!keepOpen && open !== null && want.has(open.id)) closeMessage();
     return taken;
@@ -1120,21 +1139,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    *  index means what it meant when the message was taken). */
   function restoreToList(taken: readonly Taken[]): void {
     if (taken.length === 0) return;
-    setMessages((msgs) => {
-      // The caller supplies distinct original positions in increasing order.
-      // Merge rather than scanning and splicing the array once per message.
-      const present = new Set(msgs.map(row => row.id));
-      const out: Email[] = [];
-      let cursor = 0;
-      for (const {email,index} of taken) {
-        if (present.has(email.id)) continue;
-        while (cursor < msgs.length && out.length < index) out.push(msgs[cursor++]!);
-        out.push(email);
-        present.add(email.id);
-      }
-      while (cursor < msgs.length) out.push(msgs[cursor++]!);
-      return out;
-    });
+    const msgs = messages();
+    // The caller supplies distinct original positions in increasing order.
+    // Merge rather than scanning and splicing the array once per message.
+    const present = new Set(msgs.map(row => row.id));
+    const out: Email[] = [];
+    let cursor = 0;
+    for (const {email,index} of taken) {
+      if (present.has(email.id)) continue;
+      while (cursor < msgs.length && out.length < index) out.push(msgs[cursor++]!);
+      out.push(email);
+      present.add(email.id);
+    }
+    while (cursor < msgs.length) out.push(msgs[cursor++]!);
+    replaceMovedRows(out);
   }
 
   // ── folder counts (t28-e16) ──────────────────────────────────────────────
@@ -2044,7 +2062,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(missing.length){
         const result=responseFor<EmailGetResponse>(await jmapCall({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:account,ids:missing,properties:['id','from','subject','preview','threadId','receivedAt','mailboxIds','keywords'],fetchHTMLBodyValues:false,fetchTextBodyValues:false,mailwomanBodyUse:false},'smart-input']]}),'smart-input');
         if(!current()||result.accountId!==account)return;
-        known.push(...result.list.filter(email=>missing.includes(email.id)));
+        const wanted=new Set(missing);
+        known.push(...result.list.filter(email=>wanted.delete(email.id)));
       }
       if(known.length!==targets.length){showToast('error',t('mail-context-failed'));return;}
       const {createSmartArchiveRuleSaver}=await import('../smartArchiveRemember.ts');
@@ -2191,6 +2210,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
   async function moveMessage(ids: Id | readonly Id[], mailboxId: Id): Promise<void> {
     const event:MovedMessages={accountId:accountId()??'',mailboxId:selectedMailboxId(),sort:folderViewValue('sort',selectedMailboxId()??undefined),ids:[],order:listMessages().map(email=>email.id),mode:afterMoveMode()};
+    const initialSelection=selection(),initialSource=sourceKey(pageSource());
     const legacyId=activeReader()===null?legacyOpenEmail()?.id:undefined;
     const box = mailboxes().find((m) => m.id === mailboxId);
     await relocateWithUndo(asIds(ids), mailboxId, (count) => {
@@ -2199,6 +2219,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       return count === 1 ? t('mail-toast-moved-to', { folder }) : t('mail-toast-moved-to-count', { folder, count });
     },true,moved=>{
       event.ids=moved;
+      // Optimistic removal only hides selected rows. Forget the original
+      // selection on success so undo or refresh cannot resurrect it.
+      if(selection()===initialSelection && sourceKey(pageSource())===initialSource) clearSelection();
       patchMessages(new Map(moved.map(id=>[id,{mailboxIds:{[mailboxId]:true}}])));
       if(event.mode!=='keep'&&legacyId&&moved.includes(legacyId)&&activeReader()===null&&legacyOpenEmail()?.id===legacyId){
         const sameFolder=event.mailboxId===selectedMailboxId()&&event.sort===(folderViewValue('sort',selectedMailboxId()??undefined));
@@ -2741,7 +2764,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function loadFirstPage(acct: string, src: PageSource): Promise<void> {
     let req!:ListRequest,request!:JmapRequest,key!:string,owner=null as PreferenceAccount|null,cached=undefined as JmapResponse|undefined;
     let networkChecked=false;
-    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
+    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(cached&&res!==cached?reconcileHeaders(messages(),page,listIndex):page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
     // t120: the stored tree's recorded policy admits the read of this folder's
     // stored first page before this visit's settings are confirmed. It admits
     // nothing else: no write, no prefetch, nothing that is not already on disk.
@@ -3002,13 +3025,13 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const probe=refresh?undefined:legacyReadTiming();
     const cached=refresh?{email:openEmail()!,html:sanitizedHtml()}:cachedForReader(id);
     if(cached?.email)probe?.done(true);
-    setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);
+    batch(()=>{setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);});
     try{
       if(isOffline()&&client.offlineReads!==true){if(!cached)await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted,probe);return;}
-      const value=await loadFullMessage(acct,id,controller.signal);
+      const value=await loadFullMessage(acct,id,controller.signal,cached);
       if(generation!==legacyReadGeneration||!current())return;
       if(value.email)probe?.done(false);
-      setOpenEmail(value.email);setSanitizedHtml(value.html);if(value.email)scheduleMarkRead(value.email);
+      batch(()=>{setOpenEmail(value.email);setSanitizedHtml(value.html);setReadLoading(false);});if(value.email)scheduleMarkRead(value.email);
     }catch(error){
       if(generation!==legacyReadGeneration||!current()||controller.signal.aborted)return;
       if(error instanceof NetworkError){if(cached){setOpenEmail(cached.email);setSanitizedHtml(cached.html);}else await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted,probe);}
@@ -3025,37 +3048,46 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   // ── V2 integration: push/peer refetch, search, attachments, export ────────
+  let readerSync:AbortController|undefined;
+  onCleanup(()=>readerSync?.abort());
   /** Re-read the state of every open message (t39 L8): after a change pushed
    *  from another device, each reader follows its message's keywords and is
    *  told when it was moved or is gone, instead of showing a stale copy. */
   async function syncOpenMessages(): Promise<void> {
-    // The list refresh already invalidated readers and captured the new generation.
+    // A later push supersedes the whole reader snapshot. Abort the old read
+    // and also guard transports that can still deliver a late reply.
+    readerSync?.abort();
     const acct = accountId();
     if (acct === null || isOffline()) return;
     const views = [...readerViews].filter((view) => view.openEmail() !== null);
     const ids = [...new Set(views.map((view) => view.openEmail()!.id))];
     if (ids.length === 0) return;
     const current = captureMailAuthority();
+    const request=new AbortController();
+    readerSync=request;
     let found: Email[];
     let missing: Id[];
     try {
       const res = await jmapCall({
         using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
         methodCalls: [['Email/get', { accountId: acct, ids, properties: ['id', 'keywords', 'mailboxIds'] }, 's']],
-      });
+      },{signal:request.signal});
       const got = responseFor<EmailGetResponse & { notFound?: Id[] }>(res, 's');
       found = got.list;
       missing = got.notFound ?? [];
     } catch {
       return; // Transient: the next push or refresh tries again.
+    } finally {
+      if(readerSync===request)readerSync=undefined;
     }
-    if (!current() || accountId() !== acct) return;
+    if (request.signal.aborted || !current() || accountId() !== acct) return;
+    const listed=new Map(found.map(row=>[row.id,row])),absent=new Set(missing);
     for (const view of views) {
       const id = view.openEmail()?.id;
       if (id === undefined) continue;
-      const email = found.find((e) => e.id === id);
+      const email = listed.get(id);
       if (email !== undefined) view.reconcile(id, { keywords: email.keywords ?? {}, mailboxIds: email.mailboxIds ?? {} });
-      else if (missing.includes(id)) view.reconcile(id, null);
+      else if (absent.has(id)) view.reconcile(id, null);
     }
   }
 
@@ -3147,12 +3179,20 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const { page, serverLen, hidden, relocated } = ingestPage(res, src, req);
       batch(()=>{
         reconcileEmptyDrafts(refreshReq,res);
-        const ids=new Set(page.map(message=>message.id));
-        const retained=windowIds()===null?[]:messages().filter(message=>!windowIds()!.has(message.id)&&selectedIds().has(message.id)&&!ids.has(message.id));
-        const windowed=windowIds()!==null;
-        setMessages([...page,...retained]);
+        const before=messages(),window=windowIds();
+        let next=page;
+        if(window){
+          const ids=new Set(page.map(message=>message.id));
+          const retained=before.filter(message=>!window.has(message.id)&&selectedIds().has(message.id)&&!ids.has(message.id));
+          if(retained.length)next=page.concat(retained);
+          if(ids.size!==window.size||page.some(message=>!window.has(message.id)))setWindowIds(ids);
+        }
+        const rows=reconcileHeaders(before,next,listIndex);
+        // Keep the next delta on the same references as the mounted rows.
+        // Never feed projected, filtered or retained headers to the cursor.
+        if(querySnapshot&&next===page&&page===querySnapshot.rows&&page!==rows)querySnapshot={...querySnapshot,rows};
+        setMessages(rows);
         setLoadedStart(range.start);
-        if(windowed)setWindowIds(ids);
       });
       nextServerPosition=range.start+serverLen;
       hiddenRows=hidden;
@@ -3525,6 +3565,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     } else {
       notifyEvent('sent',t('mail-toast-sent'),'success');
     }
+
+    // Recalled or scheduled submissions may never reach Sent.
+    if(sendAuthorityCurrent()&&!input.skipSentCopy)sentHistory?.submitted(scheduled||submissionId?null:everyone);
 
     // Sending changes mailbox data, not the user's navigation. A post-send
     // refresh must retain the reading pane, search, selection and loaded window.
@@ -4023,6 +4066,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setActiveReader,
     openMessage,
     closeMessage,
+    recipientHistory:factory=>sentHistory??=factory(client),
     sendMessage,
   };
 }

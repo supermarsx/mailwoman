@@ -27,8 +27,14 @@ const KEY_ALIASES: Record<string, string> = {
   Del: 'Delete',
 };
 
+const namedKeys = new Map([
+  ...Object.entries(KEY_ALIASES),
+  ...['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Delete','Backspace','Insert','Escape','Tab','Enter',
+    ...Array.from({length:12},(_,i)=>'F'+(i+1))].map(key=>[key,key] as const),
+].map(([key,value])=>[key.toLowerCase(),value]));
+
 function normalKey(key: string): string {
-  const aliased = KEY_ALIASES[key] ?? key;
+  const aliased = namedKeys.get(key.toLowerCase()) ?? key;
   return aliased.length === 1 ? aliased.toLowerCase() : aliased;
 }
 
@@ -38,7 +44,7 @@ export function parseChord(spec: string): Chord | null {
   if (trimmed === '') return null;
   // `+` alone, or a trailing `+` (as in `Ctrl++`), is the plus key itself.
   const parts = trimmed === '+' ? ['+'] : trimmed.split(/\+(?!$)/);
-  const keyPart = parts.pop();
+  const keyPart = parts.pop()?.trim();
   if (keyPart === undefined || keyPart === '') return null;
   const chord: Chord = { key: normalKey(keyPart), mod: false, alt: false, shift: false };
   for (const raw of parts) {
@@ -55,7 +61,7 @@ export function parseChord(spec: string): Chord | null {
  *  not for other printed characters: `?` is Shift+/ on one layout and not on
  *  another, so the character alone decides. */
 export function chordOf(e: KeyboardEvent): Chord {
-  const caseless = e.key.length === 1 && e.key.toLowerCase() === e.key.toUpperCase();
+  const caseless = e.key !== ' ' && e.key.length === 1 && e.key.toLowerCase() === e.key.toUpperCase();
   return {
     key: normalKey(e.key),
     mod: e.ctrlKey || e.metaKey,
@@ -67,4 +73,10 @@ export function chordOf(e: KeyboardEvent): Chord {
 /** A stable string for a chord, for use as a map key. */
 export function chordId(c: Chord): string {
   return `${c.mod ? 'mod+' : ''}${c.alt ? 'alt+' : ''}${c.shift ? 'shift+' : ''}${c.key}`;
+}
+
+/** Render the same syntax accepted by the registry, including literal plus and Space. */
+export function formatChord(chord: Chord): string {
+  const key = chord.key === ' ' ? 'Space' : /^[a-z]$/.test(chord.key) ? chord.key.toUpperCase() : chord.key;
+  return [chord.mod && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join('+');
 }

@@ -12,14 +12,25 @@ export function folderBadgeTip(folder:BadgeFolder,mode:string,compact:boolean):s
  return compact&&folder.role!=='inbox'?`${what}. ${t('mail-badge-compact-hint')}`:what;
 }
 export function FolderCountBadge(props:{folder:BadgeFolder}):JSX.Element {
+ return createFolderCountBadge(()=>props.folder).element;
+}
+
+/** Share the effective badge description with the sidebar button. */
+export function createFolderCountBadge(folder:()=>BadgeFolder){
  // The folder's own override (Properties > Overrides) beats the setting, unless an administrator locked it.
- const own=<T,>(key:'counters'|'compactBadge'|'badgeColour'):T|undefined=>appliedOverride(key,props.folder.id,accountUiPreferences().folderProps) as T|undefined;
+ const own=<T,>(key:'counters'|'compactBadge'|'badgeColour'):T|undefined=>{
+  const id=folder().id;
+  if(!id)return undefined;
+  const props=accountUiPreferences().folderProps;
+  return props?.[id]?.[key]===undefined?undefined:appliedOverride(key,id,props) as T|undefined;
+ };
  const mode=()=>own<'none'|'unread'|'total'|'both'>('counters')??folderCountMode();
  const compact=()=>own<boolean>('compactBadge')??settings()['mail.compactFolderBadges']?.value!==false;
  // Format once for all three accessibility and tooltip attributes. Keep
  // hidden badges out of Fluent's number and plural formatting paths.
- const visible=createMemo(()=>showsFolderCount(props.folder,mode(),folderCountScope()));
- const tip=createMemo(()=>visible()?folderBadgeTip(props.folder,mode(),compact()):undefined);
+ const visible=createMemo(()=>showsFolderCount(folder(),mode(),folderCountScope()));
+ const tip=createMemo(()=>visible()?folderBadgeTip(folder(),mode(),compact()):undefined);
  const unreadOnly=()=>mode()==='unread'||mode()==='unreadIfAny';
- return <Show when={visible()}><span class="sidebar__badge" data-secondary={compact()&&props.folder.role!=='inbox'?'true':undefined} style={own<string>('badgeColour')?{'--badge-bg':own<string>('badgeColour')!,background:own<string>('badgeColour')!}:undefined} title={tip()} data-tooltip={tip()} aria-label={tip()}><Show when={unreadOnly()||mode()==='both'}>{props.folder.unreadEmails}</Show><Show when={mode()==='both'}><span class="sidebar__total"> / {props.folder.totalEmails}</span></Show><Show when={mode()==='total'}>{props.folder.totalEmails}</Show></span></Show>;
+ const element=<Show when={visible()}><span class="sidebar__badge" data-secondary={compact()&&folder().role!=='inbox'?'true':undefined} style={own<string>('badgeColour')?{'--badge-bg':own<string>('badgeColour')!,background:own<string>('badgeColour')!}:undefined} title={tip()} data-tooltip={tip()} aria-label={tip()}><Show when={unreadOnly()||mode()==='both'}>{folder().unreadEmails}</Show><Show when={mode()==='both'}><span class="sidebar__total"> / {folder().totalEmails}</span></Show><Show when={mode()==='total'}>{folder().totalEmails}</Show></span></Show>;
+ return {tip,element};
 }
