@@ -201,9 +201,8 @@ impl Engine {
         if queued {
             let pending = self
                 .store()
-                .list_submissions(account_id)
+                .count_pending_submissions(account_id)
                 .await
-                .map(|rows| rows.iter().filter(|r| r.undo_status == "pending").count())
                 .map_err(|_| {
                     json!({"type":"serverFail","description":"queue size could not be checked"})
                 })?;

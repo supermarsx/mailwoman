@@ -581,6 +581,17 @@ impl Store {
         Ok(row.as_ref().map(submission_from_row))
     }
 
+    /// Count rows charged to the account's send queue, including manual
+    /// holds and retries, without reading or sorting submission history.
+    pub async fn count_pending_submissions(&self, account_id: &str) -> Result<usize, StoreError> {
+        let count =
+            q("SELECT COUNT(*) FROM submissions WHERE account_id = ?1 AND undo_status = 'pending'")
+                .bind(account_id)
+                .fetch_scalar_i64(&self.backend)
+                .await?;
+        usize::try_from(count).map_err(|_| StoreError::Corrupt("invalid pending count".into()))
+    }
+
     /// List an account's submissions newest-first — the Outbox
     /// (`EmailSubmission/query`).
     pub async fn list_submissions(
@@ -1899,9 +1910,11 @@ mod tests {
         assert_eq!(a.last_error.as_deref(), Some("transport error"));
         assert_eq!(a.next_attempt_at.as_deref(), Some("2026-07-01T10:00:30Z"));
         assert_eq!(mine(s.pending_submissions().await.unwrap()), 1);
+        assert_eq!(s.count_pending_submissions(&account_id).await.unwrap(), 1);
 
         // Delivery: final, error and backoff cleared, attempts kept as history.
         s.mark_submission_sent(&retry).await.unwrap();
+        assert_eq!(s.count_pending_submissions(&account_id).await.unwrap(), 0);
         let a = s.get_submission_attempts(&retry).await.unwrap().unwrap();
         assert_eq!(
             a,
@@ -2026,6 +2039,7 @@ mod tests {
         .await
         .unwrap();
         s.insert_submission(&row(&plain)).await.unwrap();
+        assert_eq!(s.count_pending_submissions(&account_id).await.unwrap(), 2);
 
         assert_eq!(
             s.get_submission_hold(&held).await.unwrap().unwrap(),
@@ -2235,6 +2249,16 @@ mod tests {
         s.insert_submission(&row).await.unwrap();
         let mut foreign = row.clone();
         foreign.account_id = "other-account".into();
+        assert_eq!(
+            s.count_pending_submissions(&foreign.account_id)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            s.count_pending_submissions(&row.account_id).await.unwrap(),
+            1
+        );
         assert!(
             !s.claim_submission_attempt(&foreign, None, None, "sending:foreign")
                 .await
@@ -2266,6 +2290,10 @@ mod tests {
         assert_ne!(a, b);
         let winner = if a { "sending:a" } else { "sending:b" };
         let loser = if a { "sending:b" } else { "sending:a" };
+        assert_eq!(
+            s.count_pending_submissions(&row.account_id).await.unwrap(),
+            0
+        );
         assert!(
             !s.pending_submissions()
                 .await
