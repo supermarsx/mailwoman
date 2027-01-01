@@ -84,6 +84,22 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         )
         .await
         .unwrap();
+        // Unrestricted IMAP accounts defer Send As to the upstream server.
+        // This fixture exercises a locally denied sender and must opt into
+        // that policy explicitly, without changing the saved editor state.
+        use mw_store::settings_policy::{SettingScope, SettingValueRow};
+        store
+            .put_setting_value(&SettingValueRow {
+                scope: SettingScope::AdminUser,
+                scope_id: account_id.to_owned(),
+                key: "mail.senderRestrictions".into(),
+                value: json!({"addresses":["owner@example.org"]}).to_string(),
+                locked: true,
+                updated_by: "draft-test".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
         let owner = store
             .native_personal_subject(account_id)
             .await
