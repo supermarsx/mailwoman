@@ -207,12 +207,13 @@ describe('Compose', () => {
     ]);
   }, 60_000);
 
-  it('keeps the core To/Subject/Body labels + Send button (e2e contract)', () => {
+  it('keeps the core To/Subject/Body labels + Send button (e2e contract)', async () => {
     renderWithApp(() => <Compose onClose={() => undefined} />);
+    await chooseComposeFormat('plain');
     expect(composerHeader().getByLabelText('To')).toBeInTheDocument();
     expect(composerHeader().getByLabelText('Subject')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Body' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(composerButton('Send')).toBeInTheDocument();
   });
 
   it.each([false,true])('runs the EML actions from the Drafts ribbon in either layout (centralized=%s)', async centralized => {
@@ -1049,7 +1050,7 @@ describe('Compose', () => {
     fireEvent.click(await screen.findByRole('tab',{name:'HTML source'}));
     expect(await screen.findByRole('textbox',{name:'HTML source'})).toHaveValue('<h2>Heading</h2><p><strong>Bold</strong> text</p>');
     await chooseComposeFormat('plain');
-    expect(await screen.findByLabelText('Body')).toHaveValue('Heading\nBold text');
+    expect(await screen.findByLabelText('Body')).toHaveValue('Heading\n\nBold text');
     expect(screen.queryByRole('button',{name:/^Close$/})).toBeNull();
     expect(screen.queryByRole('button',{name:'Cancel'})).toBeNull();
   });

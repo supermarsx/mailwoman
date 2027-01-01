@@ -368,7 +368,7 @@ it('retains the selected recent address and its DOM row when a new suggestion mo
   fireEvent.keyDown(input,{key:'ArrowDown'});
   const oldId=first.id;
   history.remember([{name:'New',email:'new@example.org'}]);
-  expect(screen.getByRole('option',{selected:true})).toBe(first);
+  expect(within(screen.getByRole('listbox')).getByRole('option',{selected:true})).toBe(first);
   expect(first.id).not.toBe(oldId);
   expect(input.getAttribute('aria-activedescendant')).toBe(first.id);
   fireEvent.keyDown(input,{key:'Enter'});
