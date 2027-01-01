@@ -101,6 +101,18 @@ impl ImapBackend {
         dialer: Option<SharedDialer>,
         tls_options: mw_net::TlsOptions,
     ) -> Result<Self> {
+        Self::connect_via_with_tls_detailed(config, dialer, tls_options)
+            .await
+            .map_err(Into::into)
+    }
+
+    /// Preserve typed I/O failures for callers that distinguish sign-in timeouts
+    /// from authentication failures before entering the engine's backend API.
+    pub async fn connect_via_with_tls_detailed(
+        config: ImapConfig,
+        dialer: Option<SharedDialer>,
+        tls_options: mw_net::TlsOptions,
+    ) -> crate::ImapResult<Self> {
         let session = connect_session(&config, dialer.as_deref(), &tls_options).await?;
         let caps = session.backend_caps();
         let utf8_names = session.utf8_names();
@@ -166,7 +178,7 @@ async fn connect_session(
     config: &ImapConfig,
     dialer: Option<&dyn Dialer>,
     options: &mw_net::TlsOptions,
-) -> Result<Session> {
+) -> crate::ImapResult<Session> {
     let mut session =
         Session::connect_via_with_tls(dialer, &config.host, config.port, config.tls, options)
             .await?;

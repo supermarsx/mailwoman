@@ -1327,16 +1327,22 @@ async fn connect_backend_unguarded(
                 },
                 watch_mailbox: "INBOX".to_string(),
             };
-            let backend = mw_imap::ImapBackend::connect_via_with_tls(config, dialer, tls_options)
-                .await
-                .map_err(|e| {
-                    LoginFailure::from_backend(
-                        e,
-                        *observation
-                            .lock()
-                            .unwrap_or_else(|poison| poison.into_inner()),
-                    )
-                })?;
+            let backend =
+                mw_imap::ImapBackend::connect_via_with_tls_detailed(config, dialer, tls_options)
+                    .await
+                    .map_err(|e| {
+                        if let mw_imap::ImapError::Io(error) = &e
+                            && error.kind() == std::io::ErrorKind::TimedOut
+                        {
+                            return LoginFailure::new(LoginFailureReason::Timeout);
+                        }
+                        LoginFailure::from_backend(
+                            e.into(),
+                            *observation
+                                .lock()
+                                .unwrap_or_else(|poison| poison.into_inner()),
+                        )
+                    })?;
             Ok(Arc::new(backend))
         }
         AccountKind::Pop3 => {
