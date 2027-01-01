@@ -217,7 +217,7 @@ impl PrivateKey {
     pub fn algorithm(&self) -> String {
         use rsa::traits::PublicKeyParts;
         match self {
-            PrivateKey::Rsa(k) => format!("rsa-{}", k.n().bits()),
+            PrivateKey::Rsa(k) => format!("rsa-{}", k.n().bit_width()),
             PrivateKey::P256(_) => "ecdsa-p256".into(),
             PrivateKey::P384(_) => "ecdsa-p384".into(),
             PrivateKey::Ed25519(_) => "ed25519".into(),

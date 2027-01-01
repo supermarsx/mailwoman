@@ -299,7 +299,7 @@ pub fn key_algorithm(spki: &SubjectPublicKeyInfoOwned) -> String {
             .to_der()
             .ok()
             .and_then(|d| rsa::RsaPublicKey::from_public_key_der(&d).ok())
-            .map(|k| format!("rsa-{}", k.n().bits()))
+            .map(|k| format!("rsa-{}", k.n().bit_width()))
             .unwrap_or_else(|| "rsa".into()),
         oid::EC_PUBLIC_KEY => match curve_of(spki) {
             Some(oid::SECP256R1) => "ecdsa-p256".into(),
@@ -331,5 +331,5 @@ pub fn rsa_bits(spki: &SubjectPublicKeyInfoOwned) -> Option<usize> {
     let der = spki.to_der().ok()?;
     rsa::RsaPublicKey::from_public_key_der(&der)
         .ok()
-        .map(|k| k.n().bits() as usize)
+        .map(|k| k.n().bit_width() as usize)
 }
