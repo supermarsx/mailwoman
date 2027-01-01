@@ -235,16 +235,16 @@ test('three selected messages are marked read, then moved, each with one request
   await expect(bar.getByTestId('bulk-count')).toHaveText('3 selected');
 
   const sets = emailSets(page);
-  await bar.getByRole('button', { name: 'Mark read', exact: true }).click();
+  const pane = page.getByRole('region', { name: 'Reading pane' });
+  await pane.getByRole('button', { name: 'Mark read', exact: true }).click();
   for (const subject of subjects) {
     await expect.poll(async () => (await flagsOf(subject)).join(' '), { timeout: 15_000 }).toContain('\\Seen');
   }
   expect(sets).toHaveLength(1);
 
   sets.length = 0;
-  // The floating selection bar (t58): Move opens a menu of folders above the bar.
-  await bar.getByRole('button', { name: 'Move to folder', exact: true }).click();
-  await page.getByRole('menu', { name: 'Move to folder' }).getByRole('menuitem', { name: folder, exact: true }).click();
+  await pane.getByRole('button', { name: 'Move to folder', exact: true }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: folder, exact: true }).click();
   await expect.poll(() => countIn(folder, `bulk-${tag}`), { timeout: 15_000 }).toBe(3);
   expect(await countIn('INBOX', `bulk-${tag}`)).toBe(0);
   expect(sets).toHaveLength(1);

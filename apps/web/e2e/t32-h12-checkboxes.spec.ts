@@ -392,11 +392,14 @@ async function targetSize(page: Page): Promise<string[]> {
 
 async function closeSettings(page: Page): Promise<void> {
   const dialog = settingsSurface(page);
-  await dialog.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: /^Close settings$/i }).click();
   await expect(dialog).toBeHidden();
 }
 
 async function settingsDialog(page: Page): Promise<Locator> {
+  await page.addLocatorHandler(page.getByRole('dialog', { name: 'Allow notifications?', exact: true }), async prompt => {
+    await prompt.getByRole('button', { name: 'Not now', exact: true }).click();
+  });
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   const dialog = settingsSurface(page);
   await expect(dialog).toBeVisible();
@@ -465,6 +468,7 @@ test.describe('checkboxes in the mail client', () => {
     await expect(dialog).toBeVisible();
     const problems: string[] = [];
     const where = new URL(page.url()).hash || new URL(page.url()).pathname;
+    await dialog.getByLabel('Subject', { exact: true }).focus();
     await ribbonTab(dialog, 'Security');
     problems.push(...(await checkControl(page, dialog.getByTestId('sign-toggle'), 'sign', { labelText: true })));
     problems.push(...(await checkControl(page, dialog.getByTestId('encrypt-toggle'), 'encrypt (disabled)', { toggle: false })));

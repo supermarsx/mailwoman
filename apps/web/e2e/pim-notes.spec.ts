@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { useMailboxHttp } from './helpers.ts';
 import { engineLogin, gotoModule, reloadToShell, uid } from './pim-helpers.ts';
 
 /**
@@ -61,9 +62,12 @@ test.describe('Notes module through the real UI (engine mode)', () => {
     await editor.getByLabel('Add tag').press('Enter');
     await expect(editor.getByText('#project')).toBeVisible();
     // Color it.
-    const color = editor.getByLabel('Color #facc15');
+    const color = editor.getByTestId('note-color').getByRole('button');
     await color.click();
-    await expect(color).toHaveAttribute('aria-pressed', 'true');
+    const hex = page.getByLabel('Hex', { exact: true });
+    await hex.fill('#facc15');
+    await hex.press('Enter');
+    await expect(color).toHaveAttribute('data-color-value', /^#facc15$/i);
 
     // Title search finds exactly this (uniquely-titled) note. Scope the count to
     // the unique title so the assertion is immune to other notes in the account.
@@ -98,6 +102,7 @@ test.describe('Notes module through the real UI (engine mode)', () => {
   });
 
   test('a created note persists across a full reload (engine round-trip)', async ({ page }) => {
+    await useMailboxHttp(page);
     await engineLogin(page);
     await gotoModule(page, 'notes');
 

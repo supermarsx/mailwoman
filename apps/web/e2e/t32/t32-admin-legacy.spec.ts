@@ -68,7 +68,7 @@ async function noHorizontalScroll(page: Page, label: string): Promise<void> {
 /** Save the settings form on screen and wait for its result. */
 async function save(page: Page, name = 'Save'): Promise<void> {
   await page.getByRole('button', { name, exact: true }).click();
-  await expect(page.getByTestId('save-result')).toHaveText(/Saved/);
+  await expect(page.getByTestId('admin-form-save-toast')).toContainText(/Saved/);
 }
 
 test.beforeEach(async ({ page }) => {

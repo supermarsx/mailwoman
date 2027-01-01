@@ -200,11 +200,28 @@ async function signedIn(page: Page, ctx: ScreenContext): Promise<void> {
   await expect(page.locator('.list__row').first()).toBeVisible({ timeout: 45_000 });
 }
 
+// Each new-device login can insert an activity alert ahead of the seed.
+// Walk the virtualized viewport until the original fixture row is mounted.
+async function revealSeed(page: Page, subject: string): Promise<void> {
+  const scroller = page.locator('.list__scroll');
+  await expect(async () => {
+    if (await messageRow(page, subject).count()) return;
+    await scroller.evaluate(el => { el.scrollTop += el.clientHeight; });
+    await expect(messageRow(page, subject)).toBeAttached({ timeout: 300 });
+  }).toPass({ timeout: 15_000 });
+  await messageRow(page, subject).scrollIntoViewIfNeeded();
+}
+
 async function openReader(page: Page, ctx: ScreenContext): Promise<void> {
   await signedIn(page, ctx);
+  await revealSeed(page, READER_SUBJECT);
   await messageRow(page, READER_SUBJECT).click();
   await expect(page.getByRole('region', { name: 'Message' }).getByRole('heading', { name: READER_SUBJECT })).toBeVisible();
   await expect(page.locator('iframe.reader__frame')).toBeVisible();
+  // Scrolling to a virtual row may collapse the desktop action bar.
+  const showActions = btn(page, 'Show search and actions');
+  if (ctx.viewportName === 'desktop' && await showActions.isVisible()) await showActions.click();
+  await expect(btn(page, 'Close message')).toBeVisible();
 }
 
 async function openModule(page: Page, ctx: ScreenContext, id: 'calendar' | 'contacts' | 'tasks' | 'notes') {
@@ -392,6 +409,7 @@ export const SCREENS: Screen[] = [
     viewports: ['desktop'],
     open: async (page, ctx) => {
       await signedIn(page, ctx);
+      await revealSeed(page, TOAST_SUBJECT);
       const slot = messageSlot(page, TOAST_SUBJECT);
       await slot.hover();
       // The seeded account has no Archive folder, so Archive leaves the message

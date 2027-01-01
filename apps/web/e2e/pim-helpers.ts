@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { engineLogin } from './helpers.ts';
+import { engineLogin as signIn } from './helpers.ts';
 
 /**
  * Shared helpers for the V3 PIM live E2E (plan §3 e12). The four PIM modules
@@ -16,7 +16,12 @@ import { engineLogin } from './helpers.ts';
  * dials Greenmail; the browser only ever talks to :8090). `engineLogin` is
  * re-exported so the PIM specs import a single module.
  */
-export { engineLogin } from './helpers.ts';
+export async function engineLogin(page: Page): Promise<void> {
+  await page.addLocatorHandler(page.getByRole('dialog', { name: 'Allow notifications?', exact: true }), async dialog => {
+    await dialog.getByRole('button', { name: 'Not now', exact: true }).click();
+  });
+  await signIn(page);
+}
 
 /** A short unique token so assertions are immune to leftover/seeded PIM objects. */
 export function uid(): string {

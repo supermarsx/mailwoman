@@ -145,7 +145,10 @@ test.describe('V2 offline queue + replay (engine mode)', () => {
       // Go offline, then force a request to fail so app.online() flips to false.
       await context.setOffline(true);
       await page.getByRole('button', { name: 'Check for new mail' }).click();
-      await expect(page.locator('.connection-toast[data-state="offline"]')).toBeVisible({ timeout: 15_000 });
+      // A still-open push connection can remain in retry while the account
+      // probe has already reported that this mailbox is offline.
+      await expect(page.locator('.connection-toast[data-state="offline"]')
+        .or(page.getByText(`${ENGINE_CREDS.username}: Offline`, { exact: true })).first()).toBeVisible({ timeout: 15_000 });
 
       // Composing now takes the offline path: queued, not sent.
       const subject = `Offline ${Date.now()}`;

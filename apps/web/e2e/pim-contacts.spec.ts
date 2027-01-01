@@ -95,7 +95,7 @@ test.describe('Contacts module through the real UI (engine mode)', () => {
     await suggestion.first().click();
 
     // Picking the suggestion inserts `Name <email>` into the To field.
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue(new RegExp(email));
+    await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', new RegExp(email));
   });
 
   test('a created contact persists across a full reload (engine round-trip)', async ({ page }) => {

@@ -314,14 +314,27 @@ export const ENGINE_CREDS = {
   selfAddress: process.env['MW_E2E_ENGINE_SELF'] ?? 'testuser@example.org',
 } as const;
 
+/** A new browser on the shared fixture account can prompt for a second
+ * confirmation at sign-in. Handle only that challenge during shell startup.
+ * Actions after login still require their own explicit proof in the spec. */
+async function signInToEngine(page: Page, ready: Locator): Promise<void> {
+  await signInManually(page, ENGINE_CREDS);
+  const challenge = page.getByRole('dialog', { name: 'Confirm it is you', exact: true });
+  await page.addLocatorHandler(challenge, async prompt => {
+    await prompt.getByLabel('Password', { exact: true }).fill(ENGINE_CREDS.password);
+    await prompt.getByRole('button', { name: 'Confirm and continue', exact: true }).click();
+  });
+  try {
+    await expect(ready).toBeVisible();
+  } finally {
+    await page.removeLocatorHandler(challenge);
+  }
+}
+
 /** Log in through the real UI against the engine stack; waits for the shell. */
 export async function engineLogin(page: Page): Promise<void> {
-  await signInManually(page, {
-    username: ENGINE_CREDS.username,
-    password: ENGINE_CREDS.password,
-  });
+  await signInToEngine(page, sidebarInbox(page));
   await expect(page.getByRole('button', { name: 'Compose', exact: true })).toBeVisible();
-  await expect(sidebarInbox(page)).toBeVisible();
 }
 
 // ── Phone-width variants ────────────────────────────────────────────────────
@@ -337,11 +350,7 @@ export function drawerButton(page: Page) {
 
 /** Sign in to the engine stack at phone width; ready once the top bar is up. */
 export async function enginePhoneLogin(page: Page): Promise<void> {
-  await signInManually(page, {
-    username: ENGINE_CREDS.username,
-    password: ENGINE_CREDS.password,
-  });
-  await expect(drawerButton(page)).toBeVisible();
+  await signInToEngine(page, drawerButton(page));
 }
 
 /**
@@ -374,6 +383,7 @@ export function composeSurface(page: Page) {
 
 /** Choose an editor explicitly when a scenario depends on that editor's model. */
 export async function selectComposeFormat(page: Page, dialog: Locator, format: 'plain' | 'rich' | 'html'): Promise<void> {
+  await dialog.getByLabel('Subject', { exact: true }).focus();
   await dialog.getByRole('tab', { name: 'Message', exact: true }).click();
   const select = dialog.getByTestId('format-toggle');
   await revealRibbonControl(page, dialog, select);
@@ -388,6 +398,8 @@ export async function selectSelfSender(page: Page, dialog: Locator): Promise<voi
   if (ENGINE_CREDS.username.includes('@')) return;
   const from = dialog.getByRole('combobox', { name: 'From', exact: true });
   if (!(await from.isVisible())) {
+    // Focus leaves the empty To field and dismisses its recent recipients.
+    await dialog.getByLabel('Subject', { exact: true }).focus();
     await dialog.getByRole('tab', { name: 'Message', exact: true }).click();
     const toggle = dialog.getByRole('button', { name: 'From', exact: true });
     await revealRibbonControl(page, dialog, toggle);
@@ -421,8 +433,7 @@ export async function readerContent(page: Page): Promise<Locator> {
 
 /**
  * The Settings surface. On the desktop workspace Settings opens as a tab whose
- * panel holds a region named "Settings" (24fb6149; its "Close settings" button
- * closes the tab); the modal dialog of the same name is accepted too, for layouts
+ * panel holds a region named "Settings". The modal dialog is accepted too, for layouts
  * that still present it that way.
  */
 export function settingsSurface(page: Page) {

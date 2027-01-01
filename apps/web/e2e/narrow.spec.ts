@@ -181,7 +181,7 @@ test.describe('narrow viewport (phone project)', () => {
       await expectInsideViewport(page, subject, 'the Subject field');
       await to.fill(ENGINE_CREDS.selfAddress);
       await subject.fill('narrow compose');
-      await expect(to).toHaveValue(ENGINE_CREDS.selfAddress);
+      await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', ENGINE_CREDS.selfAddress);
 
       // Nothing is pushed off to the side: neither the sheet nor the page
       // scrolls horizontally.

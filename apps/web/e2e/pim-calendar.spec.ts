@@ -314,10 +314,10 @@ test.describe('Calendar module through the real UI (engine mode)', () => {
     // The filter narrows the list; the choice is what gets imported.
     await input.setInputFiles({ name: 'three-locations.hol', mimeType: 'application/octet-stream', buffer: utf16WithBom(pack) });
     await expect(picker).toBeVisible();
-    await picker.getByLabel('Filter locations').fill('arg');
+    await picker.getByRole('searchbox', { name: 'Filter locations', exact: true }).fill('arg');
     await expect(picker.getByRole('checkbox')).toHaveCount(1);
     await picker.getByLabel('Argentina').check();
-    await picker.getByLabel('Filter locations').fill('');
+    await picker.getByRole('searchbox', { name: 'Filter locations', exact: true }).fill('');
     await picker.getByLabel('Japan').check();
     await picker.getByRole('button', { name: 'Import selected' }).click();
     await expect(picker).toBeHidden();

@@ -1,8 +1,8 @@
 import {test,expect} from '../csrf.ts';
-import {login} from '../helpers.ts';
+import {engineLogin} from '../helpers.ts';
 
 test('sidebar context menus offer relevant actions and stay inside the viewport',async({page})=>{
- await login(page);
+ await engineLogin(page);
  for(const [label,id] of [['Calendar','calendar'],['Tasks','tasks'],['Notes','notes'],['Contacts','contacts'],['Keys','keys'],['Attachments','attachments'],['Events','events'],['Outbox','outbox']]){
   const trigger=['calendar','tasks','notes','contacts','keys'].includes(id!)?page.getByTestId(`nav-${id}`):id==='events'?page.getByTestId('sidebar-events'):page.getByRole('button',{name:label!,exact:true});
   await trigger.click({button:'right'});

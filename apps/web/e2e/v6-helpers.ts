@@ -95,7 +95,7 @@ export async function mintKey(
 ): Promise<string> {
   // Minting a key needs a fresh password confirmation (step-up, ApiKeyCreate,
   // 7e9af0d0); without it the server answers 403.
-  const stepUp = await request.post('/api/security/step-up', { data: { password: V6.mailPass } });
+  const stepUp = await request.post('/api/security/step-up', { data: { password: V6.mailPass, action: 'apiKeyCreate' } });
   expect(stepUp.status(), 'step-up before minting a key').toBe(200);
   const resp = await request.post('/api/keys', {
     data: { label: 'e13-web', accountId: account, scope: scopeObj },

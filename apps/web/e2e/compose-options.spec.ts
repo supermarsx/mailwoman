@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import net from 'node:net';
-import { composeSurface, engineLogin, selectComposeFormat } from './helpers.ts';
+import { composeSurface, engineLogin, revealRibbonControl, selectComposeFormat } from './helpers.ts';
 import { uid } from './pim-helpers.ts';
 
 /**
@@ -236,7 +236,10 @@ test.describe('compose: read receipt, inline images, open tracking (engine mode)
     const dialog = await compose(page, rcpt, subject, 'see the image: ');
     // The image control is on the ribbon's Insert tab (e0c99a79).
     await dialog.getByRole('tab', { name: 'Insert', exact: true }).click();
-    await dialog.getByLabel('Insert an image').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    const picture = dialog.getByTestId('insert-picture-file');
+    await revealRibbonControl(page, dialog, picture);
+    await picture.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await page.getByTestId('insert-picture-dialog-apply').click();
     // Ours only: ProseMirror adds a separator `img` after an inline node at a line end.
     const shown = dialog.getByTestId('compose-richtext').locator('img.compose-rt__img');
     await expect(shown).toHaveCount(1);

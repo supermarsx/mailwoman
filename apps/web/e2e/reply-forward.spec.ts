@@ -213,7 +213,7 @@ async function typeAbove(dialog: Locator, text: string): Promise<void> {
 }
 
 async function send(dialog: Locator): Promise<void> {
-  await dialog.getByRole('button', { name: 'Send' }).click();
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -261,7 +261,7 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
     const toolbar = await openInReader(page, subject);
     expect(await page.evaluate(() => (window as unknown as { __rootRemovals: number }).__rootRemovals)).toBe(0);
     const dialog = await act(page, toolbar, 'Reply');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue(`Alice Example <${alice}>`);
+    await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', `Alice Example <${alice}>`);
     await expect(dialog.getByLabel('Subject', { exact: true })).toHaveValue(`Re: ${subject}`);
     const answer = `my-answer-${tag}`;
     await typeAbove(dialog, answer);
@@ -321,7 +321,7 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
     await expect(page.getByTestId('thread-head').filter({ hasText: subject })).toHaveCount(0);
 
     const dialog = await act(page, toolbar, 'Reply');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue(ENGINE_CREDS.selfAddress);
+    await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', ENGINE_CREDS.selfAddress);
     await typeAbove(dialog, `answer ${tag}`);
     await send(dialog);
 
@@ -360,8 +360,11 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
 
     await engineLogin(page);
     const dialog = await act(page, await openInReader(page, subject), 'Reply all');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue(`Alice Example <${alice}>, Bob <${bob}>`);
-    await expect(dialog.getByLabel('Cc', { exact: true })).toHaveValue(carol);
+    const recipients = dialog.getByTestId('compose-chips-to').getByRole('listitem');
+    await expect(recipients).toHaveCount(2);
+    await expect(recipients.nth(0)).toHaveAttribute('data-recipient', `Alice Example <${alice}>`);
+    await expect(recipients.nth(1)).toHaveAttribute('data-recipient', `Bob <${bob}>`);
+    await expect(dialog.getByTestId('compose-chips-cc').getByRole('listitem')).toHaveAttribute('data-recipient', carol);
     await typeAbove(dialog, `to all of you ${tag}`);
     await send(dialog);
 
@@ -414,6 +417,7 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
     const dialog = await act(page, await openInReader(page, subject), 'Forward');
     await expect(dialog.getByLabel('Subject', { exact: true })).toHaveValue(`Fwd: ${subject}`);
     await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('');
+    await expect(dialog.getByTestId('compose-chips-to')).toHaveCount(0);
     await expect(dialog.getByTestId('compose-attachments')).toContainText('report.bin');
     await dialog.getByLabel('To', { exact: true }).fill(dave);
     await send(dialog);
