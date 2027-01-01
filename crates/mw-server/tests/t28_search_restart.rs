@@ -582,6 +582,29 @@ async fn wait_for_first_sync(d: &Deployment, base: &str, n: u64) {
     .await;
 }
 
+// A normal account has searchable documents, but even its on-disk index is
+// sealed. Exercise the scanner against known plaintext outside the live index.
+fn assert_sealed_index(d: &Deployment, token: &str) {
+    let control = d.dir.join("scan-control");
+    std::fs::create_dir(&control).unwrap();
+    std::fs::write(control.join("plaintext"), token).unwrap();
+    assert!(dir_contains(&control, token));
+    assert!(
+        std::fs::read_dir(d.index_dir()).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "term")
+        }),
+        "the persistent index contains a term dictionary"
+    );
+    assert!(
+        !dir_contains(&d.index_dir(), token),
+        "searchable mail is sealed at rest"
+    );
+}
+
 /// Whether any file under `dir` (at any depth) contains `needle`.
 fn dir_contains(dir: &Path, needle: &str) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -760,13 +783,9 @@ async fn a_zero_access_account_has_no_text_in_the_index_directory() {
     // The login only publishes the mailbox list; the message is fetched and
     // indexed in the background (dcd88d33).
     wait_for_first_sync(&d, &server.base, 1).await;
-    // Precondition, and the proof that the scan below can find something: as a
-    // standard account, the message's text is in the index directory.
+    // Before the switch, the indexed document is searchable.
     assert_eq!(search(&c, &server.base, &account, BEFORE).await.len(), 1);
-    assert!(
-        dir_contains(&d.index_dir(), BEFORE),
-        "a standard account's indexed text is found by the scan"
-    );
+    assert_sealed_index(&d, BEFORE);
 
     // The account switches to zero-access while the server runs.
     let r = c
@@ -859,10 +878,7 @@ async fn enabling_zero_access_removes_the_indexed_text_at_once() {
     let account = account_id(&c, &server.base).await;
     wait_for_first_sync(&d, &server.base, 1).await;
     assert_eq!(search(&c, &server.base, &account, TOKEN).await.len(), 1);
-    assert!(
-        dir_contains(&d.index_dir(), TOKEN),
-        "control: the indexed text is found by the scan"
-    );
+    assert_sealed_index(&d, TOKEN);
 
     let r = c
         .post(format!("{}/api/zeroaccess/enable", server.base))
