@@ -546,7 +546,7 @@ async fn every_recipient_refused_fails_at_once_and_is_not_retried() {
         sub["mailwomanLastError"]
             .as_str()
             .unwrap_or_default()
-            .contains("all recipients rejected"),
+            .contains("the SMTP server rejected every recipient; nothing was sent"),
         "{sub}"
     );
 
@@ -1213,8 +1213,15 @@ async fn sender_authority_malformed_actual_from_never_falls_back_to_primary() {
         let h = setup(SentAppend::Accept, Smtp::Deliver).await;
         let id = create_draft(&h).await;
         let row = h.engine.store().get_message(&id).await.unwrap();
-        let raw =
+        // Local UID reuse requires the same Message-ID and byte length.
+        // Keep both stable so dispatch reads the modified draft itself.
+        let mut raw =
             format!("{header}To: friend@example.org\r\nSubject: malformed sender\r\n\r\nbody\r\n");
+        let padding = usize::try_from(row.size)
+            .unwrap()
+            .checked_sub(raw.len())
+            .unwrap();
+        raw.extend(std::iter::repeat_n(' ', padding));
         let blob = h
             .engine
             .store()
@@ -1240,8 +1247,16 @@ async fn sender_authority_malformed_actual_from_never_falls_back_to_primary() {
             .await
             .unwrap();
         assert_eq!(updated, id);
+        assert_eq!(
+            h.engine.store().get_message(&id).await.unwrap().blob_ref,
+            Some(blob)
+        );
         enqueue_due(&h, "malformed-sender", &id).await;
         h.engine.dispatch_tick().await.unwrap();
+        assert_eq!(
+            submission(&h, "malformed-sender").await["mailwomanFailed"],
+            true
+        );
         assert_eq!(
             h.submitter.calls(),
             0,
