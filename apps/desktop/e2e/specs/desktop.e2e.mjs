@@ -339,7 +339,8 @@ describe('Mailwoman desktop shell — live (tauri-driver / WebView2)', () => {
         screen = await firstScreen();
         return screen.kind === 'error';
       },
-      { timeout: 30_000, timeoutMsg: 'no boot-error card' },
+      // bootRetry.ts performs 14 attempts with backoff before showing Retry.
+      { timeout: 105_000, timeoutMsg: 'no boot-error card after reconnect attempts' },
     ).catch(() => undefined);
     assert.equal(screen.kind, 'error', `the boot-error card: ${JSON.stringify(screen)}`);
     assert.deepEqual(screen.buttons, ['async-retry'], 'Retry is the only control');
