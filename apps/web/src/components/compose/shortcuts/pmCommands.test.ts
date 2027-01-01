@@ -292,7 +292,7 @@ describe('the plugin in the editor\'s plugin list', () => {
     const { editor, options, dispose } = view('<p>a|</p>');
     const data = { getData: (type: string) => (type === 'text/plain' ? 'one\ntwo' : '<b>one</b><p>two</p>') };
     const paste = { clipboardData: data, preventDefault: () => undefined } as unknown as ClipboardEvent;
-    const run = (): boolean => editor.someProp('handlePaste', (handler) => handler(editor, paste, editor.state.doc.slice(0, 0))) === true;
+    const run = (): boolean => editor.someProp('handlePaste', (handler) => handler(editor, paste, editor.state.doc.slice(0, 0), false)) === true;
     expect(run()).toBe(false);
     pmShortcutCommands(editor, options).run('paste.plain');
     expect(run()).toBe(true);
