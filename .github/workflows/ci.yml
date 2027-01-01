@@ -188,7 +188,8 @@ jobs:
     env:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: symbols
-      CARGO_BUILD_JOBS: "2"
+      # Keep the large server library and its test harness from linking concurrently.
+      CARGO_BUILD_JOBS: "1"
       # Debug-build mw-server tests need more than the 2 MiB default thread stack
       # (v6_e2e apikey_enforcement_matrix_live overflowed it, t61); local runs use
       # the same value. Remove once the large futures are boxed.
@@ -355,11 +356,13 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
       # Debug-build mw-server tests need more than the 2 MiB default thread stack
       # (v6_e2e apikey_enforcement_matrix_live overflowed it, t61); local runs use
       # the same value. Remove once the large futures are boxed.
       RUST_MIN_STACK: "67108864"
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -2116,7 +2119,8 @@ jobs:
     env:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: symbols
-      CARGO_BUILD_JOBS: "2"
+      # Keep the large server library and its test harness from linking concurrently.
+      CARGO_BUILD_JOBS: "1"
       # Debug-build mw-server tests need more than the 2 MiB default thread stack
       # (v6_e2e apikey_enforcement_matrix_live overflowed it, t61); local runs use
       # the same value. Remove once the large futures are boxed.
