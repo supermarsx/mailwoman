@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './csrf.ts';
 import net from 'node:net';
 import { ENGINE_CREDS, composeSurface, engineLogin, messageRow, ribbonControl, selectComposeFormat, waitForInboxMessage } from './helpers.ts';
 import { uid } from './pim-helpers.ts';
@@ -316,26 +316,41 @@ test.describe('reply, reply all, forward, Bcc (engine mode)', () => {
     ].join('\r\n'));
 
     await engineLogin(page);
-    const toolbar = await openInReader(page, subject);
-    // Precondition: one message, shown as a single row, not a conversation.
-    await expect(page.getByTestId('thread-head').filter({ hasText: subject })).toHaveCount(0);
+    // Grouping is an opt-in. Preserve the shared fixture account's prior choice.
+    const { storageAuthority } = await (await page.request.get('/api/me')).json();
+    const headers = { 'x-mailwoman-storage-authority': storageAuthority };
+    const key = 'mail.conversations.enabled';
+    const url = '/api/settings/' + key;
+    const previous = (await (await page.request.get('/api/settings')).json()).settings[key].userValue;
+    const enable = await page.request.put(url, { headers, data: { value: true } });
+    expect(enable.ok(), await enable.text()).toBe(true);
+    try {
+      await page.reload();
+      const toolbar = await openInReader(page, subject);
+      // Precondition: one message, shown as a single row, not a conversation.
+      await expect(page.getByTestId('thread-head').filter({ hasText: subject })).toHaveCount(0);
 
-    const dialog = await act(page, toolbar, 'Reply');
-    await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', ENGINE_CREDS.selfAddress);
-    await typeAbove(dialog, `answer ${tag}`);
-    await send(dialog);
+      const dialog = await act(page, toolbar, 'Reply');
+      await expect(dialog.getByTestId('compose-chips-to').getByRole('listitem')).toHaveAttribute('data-recipient', ENGINE_CREDS.selfAddress);
+      await typeAbove(dialog, `answer ${tag}`);
+      await send(dialog);
 
-    // Both messages are in this account's INBOX on the server…
-    await expect(async () => {
-      expect(await imapFetch({ user: ENGINE_CREDS.username, pass: ENGINE_CREDS.password }, subject)).toHaveLength(2);
-    }).toPass({ timeout: 60_000 });
-    // …and the list shows them as one conversation of two.
-    const head = page.getByTestId('thread-head').filter({ hasText: subject });
-    await expect(async () => {
-      await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: 'Inbox' }).click();
-      await expect(head).toHaveCount(1, { timeout: 3_000 });
-    }).toPass({ timeout: 60_000 });
-    await expect(head.getByLabel('2 messages')).toBeVisible();
+      // Both messages are in this account's INBOX on the server…
+      await expect(async () => {
+        expect(await imapFetch({ user: ENGINE_CREDS.username, pass: ENGINE_CREDS.password }, subject)).toHaveLength(2);
+      }).toPass({ timeout: 60_000 });
+      // …and the list shows them as one conversation of two.
+      const head = page.getByTestId('thread-head').filter({ hasText: subject });
+      await expect(async () => {
+        await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: 'Inbox' }).click();
+        await expect(head).toHaveCount(1, { timeout: 3_000 });
+      }).toPass({ timeout: 60_000 });
+      await expect(head.getByLabel('2 messages')).toBeVisible();
+    } finally {
+      const restore = previous == null ? await page.request.delete(url, { headers })
+        : await page.request.put(url, { headers, data: { value: previous } });
+      expect(restore.ok(), await restore.text()).toBe(true);
+    }
   });
 
   test('reply all keeps the other recipients in To and Cc and leaves this account out', async ({ page }) => {
