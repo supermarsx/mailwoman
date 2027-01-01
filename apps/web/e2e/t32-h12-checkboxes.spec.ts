@@ -413,6 +413,13 @@ async function settingsDialog(page: Page): Promise<Locator> {
 async function settingsSection(dialog: Locator, name: string): Promise<void> {
   const nav = dialog.getByRole('navigation', { name: 'Settings sections' });
   if ((await nav.count()) === 0) return;
+  const picker = nav.getByRole('button', { name: 'Settings sections', exact: true });
+  if (await picker.isVisible()) {
+    await picker.click();
+    await dialog.page().getByRole('menuitemradio', { name, exact: true }).click();
+    await expect(picker).toContainText(name);
+    return;
+  }
   const button = nav.getByRole('button', { name, exact: true });
   await button.click();
   await expect(button).toHaveAttribute('aria-current', 'page');
