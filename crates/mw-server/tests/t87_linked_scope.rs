@@ -324,7 +324,7 @@ fn rule_body(name: &str) -> Value {
         "conditions":[{"type":"subject","op":"contains","value":"owned-rule-contract"}],
         "actions":[{"type":"stop"}]})
 }
-fn rule_http(f: &Fixture, child: bool) -> reqwest::RequestBuilder {
+fn jmap_http(f: &Fixture, child: bool) -> reqwest::RequestBuilder {
     if child {
         f.child(reqwest::Method::POST, "/jmap/api")
             .header("x-mailwoman-account", &f.child_account)
@@ -340,7 +340,7 @@ async fn rule_call(f: &Fixture, child: bool, method: &str, args: Value) -> Value
         &f.parent_account
     };
     let response = json_of(
-        rule_http(f, child)
+        jmap_http(f, child)
             .json(&rule_request(account, method, args))
             .send()
             .await
@@ -448,7 +448,7 @@ async fn linked_mail_rule_crud_and_local_sieve_vacation_are_account_scoped() {
         "Parent rule"
     );
     for (child, account) in [(true, &f.parent_account), (false, &f.child_account)] {
-        let (status, body) = status_and_body(rule_http(&f, child).json(&rule_request(
+        let (status, body) = status_and_body(jmap_http(&f, child).json(&rule_request(
             account,
             "MailRule/get",
             json!({}),
@@ -526,7 +526,7 @@ async fn linked_mail_rule_crud_and_local_sieve_vacation_are_account_scoped() {
         204,
     )
     .await;
-    let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+    let (status, body) = status_and_body(jmap_http(&f, true).json(&rule_request(
         &f.child_account,
         "MailRule/get",
         json!({}),
@@ -570,7 +570,7 @@ async fn per_account_rule_policy_refuses_ui_forward_actions_without_affecting_pr
             } else {
                 json!({child_id.clone():{"actions":[action]}})
             };
-            let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+            let (status, body) = status_and_body(jmap_http(&f, true).json(&rule_request(
                 &f.child_account,
                 "MailRule/set",
                 args,
@@ -586,6 +586,7 @@ async fn per_account_rule_policy_refuses_ui_forward_actions_without_affecting_pr
         original_rules,
         "denied creates and updates must leave every stored child rule unchanged"
     );
+    common::auth::user_step_up_for(&f.http, &f.base, PARENT_PASS, "externalForwarding", &[]).await;
     let mut allowed = rule_body("Primary forward");
     allowed["actions"] = json!([{"type":"forward","value":"parent@example.org"}]);
     let parent = rule_call(&f, false, "MailRule/set", json!({"create":{"p":allowed}})).await;
@@ -593,7 +594,7 @@ async fn per_account_rule_policy_refuses_ui_forward_actions_without_affecting_pr
     // Per-account administrative family denial is separate from forwarding.
     account_rule_policy(&f, "cap.rules", false).await;
     for method in ["MailRule/get", "MailRule/set", "VacationResponse/get"] {
-        let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+        let (status, body) = status_and_body(jmap_http(&f, true).json(&rule_request(
             &f.child_account,
             method,
             json!({}),
@@ -766,7 +767,6 @@ async fn added_route_families_reach_their_handlers_and_act_for_the_child() {
 #[tokio::test]
 async fn d10_a_jmap_call_naming_another_account_is_refused_in_every_session() {
     let f = Fixture::start("mw-t87-d10").await;
-    use reqwest::Method as M;
     let request = |account: Option<&str>| {
         let mut args = json!({"ids": null});
         if let Some(account) = account {
@@ -778,11 +778,8 @@ async fn d10_a_jmap_call_naming_another_account_is_refused_in_every_session() {
         })
     };
     // The linked context with the parent's id: the stale-cache case D10 exists for.
-    let (status, body) = status_and_body(
-        f.child(M::POST, "/jmap/api")
-            .json(&request(Some(&f.parent_account))),
-    )
-    .await;
+    let (status, body) =
+        status_and_body(jmap_http(&f, true).json(&request(Some(&f.parent_account)))).await;
     assert_eq!(status, 400, "{body}");
     assert_eq!(body["code"], "accountNotFound");
     assert_eq!(body["callId"], "m1");
@@ -792,7 +789,7 @@ async fn d10_a_jmap_call_naming_another_account_is_refused_in_every_session() {
     // Its own id, or none, runs.
     for account in [Some(f.child_account.as_str()), None] {
         let ok = json_of(
-            f.child(M::POST, "/jmap/api")
+            jmap_http(&f, true)
                 .json(&request(account))
                 .send()
                 .await
@@ -803,18 +800,15 @@ async fn d10_a_jmap_call_naming_another_account_is_refused_in_every_session() {
         assert_eq!(ok["methodResponses"][1][0], "Mailbox/get", "{ok}");
     }
     // The primary naming the child's id: refused too (every session).
-    let (status, body) = status_and_body(
-        f.parent(M::POST, "/jmap/api")
-            .json(&request(Some(&f.child_account))),
-    )
-    .await;
+    let (status, body) =
+        status_and_body(jmap_http(&f, false).json(&request(Some(&f.child_account)))).await;
     assert_eq!(
         (status, body["code"].clone()),
         (400, json!("accountNotFound")),
         "{body}"
     );
     let ok = json_of(
-        f.parent(M::POST, "/jmap/api")
+        jmap_http(&f, false)
             .json(&request(Some(&f.parent_account)))
             .send()
             .await
