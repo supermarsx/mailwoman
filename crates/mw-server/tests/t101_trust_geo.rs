@@ -121,6 +121,8 @@ async fn fixture(name: &str, extra: &[(&str, Value)]) -> Fixture {
         .unwrap();
     for (key, value) in [
         ("signin.retryCooldownSecs", json!(0)),
+        // The independent first-hit path block would mask the country threshold.
+        ("security.protection.probePathMode", json!("off")),
         ("security.adminProbe.graceAllowance", json!(3)),
         ("security.adminProbe.blockAfter", json!(2)),
         ("security.adminProbe.tarpitDelayMs", json!(0)),

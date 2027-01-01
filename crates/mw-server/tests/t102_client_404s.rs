@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use mw_server::{AppConfig, SecurityConfig, ServerMode, V6Config, build_app_full};
+use mw_store::{ServerKey, Store, settings_policy::SettingPolicyRow};
 use serde_json::{Value, json};
 
 mod common;
@@ -107,6 +108,22 @@ async fn older_builds_keep_loading_and_stale_worker_urls_clean_up() {
     let web = dir.join("web");
     let db = dir.join("mw.db");
     let c = client();
+
+    // Let the external probe reach the 404 recorder. The default immediate
+    // path block (429) is tested separately by t32_request_protection.
+    Store::open(db.to_str().unwrap(), ServerKey::from_hex(KEY_HEX).unwrap())
+        .await
+        .unwrap()
+        .put_setting_policy(&SettingPolicyRow {
+            key: "security.protection.probePathMode".into(),
+            global_value: Some(json!("observe").to_string()),
+            allow_user_override: false,
+            global_locked: false,
+            updated_by: "fixture".into(),
+            updated_at: 1,
+        })
+        .await
+        .unwrap();
 
     // Build A.
     write_build(
@@ -209,6 +226,9 @@ async fn older_builds_keep_loading_and_stale_worker_urls_clean_up() {
     assert_eq!(get(&c, &format!("{b}/mail/sw.js"), &[]).await.status(), 404);
     // A web directory without sw.js: browsers are told to drop the worker.
     std::fs::remove_file(web.join("sw.js")).unwrap();
+    // Mutable files are cached for one second. Exercise the missing-file
+    // fallback after that entry expires on this same running server.
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     let r = get(&c, &format!("{b}/sw.js"), WORKER_FETCH).await;
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["x-mailwoman-worker"], "cleanup");
@@ -233,8 +253,9 @@ async fn older_builds_keep_loading_and_stale_worker_urls_clean_up() {
 
     // Statistics: one client miss and one probe, tagged apart.
     for _ in 0..2 {
-        get(&c, &format!("{b}/assets/Gone-Pp0Oo9Ii.js"), &[]).await;
-        get(&c, &format!("{b}/wp-login.php"), &[]).await;
+        for path in ["/assets/Gone-Pp0Oo9Ii.js", "/wp-login.php"] {
+            assert_eq!(get(&c, &format!("{b}{path}"), &[]).await.status(), 404);
+        }
     }
     assert_eq!(
         c.post(format!("{b}/admin/login"))

@@ -481,19 +481,29 @@ async fn crypto_state_change_reaches_a_ws_client() {
     // Simulate the engine broadcasting after a key/rule change.
     assert_eq!(push.send(a_change()), 1, "one WS subscriber connected");
 
-    let frame = loop {
-        let msg = tokio::time::timeout(Duration::from_secs(5), ws.next())
+    // Settings and WebVersion updates can precede the engine's frame.
+    // Bound the entire wait, even if unrelated updates keep arriving.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let wire = loop {
+        let msg = tokio::time::timeout_at(deadline, ws.next())
             .await
             .expect("a frame arrives")
             .expect("stream open")
             .expect("no ws error");
         match msg {
-            Message::Text(t) => break t.to_string(),
+            Message::Text(t) => {
+                let frame: Value = serde_json::from_str(&t).unwrap();
+                if frame["changed"][mw_mock_jmap::ACCOUNT_ID]
+                    .get("Email")
+                    .is_some()
+                {
+                    break frame;
+                }
+            }
             Message::Ping(_) | Message::Pong(_) => continue,
             other => panic!("unexpected frame: {other:?}"),
         }
     };
-    let wire: Value = serde_json::from_str(&frame).unwrap();
     assert_eq!(wire["@type"], "StateChange");
     assert!(wire["changed"][mw_mock_jmap::ACCOUNT_ID].is_object());
     // The crypto/rule state tokens reach the client in the changed map (plan §2.2).
