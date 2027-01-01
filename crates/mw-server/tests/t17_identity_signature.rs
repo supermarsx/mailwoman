@@ -106,6 +106,7 @@ async fn native_compose_lists_local_profiles_without_extending_jmap_sender_autho
     for profile_header in [None, Some("compose"), Some("compose-v2")] {
         let mut read = c
             .post(format!("{base}/jmap/api"))
+            .header("x-mailwoman-account", account)
             .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
             .json(&query);
         if let Some(header) = profile_header {
