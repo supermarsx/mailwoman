@@ -1,4 +1,4 @@
-import contract from './websocket-action-contract.json';
+import contract from './websocket-action-contract.json' with { type: 'json' };
 
 export {contract as actionContract};
 export type ActionActor='webmail'|'admin';

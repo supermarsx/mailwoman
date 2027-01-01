@@ -1,5 +1,5 @@
 import {byteLength} from './utf8Size.ts';
-import contract from './native-read-intent-contract.json';
+import contract from './native-read-intent-contract.json' with { type: 'json' };
 
 // This is a declaration of a supported read shape, never an auth/session proof.
 // Callers pass their existing request object; transport never reparses JSON.

@@ -1,4 +1,4 @@
-import {routes} from './linked-scope.json';
+import linkedScope from './linked-scope.json' with { type: 'json' };
 
 /** Mirrors the audited server scope: both sides read `linked-scope.json`
  * (t87), and the server refuses any selector outside its `mailbox` rules.
@@ -9,6 +9,7 @@ type Scope=Exclude<LinkedRoute,'unsupported'>;
 interface Rule {path?:string;prefix?:string;segments?:number;suffix?:string;scope:Scope;resource?:boolean}
 // Preserve scope precedence across literal and parameterized routes. Index the
 // manifest once instead of scanning all rules for every request and attachment.
+const {routes}=linkedScope;
 const scopes=['mailbox','primary','public','signed'] as const;
 const byScope=scopes.map(scope=>({scope,paths:new Set<string>(),patterns:[] as Rule[]}));
 const resources:Rule[]=[];
