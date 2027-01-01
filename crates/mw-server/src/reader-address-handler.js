@@ -67,16 +67,23 @@
       ? { attempts: value.attempts, delayMs: value.delayMs } : { attempts: 0, delayMs: 5000 };
     if (retryPolicy.attempts > 0) document.querySelectorAll('img').forEach(image => { if (image.complete && !image.naturalWidth) retryImage(image); });
   }
+  // A sandboxed frame may receive an opaque response. Only suppress a retry
+  // when the browser exposes a definite permanent refusal for this exact URL.
+  function permanentPartError(image) {
+    const timings = globalThis.performance?.getEntriesByName?.(image.src, 'resource');
+    const status = timings?.[timings.length - 1]?.responseStatus;
+    return status >= 400 && status < 500 && ![408, 425, 429].includes(status);
+  }
   function retryImage(image) {
     if (imagesClosed || image?.tagName !== 'IMG' || retryTimers.has(image)) return;
     const source = image.getAttribute('src') || '';
     if (!prefixes.some(prefix => /\/p\/$/.test(prefix) && source.startsWith(prefix))) return;
     const attempt = retries.get(image) || 0;
-    if (attempt >= retryPolicy.attempts) return;
+    if (attempt >= retryPolicy.attempts || permanentPartError(image)) return;
     retries.set(image, attempt + 1);
     retryTimers.set(image, setTimeout(() => {
       retryTimers.delete(image);
-      if (imagesClosed || !document.body.contains(image) || image.getAttribute('src') !== source || (image.complete && image.naturalWidth > 0)) return;
+      if (imagesClosed || !document.body.contains(image) || image.getAttribute('src') !== source || !image.complete || image.naturalWidth > 0 || permanentPartError(image)) return;
       image.removeAttribute('src');
       image.setAttribute('src', source);
     }, Math.min(retryPolicy.delayMs * 2 ** attempt, 30000) + Math.floor(Math.random() * 300)));

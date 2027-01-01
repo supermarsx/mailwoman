@@ -8,7 +8,7 @@ fn proxy_controls_have_validated_defaults_and_reject_unbounded_values() {
         ("privacy.maxConcurrentPipeline", 1, 256, 128, false),
         ("privacy.maxConcurrentDecodes", 1, 16, 10, false),
         ("privacy.maxQueuedRequests", 16, 16384, 2048, false),
-        ("privacy.imageDecodeTimeoutMs", 1000, 60000, 10000, false),
+        ("privacy.imageDecodeTimeoutMs", 1000, 60000, 20000, false),
         ("privacy.rateBurst", 1, 12000, 1024, false),
         ("privacy.ratePerMin", 10, 60000, 1200, false),
         ("privacy.imageRateBurstFloor", 1, 12000, 64, false),

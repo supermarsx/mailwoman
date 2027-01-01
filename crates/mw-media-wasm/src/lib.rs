@@ -10,6 +10,7 @@
 //! # ABI (raw linear memory, host-driven)
 //! * `mw_alloc(len) -> ptr` — reserve `len` bytes; the host writes the input there.
 //! * `mw_parse_cfb(ptr, len) -> u64` — parse the CFB at `[ptr, ptr+len)`.
+//! * `mw_proxy_image(ptr, len) -> u64` — bounded display rendition for mail.
 //! * `mw_reencode_image(ptr, len) -> u64` — decode + re-encode the image there.
 //!
 //! Each entry returns a packed pointer/length: `(out_ptr << 32) | out_len`. The
@@ -102,6 +103,16 @@ pub extern "C" fn mw_reencode_image(ptr: u32, len: u32) -> u64 {
         Err(e) => err_frame(&e),
     };
     emit(out)
+}
+
+/// Large photographic images can expand beyond the host's PNG output cap.
+/// Only the mail display pipeline requests the bounded rendition.
+#[unsafe(no_mangle)]
+pub extern "C" fn mw_proxy_image(ptr: u32, len: u32) -> u64 {
+    emit(match encode_image(input(ptr, len), true) {
+        Ok(png) => ok_frame(png),
+        Err(e) => err_frame(&e),
+    })
 }
 
 /// Preview an RFC822 message inside the no-import guest. HTML is untrusted here.
@@ -204,6 +215,10 @@ fn read_stream_bytes(comp: &mut cfb::CompoundFile<Cursor<Vec<u8>>>, path: &str) 
 /// pixels, so every ancillary chunk (EXIF/GPS/ICC/comments) is dropped and the
 /// output format is normalised. Decode limits guard against decompression bombs.
 fn reencode_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    encode_image(bytes, false)
+}
+
+fn encode_image(bytes: &[u8], display: bool) -> Result<Vec<u8>, String> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_DIM);
     limits.max_image_height = Some(MAX_IMAGE_DIM);
@@ -216,6 +231,14 @@ fn reencode_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("format guess failed: {e}"))?;
     let img = reader.decode().map_err(|e| format!("decode failed: {e}"))?;
 
+    let reduced;
+    let (pixels, width, height) = if display && img.as_bytes().len() > 15 * 1024 * 1024 {
+        let (data, w, h) = display_pixels(&img);
+        reduced = data;
+        (reduced.as_slice(), w, h)
+    } else {
+        (img.as_bytes(), img.width(), img.height())
+    };
     // A fixed scanline filter avoids trying every PNG predictor for every row
     // inside the interpreter. Keep the jail deadline and output limits intact.
     use image::ImageEncoder as _;
@@ -225,9 +248,31 @@ fn reencode_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
         image::codecs::png::CompressionType::Fast,
         image::codecs::png::FilterType::Sub,
     )
-        .write_image(img.as_bytes(), img.width(), img.height(), img.color().into())
-        .map_err(|e| format!("re-encode failed: {e}"))?;
+    .write_image(pixels, width, height, img.color().into())
+    .map_err(|e| format!("re-encode failed: {e}"))?;
     Ok(out)
+}
+
+// Sample pixel centres with one bounded allocation. Avoid a full-resolution
+// intermediate float buffer inside the guest, including for 16-bit images.
+fn display_pixels(img: &image::DynamicImage) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (img.width(), img.height());
+    let stride = img.color().bytes_per_pixel() as usize;
+    let scale = (img.as_bytes().len() as f64 / (5 * 1024 * 1024) as f64)
+        .sqrt()
+        .max(1.0);
+    let width = ((w as f64 / scale) as u32).max(1);
+    let height = ((h as f64 / scale) as u32).max(1);
+    let mut pixels = Vec::with_capacity(width as usize * height as usize * stride);
+    let source = img.as_bytes();
+    for y in 0..height {
+        let row = ((2 * y + 1) * h / (2 * height)) * w;
+        for x in 0..width {
+            let at = (row + (2 * x + 1) * w / (2 * width)) as usize * stride;
+            pixels.extend_from_slice(&source[at..at + stride]);
+        }
+    }
+    (pixels, width, height)
 }
 
 // ── tests ──────────────────────────────────────────────────────────────────────
@@ -451,6 +496,26 @@ mod tests {
 
         let decoded = image::load_from_memory(&out).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (8, 5));
+    }
+
+    #[test]
+    fn large_display_rendition_fits_the_host_and_preserves_aspect_and_alpha() {
+        let mut bytes = Vec::new();
+        let image = image::RgbaImage::from_pixel(3000, 1500, image::Rgba([91, 82, 73, 127]));
+        image
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .unwrap();
+        let rendered = encode_image(&bytes, true).unwrap();
+        let decoded = image::load_from_memory(&rendered).unwrap().to_rgba8();
+        assert!(decoded.len() <= 5 * 1024 * 1024);
+        assert!(decoded.width().abs_diff(decoded.height() * 2) <= 1);
+        assert_eq!(decoded.get_pixel(0, 0).0, [91, 82, 73, 127]);
+        assert_eq!(
+            image::load_from_memory(&reencode_image(&bytes).unwrap())
+                .unwrap()
+                .width(),
+            3000
+        );
     }
 
     /// Ancillary chunks are dropped. A PNG carrying a text comment goes in; the

@@ -41,7 +41,10 @@ pub const IMAGE_DECODE_TYPICAL_BYTES: usize = 96 * 1024 * 1024;
 const DEADLINE_MS: u64 = 5_000;
 /// Epoch ticker cadence (coarse but < the smallest useful deadline).
 const EPOCH_TICK: Duration = Duration::from_millis(5);
-/// Output ceiling: a re-encoded PNG can exceed the 4 MiB input, but not without bound.
+/// Signed remote and CID images are already bounded by privacy.maxBytes.
+/// Match its registry ceiling here. Other guest callers keep the parser cap.
+const MAX_PROXY_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Re-encoded PNGs can exceed the compressed input, but not without bound.
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Memory/table growth limiter for the disposable store.
@@ -176,15 +179,25 @@ impl From<&str> for JailFailure {
 }
 
 fn call(entry: &str, input: &[u8]) -> Result<Vec<u8>, JailFailure> {
-    call_with_budget(entry, input, Duration::from_millis(DEADLINE_MS))
+    call_with_budget(
+        entry,
+        input,
+        Duration::from_millis(DEADLINE_MS),
+        crate::MAX_INPUT_BYTES,
+    )
 }
 
-fn call_with_budget(entry: &str, input: &[u8], budget: Duration) -> Result<Vec<u8>, JailFailure> {
+fn call_with_budget(
+    entry: &str,
+    input: &[u8],
+    budget: Duration,
+    input_limit: usize,
+) -> Result<Vec<u8>, JailFailure> {
     let budget = budget.clamp(Duration::from_millis(1), Duration::from_secs(60));
     let ticks = (budget.as_millis() as u64)
         .div_ceil(EPOCH_TICK.as_millis() as u64)
         .max(1);
-    if input.len() > crate::MAX_INPUT_BYTES {
+    if input.len() > input_limit {
         return Err(JailFailure::Rejected(
             "media-jail: input exceeds limit".into(),
         ));
@@ -299,9 +312,11 @@ pub fn reencode_image_with_budget(
     bytes: &[u8],
     budget: Duration,
 ) -> Result<Vec<u8>, ImageDecodeFailure> {
-    call_with_budget("mw_reencode_image", bytes, budget).map_err(|error| match error {
-        JailFailure::Guest(_) | JailFailure::Rejected(_) => ImageDecodeFailure::InvalidImage,
-        JailFailure::Host(_) => ImageDecodeFailure::JailUnavailable,
+    call_with_budget("mw_proxy_image", bytes, budget, MAX_PROXY_IMAGE_BYTES).map_err(|error| {
+        match error {
+            JailFailure::Guest(_) | JailFailure::Rejected(_) => ImageDecodeFailure::InvalidImage,
+            JailFailure::Host(_) => ImageDecodeFailure::JailUnavailable,
+        }
     })
 }
 
@@ -349,6 +364,27 @@ mod tests {
             Err(super::ImageDecodeFailure::InvalidImage)
         );
     }
+    #[test]
+    fn proxy_accepts_large_images_without_raising_attachment_limits() {
+        // A small raster with a large ancillary chunk exercises the actual
+        // decoder at the ceiling without making debug builds decode millions of pixels.
+        let icon = include_bytes!("../../../apps/web/public/icons/icon-192.png");
+        let mut bytes = icon[..33].to_vec(); // PNG signature and IHDR
+        let metadata_len = MAX_PROXY_IMAGE_BYTES - icon.len() - 12;
+        super::bench::chunk(&mut bytes, b"prIv", &vec![0; metadata_len]);
+        bytes.extend_from_slice(&icon[33..]);
+        assert_eq!(bytes.len(), MAX_PROXY_IMAGE_BYTES);
+        assert!(reencode_image(&bytes).is_err());
+        let png = reencode_image_with_budget(&bytes, Duration::from_secs(10)).unwrap();
+        assert_eq!(&png[..24], &icon[..24]);
+        assert!(png.len() < crate::MAX_INPUT_BYTES);
+        bytes.push(0);
+        assert_eq!(
+            reencode_image_classified(&bytes),
+            Err(ImageDecodeFailure::InvalidImage)
+        );
+    }
+
     #[test]
     fn installed_app_icons_fit_the_image_jail() {
         for (name, bytes) in [
@@ -449,7 +485,7 @@ mod bench {
         }
         !crc
     }
-    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    pub(super) fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
         out.extend((data.len() as u32).to_be_bytes());
         let mut body = kind.to_vec();
         body.extend(data);

@@ -68,7 +68,7 @@ impl Default for FetchLimits {
             runtime: None,
             timeouts: FetchTimeouts::REMOTE_IMAGE,
             queue_timeout: Duration::from_secs(60),
-            decode_timeout: Duration::from_secs(10),
+            decode_timeout: Duration::from_secs(20),
             global: 128,
             pipeline: 128,
             decodes: 10,
