@@ -95,7 +95,7 @@ EXPECTED_HOST_IMPORTS = {
 MEDIA_WASM = "crates/mw-media-wasm/media.wasm"
 MEDIA_WASM_SHA256 = "f5666aa42db01de46513f25e17589ff18a4de6e1216d53bda0fac7c7a5050d53"
 MEDIA_WASM_EXPORTS = {"memory (memory)", "mw_alloc (func)", "mw_parse_cfb (func)",
-                      "mw_reencode_image (func)", "mw_preview_eml (func)", "mw_preview_tnef (func)"}
+                      "mw_proxy_image (func)", "mw_reencode_image (func)", "mw_preview_eml (func)", "mw_preview_tnef (func)"}
 
 CORE_PREAMBLE = bytes([0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00])
 COMPONENT_PREAMBLE = bytes([0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00])
