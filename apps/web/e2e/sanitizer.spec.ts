@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { assertPinnedReaderScript } from './readerScript.ts';
 import { test, expect } from '@playwright/test';
 import { login, messageRow } from './helpers.ts';
 
@@ -38,11 +37,7 @@ test.describe('sanitizer wiring', () => {
     const srcdoc = (await frame.getAttribute('srcdoc')) ?? '';
 
     // Hostile content is gone from the sanitized DOM.
-    const handler = readFileSync(new URL('../../../crates/mw-server/src/reader-address-handler.js', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-    const digest = createHash('sha256').update(handler).digest('base64');
-    const scripts = await frame.contentFrame().locator('script').allTextContents();
-    expect(scripts).toEqual([handler]);
-    expect(srcdoc).toContain(`script-src 'sha256-${digest}'; script-src-attr 'none'`);
+    await assertPinnedReaderScript(frame, srcdoc);
     expect(srcdoc).not.toContain('__mw_pwned');
     expect(srcdoc).not.toContain('javascript:');
 

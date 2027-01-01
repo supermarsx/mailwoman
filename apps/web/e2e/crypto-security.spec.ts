@@ -56,7 +56,7 @@ test('Security panel: renders DKIM verdicts + the Received chain for signed vs u
   // ── Signed message: expand the panel, read the DKIM verdict + delivery path ──
   await waitForInboxMessage(page, signedSubject);
   await openMessage(page, signedSubject);
-  const chip = activeReader(page).locator('button[aria-expanded]').first();
+  const chip = activeReader(page).locator('button[aria-expanded][aria-haspopup="dialog"]').first();
   await expect(chip).toBeVisible({ timeout: 15_000 });
   // The chip carries the plain-language summary.
   await expect(chip).not.toBeEmpty();
@@ -76,7 +76,7 @@ test('Security panel: renders DKIM verdicts + the Received chain for signed vs u
 
   // ── Unsigned message: the DKIM verdict differs (not present) ──
   await openMessage(page, plainSubject);
-  const chip2 = activeReader(page).locator('button[aria-expanded]').first();
+  const chip2 = activeReader(page).locator('button[aria-expanded][aria-haspopup="dialog"]').first();
   await expect(chip2).toBeVisible({ timeout: 15_000 });
   await chip2.click();
   const region2 = page.getByRole('region', { name: 'Message security details' });
@@ -107,7 +107,7 @@ test('Sender controls: "Block sender" creates a real MailRule/Sieve row (not loc
   await openMessage(page, subject);
 
   // Expand the security panel and block the sender through the real UI.
-  const chip = page.locator('.reader button[aria-expanded]').first();
+  const chip = page.locator('.reader button[aria-expanded][aria-haspopup="dialog"]').first();
   await expect(chip).toBeVisible({ timeout: 15_000 });
   await chip.click();
   const region = page.getByRole('region', { name: 'Message security details' });

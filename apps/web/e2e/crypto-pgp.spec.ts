@@ -1,3 +1,5 @@
+import { FRAME_TIP_STYLE } from '../src/viewers/frameTooltip.ts';
+import { assertPinnedReaderScript } from './readerScript.ts';
 import { test, expect } from '@playwright/test';
 import {
   engineLogin,
@@ -8,7 +10,7 @@ import {
   waitForInboxMessage,
   openMessage,
 } from './crypto-helpers.ts';
-import { composeSurface, readerContent } from './helpers.ts';
+import { selectComposeFormat, selectSelfSender, composeSurface, readerContent } from './helpers.ts';
 
 /**
  * V4 headline live E2E (plan §3 e10, DoD OpenPGP): a full browser-side PGP
@@ -75,6 +77,8 @@ test('PGP: generate → encrypt → send → decrypt-on-receipt (round-trip + in
   // Compose is a workspace tab region (af880dc1), not a modal dialog.
   const dialog = composeSurface(page);
   await expect(dialog).toBeVisible();
+  await selectSelfSender(dialog);
+  await selectComposeFormat(page, dialog, 'plain');
   await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
   await dialog.getByLabel('Subject', { exact: true }).fill(subject);
   await dialog.getByLabel('Body', { exact: true }).fill(plaintextHtml);
@@ -119,34 +123,35 @@ test('PGP: generate → encrypt → send → decrypt-on-receipt (round-trip + in
   await expect(frame.getByText(boldMarker)).toBeVisible();
 
   // Assert the sanitization stripped the hostile bits from the rendered srcdoc.
-  const srcdoc = await (await readerContent(page)).getAttribute('srcdoc');
-  expect(srcdoc, 'decrypted body srcdoc').not.toBeNull();
-  expect(srcdoc!).not.toContain('<script');
-  expect(srcdoc!).not.toContain('__pwned');
-  expect(srcdoc!.toLowerCase()).not.toContain('onclick');
+  const srcdoc = await assertPinnedReaderScript(content, (await content.getAttribute('srcdoc')) ?? '');
+  expect(srcdoc).not.toContain('<script');
+  expect(srcdoc).not.toContain('__pwned');
+  expect(srcdoc.toLowerCase()).not.toContain('onclick');
 
   // ── Freshness of the in-worker guest (t24-e13) ───────────────────────────
   // Each assertion fails against the guest that shipped before this lane, so a
   // stale `mw_sanitize_bg.wasm` cannot pass this spec.
   //   db57bc0 — the CSS allowlist:
-  expect(srcdoc!, '@import must be dropped').not.toContain('@import');
-  expect(srcdoc!, 'external stylesheet host must not survive').not.toContain('evil.example/x.css');
-  expect(srcdoc!, 'position:fixed must be dropped (overlay/clickjacking)').not.toMatch(
+  expect(srcdoc, '@import must be dropped').not.toContain('@import');
+  expect(srcdoc, 'external stylesheet host must not survive').not.toContain('evil.example/x.css');
+  // The trusted tooltip alone uses fixed positioning. Match its complete CSS
+  // so any additional fixed declaration in decrypted mail still fails.
+  expect(srcdoc.replace(FRAME_TIP_STYLE, ''), 'position:fixed must be dropped (overlay/clickjacking)').not.toMatch(
     /position\s*:\s*fixed/i,
   );
-  expect(srcdoc!, 'z-index must be clamped to MAX_Z_INDEX').not.toContain('999999');
+  expect(srcdoc, 'z-index must be clamped to MAX_Z_INDEX').not.toContain('999999');
   //   06628e5 — the blocked-remote-image marker, which the reader's
   //   "N trackers blocked" UI reads. It reports the host and, by construction,
   //   never carries a loadable URL — so assert both halves.
-  expect(srcdoc!, 'blocked-host breadcrumb must be emitted').toContain(
+  expect(srcdoc, 'blocked-host breadcrumb must be emitted').toContain(
     'data-mw-blocked-host="tracker.evil.example"',
   );
-  expect(srcdoc!, 'the breadcrumb must not be loadable').not.toMatch(
+  expect(srcdoc, 'the breadcrumb must not be loadable').not.toMatch(
     /(?:src|href)\s*=\s*["'][^"']*tracker\.evil/i,
   );
 
-  // The window global the script would have set must NOT exist (no script ran —
-  // and the frame is script-free anyway; belt-and-braces on the sanitize path).
+  // The window global the script would have set must NOT exist (only the
+  // pinned reader script may run in the sandbox).
   // `Window` has no string index signature, so the cast needs `unknown` in between.
   const leaked = await page.evaluate(
     (t) => (window as unknown as Record<string, unknown>)[`__pwned_${t}`],

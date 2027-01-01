@@ -1,6 +1,7 @@
 // `test` from csrf.ts: the floor case writes the admin policy through a request
 // context, which has to repeat the CSRF cookie on the stack's strict guard.
 import { test, expect, type APIRequestContext } from './csrf.ts';
+import { readerContent } from './helpers.ts';
 import { engineLogin, injectHtmlViaSmtp, uid, waitForInboxMessage, openMessage } from './crypto-helpers.ts';
 
 /**
@@ -30,7 +31,7 @@ test('Max-security: the switch strips media (no-media) and renders plain text', 
   await waitForInboxMessage(page, subject);
   await openMessage(page, subject);
 
-  const frame = page.locator('iframe.reader__frame');
+  const frame = await readerContent(page);
   await expect(frame).toBeVisible();
   const switchEl = page.locator('[data-testid="max-security-switch"]');
   // Default posture is full-sanitized (the pre-V4 body render).
@@ -125,7 +126,7 @@ test('Max-security: the admin floor keeps the switch at or above it', async ({ p
     await expect(page.getByRole('menuitemcheckbox', { name: 'No media', exact: true })).toHaveAttribute('aria-disabled', 'true');
     await full.click({ force: true });
     await expect(switchEl).toHaveAttribute('data-mode', 'plain-text');
-    const frame = page.locator('iframe.reader__frame');
+    const frame = await readerContent(page);
     await expect(async () => {
       const srcdoc = (await frame.getAttribute('srcdoc')) ?? '';
       expect(srcdoc).toContain('<pre>');

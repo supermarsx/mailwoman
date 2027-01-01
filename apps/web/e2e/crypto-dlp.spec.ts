@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { engineLogin, ENGINE_CREDS, uid } from './crypto-helpers.ts';
-import { composeSurface } from './helpers.ts';
+import { selectComposeFormat, selectSelfSender, composeSurface } from './helpers.ts';
 
 /**
  * V4 DLP live E2E (plan §3 e10 item 5 / SPEC §7.6): a compose containing a
@@ -28,6 +28,8 @@ test('DLP: a payment card number blocks the send with the rule message', async (
   // Compose is a workspace tab region (af880dc1), not a modal dialog.
   const dialog = composeSurface(page);
   await expect(dialog).toBeVisible();
+  await selectSelfSender(dialog);
+  await selectComposeFormat(page, dialog, 'plain');
   await dialog.getByLabel('To', { exact: true }).fill(ENGINE_CREDS.selfAddress);
   await dialog.getByLabel('Subject', { exact: true }).fill(subject);
   await dialog.getByLabel('Body', { exact: true }).fill(`Please pay using card ${pan} today.`);
@@ -49,6 +51,6 @@ test('DLP: a payment card number blocks the send with the rule message', async (
 
   // Send is gated: the compose refuses with the DLP message and stays open.
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(dialog.locator('.login__error')).toContainText('data-loss-prevention rule');
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Sending is blocked' })).toContainText('data-loss-prevention rule');
   await expect(dialog).toBeVisible();
 });
