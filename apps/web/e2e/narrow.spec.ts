@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, devices, type Browser, type Locator, type Page } from '@playwright/test';
+import { test, expect, devices, type Browser, type Locator, type Page } from './csrf.ts';
 import {
   ENGINE_CREDS,
   composeSurface,
@@ -9,6 +9,7 @@ import {
   injectViaSmtp,
   messageRow,
   messageSlot,
+  postJmap,
   readerContent,
   sidebarInbox,
   waitForInboxMessageViaDrawer as waitForRowViaDrawer,
@@ -210,10 +211,10 @@ test.describe('narrow viewport (phone project)', () => {
 
 /** The English catalog's value for `id` — the names below are read from the
  *  catalog the app ships, not repeated here. */
-function catalog(id: string): string {
-  const ftl = readFileSync(new URL('../locales/en/mail.ftl', import.meta.url), 'utf8');
+function catalog(id: string, file = 'mail'): string {
+  const ftl = readFileSync(new URL(`../locales/en/${file}.ftl`, import.meta.url), 'utf8');
   const line = ftl.split(/\r?\n/).find((l) => l.startsWith(`${id} = `));
-  if (line === undefined) throw new Error(`locales/en/mail.ftl has no "${id}"`);
+  if (line === undefined) throw new Error(`locales/en/${file}.ftl has no "${id}"`);
   return line.slice(id.length + 3).trim();
 }
 
@@ -221,9 +222,10 @@ const NAMES = {
   more: catalog('mail-more-actions'),
   open: catalog('mail-context-open-message'),
   download: catalog('mail-context-download'),
-  // The menu names a snooze preset and a label "<action>: <choice>".
-  snoozeTomorrow: `${catalog('mail-snooze')}: ${catalog('mail-snooze-tomorrow')}`,
-  labelWork: `${catalog('mail-label')}: Work`,
+  snooze: catalog('mail-snooze'),
+  tomorrow: catalog('snooze-kind-tomorrow', 'snooze'),
+  label: catalog('mail-label'),
+  properties: catalog('props-menu-properties', 'properties'),
   flag: catalog('mail-flag'),
   clearFlag: catalog('mail-clear-flag'),
 } as const;
@@ -291,28 +293,34 @@ async function expectTapTarget(
   }).toPass({ timeout: 3_000 });
 
   if (opts.withinRow === undefined) return;
-  const box = (await target.boundingBox())!;
-  const own = (await opts.withinRow.boundingBox())!;
-  expect(box.y, `${what} starts inside its own row`).toBeGreaterThanOrEqual(own.y);
-  expect(box.y + box.height, `${what} ends inside its own row`).toBeLessThanOrEqual(own.y + own.height);
-  const others = await opts.withinRow.evaluate((slotEl) =>
-    [...document.querySelectorAll('.list__slot')]
-      .filter((el) => el !== slotEl)
-      .map((el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom };
-      }),
-  );
-  // A row really is drawn directly above or below this one, so the overlap
-  // check is not passing only because the rows are far apart.
-  expect(
-    others.some((o) => Math.abs(o.top - (own.y + own.height)) < 1 || Math.abs(o.bottom - own.y) < 1),
-    'a row is drawn directly above or below this one',
-  ).toBe(true);
-  for (const o of others) {
-    const overlaps = box.y < o.bottom - 0.5 && box.y + box.height > o.top + 0.5;
-    expect(overlaps, `${what} overlaps the row at ${o.top}–${o.bottom}`).toBe(false);
-  }
+  // The slot and its neighbours move while incoming messages settle. Sample
+  // all three rectangles in one frame, and require a fully adjacent layout.
+  await expect(async () => {
+    const {box, own, others} = await target.evaluate(el => {
+      const row = el.closest('.list__slot')!;
+      const box = el.getBoundingClientRect();
+      const own = row.getBoundingClientRect();
+      const others = [...row.parentElement!.querySelectorAll('.list__slot')]
+        .filter(node => node !== row)
+        .map(node => {
+          const {top, bottom} = node.getBoundingClientRect();
+          return {top, bottom};
+        });
+      return {box: {y:box.y, height:box.height}, own: {y:own.y, height:own.height}, others};
+    });
+    expect(box.y, `${what} starts inside its own row`).toBeGreaterThanOrEqual(own.y);
+    expect(box.y + box.height, `${what} ends inside its own row`).toBeLessThanOrEqual(own.y + own.height);
+    // A row really is drawn directly above or below this one, so the overlap
+    // check is not passing only because the rows are far apart.
+    expect(
+      others.some((o) => Math.abs(o.top - (own.y + own.height)) < 1 || Math.abs(o.bottom - own.y) < 1),
+      'a row is drawn directly above or below this one',
+    ).toBe(true);
+    for (const o of others) {
+      const overlaps = box.y < o.bottom - 0.5 && box.y + box.height > o.top + 0.5;
+      expect(overlaps, `${what} overlaps the row at ${o.top}–${o.bottom}`).toBe(false);
+    }
+  }).toPass({ timeout: 3_000 });
 }
 
 /** Assert a menu item is a usable tap target: brought into the menu's view
@@ -326,29 +334,30 @@ async function expectMenuTapTarget(page: Page, item: Locator, what: string): Pro
   expect(box.height, `${what} height`).toBeGreaterThanOrEqual(40);
 }
 
-/**
- * Run `act` (a tap on a menu item) and wait until the engine has answered the
- * `Email/set` it sends, with nothing refused. The list changes at once, before
- * that write lands; a reload straight after the tap would abort the request in
- * flight and test the reload, not the write.
- */
-async function tapAndAwaitWrite(page: Page, act: () => Promise<void>): Promise<void> {
-  const written = page.waitForResponse(
-    (r) =>
-      r.request().method() === 'POST' &&
-      new URL(r.url()).pathname.endsWith('/jmap/api') &&
-      (r.request().postData() ?? '').includes('"Email/set"'),
-  );
-  await act();
-  const res = await written;
-  expect(res.status(), 'the Email/set request is answered').toBe(200);
-  const body = (await res.json()) as {
-    methodResponses: [string, { notUpdated?: Record<string, unknown> | null }][];
+// Worker or WebSocket writes need not appear in page.waitForResponse.
+// Check the actual server state before and after the action, independent
+// of the optimistic row and the transport the app chose.
+async function tapAndAwaitWrite(page: Page, subject: string, field: 'snoozedUntil' | 'work' | 'followUpAt', enabled: boolean, act: () => Promise<void>): Promise<void> {
+  const id = await messageRow(page, subject).getAttribute('data-email-id');
+  expect(id).toBeTruthy();
+  const mail = 'urn:ietf:params:jmap:mail';
+  const accountId = (await (await page.request.get('/jmap/session')).json()).primaryAccounts[mail];
+  const saved = async () => {
+    const properties = ['id', field === 'work' ? 'keywords' : field];
+    const response = await postJmap(page.request, { data: {
+      using: ['urn:ietf:params:jmap:core', mail],
+      methodCalls: [['Email/get', {accountId, ids: [id], properties}, 'verify']],
+    }});
+    expect(response.status()).toBe(200);
+    const [method, result] = (await response.json()).methodResponses[0];
+    expect(method).toBe('Email/get');
+    expect(result.list).toHaveLength(1);
+    expect(result.list[0].id).toBe(id);
+    return field === 'work' ? result.list[0].keywords.work === true : !!result.list[0][field];
   };
-  for (const [name, result] of body.methodResponses) {
-    expect(name, 'the engine ran Email/set').toBe('Email/set');
-    expect(result.notUpdated ?? {}, 'the engine refused none of the update').toEqual({});
-  }
+  expect(await saved()).toBe(!enabled);
+  await act();
+  await expect.poll(saved).toBe(enabled);
 }
 
 /** Tap "More actions" on a row whose menu is closed, and wait for it to open. */
@@ -414,7 +423,7 @@ test.describe('row actions at phone width (phone project)', () => {
     // Open: the menu is wholly on screen and offers this row's actions, among
     // them the three the inline cluster used to hold.
     await expectInsideViewport(page, rowMenu(page), 'the More actions menu');
-    for (const name of [NAMES.open, NAMES.snoozeTomorrow, NAMES.labelWork, NAMES.flag, NAMES.download]) {
+    for (const name of [NAMES.open, NAMES.snooze, NAMES.label, NAMES.flag, NAMES.download, NAMES.properties]) {
       await expect(menuItem(page, name), `the menu offers "${name}"`).toHaveCount(1);
     }
     // Every item, not only those three, is a finger-sized target on top of the
@@ -448,9 +457,10 @@ test.describe('row actions at phone width (phone project)', () => {
     await openActions(page, slot);
     // The menu floats over the rows beneath: the preset must be on screen and on
     // top of whatever it covers.
-    const tomorrow = menuItem(page, NAMES.snoozeTomorrow);
+    await menuItem(page, NAMES.snooze).tap();
+    const tomorrow = page.getByRole('menu', { name: NAMES.snooze, exact: true }).getByRole('menuitem', { name: NAMES.tomorrow, exact: true });
     await expectMenuTapTarget(page, tomorrow, 'the Snooze: Tomorrow item');
-    await tapAndAwaitWrite(page, () => tomorrow.tap());
+    await tapAndAwaitWrite(page, target, 'snoozedUntil', true, () => tomorrow.tap());
 
     // The snoozed message leaves the list; its neighbour does not.
     await expect(messageSlot(page, target)).toHaveCount(0);
@@ -484,8 +494,8 @@ test.describe('row actions at phone width (phone project)', () => {
     const slot = messageSlot(page, target);
     const chip = (p: Page): Locator => messageSlot(p, target).locator('.tag-chip[data-keyword="work"]');
     const work = (): Locator =>
-      rowMenu(page).getByRole('menuitemcheckbox', {
-        name: NAMES.labelWork,
+      page.getByRole('menu', { name: NAMES.label, exact: true }).getByRole('menuitemcheckbox', {
+        name: 'Work',
         exact: true,
       });
 
@@ -493,9 +503,10 @@ test.describe('row actions at phone width (phone project)', () => {
     await expect(chip(page)).toHaveCount(0);
 
     await openActions(page, slot);
+    await menuItem(page, NAMES.label).tap();
     await expect(work()).toHaveAttribute('aria-checked', 'false');
     await expectMenuTapTarget(page, work(), 'the Label: Work item');
-    await tapAndAwaitWrite(page, () => work().tap());
+    await tapAndAwaitWrite(page, target, 'work', true, () => work().tap());
 
     // The chip is on this row only, and the menu has closed behind the choice.
     await expect(chip(page)).toBeVisible();
@@ -510,7 +521,10 @@ test.describe('row actions at phone width (phone project)', () => {
     await waitForRowViaDrawer(page, target);
     await expect(chip(page)).toBeVisible();
     await openActions(page, slot);
+    await menuItem(page, NAMES.label).tap();
     await expect(work()).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menuItem(page, NAMES.label)).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Escape');
     await expect(rowMenu(page)).toHaveCount(0);
 
@@ -537,9 +551,14 @@ test.describe('row actions at phone width (phone project)', () => {
     await expect(mark(page)).toHaveCount(0);
 
     await openActions(page, slot);
-    await expect(menuItem(page, NAMES.clearFlag)).toHaveCount(0);
+    const followup = page.getByRole('menu', { name: NAMES.flag, exact: true });
+    const clear = followup.getByRole('menuitem', { name: NAMES.clearFlag, exact: true });
     await expectMenuTapTarget(page, menuItem(page, NAMES.flag), 'the Flag for follow-up item');
-    await tapAndAwaitWrite(page, () => menuItem(page, NAMES.flag).tap());
+    await menuItem(page, NAMES.flag).tap();
+    const tomorrow = followup.getByRole('menuitem', { name: NAMES.tomorrow, exact: true });
+    await expect(clear).toHaveCount(0);
+    await expectMenuTapTarget(page, tomorrow, 'follow up tomorrow');
+    await tapAndAwaitWrite(page, target, 'followUpAt', true, () => tomorrow.tap());
 
     // The menu closes behind the choice and hands focus back to the opener, and
     // the row — this row only — now carries the follow-up mark.
@@ -559,8 +578,10 @@ test.describe('row actions at phone width (phone project)', () => {
     await waitForRowViaDrawer(page, target);
     await expect(mark(page)).toBeVisible();
     await openActions(page, slot);
-    await expect(menuItem(page, NAMES.clearFlag)).toHaveCount(1);
-    await expect(menuItem(page, NAMES.flag)).toHaveCount(0);
+    await menuItem(page, NAMES.flag).tap();
+    await expect(clear).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(followup).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(rowMenu(page)).toHaveCount(0);
 
@@ -575,13 +596,16 @@ test.describe('row actions at phone width (phone project)', () => {
 
     // And off again, from the first phone.
     await openActions(page, slot);
-    await expectMenuTapTarget(page, menuItem(page, NAMES.clearFlag), 'the Clear follow-up item');
-    await tapAndAwaitWrite(page, () => menuItem(page, NAMES.clearFlag).tap());
+    await menuItem(page, NAMES.flag).tap();
+    await expectMenuTapTarget(page, clear, 'the Clear follow-up item');
+    await tapAndAwaitWrite(page, target, 'followUpAt', false, () => clear.tap());
     await expect(mark(page)).toHaveCount(0);
     await expect(rowMenu(page)).toHaveCount(0);
     await openActions(page, slot);
     await expect(menuItem(page, NAMES.flag)).toHaveCount(1);
-    await expect(menuItem(page, NAMES.clearFlag)).toHaveCount(0);
+    await menuItem(page, NAMES.flag).tap();
+    await expect(tomorrow).toBeVisible();
+    await expect(clear).toHaveCount(0);
   });
 
   test('keyboard: Enter or Space opens the menu onto its first item, arrows walk it, Escape and Tab close it', async ({
@@ -612,7 +636,7 @@ test.describe('row actions at phone width (phone project)', () => {
     await expect(items.first()).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(items.last()).toBeFocused();
-    await expect(items.last()).toHaveAccessibleName(NAMES.download);
+    await expect(items.last()).toHaveAccessibleName(NAMES.properties);
     await page.keyboard.press('ArrowDown');
     await expect(items.first()).toBeFocused();
     await page.keyboard.press('End');
