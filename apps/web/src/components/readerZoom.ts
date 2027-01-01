@@ -255,7 +255,8 @@ const WHEEL_STEP = 50;
 export function useReaderZoom(opts: { root: () => HTMLElement | undefined; active: () => boolean }): void {
   const inReader = (e: KeyboardEvent): boolean => {
     const root = opts.root();
-    if (!root || !opts.active()) return false;
+    if (!root?.isConnected || !opts.active() || root.ownerDocument !== document ||
+        root.closest('[hidden], [inert]')) return false;
     const target = e.target instanceof Node ? e.target : null;
     const focused = root.ownerDocument.activeElement;
     return (target !== null && root.contains(target)) || (focused !== null && root.contains(focused));

@@ -473,6 +473,26 @@ describe('Reader signed privacy pipeline',()=>{
     expect(requests).toContainEqual({emailId:'m1',urls:['https://cdn.example.test/image.png'],parts:['m1.2']});
     expect(JSON.stringify(requests)).not.toContain('Private body');expect(frame()?.srcdoc).not.toContain('/api/image-proxy');
   });
+  it.each(['/api/rc/policy','/api/remote-images/grants'])('shows inert text before a delayed %s returns',async endpoint=>{
+    const standard=vi.mocked(fetch).getMockImplementation()!;
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    vi.mocked(fetch).mockImplementation(async(input,init)=>{
+      if(String(input).endsWith(endpoint))await gate;
+      return standard(input,init);
+    });
+    try{
+      await open([message('m1','<p>Text before media</p><img src="https://cdn.example.test/photo.png"><img src="cid:logo@test">')]);
+      await waitFor(()=>expect(frame()?.srcdoc).toContain('Text before media'),{timeout:3000});
+      const doc=new DOMParser().parseFromString(frame()!.srcdoc,'text/html');
+      expect(doc.querySelector('img[src^="http"],img[src^="cid:"],img[src^="/api/rc/"]')).toBeNull();
+      expect(requests).toEqual([]);
+      expect(vi.mocked(fetch).mock.calls.some(([,init])=>String(init?.body).includes('rc-parts'))).toBe(false);
+    }finally{release();}
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+    expect(requests).toHaveLength(1);
+  });
+
   it('makes the body readable while signing is still pending',async()=>{
     let finish!: (response: Response) => void;
     signOverride=()=>new Promise(resolve=>{finish=resolve;});

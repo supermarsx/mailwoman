@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { initSync, sanitizeEmailHtmlReader } from '../wasm/mw-sanitize/mw_sanitize.js';
-import { readerReferences, rewriteReaderContent, signedSource, EMPTY_SIGNED, type RemotePolicy } from './remote-content.ts';
+import { prepareReaderContent, readerReferences, rewriteReaderContent, signedSource, EMPTY_SIGNED, type RemotePolicy } from './remote-content.ts';
 import { bodyFrameDoc } from '../viewers/sandbox.ts';
 beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw_sanitize_bg.wasm')) }));
 const policy: RemotePolicy = { mode: 'proxy', trackers: true, cleanLinks: true, allowDirect: false, locked: { mode: false, trackers: false, cleanLinks: false } };
@@ -79,6 +79,43 @@ describe('signed reader content', () => {
     const html = sanitize('<img src="https://x.list-manage.com/track/open.php?u=1">', false);
     expect(readerReferences(html).trackers).toBeGreaterThan(0);
     expect(doc(rewriteReaderContent(html, EMPTY_SIGNED, { ...policy, mode: 'direct', allowDirect: true }, {})).querySelector('img')?.src).toMatch(/^data:/);
+  });
+  it('reuses one inert parse for discovery and preview without carrying mutations into signed renders',()=>{
+    const html=sanitize('<img src="https://cdn.test/logo.png"><a href="https://docs.test/report.pdf?utm_source=mail">report</a>');
+    const refs=readerReferences(html);
+    const signed={...EMPTY_SIGNED,images:[{url:refs.urls[0]!,src:'/api/rc/i/logo.sig'}]};
+    const preview=rewriteReaderContent(html,EMPTY_SIGNED,policy,{});
+    const final=rewriteReaderContent(html,signed,policy,{});
+    expect(final).not.toBe(preview);
+    const spy=vi.spyOn(document,'createElement');
+    try{
+      const prepared=prepareReaderContent(html);
+      expect(prepared.references()).toEqual(refs);
+      expect(prepared.rewrite(EMPTY_SIGNED,policy,{})).toBe(preview);
+      expect(spy.mock.calls.filter(([name])=>name==='template')).toHaveLength(1);
+      expect(prepared.rewrite(signed,policy,{})).toBe(final);
+      expect(prepared.rewrite(EMPTY_SIGNED,policy,{})).toBe(preview);
+    }finally{spy.mockRestore();}
+  });
+  it('visits each anchor once when restoring titles for many cleaned links',()=>{
+    const count=240;
+    const html=Array.from({length:count},(_,i)=>`<a href="https://docs.test/${i}">Report</a><span data-mw-link-cleaned="https://docs.test/${i}" data-mw-link-original="https://docs.test/${i}?utm_source=mail"></span>`).join('');
+    const spy=vi.spyOn(Element.prototype,'getAttribute');
+    let output:string,reads:number;
+    try{
+      output=rewriteReaderContent(html,EMPTY_SIGNED,policy,{});
+      reads=spy.mock.calls.filter(([key])=>key==='href').length;
+    }finally{spy.mockRestore();}
+    expect(doc(output).querySelectorAll('a[title]')).toHaveLength(count);
+    expect(reads).toBeLessThanOrEqual(count);
+  });
+  it('preserves ordered repeated and chained original links, including refused destinations',()=>{
+    const html='<a href="https://docs.test/a">A</a><a href="https://docs.test/b">B</a>'+
+      [['a','https://docs.test/b'],['a','https://docs.test/d'],['b','https://docs.test/c'],['c','javascript:bad()']].map(([key,url])=>
+        `<span data-mw-link-cleaned="https://docs.test/${key}" data-mw-link-original="${url}"></span>`).join('');
+    const links=(cleanLinks:boolean)=>Array.from(doc(rewriteReaderContent(html,EMPTY_SIGNED,{...policy,cleanLinks},{})).links,a=>[a.href,a.title]);
+    expect(links(true)).toEqual([['https://docs.test/a','https://docs.test/d'],['https://docs.test/b','https://docs.test/c']]);
+    expect(links(false)).toEqual([['https://docs.test/c','javascript:bad()'],['https://docs.test/c','javascript:bad()']]);
   });
   it('shows the original tracking URL on hover and discovers downloadable file links', () => {
     const html = sanitize('<a href="https://docs.test/report.pdf?utm_source=mail">report</a>');

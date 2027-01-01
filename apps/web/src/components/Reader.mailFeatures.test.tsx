@@ -3,6 +3,8 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-l
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {Reader} from './Reader.tsx';
+import {MessageList} from './MessageList.tsx';
+import {getKeymap} from '../keymap/index.ts';
 import {makeClient,mkEmail} from './appHarness.tsx';
 import {createAppState} from '../state/store.ts';
 import {AppContext} from '../state/context.ts';
@@ -36,6 +38,75 @@ async function open(values:Record<string,boolean>){
 describe('Reader and the mail feature settings',()=>{
   beforeEach(()=>{clearSettings();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:404})));});
   afterEach(()=>{cleanup();clearSettings();vi.restoreAllMocks();vi.unstubAllGlobals();});
+
+  it('does not reply to a stale preview or a reader hidden in a retained workspace',async()=>{
+    const {toolbar,onCompose}=await open({});
+    const reader=toolbar.closest<HTMLElement>('.reader')!;
+    const row=document.createElement('button');
+    row.className='list__row';
+    row.dataset['emailId']='different';
+    document.body.append(row);
+    try {
+      row.focus();
+      const actions=['reply','replyAll','forward'];
+      for (const action of actions) expect(getKeymap().run(action),action).toBe(false);
+      reader.hidden=true;
+      row.blur();
+      for (const action of actions) expect(getKeymap().run(action),action).toBe(false);
+      expect(onCompose).not.toHaveBeenCalled();
+      reader.hidden=false;
+      expect(getKeymap().run('replyAll')).toBe(true);
+      await waitFor(()=>expect(onCompose).toHaveBeenCalledTimes(1));
+      expect(onCompose.mock.calls[0]![0].mode).toBe('reply-all');
+    } finally { row.remove(); }
+  });
+
+  it('opens the focused row through its host before the reader prepares a reply',async()=>{
+    const app=createAppState(makeClient({emails:[EMAIL]}));
+    const onCompose=vi.fn<(initial:ComposeInitial)=>void>();
+    const open=vi.fn(async(id:string)=>{await app.openMessage(id);});
+    const {container}=render(()=><AppContext.Provider value={app}>
+      <MessageList onOpenMessage={open} onCompose={onCompose}/>
+      <Reader onCompose={onCompose}/>
+    </AppContext.Provider>);
+    await app.login({username:'me@example.org',password:'p'});
+    await apply({});
+    const row=await waitFor(()=>{
+      const target=container.querySelector<HTMLButtonElement>('.list__row[data-email-id="m1"]');
+      expect(target).toBeTruthy();
+      return target!;
+    });
+    row.focus();
+    expect(getKeymap().run('reply')).toBe(true);
+    expect(open).toHaveBeenCalledWith('m1');
+    await waitFor(()=>expect(onCompose).toHaveBeenCalledTimes(1));
+    expect(onCompose.mock.calls[0]![0].mode).toBe('reply');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open a focused draft for reply or send spam commands when hidden by policy',async()=>{
+    const draft={...EMAIL,keywords:{$draft:true}};
+    const app=createAppState(makeClient({emails:[draft]}));
+    const onCompose=vi.fn<(initial:ComposeInitial)=>void>();
+    const open=vi.fn();
+    const spam=vi.spyOn(app,'markSpam').mockResolvedValue(undefined);
+    const {container}=render(()=><AppContext.Provider value={app}>
+      <MessageList onOpenMessage={open} onCompose={onCompose}/>
+    </AppContext.Provider>);
+    await app.login({username:'me@example.org',password:'p'});
+    await apply({'mail.showSpam':false});
+    const row=container.querySelector<HTMLButtonElement>('.list__row[data-email-id="m1"]')!;
+    row.focus();
+    for (const action of ['reply','replyAll','forward','spam']) expect(getKeymap().run(action),action).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+    expect(spam).not.toHaveBeenCalled();
+  });
+
+  it('declines reply shortcuts blocked by policy',async()=>{
+    const {onCompose}=await open({'mail.allowReply':false,'mail.allowForward':false});
+    for (const action of ['reply','replyAll','forward']) expect(getKeymap().run(action),action).toBe(false);
+    expect(onCompose).not.toHaveBeenCalled();
+  });
 
   it('offers Reply, Reply all and Forward by default and hands the composer a reply',async()=>{
     const {toolbar,onCompose}=await open({});

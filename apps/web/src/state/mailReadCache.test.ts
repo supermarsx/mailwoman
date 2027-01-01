@@ -106,3 +106,27 @@ describe('bounded session mail cache',()=>{
  it('honors exclusions, body disable, trigger policy, queue caps and immediate disable',async()=>{vi.useFakeTimers();const s=setup(),loader=vi.fn(async()=> 'value');s.policy({maxQueued:1,idleEnabled:false,preloadMessages:false});s.cache.prefetch(s.owner(),'trash','mailbox',loader,{trigger:'hover',folderRole:'trash'});s.cache.prefetch(s.owner(),'body','message',loader,{trigger:'hover'});s.cache.prefetch(s.owner(),'idle','mailbox',loader,{trigger:'idle'});expect(s.cache.stats().queued).toBe(0);s.cache.prefetch(s.owner(),'a','mailbox',loader,{trigger:'focus'});s.cache.prefetch(s.owner(),'b','mailbox',loader,{trigger:'focus'});expect(s.cache.stats().queued).toBe(1);s.policy({prefetchEnabled:false});await vi.advanceTimersByTimeAsync(30);expect(loader).not.toHaveBeenCalled();expect(s.cache.stats().queued).toBe(0);});
  it('limits concurrent background reads and starts queued work only when capacity frees',async()=>{vi.useFakeTimers();const s=setup();let done!:(v:string)=>void;const first=vi.fn(()=>new Promise<string>(resolve=>{done=resolve;})),second=vi.fn(async()=> 'two');s.cache.prefetch(s.owner(),'a','mailbox',first,{trigger:'hover'});s.cache.prefetch(s.owner(),'b','mailbox',second,{trigger:'hover'});await vi.advanceTimersByTimeAsync(10);expect(first).toHaveBeenCalledTimes(1);expect(second).not.toHaveBeenCalled();done('one');await vi.advanceTimersByTimeAsync(0);expect(second).toHaveBeenCalledTimes(1);});
 });
+
+it('reuses a private body preview once and only while its original entry is fresh',async()=>{
+ const owner=setup().owner();
+ let now=0;
+ const cache=createMailReadCache<{body:string}>({policy:()=>DEFAULT_MAIL_CACHE_POLICY,currentOwner:()=>owner,now:()=>now});
+ const original={body:'a'.repeat(1_000_000)};
+ cache.remember(owner,'a','message',original);
+ const preview=cache.peek(owner,'a','message')!.value;
+ const fetch=vi.fn(async()=>({body:'fresh'}));
+ const loaded=await cache.load(owner,'a','message',fetch,{preview});
+ expect(loaded).toBe(preview);
+ loaded.body='local mutation';
+ const another=await cache.load(owner,'a','message',fetch,{preview});
+ expect(another).toEqual(original);
+ expect(another).not.toBe(preview);
+ const stale=cache.peek(owner,'a','message')!.value;
+ cache.remember(owner,'a','message',{body:'replacement'});
+ expect(await cache.load(owner,'a','message',fetch,{preview:stale})).toEqual({body:'replacement'});
+ expect(fetch).not.toHaveBeenCalled();
+ const expired=cache.peek(owner,'a','message')!.value;
+ now=DEFAULT_MAIL_CACHE_POLICY.freshSeconds*1000+1;
+ expect(await cache.load(owner,'a','message',fetch,{preview:expired})).toEqual({body:'fresh'});
+ expect(fetch).toHaveBeenCalledOnce();
+});

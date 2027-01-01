@@ -134,3 +134,19 @@ it('revokes scheduled inline retries immediately and accepts policy only on the 
   f.close();
  }finally{vi.useRealTimers();}
 });
+
+it.each([0,403,413,415,429,503])('handles inline response status %i without retrying permanent failures',status=>{
+ vi.useFakeTimers();
+ try{
+  const f=frame('<img src="https://mail.test/api/rc/p/part.sig">');
+  const image=f.doc.images[0]!;
+  resource(image,true,0);
+  vi.stubGlobal('performance',{getEntriesByName:(name:string)=>name===image.src?[{responseStatus:status}]:[]});
+  const writes=vi.spyOn(image,'setAttribute');
+  f.start(['https://mail.test/api/rc/p/']);
+  image.dispatchEvent(new Event('error'));
+  vi.advanceTimersByTime(1200);
+  expect(writes.mock.calls.filter(([key])=>key==='src')).toHaveLength([403,413,415].includes(status)?0:1);
+  f.close();
+ }finally{vi.unstubAllGlobals();vi.useRealTimers();}
+});

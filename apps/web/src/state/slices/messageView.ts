@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, on, onCleanup, type Accessor } from 'solid-js';
+import { batch, createEffect, createRoot, createSignal, on, onCleanup, type Accessor } from 'solid-js';
 import type { Email } from '../../api/jmap-types.ts';
 import type { MessageLoad } from '../../perf/clientTiming.ts';
 import { beginMessageLoad } from '../../perf/clientTimingHooks.ts';
@@ -31,10 +31,13 @@ export interface MessageView {
   dismissRemoteChange(): void;
   dispose(): void;
 }
+type MessageBody = {email: Email | null; html: string | null};
+
 export interface MessageViewOptions {
   account: Accessor<string | null>;
-  cached?(account: string, id: string): {email: Email | null; html: string | null} | undefined;
-  load(account: string, id: string, signal: AbortSignal): Promise<{email: Email | null; html: string | null}>;
+  cached?(account: string, id: string): MessageBody | undefined;
+  /** Explicit same-message refreshes never offer a cached result to the loader. */
+  load(account: string, id: string, signal: AbortSignal, cached?: MessageBody): Promise<MessageBody>;
   readDelay(email: Email): number | null;
   markRead(id: string): void;
 }
@@ -75,7 +78,13 @@ export function createMessageView(options: MessageViewOptions): MessageView {
       const run=():void => {timer=undefined;if(!disposed && active && request===generation && account===options.account()) options.markRead(email.id);};
       if(delay===0) run();else timer=setTimeout(run,delay);
     }
-    function closeMessage(): void {generation++;loading?.abort();loading=undefined;cancelRead();readTiming()?.cancel();setTiming(undefined);setEmail(null);setHtml(null);setLoading(false);setPending(null);setError(undefined);setRemoteChange(null);}
+    function closeMessage(): void {
+      generation++;loading?.abort();loading=undefined;cancelRead();readTiming()?.cancel();
+      batch(()=>{
+        setTiming(undefined);setEmail(null);setHtml(null);setLoading(false);
+        setPending(null);setError(undefined);setRemoteChange(null);
+      });
+    }
     // Close on an account CHANGE only. An effect's first run is deferred when the
     // view is created inside another computation (the workspace restore runs in
     // one), so closing on that first run discarded the load `openMessage` had
@@ -87,21 +96,40 @@ export function createMessageView(options: MessageViewOptions): MessageView {
       async openMessage(id) {
         if(disposed) return;
         const account=options.account();if(!account) {closeMessage();return;}
-        const request=++generation;loading?.abort();const controller=new AbortController();loading=controller;cancelRead();setLoading(true);setPending(id);setError(undefined);
+        const request=++generation;loading?.abort();const controller=new AbortController();loading=controller;cancelRead();
+        const current=()=>!disposed&&request===generation&&account===options.account();
         if(keptUnread!==id) keptUnread=null;
-        // Retain a body during a same-message refresh, but never show another message's body.
         const refresh=openEmail()?.id===id;
-        if(!refresh) {readTiming()?.cancel();setTiming(beginMessageLoad());setEmail(null);setHtml(null);setRemoteChange(null);}
-        const probe=refresh?undefined:readTiming();
+        if(!refresh)readTiming()?.cancel();
+        const probe=refresh?undefined:beginMessageLoad();
         const cached=options.cached?.(account,id);
-        if(cached){if(cached.email) probe?.done(true);setEmail(cached.email);setHtml(cached.html);setLoading(false);setPending(null);}
+        // Publish the body and its owner together. A warm switch never clears
+        // the frame, and a refresh keeps the current copy, including local edits.
+        if(cached?.email)probe?.done(true);
+        batch(()=>{
+          if(!refresh){
+            setTiming(probe);setEmail(cached?.email??null);setHtml(cached?.html??null);setRemoteChange(null);
+          }
+          setLoading(!cached);setPending(cached?null:id);setError(undefined);
+        });
+        if(!current())return;
         try {
-          const value=await options.load(account,id,controller.signal);
-          if(disposed || request!==generation || account!==options.account()) return;
+          const value=await options.load(account,id,controller.signal,refresh?undefined:cached);
+          if(!current())return;
           if(value.email) probe?.done(false);
-          setEmail(value.email);setHtml(value.html);scheduleRead();
-        } catch(reason) {if(!disposed && request===generation && account===options.account()) {if(cached){setEmail(null);setHtml(null);}setError(() => reason);}}
-        finally {if(!disposed && request===generation) {loading=undefined;setLoading(false);setPending(null);}}
+          loading=undefined;
+          batch(()=>{
+            setEmail(value.email);setHtml(value.html);setLoading(false);setPending(null);
+          });
+          if(current())scheduleRead();
+        } catch(reason) {
+          if(!current())return;
+          loading=undefined;
+          batch(()=>{
+            if(cached){setEmail(null);setHtml(null);}
+            setError(()=>reason);setLoading(false);setPending(null);
+          });
+        }
       },
       closeMessage,
       setActive(value) {active=value;scheduleRead();},
@@ -116,8 +144,10 @@ export function createMessageView(options: MessageViewOptions): MessageView {
         if(!moved && !flagsChanged) return;
         // Read elsewhere: the pending read here is moot. Unread elsewhere: keep it unread.
         if(flagsChanged && email.keywords?.['$seen'] !== current.keywords?.['$seen']) {cancelRead();if(!current.keywords?.['$seen']) keptUnread=id;}
-        setEmail({...email,keywords:{...current.keywords},mailboxIds:{...current.mailboxIds}});
-        if(moved) setRemoteChange({kind:'moved',mailboxIds:{...current.mailboxIds}});
+        batch(()=>{
+          setEmail({...email,keywords:{...current.keywords},mailboxIds:{...current.mailboxIds}});
+          if(moved) setRemoteChange({kind:'moved',mailboxIds:{...current.mailboxIds}});
+        });
       },
       remoteChange,
       dismissRemoteChange() {setRemoteChange(null);},

@@ -1,4 +1,5 @@
 import { createReaderTextRevision } from './readerTextRevision.ts';
+import { createReaderArmor } from './readerArmor.ts';
 import {EMPTY_QUERY,serializeQuery,setField} from '../search/searchQuery.ts';
 import './mobileMailChrome.css';
 import {createMobileScrollChrome} from './mobileScrollChrome.ts';
@@ -142,7 +143,7 @@ import type { ReaderAddressContext } from '../viewers/readerAddressContext.ts';
 import { resourceValue } from './resourceValue.ts';
 import { useReaderZoom } from './readerZoom.ts';
 import {replyImageDecision,senderDomain,hasQuoteImages} from './compose/replyImagePolicy.ts';
-import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy, type ReaderReferences, type SignedContent } from '../api/remote-content.ts';
+import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, prepareReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy, type ReaderReferences, type SignedContent } from '../api/remote-content.ts';
 import { settings,settingsConfirmed,writeSetting } from '../api/settings.ts';
 import { themeCssVars } from '../theme/themeCssVars.ts';
 import { MessageLoading } from './MessageLoading.tsx';
@@ -195,9 +196,6 @@ function settled<T>(resource: Resource<T>): T | undefined {
   return resource.state === 'ready' ? resource.latest : undefined;
 }
 
-/** Regex-extract a PGP MESSAGE armor block from a body value (encrypted mail). */
-const PGP_MESSAGE_RE = /-----BEGIN PGP MESSAGE-----[\s\S]*?-----END PGP MESSAGE-----/;
-
 interface VerdictGetResponse {
   accountId: string;
   state: string;
@@ -230,16 +228,6 @@ async function dispatchSenderControl(
     methodCalls: [['SenderControl/set', { accountId, emailId, ...req }, 'sc']],
   });
   return responseFor<SenderControlResult>(res, 'sc');
-}
-
-/** The armored PGP MESSAGE in an email body, or `null` when it isn't encrypted. */
-function extractPgpArmor(email: Email | null): string | null {
-  if (email === null) return null;
-  for (const v of Object.values(email.bodyValues ?? {})) {
-    const m = PGP_MESSAGE_RE.exec(v.value);
-    if (m !== null) return m[0];
-  }
-  return null;
 }
 
 /** The plain-text body of an email (text parts joined; preview fallback). */
@@ -1045,8 +1033,10 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const [decryptedHtml, setDecryptedHtml] = createSignal<string | null>(null);
   const [decryptedSafeHtml,setDecryptedSafeHtml]=createSignal<string|null>(null);
   const [decryptedText, setDecryptedText] = createSignal<string | null>(null);
-  const decryptedSourceScope=createMemo(()=>JSON.stringify([emailId(),app.accountId(),linkAuthority()?.generation,extractPgpArmor(app.openEmail())]));
-  createEffect(on(decryptedSourceScope,() => {
+  const receiptDocumentKey=createMemo(()=>JSON.stringify([app.accountId(),linkAuthority()?.generation,emailId()]));
+  const armor = createReaderArmor(() => app.openEmail()?.bodyValues);
+  // Compare the exact block directly. Metadata changes leave both inputs stable.
+  createEffect(on([receiptDocumentKey, armor],() => {
     setClientSig(null);
     setDecryptedHtml(null);setDecryptedSafeHtml(null);
     setDecryptedText(null);
@@ -1061,7 +1051,6 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     return { ...v, signature: sig, encryption: { ...v.encryption, decryptsClientSide: true } };
   });
 
-  const armor = createMemo(() => extractPgpArmor(app.openEmail()));
   const showDecrypt = (): boolean =>
     armor() !== null && decryptedHtml() === null && decryptedText() === null;
 
@@ -1093,7 +1082,6 @@ function ReaderBody(props: ReaderProps): JSX.Element {
 
   const [bodyDisplays, setBodyDisplays] = createSignal(0);
   const [receiptDisplayed,setReceiptDisplayed]=createSignal<{key:string;html:string}|null>(null);
-  const receiptDocumentKey=()=>JSON.stringify([app.accountId(),linkAuthority()?.generation,emailId()]);
   const autoHideHeader = () => settings()['reader.autoHideHeader']?.value === true;
   const scrollHeader = () => {
     const scroll = settings()['reader.scrollHideHeader'];
@@ -1173,22 +1161,33 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const [hostsOpen, setHostsOpen] = createSignal(false);
   createEffect(on(receiptDocumentKey, () => setHostsOpen(false)));
   const renderRevision = createReaderTextRevision();
+  // Give fast policy responses one render. On a slow connection the reader
+  // can display a sanitized, media-free document while both checks finish.
+  const [previewScope,setPreviewScope]=createSignal<string>();
+  createEffect(()=>{
+    const scope=htmlConsentScope();
+    setPreviewScope(undefined);
+    if(!emailId()||props.active===false||(!privacy.loading&&!grants.loading))return;
+    const timer=setTimeout(()=>setPreviewScope(scope),100);
+    onCleanup(()=>clearTimeout(timer));
+  });
   const bodyInput=createMemo(()=>{
     const email=app.openEmail(),account=app.accountId();
-    if (!email || !account || privacy.loading || grants.loading) {
+    const provisional=privacy.loading||grants.loading;
+    if (!email || !account || (provisional&&previewScope()!==htmlConsentScope())) {
       renderRevision();
       return null;
     }
-    const input={email,account,policy:renderPolicy(),original:originalSelected(),securityMode:maxsec.effectiveMode(sender()),decrypted:decryptedHtml(),decryptedSafe:decryptedSafeHtml(),allowSanitizedHtml:allowSanitizedHtml(),scope:htmlRenderScope(),granted:activeGrant()!==null,hostRules:hostRulesKey(),imagesOff:imagesCancelled().has(email.id),fallback:app.sanitizedHtml(),plain:hasPlainBody(email)};
+    const input={email,account,provisional,policy:provisional?BLOCKED_POLICY:renderPolicy(),original:!provisional&&originalSelected(),securityMode:maxsec.effectiveMode(sender()),decrypted:decryptedHtml(),decryptedSafe:decryptedSafeHtml(),allowSanitizedHtml:allowSanitizedHtml(),scope:htmlRenderScope(),granted:activeGrant()!==null,hostRules:hostRulesKey(),imagesOff:imagesCancelled().has(email.id),fallback:app.sanitizedHtml(),plain:hasPlainBody(email)};
     const parts=email as unknown as Record<string,unknown>;
     // A mark-read/tag update replaces Email, but does not change its body.
     // Keep processing stable while retaining every content, consent and owner boundary.
     const content = renderRevision(input.decrypted, input.decryptedSafe, input.fallback, plainTextOf(email));
-    const key=JSON.stringify([account,email.id,input.scope,input.policy,input.original,input.securityMode,content,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.plain,parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
+    const key=JSON.stringify([account,email.id,input.scope,input.provisional,input.policy,input.original,input.securityMode,content,input.allowSanitizedHtml,input.granted,input.hostRules,input.imagesOff,input.plain,parts['mailwomanInlineParts'],parts['bodyStructure'],parts['attachments']]);
     return {...input,key};
   },undefined,{equals:(before,after)=>before?.key===after?.key});
   type ReaderBody = {
-    blocked: boolean; restored: boolean; original: boolean; scope: string; emailId: string; account: string;
+    provisional:boolean; blocked: boolean; restored: boolean; original: boolean; scope: string; emailId: string; account: string;
     html: string; sanitized: string; refs: ReaderReferences; cidParts: Record<string,string>;
     policy: RemotePolicy; failed: boolean; images: number; imageSources: SignedContent['images'];
     originalReview: typeof import('../viewers/originalHtml.ts')['reviewOriginalLinks'] | undefined;
@@ -1227,9 +1226,10 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       let original:OriginalHtml|undefined;
       let originalHelpers:typeof import('../viewers/originalHtml.ts')|undefined;
       if(k.original){try{originalHelpers=await import('../viewers/originalHtml.ts');original=originalHelpers.prepareOriginalHtml(sourceHtml,k.policy);html=original.html;effective={...k.policy,mode:k.policy.mode==='direct'?'proxy':k.policy.mode,allowDirect:false};}catch{failed=true;effective=BLOCKED_POLICY;}}
-      const cancelled = () => ({ blocked: false, restored:false, original:false,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:undefined as ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']>|undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: '', sanitized: '', refs: { urls: [], cids: [], trackers: 0, files: [], links: [] },cidParts:{} as Record<string,string>, policy: BLOCKED_POLICY, failed: false, images: 0, imageSources:EMPTY_SIGNED.images });
+      const cancelled = () => ({ provisional:k.provisional, blocked: false, restored:false, original:false,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:undefined as ReturnType<typeof import('../viewers/originalHtml.ts')['originalHtmlReport']>|undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: '', sanitized: '', refs: { urls: [], cids: [], trackers: 0, files: [], links: [] },cidParts:{} as Record<string,string>, policy: BLOCKED_POLICY, failed: false, images: 0, imageSources:EMPTY_SIGNED.images });
       if (!current()) return cancelled();
-      const refs = original?.refs??(blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : readerReferences(html)); const cidParts: Record<string,string> = Object.create(null);
+      const prepared=prepareReaderContent(html);
+      const refs = original?.refs??(blocked&&!restored ? { urls: [], cids: [], trackers: 0, files: [], links: [] } : prepared.references()); const cidParts: Record<string,string> = Object.create(null);
       let visitedParts=0;
       const walk = (part: unknown, depth=0): void => {
         if (!part || typeof part !== 'object' || depth>32 || visitedParts++>=4096) return;
@@ -1249,18 +1249,18 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       // A blocked host never loads (even in direct mode). Trusted hosts load in ask mode.
       if (effective.mode === 'direct' && rules.blocked.length > 0) effective = { ...effective, mode: 'proxy', allowDirect: false };
       const loadsAll = effective.mode === 'proxy' || (effective.mode === 'ask' && k.granted);
-      const full = k.securityMode === 'full-sanitized';
+      const full = !k.provisional && k.securityMode === 'full-sanitized';
       const urls = !k.imagesOff && full && (loadsAll || effective.mode === 'ask')
         ? refs.urls.filter(url => { const host = imageHostOf(url); const state = host ? imageHostState(host, rules) : 'ask'; return state !== 'block' && (loadsAll || state === 'allow'); })
         : [];
       const result = (signed:SignedContent, imagePolicy=effective):ReaderBody => ({
-        blocked, restored, original:!!original, originalReview:originalHelpers?.reviewOriginalLinks,
+        provisional:k.provisional, blocked, restored, original:!!original, originalReview:originalHelpers?.reviewOriginalLinks,
         originalReport:original&&originalHelpers?originalHelpers.originalHtmlReport(original):undefined,
         scope:k.scope, emailId:k.email.id, account:k.account, sanitized, refs, cidParts:{...cidParts},
         policy:effective, failed, images:signed.images.length, imageSources:signed.images,
         html:original&&originalHelpers
           ? originalHelpers.renderOriginalHtml(original,signed,effective,cidParts,remoteServerBase(),full)
-          : rewriteReaderContent(html,signed,imagePolicy,cidParts,undefined,window.innerWidth,window.devicePixelRatio),
+          : prepared.rewrite(signed,imagePolicy,cidParts,undefined,window.innerWidth,window.devicePixelRatio),
       });
       if (full && !k.original && (urls.length || refs.cids.length) &&
           (completedBodyScope !== k.scope || bodyPresented() !== presentationScope())) {
@@ -1286,7 +1286,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       // The frame is the sole image loader. A parallel batch warmup duplicates
       // its requests and can keep retrying after this message is no longer shown.
       const body=result(signed);
-      completedBodyScope=k.scope;
+      if(!k.provisional)completedBodyScope=k.scope;
       return body;
     },
   );
@@ -1305,7 +1305,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   };
   // A quarantine verdict remains visible in the notice after safe HTML is restored.
   // Only unresolved quarantine suppresses the normal image and link controls.
-  const bodyAllowsContent=():boolean=>{const body=currentBody();return !!body&&(body.original||!body.blocked||body.restored);};
+  const bodyAllowsContent=():boolean=>{const body=currentBody();return !!body&&!body.provisional&&(body.original||!body.blocked||body.restored);};
   // The saved setting, and the choice made for this message alone (ignored while an administrator locks the setting).
   const colorSetting = savedReaderColor;
   const colorLocked = (): boolean => settings()['reader.colorMode']?.locked === true;
@@ -1345,7 +1345,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     if (text !== null) return bodyFrameDoc('plain-text', { text }, { ...frameOptions(), plainFont: plainFont() });
     const body = currentBody(); if (!body || body.emailId !== email.id || body.account !== app.accountId()) return null;
     if(body.original)return body.html;
-    if ((body.blocked&&!body.restored) || mode === 'sanitized-no-media') return bodyFrameDoc('sanitized-no-media', { html: body.html }, frameOptions());
+    if (body.provisional || (body.blocked&&!body.restored) || mode === 'sanitized-no-media') return bodyFrameDoc('sanitized-no-media', { html: body.html }, frameOptions());
     return bodyFrameDoc('full-sanitized', { html: body.html }, { ...frameOptions(), direct: body.policy.mode === 'direct' && body.policy.allowDirect, serverBase: remoteServerBase() });
   });
 
@@ -1649,21 +1649,24 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     }
   }
 
-  // The `reply` shortcut (src/keymap/): the same as the toolbar's Reply button.
+  function replyShortcut(mode: ReplyMode): boolean {
+    if (!readerRoot?.isConnected || readerRoot.ownerDocument !== document ||
+        props.active === false || readerRoot.closest('[hidden], [inert]')) return false;
+    const message = app.openEmail();
+    if (!message || preparing() || !props.onCompose || isDraftMessage(message, app.mailboxes()) ||
+        !mailFeature(mode === 'forward' ? 'allowForward' : 'allowReply')) return false;
+    // A roving cursor can leave a different message open in the preview.
+    // Once the list is covered, browsers may still report its old row as focused.
+    const row = document.activeElement?.closest<HTMLElement>('.list__row[data-email-id]');
+    if (row && !row.closest('[hidden], [inert]') && row.dataset['emailId'] !== message.id) return false;
+    void startReply(mode);
+    return true;
+  }
+
   useActions({
-    replyAll: () => {
-      if (!mailFeature('allowReply') || props.active === false || app.openEmail() === null || props.onCompose === undefined) return false;
-      void startReply('reply-all'); return true;
-    },
-    forward: () => {
-      if (!mailFeature('allowForward') || props.active === false || app.openEmail() === null || props.onCompose === undefined) return false;
-      void startReply('forward'); return true;
-    },
-    reply: () => {
-      if (!mailFeature('allowReply') || props.active === false || app.openEmail() === null || props.onCompose === undefined) return false;
-      void startReply('reply');
-      return true;
-    },
+    replyAll: () => replyShortcut('reply-all'),
+    forward: () => replyShortcut('forward'),
+    reply: () => replyShortcut('reply'),
   });
 
   /** Save the rule that mutes a mailing list: matched by List-Id, marks read and archives. */
@@ -1727,7 +1730,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     timing.presented();
     // The preview has no signed sources. Measure images from the final frame.
     const progress=currentImageProgress();
-    if(!readerBody.loading&&progress)timing.images(progress);
+    if(!readerBody.loading&&!currentBody()?.provisional&&progress)timing.images(progress);
   });
   /** The body frame is created once and re-used: the document it was last given stays (hidden, `suspended`) while the next message loads. */
   const frameHtml = createMemo<string | null>((previous) => bodyReady() ? bodySrcdoc() : chromeEmail() !== null ? previous : null, null);

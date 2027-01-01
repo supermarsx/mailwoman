@@ -33,7 +33,20 @@ export async function signContent(emailId: string, refs: { urls?: string[]; part
   if (!r.ok) throw new Error('Unable to authorize remote content');
   return await r.json() as SignedContent;
 }
-function documentOf(html:string):InertEmailDocument{return inertEmailDocument(html);}
+/** One sanitized body render. Reference discovery only reads the inert tree.
+ * Consume it on the first rewrite. Subsequent rewrites (signed images after
+ * an inert preview) must start from untouched sanitizer output. */
+export function prepareReaderContent(html:string){
+  let pending:InertEmailDocument|undefined;
+  return {
+    references:()=>referencesIn(pending??=inertEmailDocument(html)),
+    rewrite(signed:SignedContent,policy:RemotePolicy,cidParts:Readonly<Record<string,string>>,origin=remoteServerBase(),frameWidth?:number,pixelRatio?:number){
+      const doc=pending??inertEmailDocument(html);
+      pending=undefined;
+      return rewriteDocument(doc,signed,policy,cidParts,origin,frameWidth,pixelRatio);
+    },
+  };
+}
 function httpUrl(raw: string, httpsOnly = false): string | null {
   try { const u = new URL(raw); return (u.protocol === 'https:' || (!httpsOnly && u.protocol === 'http:')) && !u.username && !u.password ? u.href : null; } catch { return null; }
 }
@@ -61,7 +74,9 @@ function mapStyleUrls(source:string,map:(url:string)=>string|null):string {
 }
 /** Only call on output of the Rust reader sanitizer, never a sender's raw HTML. */
 export function readerReferences(html: string): ReaderReferences {
-  const doc = documentOf(html);
+  return referencesIn(inertEmailDocument(html));
+}
+function referencesIn(doc:InertEmailDocument):ReaderReferences {
   const urls = [...new Set([...doc.querySelectorAll('[data-mw-rc-url]')].map(e => e.getAttribute('data-mw-rc-url') ?? '').filter(v => httpUrl(v) !== null))].slice(0, 256);
   const styleCids=new Set<string>();
   for(const style of doc.querySelectorAll('style'))mapStyleUrls(style.textContent??'',url=>{if(styleCids.size<256&&/^cid:/i.test(url)){const value=cid(url);if(value)styleCids.add(value);}return url;});
@@ -122,7 +137,9 @@ export function imageWidthHint(policy: Pick<RemotePolicy, 'imageResizeMaxWidth'>
 const withWidth = (src: string, width: number | null): string => (width === null ? src : `${src}${src.includes('?') ? '&' : '?'}w=${width}`);
 /** Replaces sanitizer placeholders only. Unapproved references remain inert. */
 export function rewriteReaderContent(html: string, signed: SignedContent, policy: RemotePolicy, cidParts: Readonly<Record<string, string>>, origin = remoteServerBase(), frameWidth?: number, pixelRatio?: number): string {
-  const doc = documentOf(html);
+  return rewriteDocument(inertEmailDocument(html),signed,policy,cidParts,origin,frameWidth,pixelRatio);
+}
+function rewriteDocument(doc:InertEmailDocument,signed:SignedContent,policy:RemotePolicy,cidParts:Readonly<Record<string,string>>,origin:string,frameWidth?:number,pixelRatio?:number):string{
   const hint = frameWidth === undefined ? null : imageWidthHint(policy, frameWidth, pixelRatio);
   const imageMap = new Map(signed.images.map(v => [v.url, signedSource(v.src, 'i', origin)]));
   const partMap = new Map(signed.parts.map(v => [v.blobId, signedSource(v.src, 'p', origin)]));
@@ -180,9 +197,23 @@ export function rewriteReaderContent(html: string, signed: SignedContent, policy
     });
     if(rewritten!==source)style.textContent=rewritten;
   }
-  for (const marker of doc.querySelectorAll('[data-mw-link-cleaned][data-mw-link-original]')) {
-    const cleaned = marker.getAttribute('data-mw-link-cleaned'); const original = marker.getAttribute('data-mw-link-original');
-    if (original) for (const link of doc.querySelectorAll('a[href]')) if (link.getAttribute('href') === cleaned) { link.setAttribute('title', original); if (!policy.cleanLinks && httpUrl(original)) link.setAttribute('href', original); }
+  // Resolve the effect of later markers first. A restored URL may itself
+  // match a later marker; preserve that order without rescanning all links.
+  const markers=doc.querySelectorAll('[data-mw-link-cleaned][data-mw-link-original]');
+  if(markers.length){
+    const changes=new Map<string,{href:string;title:string}>();
+    for(let i=markers.length-1;i>=0;i--){
+      const marker=markers[i]!,cleaned=marker.getAttribute('data-mw-link-cleaned')!,original=marker.getAttribute('data-mw-link-original');
+      if(!original)continue;
+      const href=!policy.cleanLinks&&httpUrl(original)?original:cleaned;
+      changes.set(cleaned,changes.get(href)??{href,title:original});
+    }
+    for(const link of doc.querySelectorAll('a[href]')){
+      const href=link.getAttribute('href')!,change=changes.get(href);
+      if(!change)continue;
+      link.setAttribute('title',change.title);
+      if(change.href!==href)link.setAttribute('href',change.href);
+    }
   }
   return doc.body.innerHTML;
 }

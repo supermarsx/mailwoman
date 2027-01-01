@@ -183,6 +183,17 @@ describe('SanitizeCache', () => {
     expect(c.byteSize).toBe(0);
   });
 
+  it('preserves both existing seeded results on large Unicode bodies across warmup modes',async()=>{
+    const body='abcde\u{1f310}'.repeat(145000)+'2';
+    const digest='1015001|6966496758022920|82962070486584';
+    expect(cacheKey('strip:11',body)).toMatch('strip:11|'+digest);
+    const reader=cacheKey('reader:01',body);
+    expect(reader).toMatch('reader:01|'+digest);
+    expect(cacheKey('reader:01',body.slice(0,-1)+'3')).not.toBe(reader);
+    await Promise.resolve();
+    expect(cacheKey('reader:01',body)).toBe(reader);
+  });
+
   it('keys differ by options and content but not by identical content', () => {
     expect(cacheKey('strip:11', 'a')).toBe(cacheKey('strip:11', 'a'));
     expect(cacheKey('strip:11', 'a')).not.toBe(cacheKey('reader:11', 'a'));

@@ -4,6 +4,64 @@ import type { Email } from '../../api/jmap-types.ts';
 import { createMessageView } from './messageView.ts';
 const email=(id:string):Email => ({id,keywords:{},mailboxIds:{}} as Email);
 describe('independent retained message views', () => {
+  function observe(view:ReturnType<typeof createMessageView>){
+    const states:unknown[][]=[];
+    const dispose=createRoot(cleanup=>{
+      createEffect(()=>{states.push([view.openEmail()?.id,view.sanitizedHtml(),view.readLoading(),view.pendingId(),view.error()]);});
+      return cleanup;
+    });
+    states.length=0;
+    return {states,dispose};
+  }
+
+  it('switches directly to the cached body and always runs the requested load, including explicit refresh',async()=>{
+    const cached={email:email('next'),html:'warm'};
+    const load=vi.fn(async(_account:string,id:string)=>id==='next'?cached:{email:email(id),html:'previous'});
+    const view=createMessageView({account:()=>'a',load,cached:(_account,id)=>id==='next'?cached:undefined,readDelay:()=>null,markRead:vi.fn()});
+    await view.openMessage('old');
+    const {states,dispose}=observe(view);
+    try {
+      const opening=view.openMessage('next');
+      expect(load).toHaveBeenLastCalledWith('a','next',expect.any(AbortSignal),cached);
+      expect(states).toEqual([['next','warm',false,null,undefined]]);
+      await opening;
+      expect(states).toHaveLength(1);
+      load.mockResolvedValueOnce({email:email('next'),html:'updated'});
+      const refresh=view.openMessage('next');
+      expect(load).toHaveBeenLastCalledWith('a','next',expect.any(AbortSignal),undefined);
+      expect(states).toHaveLength(1);
+      await refresh;
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(states.slice(1)).toEqual([['next','updated',false,null,undefined]]);
+      states.length=0;
+      view.closeMessage();
+      expect(states).toEqual([[undefined,null,false,null,undefined]]);
+    } finally {dispose();view.dispose();}
+  });
+
+  it('publishes one cold pending state and one complete state without cross-message content',async()=>{
+    const view=createMessageView({account:()=>'a',load:async(_a,id)=>({email:email(id),html:id}),readDelay:()=>null,markRead:vi.fn()});
+    await view.openMessage('old');
+    const {states,dispose}=observe(view);
+    try {
+      await view.openMessage('new');
+      expect(states).toEqual([[undefined,null,true,'new',undefined],['new','new',false,null,undefined]]);
+      states.length=0;
+      await view.openMessage('new');
+      expect(states).toEqual([['new','new',true,'new',undefined],['new','new',false,null,undefined]]);
+    } finally {dispose();view.dispose();}
+  });
+
+  it('removes a failed cached body and reports the error in one update',async()=>{
+    const error=new Error('revoked');
+    const view=createMessageView({account:()=>'a',cached:()=>({email:email('warm'),html:'cached'}),load:async()=>{throw error;},readDelay:()=>null,markRead:vi.fn()});
+    const {states,dispose}=observe(view);
+    try {
+      await view.openMessage('warm');
+      expect(states).toEqual([['warm','cached',false,null,undefined],[undefined,null,false,null,error]]);
+    } finally {dispose();view.dispose();}
+  });
+
   it('keeps separate bodies and refuses an older request overwriting a newer message', async () => {
     let finish!:(value:{email:Email;html:string})=>void;
     const load=vi.fn(async (_account:string,id:string) => id==='slow' ? await new Promise<{email:Email;html:string}>(resolve => {finish=resolve;}) : {email:email(id),html:id});

@@ -7,7 +7,7 @@ export type PrefetchTrigger='hover'|'focus'|'idle';
 export interface RecordedListPolicy {enabled:boolean;mailboxes:boolean;persistLists:boolean;listRetentionSeconds:number}
 export interface PrefetchOptions {trigger:PrefetchTrigger;folderId?:string;folderRole?:string}
 type Loader<T>=(signal:AbortSignal)=>Promise<T>;
-interface Entry<T>{value:T;at:number;bytes:number;kind:MailCacheKind;key:string}
+interface Entry<T>{previews?:WeakSet<object>;value:T;at:number;bytes:number;kind:MailCacheKind;key:string}
 interface Hint {options:PrefetchOptions;timer?:ReturnType<typeof setTimeout> | undefined}
 interface Job<T>{key:string;kind:MailCacheKind;owner:PreferenceAccount;loader:Loader<T>;controller:AbortController;promise:Promise<T>;resolve:(value:T)=>void;reject:(error:unknown)=>void;speculative:boolean;started:boolean;hints:Set<Hint>;options?:PrefetchOptions | undefined;epoch:number;waiters:number;publish:boolean}
 const aborted=()=>new DOMException('Mail cache request cancelled','AbortError');
@@ -66,11 +66,20 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
    }
   }
   while(entries.size>p.maxEntries||bytes>p.maxBytes){const first=entries.keys().next().value;if(first===undefined)break;remove(first);}}
- function peek(captured:PreferenceAccount,key:string,kind:MailCacheKind):{value:T;fresh:boolean}|undefined{
-  const p=syncPolicy();if(!admitted(captured)||!enabled(kind,p))return;
+ function lookup(captured:PreferenceAccount,key:string,kind:MailCacheKind,p:MailCachePolicy){
+  if(!admitted(captured)||!enabled(kind,p))return;
   trim(p);const cacheKey=id(key,kind),entry=entries.get(cacheKey);if(!entry)return;
   entries.delete(cacheKey);entries.set(cacheKey,entry);
-  return {value:structuredClone(entry.value),fresh:now()-entry.at<=p.freshSeconds*1000};
+  return entry;
+ }
+ function peek(captured:PreferenceAccount,key:string,kind:MailCacheKind):{value:T;fresh:boolean}|undefined{
+  const p=syncPolicy(),entry=lookup(captured,key,kind,p);
+  if(!entry)return;
+  const value=structuredClone(entry.value);
+  // A reader may display this private copy synchronously before load().
+  // Track it on this entry only, so replacement or eviction revokes reuse.
+  if(kind==='message'&&value&&typeof value==='object')(entry.previews??=new WeakSet()).add(value);
+  return {value,fresh:now()-entry.at<=p.freshSeconds*1000};
  }
  function store(job:Pick<Job<T>,'publish'|'epoch'|'owner'|'controller'|'kind'|'key'>,value:T){
   const p=syncPolicy();if(!job.publish||job.epoch!==epoch||!admitted(job.owner)||job.controller.signal.aborted||!enabled(job.kind,p))return;
@@ -113,12 +122,21 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   const job:Job<T>={key,kind,owner:captured,loader,controller:new AbortController(),promise,resolve,reject,speculative,started:false,hints:new Set(),epoch,waiters:0,publish:true};
   jobs.set(id(key,kind),job);return job;
  }
- function load(captured:PreferenceAccount,key:string,kind:MailCacheKind,loader:Loader<T>,request:{force?:boolean;signal?:AbortSignal}={}):Promise<T>{
-  syncPolicy();if(!admitted(captured)||request.signal?.aborted)return Promise.reject(aborted());
-  if(!request.force){const hit=peek(captured,key,kind);if(hit?.fresh)return Promise.resolve(hit.value);}
+ function load(captured:PreferenceAccount,key:string,kind:MailCacheKind,loader:Loader<T>,request:{force?:boolean;signal?:AbortSignal;preview?:object|undefined}={}):Promise<T>{
+  const p=syncPolicy();if(!admitted(captured)||request.signal?.aborted)return Promise.reject(aborted());
+  if(!request.force){
+   const hit=lookup(captured,key,kind,p);
+   if(hit&&now()-hit.at<=p.freshSeconds*1000){
+    if(request.preview&&hit.previews?.delete(request.preview))return Promise.resolve(request.preview as T);
+    return Promise.resolve(structuredClone(hit.value));
+   }
+  }
   const existing=jobs.get(id(key,kind));
   for(const job of [...jobs.values()])if(job.speculative&&job!==existing)cancel(job);
   const job=existing??make(captured,key,kind,loader,false);job.speculative=false;
+  // A queued hint has not sent anything yet. Use foreground priority and
+  // request the body lease on this same read. Already running work is shared.
+  if(!job.started)job.loader=loader;
   clearHints(job);start(job);
   job.waiters++;
   return new Promise<T>((resolve,reject)=>{

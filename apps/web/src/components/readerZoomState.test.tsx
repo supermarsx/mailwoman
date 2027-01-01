@@ -306,6 +306,14 @@ describe('zoom shortcuts and wheel are scoped to the reader', () => {
     expect(state.handlers.get('zoomReset')!(press(inside, '0'))).toBe(true);
     expect(zoom.readerZoom()).toBe(100);
   });
+  it('ignores retained focus inside an inert reader', () => {
+    view = mount();
+    const inside = view.root.querySelector<HTMLButtonElement>('.inside')!;
+    inside.focus();
+    view.root.setAttribute('inert', '');
+    expect(state.handlers.get('zoomIn')!(press(inside, '='))).toBe(false);
+    expect(zoom.readerZoom()).toBe(100);
+  });
   it('declines outside the reader, so the browser keeps its page zoom', () => {
     view = mount();
     view.outside.focus();
