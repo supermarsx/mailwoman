@@ -122,10 +122,9 @@ describe('Admin > Observability > Client errors', () => {
     await waitFor(() => expect(api.deleteClientError).toHaveBeenCalledWith('g1'));
     unmount();
     open(['client-errors', 'g1'], ['observability.read']);
-    await screen.findByTestId('client-error-detail');
+    await screen.findByRole('button', { name: 'Copy as issue' });
     expect(screen.queryByRole('button', { name: 'Mark resolved' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete group' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Copy as issue' })).toBeTruthy();
   });
 });
 

@@ -24,7 +24,7 @@ it('opens an incident account directly and drops the fixed filter only on clear'
   expect(screen.queryByLabelText('Account ID filter')).toBeNull();
   setId('another');
   await waitFor(()=>expect(adminRequest).toHaveBeenCalledWith('/sessions?accountId=another'));
-  fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Clear filters'}));
   await waitFor(()=>expect(adminRequest).toHaveBeenCalledWith('/sessions'));
   expect(vi.mocked(adminRequest).mock.calls.every(([url])=>!url.includes('revoke'))).toBe(true);
 });
