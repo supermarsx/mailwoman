@@ -180,7 +180,7 @@ async fn one_shot_sender_resolves_only_current_upstream_authority_without_saving
     assert_eq!(response.headers()["cache-control"], "private, no-store");
     assert_eq!(
         response.json::<Value>().await.unwrap(),
-        json!({"email":"alias@example.test","identityId":"provider-alias"})
+        json!({"email":"alias@example.test","identityId":"provider-alias","authority":"verified"})
     );
     assert!(
         store
