@@ -13,6 +13,19 @@ function snapshot(target=256){
  const targets={aggregateMiB:target,plannedMaximumConnections:2,perConnectionKiB:share,auxiliaryConnectionKiB:target===null?null:2000,driverDefaultUnchanged:target===null,hardMemoryLimit:false};
  return {pool:{maximum:2,sqlitePageCache:{...targets,plannedForegroundBytes:target===null?null:target*1024*1024,restartRequired:true,idleSample:structuredClone(sample)}},sqlitePageCacheAudit:{schema:1,scope:'foreground-pool-main-target',generationPinned:true,...targets,deadlineMs:25,deadlineIsCooperative:true,counterScope:'all-attached-pagers-per-handle',sample:{...sample,failedConnections:0,connections:connections.map(row=>({...row,mainCacheSize:share===null?-2000:-share}))}}};
 }
+test('large SQLite pools report partial samples without raising the 32-handle sampling limit',()=>{
+ for(const maximum of [64,128]){
+  const report=snapshot(null).pool.sqlitePageCache;
+  report.plannedMaximumConnections=maximum;
+  const sample=report.idleSample;
+  Object.assign(sample,{openBefore:maximum,openAfter:maximum,completeIdleCoverage:false});
+  assert.equal(sqlitePageCacheReport(report).plannedMaximumConnections,maximum);
+  sample.sampledConnections=33;
+  sample.connections=Array.from({length:33},(_,i)=>({...sample.connections[0],connectionEpoch:i+1}));
+  assert.throws(()=>sqlitePageCacheReport(report));
+ }
+ assert.throws(()=>sqlitePageCacheReport({...snapshot(null).pool.sqlitePageCache,plannedMaximumConnections:129}));
+});
 test('legacy and baseline options stay absent; experiments require explicit matching controller and native handoff',()=>{
  assert.equal(sqlitePageCacheReport(undefined),null);assert.equal(sqlitePageCacheAuditReport(null),null);
  assert.equal(Object.hasOwn(campaignOptions({}),'sqliteCacheExperiment'),false);

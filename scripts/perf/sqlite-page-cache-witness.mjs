@@ -1,5 +1,7 @@
 // Fixture-only, bounded, credential-free cache experiment evidence. No I/O.
-const MAX=32,MAX_COUNTER=2147483647;
+// pool_policy::SQLITE_MAX_CONNECTIONS_LIMIT bounds the configured pool.
+// sqlite_page_cache::sample_idle and the audit inspect at most 32 handles.
+const MAX_POOL=128,MAX=32,MAX_COUNTER=2147483647;
 const integer=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
 const fail=()=>{throw new Error('Invalid SQLite page-cache witness');};
 const numeric=(value,min,max)=>{if(!integer(value,min,max))fail();return value;};
@@ -29,7 +31,7 @@ function sample(value,{audit=false,maximum=MAX}={}){
 function targets(value){
  if(!value||typeof value!=='object')fail();
  const aggregateMiB=optional(value.aggregateMiB,16,1024);
- const plannedMaximumConnections=numeric(value.plannedMaximumConnections,1,MAX);
+ const plannedMaximumConnections=numeric(value.plannedMaximumConnections,1,MAX_POOL);
  const perConnectionKiB=optional(value.perConnectionKiB,1,1024*1024);
  const auxiliaryConnectionKiB=optional(value.auxiliaryConnectionKiB,1,2000);
  const driverDefaultUnchanged=flag(value.driverDefaultUnchanged);
