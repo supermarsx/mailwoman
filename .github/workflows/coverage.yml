@@ -73,11 +73,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RUST_MIN_STACK: "67108864"
-    # Generous on purpose: ~1500 tests across ~190 binaries, single-threaded,
-    # with coverage instrumentation on top. On the dev host the uninstrumented
-    # single-threaded workspace run alone is ~20 min. Tune down once a few real
-    # runs have established the actual wall clock.
-    timeout-minutes: 180
+    # Instrumenting and linking the workspace alone took over an hour on
+    # hosted Linux. Allow time for serial integration tests and report generation.
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.98.1

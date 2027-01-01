@@ -240,7 +240,7 @@ jobs:
       # parallelism. t19-e2 is fixing that isolation at the source; once its
       # per-test unique temp DB has proven itself, that flag can be dropped.
       - name: test (lib + integration; --test-threads=1)
-        run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --lib --tests -- --test-threads=1
+        run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --lib --tests --no-fail-fast -- --test-threads=1
       - name: store tests against an encrypted database (MW_TEST_DB_KEY)
         # Every Store::open in this run creates an SQLCipher database under this
         # throwaway key; raw readers go through mw_store::encryption::raw_options.
@@ -382,7 +382,7 @@ jobs:
       # These legs run the gate they will have to pass once promoted to required.
       - name: test (lib + integration; --test-threads=1)
         if: runner.os != 'macOS'
-        run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --lib --tests -- --test-threads=1
+        run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --lib --tests --no-fail-fast -- --test-threads=1
       # Retaining every statically linked test at once exhausts the macOS
       # disk. Check every enabled target against Cargo's artifact list.
       - name: test in disk-bounded batches (macOS)
