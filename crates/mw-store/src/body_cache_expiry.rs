@@ -106,19 +106,32 @@ impl Store {
         if ids.is_empty() {
             return Ok(());
         }
-        let sql = match self.backend.dialect() {
-            crate::backend::Dialect::Sqlite => "SELECT l.stable_id,l.last_used_at FROM message_body_cache_lease l
-                JOIN messages m ON m.stable_id=l.stable_id AND m.account_id=l.account_id
-                    AND m.blob_ref=l.blob_ref AND m.uidvalidity=l.uidvalidity AND m.uid=l.uid
-                WHERE l.account_id=?2 AND l.stable_id IN (SELECT value FROM json_each(?1))",
-            crate::backend::Dialect::Postgres => "SELECT l.stable_id,l.last_used_at FROM message_body_cache_lease l
-                JOIN messages m ON m.stable_id=l.stable_id AND m.account_id=l.account_id
-                    AND m.blob_ref=l.blob_ref AND m.uidvalidity=l.uidvalidity AND m.uid=l.uid
-                WHERE l.account_id=?2 AND l.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
+        macro_rules! leases {
+            ($predicate:literal) => {
+                q(concat!(
+                    "SELECT l.stable_id,l.last_used_at FROM message_body_cache_lease l
+                     JOIN messages m ON m.stable_id=l.stable_id AND m.account_id=l.account_id
+                         AND m.blob_ref=l.blob_ref AND m.uidvalidity=l.uidvalidity AND m.uid=l.uid
+                     WHERE l.account_id=?2 AND l.stable_id ",
+                    $predicate
+                ))
+            };
+        }
+        // Equality keeps a single reader open on the primary keys of both
+        // tables, even when the planner has no statistics for this account.
+        let query = if let [id] = ids {
+            leases!("=?1").bind(*id)
+        } else {
+            let query = match self.backend.dialect() {
+                crate::backend::Dialect::Sqlite => leases!("IN (SELECT value FROM json_each(?1))"),
+                crate::backend::Dialect::Postgres => {
+                    leases!("IN (SELECT value FROM json_array_elements_text(?1::json))")
+                }
+            };
+            query.bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
         };
         let now = chrono::Utc::now().timestamp();
-        let current = q(sql)
-            .bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
+        let current = query
             .bind(account)
             .fetch_all(&self.backend)
             .await?
@@ -581,6 +594,10 @@ mod tests {
             .record_refetchable_cached_body_uses(&account, &[&id, "missing"])
             .await
             .unwrap();
+        store
+            .record_refetchable_cached_body_uses(&account, &[&id])
+            .await
+            .unwrap();
         let touched = q("SELECT last_used_at FROM message_body_cache_lease WHERE stable_id=?1")
             .bind(&id)
             .fetch_one(&store.backend)
@@ -850,16 +867,18 @@ mod tests {
         assert_eq!(first.tracked_messages, 2);
         assert!(first.oldest_use_at.is_some_and(|at| at > 1));
         let warm = [old.as_str(), fresh.as_str()];
-        let (result, queries) = crate::pool_telemetry::measure_queries(
-            store.record_refetchable_cached_body_uses(&account, &warm),
-        )
-        .await;
-        result.unwrap();
-        assert_eq!(
-            (queries.read.calls, queries.write.calls),
-            (1, 0),
-            "{queries:?}"
-        );
+        for ids in [&warm[..1], &warm[..]] {
+            let (result, queries) = crate::pool_telemetry::measure_queries(
+                store.record_refetchable_cached_body_uses(&account, ids),
+            )
+            .await;
+            result.unwrap();
+            assert_eq!(
+                (queries.read.calls, queries.write.calls),
+                (1, 0),
+                "{queries:?}"
+            );
+        }
         let again = store.cached_body_expiry_stats().await.unwrap();
         assert_eq!(again.oldest_use_at, first.oldest_use_at);
         assert_eq!(again.latest_use_at, first.latest_use_at);

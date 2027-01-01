@@ -179,23 +179,20 @@ fn same_mailbox(a: &str, b: &str) -> bool {
     }
 }
 
-/// The `mailwomanMdn` and `mailwomanMdnReport` values of `Email/get` for one
-/// message, from its raw bytes.
-///
-/// The first is `None` unless the message carries a request this engine would
-/// answer ([`receipt_request`]); the caller adds `sent` to it
-/// ([`Engine::mdn_sent`]). The second is `null` unless the message is a
-/// disposition notification `mw_mime::parse_mdn` reads. Every string in the
-/// report was written by whoever sent it.
-pub(crate) fn email_properties(raw: &[u8]) -> (Option<Value>, Value) {
-    let request = receipt_request(raw).ok().map(|r| {
+/// Only an answerable request needs a sent-ledger lookup by the caller.
+pub(crate) fn request_property(raw: &[u8]) -> Option<Value> {
+    receipt_request(raw).ok().map(|r| {
         json!({
             "requestedBy": r.to,
             "sameAsSender": r.same_as_sender,
             "fromList": r.from_list,
         })
-    });
-    let report = match mw_mime::parse_mdn(raw) {
+    })
+}
+
+/// The received disposition notification. Every string comes from the sender.
+pub(crate) fn report_property(raw: &[u8]) -> Value {
+    match mw_mime::parse_mdn(raw) {
         Some(r) => {
             let mut value = json!({
                 "originalMessageId": r.original_message_id,
@@ -208,8 +205,7 @@ pub(crate) fn email_properties(raw: &[u8]) -> (Option<Value>, Value) {
             value
         }
         None => Value::Null,
-    };
-    (request, report)
+    }
 }
 
 /// Whether `flags_json` holds the `$mdnsent` keyword (in any case: IMAP

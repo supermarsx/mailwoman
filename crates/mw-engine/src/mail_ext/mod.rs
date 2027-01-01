@@ -4,7 +4,7 @@
 //! `VacationResponse/get|set`, `Quota/get`, and `Email/copy|import|parse`.
 //!
 //! Every method rides the existing `handle_jmap` envelope;
-//! [`Engine::dispatch_mail_ext`] is reached from the core dispatch (`jmap.rs`)
+//! [`crate::engine::Engine::dispatch_mail_ext`] is reached from the core dispatch (`jmap.rs`)
 //! for any mail-ext method (mirrors [`crate::pim::dispatch`]). The set of method
 //! names in [`dispatch::is_mail_ext_method`] is the contract the web client and
 //! the mock compile against — do not add/rename without a coordinator
@@ -19,12 +19,9 @@
 //!   usage summed from the sealed message cache.
 //! - `VacationResponse/*` persists the per-account singleton in the existing
 //!   `settings` table (key-namespaced by account).
-//! - `Email/copy|import|parse` reuse [`Engine::fetch_blob`] + [`Engine::ingest`].
+//! - `Email/copy|import|parse` reuse [`crate::engine::Engine::fetch_blob`] + [`crate::engine::Engine::ingest`].
 
 use serde_json::{Value, json};
-
-use crate::backend::{EngineError, Result};
-use crate::engine::Engine;
 
 mod contact_photo;
 pub mod dispatch;
@@ -39,31 +36,6 @@ pub mod vacation;
 
 #[cfg(test)]
 mod tests;
-
-impl Engine {
-    /// Every cached message for an account, walked mailbox-by-mailbox over the
-    /// existing `list_mailboxes` + `list_message_ids` + `get_message` store API
-    /// (no new store method): the shared source for thread grouping
-    /// (`Thread/get`) and usage accounting (`Quota/get`). A message row that
-    /// vanishes mid-walk is skipped rather than failing the whole call.
-    pub(crate) async fn account_messages(
-        &self,
-        account_id: &str,
-    ) -> Result<Vec<mw_store::Message>> {
-        let mut out = Vec::new();
-        for mb in self.store().list_mailboxes(account_id).await? {
-            let ids = self.store().list_message_ids(&mb.id, i64::MAX, 0).await?;
-            for id in ids {
-                match self.store().get_message(&id).await {
-                    Ok(m) => out.push(m),
-                    Err(mw_store::StoreError::NotFound) => {}
-                    Err(e) => return Err(EngineError::Store(e)),
-                }
-            }
-        }
-        Ok(out)
-    }
-}
 
 /// A JMAP method-level failure result (`serverFail`), matching `jmap.rs`.
 pub(crate) fn server_fail(e: impl std::fmt::Display) -> Value {

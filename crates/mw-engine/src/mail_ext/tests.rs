@@ -249,6 +249,18 @@ async fn email_get_projects_requested_properties_without_changing_default_or_ext
     assert!(object["header:Expires:asText"].is_string());
     assert!(!object.contains_key("mailwomanDsnReport"));
     assert!(!object.contains_key("mailwomanInlineParts"));
+
+    // This message requests a receipt. A CID-only read must not consult
+    // the receipt ledger; a combined request adds exactly that one read.
+    let cid = json!({"ids":[id],"properties":["mailwomanInlineParts"]});
+    let combined = json!({"ids":[id],"properties":["mailwomanInlineParts","mailwomanMdn","mailwomanMdnReport","mailwomanDsnReport"]});
+    let (parts, cid_queries) =
+        mw_store::pool_telemetry::measure_queries(engine.email_get(&account, &cid)).await;
+    let (full, full_queries) =
+        mw_store::pool_telemetry::measure_queries(engine.email_get(&account, &combined)).await;
+    assert_eq!(parts["list"][0], json!({"id":id,"mailwomanInlineParts":[]}));
+    assert_eq!(full["list"][0]["mailwomanMdn"], object["mailwomanMdn"]);
+    assert_eq!(full_queries.read.calls, cid_queries.read.calls + 1);
     engine.store().close().await;
 }
 
@@ -487,6 +499,16 @@ async fn thread_get_returns_real_jwz_thread_oldest_first() {
         "oldest first"
     );
     assert!(resp["notFound"].as_array().unwrap().is_empty());
+    let mixed = e
+        .thread_get(acct, &json!({"ids":["missing",thread_id,thread_id]}))
+        .await;
+    assert_eq!(mixed["notFound"], json!(["missing"]));
+    assert_eq!(mixed["list"], json!([resp["list"][0], resp["list"][0]]));
+    assert_eq!(e.thread_get(acct, &json!({})).await["list"], resp["list"]);
+    assert_eq!(
+        e.thread_get(acct, &json!({"ids":[]})).await["list"],
+        json!([])
+    );
 }
 
 #[tokio::test]
@@ -694,6 +716,14 @@ async fn quota_get_reports_usage_against_configured_limit() {
     assert!(storage["used"].as_u64().unwrap() > 0);
     let count = list.iter().find(|q| q["resourceType"] == "count").unwrap();
     assert_eq!(count["used"], json!(1));
+    let partial = e
+        .quota_get(acct, &json!({"ids":["mail-count", "unknown"]}))
+        .await;
+    assert_eq!(partial["list"], json!([count]));
+    assert_eq!(partial["notFound"], json!(["unknown"]));
+    let missing = e.quota_get(acct, &json!({"ids":["unknown"]})).await;
+    assert_eq!(missing["list"], json!([]));
+    assert_eq!(missing["notFound"], json!(["unknown"]));
 }
 
 #[tokio::test]

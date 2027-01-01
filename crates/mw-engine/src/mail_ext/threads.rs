@@ -3,8 +3,6 @@
 //! ordered `emailIds`; nothing here re-runs the threading algorithm — it groups
 //! the messages the store already keyed onto each thread.
 
-use std::collections::BTreeMap;
-
 use serde_json::{Value, json};
 
 use crate::change::ChangeType;
@@ -17,37 +15,23 @@ impl Engine {
     /// oldest-first (`receivedAt` ascending, stable-id tie-break). With no `ids`
     /// the whole thread set is returned.
     pub(crate) async fn thread_get(&self, account_id: &str, args: &Value) -> Value {
-        let msgs = match self.account_messages(account_id).await {
-            Ok(m) => m,
+        let wanted = wanted_ids(args);
+        let by_thread = match self
+            .store()
+            .thread_email_ids(account_id, wanted.as_deref())
+            .await
+        {
+            Ok(members) => members,
             Err(e) => return server_fail(e),
         };
-        // Group message ids by thread; sort each group oldest-first.
-        let mut by_thread: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-        for m in &msgs {
-            if let Some(t) = &m.thread_id {
-                by_thread.entry(t.clone()).or_default().push((
-                    m.internaldate.clone().unwrap_or_default(),
-                    m.stable_id.clone(),
-                ));
-            }
-        }
-        for rows in by_thread.values_mut() {
-            rows.sort();
-        }
-
-        let wanted = wanted_ids(args);
         let state = self.thread_state(account_id).await;
-        let ids: Vec<String> = match &wanted {
-            Some(ids) => ids.clone(),
-            None => by_thread.keys().cloned().collect(),
-        };
+        let ids = wanted.unwrap_or_else(|| by_thread.keys().cloned().collect());
 
         let mut list = Vec::new();
         let mut not_found = Vec::new();
         for id in &ids {
             match by_thread.get(id) {
-                Some(rows) => {
-                    let email_ids: Vec<String> = rows.iter().map(|(_, sid)| sid.clone()).collect();
+                Some(email_ids) => {
                     list.push(json!({ "id": id, "emailIds": email_ids }));
                 }
                 None => not_found.push(json!(id)),

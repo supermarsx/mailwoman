@@ -56,27 +56,38 @@ impl Engine {
             .type_state(account_id, ChangeType::Email)
             .await
             .unwrap_or_default();
-        let limits = match self.store().get_quota(account_id).await {
-            Ok(q) => q,
-            Err(e) => return server_fail(e),
-        };
         let wanted = wanted_ids(args);
-
-        let mut all = upstream_objects(&self.upstream_quota(account_id).await);
-        if let Some(limits) = limits {
-            let msgs = match self.account_messages(account_id).await {
-                Ok(m) => m,
+        let wants_admin = wanted
+            .as_ref()
+            .is_none_or(|ids| ids.iter().any(|id| id == STORAGE_ID || id == COUNT_ID));
+        // An admin-only request should never wait on GETQUOTAROOT.
+        let wants_upstream = wanted
+            .as_ref()
+            .is_none_or(|ids| ids.iter().any(|id| id.starts_with("upstream-")));
+        let mut all = if wants_upstream {
+            upstream_objects(&self.upstream_quota(account_id).await)
+        } else {
+            Vec::new()
+        };
+        if wants_admin {
+            let limits = match self.store().get_quota(account_id).await {
+                Ok(q) => q,
                 Err(e) => return server_fail(e),
             };
-            let used_octets: u64 = msgs.iter().map(|m| m.size).sum();
-            let used_count = msgs.len() as u64;
-            all.push(admin_obj(
-                STORAGE_ID,
-                "octets",
-                used_octets,
-                limits.bytes_limit,
-            ));
-            all.push(admin_obj(COUNT_ID, "count", used_count, limits.msg_limit));
+            if let Some(limits) = limits {
+                let (used_octets, used_count) =
+                    match self.store().cached_message_usage(account_id).await {
+                        Ok(usage) => usage,
+                        Err(e) => return server_fail(e),
+                    };
+                all.push(admin_obj(
+                    STORAGE_ID,
+                    "octets",
+                    used_octets,
+                    limits.bytes_limit,
+                ));
+                all.push(admin_obj(COUNT_ID, "count", used_count, limits.msg_limit));
+            }
         }
 
         let mut list = Vec::new();

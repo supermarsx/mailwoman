@@ -115,7 +115,35 @@ async fn joined_contract(store: &Store) {
             .await
             .is_err()
     );
-    for count in [5, 50] {
+    for (id, index) in [(&own, 0), (&other, 1)] {
+        let ids = std::slice::from_ref(id);
+        let (rows, cost) = crate::pool_telemetry::measure_queries(
+            store.get_account_messages_with_metas_and_posture(&owner, ids),
+        )
+        .await;
+        assert_eq!(
+            rows.unwrap(),
+            (
+                vec![expected[index].clone()],
+                expected[index].as_ref().map(|_| false)
+            )
+        );
+        assert_eq!(cost.read.calls, 1);
+    }
+    assert!(
+        store
+            .get_account_envelopes(&owner, std::slice::from_ref(&own))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        store
+            .get_account_envelopes(&owner, std::slice::from_ref(&other))
+            .await
+            .unwrap(),
+        vec![None]
+    );
+    for count in [1, 5, 50] {
         let asked = vec![own.clone(); count];
         let (rows, cost) = crate::pool_telemetry::measure_queries(
             store.get_account_messages_with_metas(&owner, &asked),

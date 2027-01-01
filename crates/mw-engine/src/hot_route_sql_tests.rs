@@ -1573,7 +1573,7 @@ async fn membership_readback_cost() {
             list_attachment_flag: false,
             headers: Vec::new(),
             threading: false,
-            raw_derived: false,
+            raw_derived: Default::default(),
             calendar: false,
             focus: false,
             mentions: false,

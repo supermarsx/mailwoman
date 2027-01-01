@@ -2479,15 +2479,7 @@ impl Engine {
         };
         // The properties read from the raw message on every request are filled
         // only when the request names one of them. See `build_emails`.
-        let wants_raw_derived = args
-            .get("properties")
-            .and_then(Value::as_array)
-            .is_some_and(|named| {
-                named
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .any(|p| RAW_DERIVED_PROPERTIES.contains(&p))
-            });
+        let raw_derived = RawDerived::requested(args);
         let wants_calendar = args
             .get("properties")
             .and_then(Value::as_array)
@@ -2520,7 +2512,7 @@ impl Engine {
             defer_legacy_repairs: metadata_only
                 && !prepared_only
                 && !wants_threading
-                && !wants_raw_derived
+                && !raw_derived.any()
                 && headers.is_empty(),
             list_attachment_flag: args
                 .get("properties")
@@ -2531,7 +2523,7 @@ impl Engine {
                         .any(|property| property == "hasAttachment")
                 }),
             threading: wants_threading,
-            raw_derived: wants_raw_derived,
+            raw_derived,
             calendar: wants_calendar,
             focus: wants_focus,
             mentions: args
@@ -3023,7 +3015,7 @@ impl Engine {
                 continue;
             }
             if fill.prepared_only
-                && (fill.raw_derived
+                && (fill.raw_derived.any()
                     || crate::attachment_metadata::needs_repair(&email)
                     || !email
                         .as_object()
@@ -3100,23 +3092,31 @@ impl Engine {
                     email["references"] = json!(parsed.email.references);
                 }
             }
-            if fill.raw_derived && msg.blob_ref.is_some() {
+            if fill.raw_derived.any() && msg.blob_ref.is_some() {
                 if repair_raw.is_none() {
                     repair_raw = self.cached_body_with_posture(&msg, cache_posture).await?;
                 }
                 if let Some(raw) = &repair_raw {
-                    let (request, report) = mail_ext::mdn::email_properties(raw);
-                    email["mailwomanMdn"] = match request {
-                        Some(mut request) => {
-                            request["sent"] =
-                                json!(self.mdn_sent(&msg.account_id, id, &msg.flags_json).await?);
-                            request
-                        }
-                        None => Value::Null,
-                    };
-                    email["mailwomanMdnReport"] = report;
-                    email["mailwomanDsnReport"] = dsn_report_json(raw);
-                    email["mailwomanInlineParts"] = inline_parts_json(raw, id);
+                    if fill.raw_derived.mdn {
+                        email["mailwomanMdn"] = match mail_ext::mdn::request_property(raw) {
+                            Some(mut request) => {
+                                request["sent"] = json!(
+                                    self.mdn_sent(&msg.account_id, id, &msg.flags_json).await?
+                                );
+                                request
+                            }
+                            None => Value::Null,
+                        };
+                    }
+                    if fill.raw_derived.mdn_report {
+                        email["mailwomanMdnReport"] = mail_ext::mdn::report_property(raw);
+                    }
+                    if fill.raw_derived.dsn_report {
+                        email["mailwomanDsnReport"] = dsn_report_json(raw);
+                    }
+                    if fill.raw_derived.inline_parts {
+                        email["mailwomanInlineParts"] = inline_parts_json(raw, id);
+                    }
                 }
             }
             if !fill.headers.is_empty() {
@@ -8287,14 +8287,37 @@ struct NewSubmission<'a> {
 /// (RFC 8621 §4.1.2.3).
 const THREADING_PROPERTIES: [&str; 3] = ["messageId", "inReplyTo", "references"];
 
-/// The `Email/get` properties read from the stored raw message on request:
-/// the receipt request, a received receipt, and the inline parts (t29-e9).
-const RAW_DERIVED_PROPERTIES: [&str; 4] = [
-    "mailwomanMdn",
-    "mailwomanMdnReport",
-    "mailwomanDsnReport",
-    "mailwomanInlineParts",
-];
+/// Each raw projection parses MIME separately. A CID-only request must
+/// not decode receipt reports or consult the read-receipt ledger.
+#[derive(Clone, Debug, Default)]
+struct RawDerived {
+    mdn: bool,
+    mdn_report: bool,
+    dsn_report: bool,
+    inline_parts: bool,
+}
+
+impl RawDerived {
+    fn requested(args: &Value) -> Self {
+        let mut fields = Self::default();
+        if let Some(properties) = args.get("properties").and_then(Value::as_array) {
+            for property in properties.iter().filter_map(Value::as_str) {
+                match property {
+                    "mailwomanMdn" => fields.mdn = true,
+                    "mailwomanMdnReport" => fields.mdn_report = true,
+                    "mailwomanDsnReport" => fields.dsn_report = true,
+                    "mailwomanInlineParts" => fields.inline_parts = true,
+                    _ => {}
+                }
+            }
+        }
+        fields
+    }
+
+    fn any(&self) -> bool {
+        self.mdn || self.mdn_report || self.dsn_report || self.inline_parts
+    }
+}
 
 /// Headers `Email/get` can return as `header:<Name>:asAddresses[:all]`
 /// (RFC 8621 §4.1.3): the ones a mail server writes to say which address a
@@ -8547,8 +8570,8 @@ struct EmailFill {
     headers: Vec<WantedHeader>,
     /// Complete the threading properties of a row stored before they existed.
     threading: bool,
-    /// Add [`RAW_DERIVED_PROPERTIES`].
-    raw_derived: bool,
+    /// Select only the requested MIME projections.
+    raw_derived: RawDerived,
     /// Add [`CALENDAR_PROPERTY`].
     calendar: bool,
     /// Share indexed list signals with the Focus projection.

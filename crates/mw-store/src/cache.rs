@@ -18,7 +18,7 @@
 //! the message's new `(uidvalidity, uid)` by matching
 //! `(message_id, internaldate, size)` within the mailbox.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const MESSAGE_MEMBERSHIP_SELECTS: [&str; 3] = [
     "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE stable_id=?2 AND account_id=?1",
@@ -2374,6 +2374,53 @@ impl Store {
         ))
     }
 
+    // A single reader open should seek the stable_id primary key. Without
+    // planner statistics SQLite can otherwise scan every row in the account
+    // for an IN (json_each(...)) containing just one ID.
+    fn message_metadata_query(
+        &self,
+        account_id: &str,
+        ids: &[String],
+        posture: bool,
+    ) -> crate::backend::Sql {
+        macro_rules! select {
+            ($flag:literal, $join:literal, $predicate:literal) => {
+                concat!(
+                    "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,
+                            m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,
+                            mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at",
+                    $flag,
+                    " FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id",
+                    $join,
+                    " WHERE m.account_id=?2 AND m.stable_id ", $predicate
+                )
+            };
+        }
+        macro_rules! statement {
+            ($predicate:literal) => {
+                if posture {
+                    select!(
+                        ",CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access",
+                        " LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id",
+                        $predicate
+                    )
+                } else {
+                    select!("", "", $predicate)
+                }
+            };
+        }
+        if let [id] = ids {
+            return q(statement!("=?1")).bind(id).bind(account_id);
+        }
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => statement!("IN(SELECT value FROM json_each(?1))"),
+            Dialect::Postgres => {
+                statement!("IN(SELECT value FROM json_array_elements_text(?1::json))")
+            }
+        };
+        q(sql).bind(id_list_json(ids)).bind(account_id)
+    }
+
     /// Fresh owned message coordinates and optional local metadata in one read.
     /// No envelope/body payload is selected or decrypted. Missing metadata stays
     /// None; duplicate IDs and missing/foreign rows retain positional semantics.
@@ -2391,17 +2438,8 @@ impl Store {
         if stable_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let sql = match self.backend.dialect() {
-            Dialect::Sqlite => {
-                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))"
-            }
-            Dialect::Postgres => {
-                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
-            }
-        };
-        let rows = q(sql)
-            .bind(id_list_json(stable_ids))
-            .bind(account_id)
+        let rows = self
+            .message_metadata_query(account_id, stable_ids, false)
             .fetch_all(&self.backend)
             .await?;
         let found = rows.iter().map(Self::message_with_meta_from_row).collect();
@@ -2452,17 +2490,8 @@ impl Store {
         if stable_ids.is_empty() {
             return Ok((Vec::new(), None));
         }
-        let sql = match self.backend.dialect() {
-            Dialect::Sqlite => {
-                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))"
-            }
-            Dialect::Postgres => {
-                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
-            }
-        };
-        let rows = q(sql)
-            .bind(id_list_json(stable_ids))
-            .bind(account_id)
+        let rows = self
+            .message_metadata_query(account_id, stable_ids, true)
             .fetch_all(&self.backend)
             .await?;
         // Every row is owned by `account_id` (the WHERE clause), so they all
@@ -2526,6 +2555,9 @@ impl Store {
     ) -> Result<Vec<Option<Vec<u8>>>, StoreError> {
         if stable_ids.is_empty() {
             return Ok(Vec::new());
+        }
+        if let [id] = stable_ids {
+            return Ok(vec![self.get_account_envelope(account_id, id).await?]);
         }
         let sql = match self.backend.dialect() {
             Dialect::Sqlite => {
@@ -3901,7 +3933,85 @@ impl Store {
         Ok(updated)
     }
 
+    /// Cached message octets and count for the administrator's Quota/get
+    /// meters. Uploads and upstream storage have separate accounting.
+    pub async fn cached_message_usage(&self, account_id: &str) -> Result<(u64, u64), StoreError> {
+        let row = q(
+            "SELECT CAST(COALESCE(SUM(m.size), 0) AS BIGINT) AS octets, COUNT(*) AS messages
+             FROM messages m JOIN mailboxes b ON b.id=m.mailbox_id
+             WHERE m.account_id=?1 AND b.account_id=?1",
+        )
+        .bind(account_id)
+        .fetch_one(&self.backend)
+        .await?;
+        Ok((u64_from(&row, "octets"), u64_from(&row, "messages")))
+    }
+
     // ---- threads --------------------------------------------------------
+
+    /// One metadata read for Thread/get across all owned folders. A specific
+    /// conversation must not walk every message in the account. Both the row
+    /// and its folder must belong to this account, even after a broken import.
+    pub async fn thread_email_ids(
+        &self,
+        account_id: &str,
+        ids: Option<&[String]>,
+    ) -> Result<BTreeMap<String, Vec<String>>, StoreError> {
+        macro_rules! members {
+            ($index:literal, $predicate:literal) => {
+                concat!(
+                    "SELECT m.thread_id, m.internaldate, m.stable_id FROM messages m ",
+                    $index,
+                    " WHERE m.account_id=?1 AND m.thread_id ",
+                    $predicate,
+                    " AND EXISTS (SELECT 1 FROM mailboxes b WHERE b.id=m.mailbox_id AND b.account_id=?1)"
+                )
+            };
+        }
+        let query = match (ids, self.backend.dialect()) {
+            (Some([]), _) => return Ok(BTreeMap::new()),
+            (None, _) => q(members!("", "IS NOT NULL")).bind(account_id),
+            (Some([id]), dialect) => {
+                let sql = match dialect {
+                    Dialect::Sqlite => members!("INDEXED BY idx_messages_thread", "=?2"),
+                    Dialect::Postgres => members!("", "=?2"),
+                };
+                q(sql).bind(account_id).bind(id)
+            }
+            (Some(ids), dialect) => {
+                let sql = match dialect {
+                    Dialect::Sqlite => members!(
+                        "INDEXED BY idx_messages_thread",
+                        "IN (SELECT value FROM json_each(?2))"
+                    ),
+                    Dialect::Postgres => members!(
+                        "",
+                        "IN (SELECT value FROM json_array_elements_text(?2::json))"
+                    ),
+                };
+                q(sql).bind(account_id).bind(id_list_json(ids))
+            }
+        };
+        // Preserve the engine's string ordering across database collations,
+        // including undated messages first and stable ID as the tie breaker.
+        let mut threads = BTreeMap::<String, Vec<(String, String)>>::new();
+        for row in query.fetch_all(&self.backend).await? {
+            threads
+                .entry(row.get_string("thread_id"))
+                .or_default()
+                .push((
+                    row.get_opt_string("internaldate").unwrap_or_default(),
+                    row.get_string("stable_id"),
+                ));
+        }
+        Ok(threads
+            .into_iter()
+            .map(|(id, mut members)| {
+                members.sort_unstable();
+                (id, members.into_iter().map(|(_, sid)| sid).collect())
+            })
+            .collect())
+    }
 
     /// Look up (or create) the thread id for a root Message-ID within an
     /// account. The engine computes JWZ roots; the store persists the mapping.
@@ -5937,6 +6047,89 @@ mod tests {
              to scanning and sorting — if it does not, this test proves nothing \
              about the index. Plan was:\n{without_index}"
         );
+    }
+
+    #[tokio::test]
+    async fn cached_message_usage_includes_all_owned_folders_and_no_other_account() {
+        async fn check(s: &Store) {
+            let account = seed_account(s).await;
+            let foreign = seed_account(s).await;
+            let inbox = seed_mailbox(s, &account, "Inbox", 100).await;
+            let archive = seed_mailbox(s, &account, "Archive", 100).await;
+            let other = seed_mailbox(s, &foreign, "Inbox", 100).await;
+            assert_eq!(s.cached_message_usage(&account).await.unwrap(), (0, 0));
+            for (uid, owner, folder, size) in [
+                (1, &account, &inbox, 3_000_000_000),
+                (2, &account, &archive, 2_000_000_000),
+                (3, &foreign, &other, 27),
+                (4, &account, &inbox, 0),
+            ] {
+                let mut row = msg(owner, folder, uid, 100, "<quota@test>", "2025-01-02");
+                row.size = size;
+                s.upsert_message(&row).await.unwrap();
+            }
+            assert_eq!(
+                s.cached_message_usage(&account).await.unwrap(),
+                (5_000_000_000, 3)
+            );
+            assert_eq!(s.cached_message_usage(&foreign).await.unwrap(), (27, 1));
+        }
+        check(&store().await).await;
+        if let Some(pg) = live_pg("cached quota usage").await {
+            check(&pg).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn thread_email_ids_filter_by_account_and_order_across_folders() {
+        async fn check(s: &Store) {
+            let account = seed_account(s).await;
+            let foreign = seed_account(s).await;
+            let inbox = seed_mailbox(s, &account, "Inbox", 100).await;
+            let archive = seed_mailbox(s, &account, "Archive", 100).await;
+            let other = seed_mailbox(s, &foreign, "Inbox", 100).await;
+            let mut ids = Vec::new();
+            for (uid, owner, folder, thread, date) in [
+                (1, &account, &inbox, Some("same"), Some("2025-01-02")),
+                (2, &account, &archive, Some("same"), Some("2025-01-02")),
+                (3, &account, &archive, Some("same"), None),
+                (4, &account, &archive, Some("second"), Some("2025-01-01")),
+                (5, &foreign, &other, Some("same"), Some("2025-01-01")),
+                (6, &account, &inbox, None, None),
+            ] {
+                let mid = format!("<{uid}@test>");
+                let mut row = msg(owner, folder, uid, 100, &mid, "");
+                row.thread_id = thread;
+                row.internaldate = date;
+                ids.push(s.upsert_message(&row).await.unwrap());
+            }
+            ids[..2].sort();
+            let expected = vec![ids[2].clone(), ids[0].clone(), ids[1].clone()];
+            let single = s
+                .thread_email_ids(&account, Some(&["same".into()]))
+                .await
+                .unwrap();
+            assert_eq!(single, BTreeMap::from([("same".into(), expected)]));
+            let all = s.thread_email_ids(&account, None).await.unwrap();
+            assert_eq!(all.len(), 2);
+            assert_eq!(all["same"], single["same"]);
+            assert_eq!(all["second"], [ids[3].clone()]);
+            let wanted = ["second", "same", "unknown", "second"].map(String::from);
+            assert_eq!(
+                s.thread_email_ids(&account, Some(&wanted)).await.unwrap(),
+                all
+            );
+            assert!(
+                s.thread_email_ids(&account, Some(&[]))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        check(&store().await).await;
+        if let Some(pg) = live_pg("thread membership").await {
+            check(&pg).await;
+        }
     }
 
     #[tokio::test]
