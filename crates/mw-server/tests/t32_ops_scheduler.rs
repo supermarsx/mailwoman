@@ -352,10 +352,15 @@ async fn a_running_row_of_the_kind_blocks_a_second_run() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(BLOCKED_RUNS.load(Ordering::SeqCst), 0);
-    // The task stays due and gave its lease back.
-    let t = store.get_scheduled_task("bl").await.unwrap().unwrap();
-    assert_eq!(t.next_run_at, Some(now - 1));
-    assert_eq!(t.lease_owner, None);
+    // Each pass briefly owns the lease while checking the running row.
+    // Observe the release between passes rather than sampling mid-claim.
+    wait_for("the blocked task to return its lease", || async {
+        let t = store.get_scheduled_task("bl").await.unwrap().unwrap();
+        assert_eq!(t.next_run_at, Some(now - 1));
+        t.lease_owner.is_none()
+    })
+    .await;
+    assert_eq!(BLOCKED_RUNS.load(Ordering::SeqCst), 0);
     // When the other run finishes, the task runs.
     store
         .finish_job_run("manual", JobStatus::Ok, now + 1, None, None)
@@ -373,9 +378,19 @@ static WINDOW_RUNS: AtomicUsize = AtomicUsize::new(0);
 async fn builtin_jobs_perform_store_work_and_report_engine_unavailable() {
     let db = new_db("t32-jobs-builtin");
     let (_apps, store) = apps(&db, 1).await;
+    // Fresh installations asynchronously seed precisely these retention tasks.
+    wait_for("default retention tasks", || async {
+        store.list_scheduled_tasks().await.unwrap().len() >= 3
+    })
+    .await;
+    let defaults = store.list_scheduled_tasks().await.unwrap();
+    let mut kinds: Vec<_> = defaults.iter().map(|t| t.kind.as_str()).collect();
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["gc_uploads", "retention_archive", "user_retention"]);
     assert!(
-        store.list_scheduled_tasks().await.unwrap().is_empty(),
-        "nothing enabled by default"
+        defaults
+            .iter()
+            .all(|t| t.enabled && t.created_by == "system")
     );
     let now = Utc::now().timestamp();
     for kind in ["vacuum", "gc_uploads", "reindex", "rethread_all"] {
