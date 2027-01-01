@@ -1841,3 +1841,5 @@ mail-toast-marked-not-spam = Marcado como no spam
 mail-toast-marked-not-spam-count = { $count } mensajes marcados como no spam
 
 mail-toast-no-spam-recovery-inbox = Se requiere una bandeja de entrada que acepte mensajes para marcar el correo como no spam.
+mail-compose-recent-recipient = Reciente
+mail-compose-close-match = Coincidencia aproximada

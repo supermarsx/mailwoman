@@ -1932,3 +1932,5 @@ mail-toast-marked-not-spam = Помечено как не спам
 mail-toast-marked-not-spam-count = { $count } сообщения, помеченные как не спам
 
 mail-toast-no-spam-recovery-inbox = Папка «Входящие», принимающая сообщения, необходима для пометки почты как не спам.
+mail-compose-recent-recipient = Недавно
+mail-compose-close-match = Близкое совпадение

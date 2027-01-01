@@ -2039,3 +2039,5 @@ mail-toast-marked-not-spam = تم وضع علامة على أنها ليست ر�
 mail-toast-marked-not-spam-count = { $count } تم وضع علامة على الرسائل بأنها ليست رسائل غير مرغوب فيها
 
 mail-toast-no-spam-recovery-inbox = مطلوب صندوق بريد يقبل الرسائل لوضع علامة على البريد على أنه ليس بريدًا عشوائيًا.
+mail-compose-recent-recipient = مؤخرًا
+mail-compose-close-match = تطابق تقريبي

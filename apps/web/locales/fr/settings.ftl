@@ -1444,3 +1444,22 @@ settings-kbd-action-closeTab = Fermer l'onglet de l'espace de travail actuel
 settings-reply-all-exclude-own = Exclure mes adresses de Répondre à tous
 
 settings-reply-all-exclude-own-help = Oubliez cette adresse de boîte aux lettres, ses identités d’envoi enregistrées et leurs alias plus lorsque vous répondez à tout le monde.
+settings-mail-feature-showRibbonSidebarCompose = Afficher « Nouveau message » dans la barre latérale en mode ruban
+settings-mail-feature-showRibbonSidebarCompose-help = Ajoute un bouton à la barre latérale sans modifier le ruban.
+settings-mail-feature-showRibbonSidebarCreateFolder = Afficher « Créer un dossier » dans la barre latérale en mode ruban
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Ajoute un bouton à la barre latérale sans modifier le ruban.
+settings-mail-feature-showRibbonSidebarSettings = Afficher « Paramètres » dans la barre latérale en mode ruban
+settings-mail-feature-showRibbonSidebarSettings-help = Ajoute un bouton à la barre latérale sans modifier le ruban.
+settings-mail-feature-showRibbonSidebarLogout = Afficher « Se déconnecter » dans la barre latérale en mode ruban
+settings-mail-feature-showRibbonSidebarLogout-help = Ajoute un bouton à la barre latérale sans modifier le ruban.
+
+settings-shortcuts-record = Enregistrer un raccourci
+settings-shortcuts-listening = Appuyez sur les touches du raccourci. Échap pour annuler.
+settings-shortcuts-preset = Utiliser le préréglage
+settings-shortcuts-disabled = Désactiver le raccourci
+settings-shortcuts-unassigned = Non attribué
+settings-shortcuts-conflict-with = Également utilisé pour { $actions }.
+settings-recipient-autocomplete = Saisie automatique des destinataires
+settings-recipient-autocomplete-help = Afficher des suggestions dans les champs À, Cc et Cci.
+settings-suggest-sent-recipients = Inclure les destinataires récents
+settings-suggest-sent-recipients-help = Utiliser les adresses des messages envoyés. La désactivation efface les suggestions récentes et conserve les contacts enregistrés.

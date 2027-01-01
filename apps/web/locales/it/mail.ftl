@@ -1841,3 +1841,5 @@ mail-toast-marked-not-spam = Contrassegnato come non spam
 mail-toast-marked-not-spam-count = { $count } messaggi contrassegnati come non spam
 
 mail-toast-no-spam-recovery-inbox = È necessaria una casella di posta in arrivo che accetti i messaggi per contrassegnare la posta come non spam.
+mail-compose-recent-recipient = Recente
+mail-compose-close-match = Corrispondenza simile

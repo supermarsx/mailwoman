@@ -3563,3 +3563,15 @@ admin-settings-key-shortcuts-close-all-tabs = Закрийте всі вклад
 admin-settings-key-shortcuts-close-other-tabs = Закрийте інші вкладки
 
 admin-settings-key-shortcuts-close-tab = Закрити активну вкладку
+admin-settings-key-mail-show-ribbon-sidebar-compose = Показувати «Написати» на бічній панелі в режимі стрічки
+admin-settings-help-mail-show-ribbon-sidebar-compose = Додає кнопку на бічну панель, не змінюючи стрічку.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Показувати «Створити теку» на бічній панелі в режимі стрічки
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Додає кнопку на бічну панель, не змінюючи стрічку.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Показувати «Налаштування» на бічній панелі в режимі стрічки
+admin-settings-help-mail-show-ribbon-sidebar-settings = Додає кнопку на бічну панель, не змінюючи стрічку.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Показувати «Вийти» на бічній панелі в режимі стрічки
+admin-settings-help-mail-show-ribbon-sidebar-logout = Додає кнопку на бічну панель, не змінюючи стрічку.
+admin-settings-key-mail-compose-recipient-autocomplete = Автодоповнення одержувачів
+admin-settings-help-mail-compose-recipient-autocomplete = Показувати підказки під час введення в полях «Кому», «Копія» та «Прихована копія».
+admin-settings-key-mail-compose-suggest-sent-recipients = Включати останніх одержувачів
+admin-settings-help-mail-compose-suggest-sent-recipients = Використовувати адреси з надісланих листів. Вимкнення видаляє останні підказки та зберігає контакти.

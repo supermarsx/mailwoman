@@ -122,6 +122,12 @@ it('offers the four policies for each pre-send check and saves the choice', () =
 
 it('saves the recipient entry behaviour and separator, and honours the administrator lock', () => {
   render(() => <ComposePreferences />);
+  for(const [id,key] of [['recipient-autocomplete','recipientAutocomplete'],['suggest-sent-recipients','suggestSentRecipients']]){
+    const checkbox=settingRow(id!).getByRole('checkbox');
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    expect(handles.save).toHaveBeenCalledWith('mail.compose.'+key,false);
+  }
   expect(screen.getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'})).toBeChecked();
   fireEvent.click(screen.getByRole('checkbox',{name:'Finish a recipient when I type a space, comma or semicolon'}));
   expect(handles.save).toHaveBeenCalledWith('mail.compose.autoChipRecipients', false);
@@ -134,5 +140,7 @@ it('locks the pre-send checks and recipient entry settings for an administrator'
   render(() => <ComposePreferences />);
   // The pre-send checks are on a tab that is not open; an inactive tab panel is hidden.
   expect(screen.getByRole('combobox',{name:'Empty subject',hidden:true})).toBeDisabled();
+  expect(settingRow('recipient-autocomplete').getByRole('checkbox')).toBeDisabled();
+  expect(settingRow('suggest-sent-recipients').getByRole('checkbox')).toBeDisabled();
   expect(screen.getByRole('combobox',{name:'Recipient separator'})).toBeDisabled();
 });

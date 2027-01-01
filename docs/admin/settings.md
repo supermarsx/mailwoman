@@ -649,7 +649,7 @@ Available by default; this shows an action in the message privacy bar, not autom
 <a id="privacy.fetchQueueTimeoutMs"></a>
 ### Remote-image queue budget (`privacy.fetchQueueTimeoutMs`)
 
-Global, hot, 1,000–180,000 ms; default 60,000 ms. Queue admission has a separate allowance from `privacy.fetchTotalTimeoutMs`, so waiting for other images does not consume the entire network budget. Overall work remains bounded by the queue, network and `privacy.imageDecodeTimeoutMs` budgets together (90 seconds by default). The default waiting ceiling is 2,048 requests (`privacy.maxQueuedRequests`), with independent active network, pipeline, account/message and decoder ceilings. Queue exhaustion remains a retryable, uncached 503; no limit bypass or direct-network fallback is used.
+Global, hot, 1,000–180,000 ms; default 60,000 ms. Queue admission has a separate allowance from `privacy.fetchTotalTimeoutMs`, so waiting for other images does not consume the entire network budget. Overall work remains bounded by the queue, network and `privacy.imageDecodeTimeoutMs` budgets together (100 seconds by default). The default waiting ceiling is 2,048 requests (`privacy.maxQueuedRequests`), with independent active network, pipeline, account/message and decoder ceilings. Queue exhaustion remains a retryable, uncached 503; no limit bypass or direct-network fallback is used.
 
 <a id="mail.reader.allowOriginalHtml"></a>
 ### Original HTML reader option (`mail.reader.allowOriginalHtml`)
@@ -1696,7 +1696,7 @@ Additional parallelism and cache controls are available in Admin › Privacy ›
 
 | Setting | Default | Range | Meaning |
 | --- | ---: | --- | --- |
-| <a id="privacy.imageDecodeTimeoutMs"></a>`privacy.imageDecodeTimeoutMs` | 10000 ms | 1000–60000 ms | Wall-clock budget for one sandboxed decode after fetching; independent from network timeouts. |
+| <a id="privacy.imageDecodeTimeoutMs"></a>`privacy.imageDecodeTimeoutMs` | 20000 ms | 1000–60000 ms | Time allowed for a sandboxed image decode after fetching. Large photos can take longer than 10 seconds. A decoded raster over 15 MiB uses a smaller display copy to fit the PNG output limit. The original attachment stays unchanged. |
 | <a id="privacy.maxConcurrentGlobal"></a>`privacy.maxConcurrentGlobal` | 128 | 1–256 | Active remote image network requests in this process. |
 | <a id="privacy.maxConcurrentPipeline"></a>`privacy.maxConcurrentPipeline` | 128 | 1–256 | Admitted image pipelines, retained through decode and cache publication. |
 | <a id="privacy.maxConcurrentDecodes"></a>`privacy.maxConcurrentDecodes` | 10 | 1–16 | CPU image decodes running simultaneously. |
@@ -2364,6 +2364,15 @@ Each setting is a global, domain, and user boolean that defaults to `true`. Admi
 ### `mail.compose.writingBackground`
 
 Set the default editor background in the Mail settings category. Choose `theme` (the default), `light`, or `dark`. Administrators can set or lock the value globally, by domain, or for an individual user. Users can change an unlocked value under **Settings → Mail → Composing and replies → Composer features → Defaults for new messages → Writing background**, or toggle the current tone from the compose ribbon. This preference controls the writing surface. Message page colour is set in the ribbon’s Layout tab.
+
+<a id="mail.compose.recipientAutocomplete"></a>
+<a id="mail.compose.suggestSentRecipients"></a>
+
+### `mail.compose.recipientAutocomplete` and `mail.compose.suggestSentRecipients`
+
+Both default to on. Administrators can set and lock each option globally or by domain. Users can change unlocked options in Compose settings. Turning off recipient autocomplete also turns off suggestions from Sent. Manual addressing and the address book remain available.
+
+Sent suggestions use recipient headers from up to 100 recent messages. Compose keeps up to 256 addresses in memory for the active account. Turning off Sent suggestions clears that cache without changing messages or contacts.
 
 <a id="mail.compose.autoChipRecipients"></a>
 <a id="mail.compose.recipientSeparator"></a>
@@ -3810,6 +3819,13 @@ The remote-image menu keeps its per-sender and per-domain grants available after
 <a id="mail.showRibbonCompose"></a>
 `mail.showRibbonCompose` defaults to false. Enable it to show Compose on the ribbon’s Home tab. Administrators can set or lock the value globally or by domain. Users can change an unlocked value under Mail features. The Compose shortcut and other layouts are unaffected.
 
+Ribbon sidebar buttons default to off. Administrators can set or lock each option globally or by domain. Users can change unlocked options under **Settings → Appearance**.
+
+- <a id="mail.showRibbonSidebarCompose"></a>`mail.showRibbonSidebarCompose` shows **Compose** in the sidebar when the ribbon layout is active.
+- <a id="mail.showRibbonSidebarCreateFolder"></a>`mail.showRibbonSidebarCreateFolder` shows **Create folder** in the sidebar when the ribbon layout is active.
+- <a id="mail.showRibbonSidebarSettings"></a>`mail.showRibbonSidebarSettings` shows **Settings** in the sidebar when the ribbon layout is active.
+- <a id="mail.showRibbonSidebarLogout"></a>`mail.showRibbonSidebarLogout` shows **Log out** in the sidebar when the ribbon layout is active.
+
 <a id="mail.showCreateFolderButton"></a>
 `mail.showCreateFolderButton` defaults false. When true, the sidebar shows an icon-only Create folder button next to Compose; it opens the same dialog as the Create folder menu item, with the parent set to the top level. When false the button is not shown (the folder context menu still offers New subfolder). Global/domain/user policy; enforced in the web client only.
 
@@ -4731,6 +4747,10 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.showgototop"></a>[`mail.showGoToTop`](#mail.showGoToTop) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.showcreatefolderbutton"></a>[`mail.showCreateFolderButton`](#mail.showCreateFolderButton) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.showribboncompose"></a>[`mail.showRibbonCompose`](#mail.showRibbonCompose) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.showribbonsidebarcompose"></a>[`mail.showRibbonSidebarCompose`](#mail.showRibbonSidebarCompose) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.showribbonsidebarcreatefolder"></a>[`mail.showRibbonSidebarCreateFolder`](#mail.showRibbonSidebarCreateFolder) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.showribbonsidebarlogout"></a>[`mail.showRibbonSidebarLogout`](#mail.showRibbonSidebarLogout) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.showribbonsidebarsettings"></a>[`mail.showRibbonSidebarSettings`](#mail.showRibbonSidebarSettings) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.cache.refreshonopen"></a>[`mail.cache.refreshOnOpen`](#mail.cache.refreshOnOpen) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | [`mail.cache.enabled`](#mail.cache.enabled) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | [`mail.cache.mailboxes`](#mail.cache.mailboxes) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
@@ -4777,7 +4797,9 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.compose.headerautocollapseseconds"></a>[`mail.compose.headerAutoCollapseSeconds`](#mail.compose.headerAutoCollapseSeconds) | integer, 0 to 60 | `0` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.compose.autoaddmentionrecipients"></a>[`mail.compose.autoAddMentionRecipients`](#mail.compose.autoAddMentionRecipients) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.compose.autochiprecipients"></a>[`mail.compose.autoChipRecipients`](#mail.compose.autoChipRecipients) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.compose.recipientautocomplete"></a>[`mail.compose.recipientAutocomplete`](#mail.compose.recipientAutocomplete) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.compose.recipientseparator"></a>[`mail.compose.recipientSeparator`](#mail.compose.recipientSeparator) | one of `comma`, `semicolon` | `"comma"` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.compose.suggestsentrecipients"></a>[`mail.compose.suggestSentRecipients`](#mail.compose.suggestSentRecipients) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.quotestyle"></a>[`mail.quoteStyle`](#mail.quoteStyle) | one of `classic`, `outlook`, `gmail`, `apple-mail`, `thunderbird` | `"classic"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.quickreply"></a>[`mail.quickReply`](#mail.quickReply) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.requestreadreceipt"></a>[`mail.requestReadReceipt`](#mail.requestReadReceipt) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
@@ -5068,7 +5090,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="privacy.fetchheaderstimeoutms"></a>[`privacy.fetchHeadersTimeoutMs`](#privacy.fetchHeadersTimeoutMs) | integer, 500 to 60,000 | `10000` | server |  | Applied by the server. |
 | <a id="privacy.fetchidletimeoutms"></a>[`privacy.fetchIdleTimeoutMs`](#privacy.fetchIdleTimeoutMs) | integer, 500 to 60,000 | `10000` | server |  | Applied by the server. |
 | <a id="privacy.fetchtotaltimeoutms"></a>[`privacy.fetchTotalTimeoutMs`](#privacy.fetchTotalTimeoutMs) | integer, 1000 to 120,000 | `20000` | server |  | Applied by the server. |
-| <a id="privacy.imagedecodetimeoutms"></a>[`privacy.imageDecodeTimeoutMs`](#privacy.imageDecodeTimeoutMs) | integer, 1000 to 60,000 | `10000` | server |  | Applied by the server. |
+| <a id="privacy.imagedecodetimeoutms"></a>[`privacy.imageDecodeTimeoutMs`](#privacy.imageDecodeTimeoutMs) | integer, 1000 to 60,000 | `20000` | server |  | Applied by the server. |
 | <a id="privacy.fetchqueuetimeoutms"></a>[`privacy.fetchQueueTimeoutMs`](#privacy.fetchQueueTimeoutMs) | integer, 1000 to 180,000 | `60000` | server |  | Applied by the server. |
 | <a id="privacy.maxredirects"></a>[`privacy.maxRedirects`](#privacy.maxRedirects) | integer, 0 to 10 | `3` | server |  | Applied by the server. |
 | <a id="privacy.maxconcurrentpermessage"></a>[`privacy.maxConcurrentPerMessage`](#privacy.maxConcurrentPerMessage) | integer, 1 to 128 | `30` | server |  | Applied by the server. |

@@ -1,3 +1,4 @@
+import {MAIL_FEATURE_CHOICES} from './layout/mailFeatureSpecs.ts';
 import {MailSelectAllPreferences} from './MailSelectAllPreferences.tsx';
 import {BulkActionPreferences} from './BulkActionPreferences.tsx';
 import {ContextMenuPreferences} from './ContextMenuPreferences.tsx';
@@ -6,15 +7,14 @@ import {For,type JSX} from 'solid-js';
 import {useSetting} from './useSetting.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
 import {SettingsCard} from './layout/SettingsCard.tsx';
-import {isRowActionsMode,MAIL_FEATURE_DEFAULTS,mailFeatureKey,ROW_ACTIONS_MODE_DEFAULT,ROW_ACTIONS_MODE_KEY,ROW_ACTIONS_MODES,type MailFeature,type RowActionsMode} from '../../state/mailFeatures.ts';
+import {isRowActionsMode,MAIL_FEATURE_DEFAULTS,mailFeatureKey,ROW_ACTIONS_MODE_DEFAULT,ROW_ACTIONS_MODE_KEY,ROW_ACTIONS_MODES,type RowActionsMode} from '../../state/mailFeatures.ts';
 import {loadCatalog,t} from '../../i18n';
 void loadCatalog('context-menus');
 import * as css from './styles.css.ts';
 // The mail feature switches (`mail.allowSend` ... `mail.closeOnDelete`): each is
 // a global/domain/user boolean, so an administrator can set the default or lock it.
-const FEATURES=Object.keys(MAIL_FEATURE_DEFAULTS) as MailFeature[];
 export function MailFeaturePreferences():JSX.Element {
- const choices=FEATURES.map(feature=>({feature,key:mailFeatureKey(feature),handle:useSetting<boolean>(mailFeatureKey(feature),MAIL_FEATURE_DEFAULTS[feature])}));
+ const choices=MAIL_FEATURE_CHOICES.map(feature=>({feature,key:mailFeatureKey(feature),handle:useSetting<boolean>(mailFeatureKey(feature),MAIL_FEATURE_DEFAULTS[feature])}));
  const rowActions=useSetting<RowActionsMode>(ROW_ACTIONS_MODE_KEY,ROW_ACTIONS_MODE_DEFAULT,isRowActionsMode);
  const rowActionsDisabled=()=>!rowActions.entry()||rowActions.locked()||rowActions.saving();
  return <><SettingsCard id="settings-card-mail-features" title={t('settings-mail-features')} description={t('settings-mail-card-list-help')}>

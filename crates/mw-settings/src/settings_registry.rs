@@ -960,6 +960,38 @@ pub static REGISTRY: &[SettingDef] = &[
         "Show Compose on the ribbon"
     ),
     def!(
+        "mail.showRibbonSidebarCompose",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Show Compose in the sidebar in ribbon layout"
+    ),
+    def!(
+        "mail.showRibbonSidebarCreateFolder",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Show Create folder in the sidebar in ribbon layout"
+    ),
+    def!(
+        "mail.showRibbonSidebarSettings",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Show Settings in the sidebar in ribbon layout"
+    ),
+    def!(
+        "mail.showRibbonSidebarLogout",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Show Log out in the sidebar in ribbon layout"
+    ),
+    def!(
         "mail.cache.refreshOnOpen",
         Kind::Bool,
         "true",
@@ -2607,7 +2639,7 @@ pub static REGISTRY: &[SettingDef] = &[
     def!(
         "privacy.imageDecodeTimeoutMs",
         int(1000, 60000),
-        "10000",
+        "20000",
         G,
         "privacy",
         "Maximum sandboxed image decode time in milliseconds, separate from network and queue budgets"
@@ -3008,6 +3040,22 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "mail",
         "finish a typed recipient when a space, comma or semicolon follows it"
+    ),
+    def!(
+        "mail.compose.recipientAutocomplete",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "suggest contacts and directory matches in recipient fields"
+    ),
+    def!(
+        "mail.compose.suggestSentRecipients",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "include recent recipients from Sent in recipient autocomplete"
     ),
     def!(
         "mail.compose.recipientSeparator",
@@ -13785,7 +13833,7 @@ mod tests {
             ("privacy.fetchIdleTimeoutMs", 500, 60000, 10000),
             ("privacy.fetchTotalTimeoutMs", 1000, 120000, 20000),
             ("privacy.fetchQueueTimeoutMs", 1000, 180000, 60000),
-            ("privacy.imageDecodeTimeoutMs", 1000, 60000, 10000),
+            ("privacy.imageDecodeTimeoutMs", 1000, 60000, 20000),
             ("privacy.maxRedirects", 0, 10, 3),
             ("privacy.maxConcurrentGlobal", 1, 256, 128),
             ("privacy.maxConcurrentPipeline", 1, 256, 128),
@@ -14344,6 +14392,22 @@ mod focused_inbox_tests {
 
     /// t73: the Focused inbox is an off-by-default boolean the user can change,
     /// with a deployment and a domain default and lock, in the mail category.
+    #[test]
+    fn recipient_autocomplete_defaults_are_lockable_and_user_overridable() {
+        for key in [
+            "mail.compose.recipientAutocomplete",
+            "mail.compose.suggestSentRecipients",
+        ] {
+            let d = lookup(key).expect("registered");
+            assert!(matches!(d.kind, Kind::Bool));
+            assert_eq!(d.default_value(), json!(true));
+            assert!(d.user_visible() && d.user_override);
+            assert_eq!(d.scopes, Scopes::GlobalDomainUser);
+            assert!(d.scopes.allows(SettingScope::Domain));
+            assert!(d.scopes.allows(SettingScope::User));
+        }
+    }
+
     #[test]
     fn focused_inbox_is_an_off_by_default_lockable_user_boolean() {
         let d = lookup("mail.focusedInbox").expect("registered");

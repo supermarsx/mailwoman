@@ -1273,3 +1273,22 @@ cache-help-browser-storage = Keep visited folders and searches ready to open. Me
 cache-retention-indefinite-help = Off by default. Keep opened message bodies in encrypted browser storage without an age limit. Saved lists also ignore their retention timer while their separate storage switch is enabled. Turning this off removes saved bodies and restores the list retention limit. Clear cached mail removes both. Attachments are not downloaded for offline use.
 
 smart-archive-rule-save-existing = Save rule
+settings-mail-feature-showRibbonSidebarCompose = Show Compose in the ribbon sidebar
+settings-mail-feature-showRibbonSidebarCompose-help = Adds a sidebar button in ribbon layout. The ribbon itself stays unchanged.
+settings-mail-feature-showRibbonSidebarCreateFolder = Show Create folder in the ribbon sidebar
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Adds a sidebar button in ribbon layout. The ribbon itself stays unchanged.
+settings-mail-feature-showRibbonSidebarSettings = Show Settings in the ribbon sidebar
+settings-mail-feature-showRibbonSidebarSettings-help = Adds a sidebar button in ribbon layout. The ribbon itself stays unchanged.
+settings-mail-feature-showRibbonSidebarLogout = Show Log out in the ribbon sidebar
+settings-mail-feature-showRibbonSidebarLogout-help = Adds a sidebar button in ribbon layout. The ribbon itself stays unchanged.
+
+settings-shortcuts-record = Record shortcut
+settings-shortcuts-listening = Press a shortcut. Escape cancels.
+settings-shortcuts-preset = Use preset
+settings-shortcuts-disabled = Disable shortcut
+settings-shortcuts-unassigned = Unassigned
+settings-shortcuts-conflict-with = Also used by { $actions }.
+settings-recipient-autocomplete = Recipient autocomplete
+settings-recipient-autocomplete-help = Show suggestions as you type in To, Cc and Bcc.
+settings-suggest-sent-recipients = Include recent recipients
+settings-suggest-sent-recipients-help = Use addresses from Sent. Turning this off clears recent suggestions and keeps saved contacts available.

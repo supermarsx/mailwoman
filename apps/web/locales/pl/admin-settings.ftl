@@ -3563,3 +3563,15 @@ admin-settings-key-shortcuts-close-all-tabs = Zamknij wszystkie karty
 admin-settings-key-shortcuts-close-other-tabs = Zamknij inne karty
 
 admin-settings-key-shortcuts-close-tab = Zamknij aktywną kartę
+admin-settings-key-mail-show-ribbon-sidebar-compose = Pokaż „Nowa wiadomość” na pasku bocznym w układzie wstążki
+admin-settings-help-mail-show-ribbon-sidebar-compose = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Pokaż „Utwórz folder” na pasku bocznym w układzie wstążki
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Pokaż „Ustawienia” na pasku bocznym w układzie wstążki
+admin-settings-help-mail-show-ribbon-sidebar-settings = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Pokaż „Wyloguj” na pasku bocznym w układzie wstążki
+admin-settings-help-mail-show-ribbon-sidebar-logout = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+admin-settings-key-mail-compose-recipient-autocomplete = Autouzupełnianie odbiorców
+admin-settings-help-mail-compose-recipient-autocomplete = Pokazuj sugestie podczas wpisywania w polach Do, DW i UDW.
+admin-settings-key-mail-compose-suggest-sent-recipients = Uwzględniaj ostatnich odbiorców
+admin-settings-help-mail-compose-suggest-sent-recipients = Używaj adresów z wysłanych wiadomości. Wyłączenie usuwa ostatnie sugestie i zachowuje zapisane kontakty.

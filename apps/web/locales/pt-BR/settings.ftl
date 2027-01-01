@@ -1453,3 +1453,22 @@ settings-kbd-action-closeTab = Fechar guia do espaço de trabalho atual
 settings-reply-all-exclude-own = Excluir meus endereços de Responder a todos
 
 settings-reply-all-exclude-own-help = Deixe de fora este endereço de caixa de correio, suas identidades de envio salvas e seus aliases positivos ao responder a todos.
+settings-mail-feature-showRibbonSidebarCompose = Mostrar “Escrever” na barra lateral no modo de faixa de opções
+settings-mail-feature-showRibbonSidebarCompose-help = Adiciona um botão à barra lateral sem alterar a faixa de opções.
+settings-mail-feature-showRibbonSidebarCreateFolder = Mostrar “Criar pasta” na barra lateral no modo de faixa de opções
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Adiciona um botão à barra lateral sem alterar a faixa de opções.
+settings-mail-feature-showRibbonSidebarSettings = Mostrar “Configurações” na barra lateral no modo de faixa de opções
+settings-mail-feature-showRibbonSidebarSettings-help = Adiciona um botão à barra lateral sem alterar a faixa de opções.
+settings-mail-feature-showRibbonSidebarLogout = Mostrar “Sair” na barra lateral no modo de faixa de opções
+settings-mail-feature-showRibbonSidebarLogout-help = Adiciona um botão à barra lateral sem alterar a faixa de opções.
+
+settings-shortcuts-record = Gravar atalho
+settings-shortcuts-listening = Pressione as teclas do atalho. Esc cancela a gravação.
+settings-shortcuts-preset = Usar predefinição
+settings-shortcuts-disabled = Desativar atalho
+settings-shortcuts-unassigned = Não atribuído
+settings-shortcuts-conflict-with = Também usado para { $actions }.
+settings-recipient-autocomplete = Preenchimento automático de destinatários
+settings-recipient-autocomplete-help = Mostrar sugestões ao digitar em Para, Cc e Cco.
+settings-suggest-sent-recipients = Incluir destinatários recentes
+settings-suggest-sent-recipients-help = Usar endereços de Enviados. Desativar apaga as sugestões recentes e mantém os contatos salvos.

@@ -1450,3 +1450,22 @@ settings-kbd-action-closeTab = 关闭当前工作区选项卡
 settings-reply-all-exclude-own = 从全部回复中排除我的地址
 
 settings-reply-all-exclude-own-help = 回复所有人时，排除此邮箱地址、已保存的发件人身份及其加号别名。
+settings-mail-feature-showRibbonSidebarCompose = 在功能区布局的侧边栏显示“撰写”
+settings-mail-feature-showRibbonSidebarCompose-help = 在侧边栏添加按钮，功能区保持不变。
+settings-mail-feature-showRibbonSidebarCreateFolder = 在功能区布局的侧边栏显示“新建文件夹”
+settings-mail-feature-showRibbonSidebarCreateFolder-help = 在侧边栏添加按钮，功能区保持不变。
+settings-mail-feature-showRibbonSidebarSettings = 在功能区布局的侧边栏显示“设置”
+settings-mail-feature-showRibbonSidebarSettings-help = 在侧边栏添加按钮，功能区保持不变。
+settings-mail-feature-showRibbonSidebarLogout = 在功能区布局的侧边栏显示“退出登录”
+settings-mail-feature-showRibbonSidebarLogout-help = 在侧边栏添加按钮，功能区保持不变。
+
+settings-shortcuts-record = 录制快捷键
+settings-shortcuts-listening = 按下快捷键。按 Esc 取消。
+settings-shortcuts-preset = 使用预设
+settings-shortcuts-disabled = 禁用快捷键
+settings-shortcuts-unassigned = 未分配
+settings-shortcuts-conflict-with = 也用于{ $actions }。
+settings-recipient-autocomplete = 收件人自动补全
+settings-recipient-autocomplete-help = 在收件人、抄送和密送栏输入时显示建议。
+settings-suggest-sent-recipients = 包含最近的收件人
+settings-suggest-sent-recipients-help = 使用已发送邮件中的地址。关闭后会清除最近的建议，已保存的联系人仍然可用。

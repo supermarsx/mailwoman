@@ -21,10 +21,13 @@ export const MAIL_FEATURE_DEFAULTS = {
   // Opt-in: an icon-only Create folder button next to Compose in the sidebar.
   showCreateFolderButton: false,
   showRibbonCompose: false,
+  showRibbonSidebarCompose: false,
+  showRibbonSidebarCreateFolder: false,
+  showRibbonSidebarSettings: false,
+  showRibbonSidebarLogout: false,
 } as const;
 
 export type MailFeature = keyof typeof MAIL_FEATURE_DEFAULTS;
-
 /** The registry key of a feature: `allowSend` -> `mail.allowSend`. */
 export function mailFeatureKey(feature: MailFeature): string {
   return `mail.${feature}`;

@@ -3567,3 +3567,15 @@ admin-settings-key-shortcuts-close-all-tabs = أغلق كافة علامات ا�
 admin-settings-key-shortcuts-close-other-tabs = أغلق علامات التبويب الأخرى
 
 admin-settings-key-shortcuts-close-tab = إغلاق علامة التبويب النشطة
+admin-settings-key-mail-show-ribbon-sidebar-compose = إظهار «إنشاء» في الشريط الجانبي عند استخدام الشريط
+admin-settings-help-mail-show-ribbon-sidebar-compose = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = إظهار «إنشاء مجلد» في الشريط الجانبي عند استخدام الشريط
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+admin-settings-key-mail-show-ribbon-sidebar-settings = إظهار «الإعدادات» في الشريط الجانبي عند استخدام الشريط
+admin-settings-help-mail-show-ribbon-sidebar-settings = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+admin-settings-key-mail-show-ribbon-sidebar-logout = إظهار «تسجيل الخروج» في الشريط الجانبي عند استخدام الشريط
+admin-settings-help-mail-show-ribbon-sidebar-logout = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+admin-settings-key-mail-compose-recipient-autocomplete = الإكمال التلقائي للمستلمين
+admin-settings-help-mail-compose-recipient-autocomplete = عرض اقتراحات أثناء الكتابة في حقول المستلمين والنسخة والنسخة المخفية.
+admin-settings-key-mail-compose-suggest-sent-recipients = تضمين المستلمين مؤخرًا
+admin-settings-help-mail-compose-suggest-sent-recipients = استخدام عناوين الرسائل المرسلة. يؤدي إيقاف هذا الخيار إلى مسح الاقتراحات الأخيرة مع إبقاء جهات الاتصال المحفوظة متاحة.

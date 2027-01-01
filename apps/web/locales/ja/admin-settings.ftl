@@ -3537,3 +3537,15 @@ admin-settings-key-shortcuts-close-all-tabs = すべてのタブを閉じます
 admin-settings-key-shortcuts-close-other-tabs = 他のタブを閉じる
 
 admin-settings-key-shortcuts-close-tab = アクティブなタブを閉じる
+admin-settings-key-mail-show-ribbon-sidebar-compose = リボン表示のサイドバーに「作成」を表示
+admin-settings-help-mail-show-ribbon-sidebar-compose = リボンは変更せず、サイドバーにボタンを追加します。
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = リボン表示のサイドバーに「フォルダーを作成」を表示
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = リボンは変更せず、サイドバーにボタンを追加します。
+admin-settings-key-mail-show-ribbon-sidebar-settings = リボン表示のサイドバーに「設定」を表示
+admin-settings-help-mail-show-ribbon-sidebar-settings = リボンは変更せず、サイドバーにボタンを追加します。
+admin-settings-key-mail-show-ribbon-sidebar-logout = リボン表示のサイドバーに「ログアウト」を表示
+admin-settings-help-mail-show-ribbon-sidebar-logout = リボンは変更せず、サイドバーにボタンを追加します。
+admin-settings-key-mail-compose-recipient-autocomplete = 宛先の自動補完
+admin-settings-help-mail-compose-recipient-autocomplete = 宛先、Cc、Bcc の入力中に候補を表示します。
+admin-settings-key-mail-compose-suggest-sent-recipients = 最近の宛先を含める
+admin-settings-help-mail-compose-suggest-sent-recipients = 送信済みメールのアドレスを使用します。オフにすると最近の候補が消去され、保存済みの連絡先は引き続き利用できます。

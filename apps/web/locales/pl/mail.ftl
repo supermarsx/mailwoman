@@ -1932,3 +1932,5 @@ mail-toast-marked-not-spam = Oznaczono jako nie spam
 mail-toast-marked-not-spam-count = { $count } wiadomości oznaczonych jako niebędące spamem
 
 mail-toast-no-spam-recovery-inbox = Do oznaczania wiadomości jako niebędących spamem wymagana jest skrzynka odbiorcza, która przyjmuje wiadomości.
+mail-compose-recent-recipient = Ostatnio
+mail-compose-close-match = Bliskie dopasowanie

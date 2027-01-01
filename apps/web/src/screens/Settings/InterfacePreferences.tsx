@@ -1,3 +1,4 @@
+import {RIBBON_SIDEBAR_FEATURES} from './layout/mailFeatureSpecs.ts';
 import {messagePreviewLines} from '../../components/messagePreview.ts';
 import {For, Show, onMount} from 'solid-js';
 import {loadCatalog, t} from '../../i18n';
@@ -7,7 +8,8 @@ import {MAX_INTERFACE_SCALE_PERCENT, MIN_INTERFACE_SCALE_PERCENT} from '../../th
 import type {UiFont} from '../../theme/appearance.ts';
 import {useSetting} from './useSetting.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
-import type {CardSpec} from './layout/rows.tsx';
+import {MAIL_FEATURE_DEFAULTS,mailFeatureKey} from '../../state/mailFeatures.ts';
+import {ToggleRow,type CardSpec} from './layout/rows.tsx';
 import * as css from './styles.css.ts';
 
 const fields: {key:string; fallback:string|number|boolean; choices?:readonly string[]; choicePrefix?:string; help?:string; min?:number; max?:number; color?:boolean}[] = [
@@ -37,6 +39,16 @@ const fields: {key:string; fallback:string|number|boolean; choices?:readonly str
   {key:'ui.notifyNewVersion',fallback:true},
 ];
 const labelKey=(key:string):string=>`appearance-preference-${key.replaceAll('.', '-')}`;
+const sidebarRows=RIBBON_SIDEBAR_FEATURES.map(feature=>({
+  id:mailFeatureKey(feature),label:`settings-mail-feature-${feature}`,help:`settings-mail-feature-${feature}-help`,fallback:MAIL_FEATURE_DEFAULTS[feature],
+}));
+
+export function RibbonSidebarPreferences() {
+  return <For each={sidebarRows}>{row=>
+    <ToggleRow id={row.id} label={t(row.label)} help={t(row.help)} handle={useSetting<boolean>(row.id,row.fallback)}/>
+  }</For>;
+}
+
 /** Rows of the same card that Settings.tsx renders (not this component): density, font, layout, text mode. */
 export const APPEARANCE_TEXT_ROWS=[
   {id:'settings-density',label:'settings-density'},
@@ -45,7 +57,7 @@ export const APPEARANCE_TEXT_ROWS=[
   {id:'settings-text-mode-label',label:'appearance-text-mode-label'},
 ] as const;
 /** Search-index entry: these rows render inside the Appearance text card. */
-export const INTERFACE_CARD:CardSpec={id:'settings-appearance-text-card',section:'appearance',title:'settings-appearance-text-card',help:'settings-appearance-text-card-help',rows:[...fields.map(f=>({id:`preference-${f.key}`,label:labelKey(f.key),...(f.help?{help:f.help}:{})})),...APPEARANCE_TEXT_ROWS]};
+export const INTERFACE_CARD:CardSpec={id:'settings-appearance-text-card',section:'appearance',title:'settings-appearance-text-card',help:'settings-appearance-text-card-help',rows:[...fields.map(f=>({id:`preference-${f.key}`,label:labelKey(f.key),...(f.help?{help:f.help}:{})})),...APPEARANCE_TEXT_ROWS,...sidebarRows]};
 
 export function InterfacePreferences(props:{font?:UiFont}) {
   onMount(()=>{void loadCatalog('appearance');void loadCatalog('properties');});

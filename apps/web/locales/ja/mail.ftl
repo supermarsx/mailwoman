@@ -1787,3 +1787,5 @@ mail-toast-marked-not-spam = スパムではないとしてマークされる
 mail-toast-marked-not-spam-count = { $count } メッセージがスパムではないとマークされています
 
 mail-toast-no-spam-recovery-inbox = メールをスパムではないとマークするには、メッセージを受け入れる受信トレイが必要です。
+mail-compose-recent-recipient = 最近
+mail-compose-close-match = 近い候補

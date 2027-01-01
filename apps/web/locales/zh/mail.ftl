@@ -1809,3 +1809,5 @@ mail-toast-marked-not-spam = 标记为非垃圾邮件
 mail-toast-marked-not-spam-count = { $count } 邮件被标记为非垃圾邮件
 
 mail-toast-no-spam-recovery-inbox = 接受邮件的收件箱需要将邮件标记为非垃圾邮件。
+mail-compose-recent-recipient = 最近
+mail-compose-close-match = 相近匹配

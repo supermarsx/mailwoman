@@ -1967,3 +1967,5 @@ mail-toast-marked-not-spam = Позначено як не спам
 mail-toast-marked-not-spam-count = { $count } повідомлень, позначених як не спам
 
 mail-toast-no-spam-recovery-inbox = Щоб позначати пошту як не спам, потрібна папка «Вхідні», яка приймає повідомлення.
+mail-compose-recent-recipient = Нещодавно
+mail-compose-close-match = Схожий збіг

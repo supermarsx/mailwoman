@@ -1744,3 +1744,5 @@ mail-draft-save-copy = Save as copy
 mail-draft-save-copy-busy = Saving copy…
 mail-draft-save-copy-done = Copy saved. You are now editing the copy; the original keeps its last saved state.
 mail-draft-save-copy-failed = The copy is kept in this browser but could not be saved to your account yet. The original draft is unchanged.
+mail-compose-recent-recipient = Recent
+mail-compose-close-match = Close match

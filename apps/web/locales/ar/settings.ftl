@@ -1463,3 +1463,22 @@ settings-kbd-action-closeTab = أغلق علامة تبويب مساحة الع�
 settings-reply-all-exclude-own = استبعاد عناويني من الرد على الكل
 
 settings-reply-all-exclude-own-help = اترك عنوان صندوق البريد هذا وهويات الإرسال المحفوظة والأسماء المستعارة الخاصة به عند الرد على الجميع.
+settings-mail-feature-showRibbonSidebarCompose = إظهار «إنشاء» في الشريط الجانبي عند استخدام الشريط
+settings-mail-feature-showRibbonSidebarCompose-help = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+settings-mail-feature-showRibbonSidebarCreateFolder = إظهار «إنشاء مجلد» في الشريط الجانبي عند استخدام الشريط
+settings-mail-feature-showRibbonSidebarCreateFolder-help = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+settings-mail-feature-showRibbonSidebarSettings = إظهار «الإعدادات» في الشريط الجانبي عند استخدام الشريط
+settings-mail-feature-showRibbonSidebarSettings-help = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+settings-mail-feature-showRibbonSidebarLogout = إظهار «تسجيل الخروج» في الشريط الجانبي عند استخدام الشريط
+settings-mail-feature-showRibbonSidebarLogout-help = يضيف زرًا إلى الشريط الجانبي دون تغيير شريط الأوامر.
+
+settings-shortcuts-record = تسجيل اختصار
+settings-shortcuts-listening = اضغط على مفاتيح الاختصار. اضغط على Escape للإلغاء.
+settings-shortcuts-preset = استخدام الإعداد المسبق
+settings-shortcuts-disabled = تعطيل الاختصار
+settings-shortcuts-unassigned = غير معيّن
+settings-shortcuts-conflict-with = يُستخدم أيضًا في { $actions }.
+settings-recipient-autocomplete = الإكمال التلقائي للمستلمين
+settings-recipient-autocomplete-help = عرض اقتراحات أثناء الكتابة في حقول المستلمين والنسخة والنسخة المخفية.
+settings-suggest-sent-recipients = تضمين المستلمين مؤخرًا
+settings-suggest-sent-recipients-help = استخدام عناوين الرسائل المرسلة. يؤدي إيقاف هذا الخيار إلى مسح الاقتراحات الأخيرة مع إبقاء جهات الاتصال المحفوظة متاحة.

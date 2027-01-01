@@ -3545,3 +3545,15 @@ admin-settings-key-shortcuts-close-all-tabs = Sluit alle tabbladen
 admin-settings-key-shortcuts-close-other-tabs = Sluit andere tabbladen
 
 admin-settings-key-shortcuts-close-tab = Sluit het actieve tabblad
+admin-settings-key-mail-show-ribbon-sidebar-compose = ‘Opstellen’ in de zijbalk tonen bij de lintindeling
+admin-settings-help-mail-show-ribbon-sidebar-compose = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = ‘Map maken’ in de zijbalk tonen bij de lintindeling
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+admin-settings-key-mail-show-ribbon-sidebar-settings = ‘Instellingen’ in de zijbalk tonen bij de lintindeling
+admin-settings-help-mail-show-ribbon-sidebar-settings = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+admin-settings-key-mail-show-ribbon-sidebar-logout = ‘Uitloggen’ in de zijbalk tonen bij de lintindeling
+admin-settings-help-mail-show-ribbon-sidebar-logout = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+admin-settings-key-mail-compose-recipient-autocomplete = Ontvangers automatisch aanvullen
+admin-settings-help-mail-compose-recipient-autocomplete = Toon suggesties tijdens het typen in Aan, Cc en Bcc.
+admin-settings-key-mail-compose-suggest-sent-recipients = Recente ontvangers opnemen
+admin-settings-help-mail-compose-suggest-sent-recipients = Gebruik adressen uit Verzonden. Uitschakelen wist recente suggesties en behoudt opgeslagen contacten.

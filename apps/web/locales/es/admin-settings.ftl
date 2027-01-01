@@ -3551,3 +3551,15 @@ admin-settings-key-shortcuts-close-all-tabs = Cerrar todas las pestañas
 admin-settings-key-shortcuts-close-other-tabs = Cerrar otras pestañas
 
 admin-settings-key-shortcuts-close-tab = Cerrar pestaña activa
+admin-settings-key-mail-show-ribbon-sidebar-compose = Mostrar «Redactar» en la barra lateral con cinta de opciones
+admin-settings-help-mail-show-ribbon-sidebar-compose = Añade un botón a la barra lateral sin cambiar la cinta de opciones.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Mostrar «Crear carpeta» en la barra lateral con cinta de opciones
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Añade un botón a la barra lateral sin cambiar la cinta de opciones.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Mostrar «Configuración» en la barra lateral con cinta de opciones
+admin-settings-help-mail-show-ribbon-sidebar-settings = Añade un botón a la barra lateral sin cambiar la cinta de opciones.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Mostrar «Cerrar sesión» en la barra lateral con cinta de opciones
+admin-settings-help-mail-show-ribbon-sidebar-logout = Añade un botón a la barra lateral sin cambiar la cinta de opciones.
+admin-settings-key-mail-compose-recipient-autocomplete = Autocompletar destinatarios
+admin-settings-help-mail-compose-recipient-autocomplete = Mostrar sugerencias al escribir en Para, Cc y Cco.
+admin-settings-key-mail-compose-suggest-sent-recipients = Incluir destinatarios recientes
+admin-settings-help-mail-compose-suggest-sent-recipients = Usar direcciones de Enviados. Al desactivar esta opción se borran las sugerencias recientes y se conservan los contactos guardados.

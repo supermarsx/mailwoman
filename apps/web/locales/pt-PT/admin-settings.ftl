@@ -3313,3 +3313,15 @@ admin-settings-key-shortcuts-close-all-tabs = Feche todas as guias
 admin-settings-key-shortcuts-close-other-tabs = Fechar outras guias
 
 admin-settings-key-shortcuts-close-tab = Fechar guia ativa
+admin-settings-key-mail-show-ribbon-sidebar-compose = Mostrar «Escrever» na barra lateral no modo de friso
+admin-settings-help-mail-show-ribbon-sidebar-compose = Adiciona um botão à barra lateral sem alterar o friso.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Mostrar «Criar pasta» na barra lateral no modo de friso
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Adiciona um botão à barra lateral sem alterar o friso.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Mostrar «Definições» na barra lateral no modo de friso
+admin-settings-help-mail-show-ribbon-sidebar-settings = Adiciona um botão à barra lateral sem alterar o friso.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Mostrar «Terminar sessão» na barra lateral no modo de friso
+admin-settings-help-mail-show-ribbon-sidebar-logout = Adiciona um botão à barra lateral sem alterar o friso.
+admin-settings-key-mail-compose-recipient-autocomplete = Preenchimento automático de destinatários
+admin-settings-help-mail-compose-recipient-autocomplete = Mostrar sugestões ao escrever em Para, Cc e Bcc.
+admin-settings-key-mail-compose-suggest-sent-recipients = Incluir destinatários recentes
+admin-settings-help-mail-compose-suggest-sent-recipients = Usar endereços de Enviados. Desativar apaga as sugestões recentes e mantém os contactos guardados.

@@ -3563,3 +3563,15 @@ admin-settings-key-shortcuts-close-all-tabs = Закрыть все вкладк
 admin-settings-key-shortcuts-close-other-tabs = Закрыть другие вкладки
 
 admin-settings-key-shortcuts-close-tab = Закрыть активную вкладку
+admin-settings-key-mail-show-ribbon-sidebar-compose = Показывать «Написать» на боковой панели в режиме ленты
+admin-settings-help-mail-show-ribbon-sidebar-compose = Добавляет кнопку на боковую панель, не меняя ленту.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Показывать «Создать папку» на боковой панели в режиме ленты
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Добавляет кнопку на боковую панель, не меняя ленту.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Показывать «Настройки» на боковой панели в режиме ленты
+admin-settings-help-mail-show-ribbon-sidebar-settings = Добавляет кнопку на боковую панель, не меняя ленту.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Показывать «Выйти» на боковой панели в режиме ленты
+admin-settings-help-mail-show-ribbon-sidebar-logout = Добавляет кнопку на боковую панель, не меняя ленту.
+admin-settings-key-mail-compose-recipient-autocomplete = Автодополнение получателей
+admin-settings-help-mail-compose-recipient-autocomplete = Показывать подсказки при вводе в полях «Кому», «Копия» и «Скрытая копия».
+admin-settings-key-mail-compose-suggest-sent-recipients = Учитывать недавних получателей
+admin-settings-help-mail-compose-suggest-sent-recipients = Использовать адреса из отправленных писем. При отключении недавние подсказки удаляются, а сохранённые контакты остаются доступными.

@@ -1466,3 +1466,22 @@ settings-kbd-action-closeTab = Zamknij bieżącą kartę obszaru roboczego
 settings-reply-all-exclude-own = Wyklucz moje adresy z opcji Odpowiedz wszystkim
 
 settings-reply-all-exclude-own-help = Kiedy odpowiadasz wszystkim, pomiń ten adres skrzynki pocztowej, zapisane w niej tożsamości wysyłania i ich aliasy.
+settings-mail-feature-showRibbonSidebarCompose = Pokaż „Nowa wiadomość” na pasku bocznym w układzie wstążki
+settings-mail-feature-showRibbonSidebarCompose-help = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+settings-mail-feature-showRibbonSidebarCreateFolder = Pokaż „Utwórz folder” na pasku bocznym w układzie wstążki
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+settings-mail-feature-showRibbonSidebarSettings = Pokaż „Ustawienia” na pasku bocznym w układzie wstążki
+settings-mail-feature-showRibbonSidebarSettings-help = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+settings-mail-feature-showRibbonSidebarLogout = Pokaż „Wyloguj” na pasku bocznym w układzie wstążki
+settings-mail-feature-showRibbonSidebarLogout-help = Dodaje przycisk na pasku bocznym bez zmiany wstążki.
+
+settings-shortcuts-record = Nagraj skrót
+settings-shortcuts-listening = Naciśnij kombinację klawiszy. Esc anuluje nagrywanie.
+settings-shortcuts-preset = Użyj ustawienia wstępnego
+settings-shortcuts-disabled = Wyłącz skrót
+settings-shortcuts-unassigned = Nieprzypisany
+settings-shortcuts-conflict-with = Skrót jest też używany przez { $actions }.
+settings-recipient-autocomplete = Autouzupełnianie odbiorców
+settings-recipient-autocomplete-help = Pokazuj sugestie podczas wpisywania w polach Do, DW i UDW.
+settings-suggest-sent-recipients = Uwzględniaj ostatnich odbiorców
+settings-suggest-sent-recipients-help = Używaj adresów z wysłanych wiadomości. Wyłączenie usuwa ostatnie sugestie i zachowuje zapisane kontakty.

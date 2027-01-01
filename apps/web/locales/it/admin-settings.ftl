@@ -3545,3 +3545,15 @@ admin-settings-key-shortcuts-close-all-tabs = Chiudi tutte le schede
 admin-settings-key-shortcuts-close-other-tabs = Chiudi le altre schede
 
 admin-settings-key-shortcuts-close-tab = Chiudi la scheda attiva
+admin-settings-key-mail-show-ribbon-sidebar-compose = Mostra «Scrivi» nella barra laterale con la barra multifunzione
+admin-settings-help-mail-show-ribbon-sidebar-compose = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Mostra «Crea cartella» nella barra laterale con la barra multifunzione
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Mostra «Impostazioni» nella barra laterale con la barra multifunzione
+admin-settings-help-mail-show-ribbon-sidebar-settings = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Mostra «Esci» nella barra laterale con la barra multifunzione
+admin-settings-help-mail-show-ribbon-sidebar-logout = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+admin-settings-key-mail-compose-recipient-autocomplete = Completamento automatico dei destinatari
+admin-settings-help-mail-compose-recipient-autocomplete = Mostra suggerimenti mentre si digita in A, Cc e Ccn.
+admin-settings-key-mail-compose-suggest-sent-recipients = Includi destinatari recenti
+admin-settings-help-mail-compose-suggest-sent-recipients = Usa gli indirizzi della posta inviata. Disattivando questa opzione si cancellano i suggerimenti recenti e si mantengono i contatti salvati.

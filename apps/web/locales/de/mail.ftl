@@ -1833,3 +1833,5 @@ mail-toast-marked-not-spam = Als kein Spam markiert
 mail-toast-marked-not-spam-count = { $count } Nachrichten, die als kein Spam markiert sind
 
 mail-toast-no-spam-recovery-inbox = Um E-Mails als Nicht-Spam zu markieren, ist ein Posteingang erforderlich, der Nachrichten akzeptiert.
+mail-compose-recent-recipient = Kürzlich
+mail-compose-close-match = Ähnlicher Treffer

@@ -121,6 +121,8 @@ export const CONFIRM_FIRST_KEYS: readonly string[] = [
   'mail.cache.preloadMessages',
   'mail.closeOnDelete',
   'mail.compose.autoAddMentionRecipients',
+  'mail.compose.recipientAutocomplete',
+  'mail.compose.suggestSentRecipients',
   'mail.compose.autoChipRecipients',
   'mail.compose.checkEmptySubject',
   'mail.compose.checkInvalidRecipients',

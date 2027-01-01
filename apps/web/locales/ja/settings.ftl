@@ -1431,3 +1431,22 @@ settings-kbd-action-closeTab = 現在のワークスペースタブを閉じる
 settings-reply-all-exclude-own = 自分のアドレスを全員に返信から除外する
 
 settings-reply-all-exclude-own-help = 全員に返信するときは、このメールボックス アドレス、保存されている送信 ID、およびそれらのプラス エイリアスを省略します。
+settings-mail-feature-showRibbonSidebarCompose = リボン表示のサイドバーに「作成」を表示
+settings-mail-feature-showRibbonSidebarCompose-help = リボンは変更せず、サイドバーにボタンを追加します。
+settings-mail-feature-showRibbonSidebarCreateFolder = リボン表示のサイドバーに「フォルダーを作成」を表示
+settings-mail-feature-showRibbonSidebarCreateFolder-help = リボンは変更せず、サイドバーにボタンを追加します。
+settings-mail-feature-showRibbonSidebarSettings = リボン表示のサイドバーに「設定」を表示
+settings-mail-feature-showRibbonSidebarSettings-help = リボンは変更せず、サイドバーにボタンを追加します。
+settings-mail-feature-showRibbonSidebarLogout = リボン表示のサイドバーに「ログアウト」を表示
+settings-mail-feature-showRibbonSidebarLogout-help = リボンは変更せず、サイドバーにボタンを追加します。
+
+settings-shortcuts-record = ショートカットを記録
+settings-shortcuts-listening = キーの組み合わせを押してください。Esc でキャンセルします。
+settings-shortcuts-preset = プリセットを使用
+settings-shortcuts-disabled = ショートカットを無効にする
+settings-shortcuts-unassigned = 未割り当て
+settings-shortcuts-conflict-with = { $actions } でも使用されています。
+settings-recipient-autocomplete = 宛先の自動補完
+settings-recipient-autocomplete-help = 宛先、Cc、Bcc の入力中に候補を表示します。
+settings-suggest-sent-recipients = 最近の宛先を含める
+settings-suggest-sent-recipients-help = 送信済みメールのアドレスを使用します。オフにすると最近の候補が消去され、保存済みの連絡先は引き続き利用できます。

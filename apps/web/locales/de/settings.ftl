@@ -1444,3 +1444,22 @@ settings-kbd-action-closeTab = Aktuelle Arbeitsbereich-Registerkarte schließen
 settings-reply-all-exclude-own = Meine Adressen von „Allen antworten“ ausschließen
 
 settings-reply-all-exclude-own-help = Lassen Sie diese Postfachadresse, die gespeicherten Absenderidentitäten und deren Plus-Aliase weg, wenn Sie allen antworten.
+settings-mail-feature-showRibbonSidebarCompose = „Verfassen“ in der Seitenleiste bei Menüband-Layout anzeigen
+settings-mail-feature-showRibbonSidebarCompose-help = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+settings-mail-feature-showRibbonSidebarCreateFolder = „Ordner erstellen“ in der Seitenleiste bei Menüband-Layout anzeigen
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+settings-mail-feature-showRibbonSidebarSettings = „Einstellungen“ in der Seitenleiste bei Menüband-Layout anzeigen
+settings-mail-feature-showRibbonSidebarSettings-help = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+settings-mail-feature-showRibbonSidebarLogout = „Abmelden“ in der Seitenleiste bei Menüband-Layout anzeigen
+settings-mail-feature-showRibbonSidebarLogout-help = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+
+settings-shortcuts-record = Tastenkürzel aufnehmen
+settings-shortcuts-listening = Tastenkürzel drücken. Esc bricht ab.
+settings-shortcuts-preset = Voreinstellung verwenden
+settings-shortcuts-disabled = Tastenkürzel deaktivieren
+settings-shortcuts-unassigned = Nicht zugewiesen
+settings-shortcuts-conflict-with = Auch belegt durch { $actions }.
+settings-recipient-autocomplete = Empfänger automatisch vervollständigen
+settings-recipient-autocomplete-help = Vorschläge beim Tippen in An, Cc und Bcc anzeigen.
+settings-suggest-sent-recipients = Letzte Empfänger einbeziehen
+settings-suggest-sent-recipients-help = Adressen aus Gesendet verwenden. Beim Ausschalten werden die letzten Vorschläge gelöscht. Gespeicherte Kontakte bleiben verfügbar.

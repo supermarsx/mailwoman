@@ -46,6 +46,8 @@ export const COMPOSE_CARDS: readonly CardSpec[] = [
     { id: 'reply-from-mode', label: 'settings-reply-from', help: 'settings-reply-from-help' },
     { id: 'reply-from-headers', label: 'settings-reply-from-headers', help: 'settings-reply-from-headers-help' },
     { id: 'quick-reply', label: 'mail-quick-reply', help: 'mail-quick-reply-help' },
+    { id: 'recipient-autocomplete', label: 'settings-recipient-autocomplete', help: 'settings-recipient-autocomplete-help' },
+    { id: 'suggest-sent-recipients', label: 'settings-suggest-sent-recipients', help: 'settings-suggest-sent-recipients-help' },
     { id: 'auto-chip', label: 'settings-auto-chip', help: 'settings-auto-chip-help' },
     { id: 'mention-recipients', label: 'settings-mention-recipients', help: 'settings-mention-recipients-help' },
     { id: 'recipient-separator', label: 'settings-recipient-separator' },
@@ -83,6 +85,8 @@ export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:
     await headerOrder.set([...new Set(known as typeof HEADER_SOURCES[number][])].map(source => HEADER_LABELS[source]));
   }
   const quick = useSetting<boolean>('mail.quickReply', false);
+  const recipientAutocomplete = useSetting<boolean>('mail.compose.recipientAutocomplete', true);
+  const suggestSentRecipients = useSetting<boolean>('mail.compose.suggestSentRecipients', true);
   const autoChip = useSetting<boolean>('mail.compose.autoChipRecipients', true);
   const mentionRecipients = useSetting<boolean>('mail.compose.autoAddMentionRecipients', false);
   const separator = useSetting<RecipientSeparator>('mail.compose.recipientSeparator', 'comma', isRecipientSeparator);
@@ -130,6 +134,8 @@ export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:
         <button type="button" class={css.button} disabled={headerDisabled()} onClick={() => void saveHeaders()}>{t('settings-reply-from-headers-save')}</button>
       </>}</SettingRow>
       <ToggleRow id="quick-reply" label={t('mail-quick-reply')} help={t('mail-quick-reply-help')} handle={quick} />
+      <ToggleRow id="recipient-autocomplete" label={t('settings-recipient-autocomplete')} help={t('settings-recipient-autocomplete-help')} handle={recipientAutocomplete} />
+      <ToggleRow id="suggest-sent-recipients" label={t('settings-suggest-sent-recipients')} help={t('settings-suggest-sent-recipients-help')} handle={suggestSentRecipients} disabled={!recipientAutocomplete.value()||!suggestSentRecipients.entry()||suggestSentRecipients.locked()||suggestSentRecipients.saving()} />
       <ToggleRow id="auto-chip" label={t('settings-auto-chip')} help={t('settings-auto-chip-help')} handle={autoChip} />
       <ToggleRow id="mention-recipients" label={t('settings-mention-recipients')} help={t('settings-mention-recipients-help')} handle={mentionRecipients} />
       <SelectRow id="recipient-separator" label={t('settings-recipient-separator')} handle={separator} accept={isRecipientSeparator} options={(['comma', 'semicolon'] as const).map(v => ({ value: v, label: t(`settings-recipient-separator-${v}`) }))} />

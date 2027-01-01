@@ -59,6 +59,10 @@ The **Colours** card sets the **Accent** used for actions and selection (**Theme
 | **Tell me when a new version of Mailwoman is available** | Shows a notice when an update is ready. | On | [`ui.notifyNewVersion`](/admin/settings#ui.notifyNewVersion) |
 | **Text style** | **Normal text** or **Leetspeak (1337)** for interface labels and message reading. Editing and sent messages keep their original text. | Normal text | [`appearance.leetspeak`](/admin/settings#appearance.leetspeak) |
 | **Layout** | **Focus** or **Command Ribbon**. The Command Ribbon shows a ribbon of commands above the mailbox and moves the composer's commands into it. | Focus | no settings key |
+| **Show Compose in the ribbon sidebar** | Shows Compose in the sidebar independently of the ribbon controls. | Off | [`mail.showRibbonSidebarCompose`](/admin/settings#mail.showRibbonSidebarCompose) |
+| **Show Create folder in the ribbon sidebar** | Shows Create folder in the sidebar independently of the ribbon controls. | Off | [`mail.showRibbonSidebarCreateFolder`](/admin/settings#mail.showRibbonSidebarCreateFolder) |
+| **Show Settings in the ribbon sidebar** | Shows Settings in the sidebar independently of the ribbon controls. | Off | [`mail.showRibbonSidebarSettings`](/admin/settings#mail.showRibbonSidebarSettings) |
+| **Show Log out in the ribbon sidebar** | Shows Log out in the sidebar independently of the ribbon controls. | Off | [`mail.showRibbonSidebarLogout`](/admin/settings#mail.showRibbonSidebarLogout) |
 
 ### Toolbars, and importing and exporting preferences
 
@@ -108,7 +112,7 @@ The card shows how much is cached, and **Clear the offline cache now** empties i
 | **Enable application shortcuts** | Turns application shortcuts on or off. | On | [`shortcuts.enabled`](/admin/settings#shortcuts.enabled) |
 | **Show keyboard shortcut toasts** | Briefly shows the action and keys when a shortcut is used. It confirms activation, not completion. | Off | [`shortcuts.activationToast`](/admin/settings#shortcuts.activationToast) |
 
-Below the switches, each action (Compose, Archive, Reply, Reply all, Forward, Next message, Previous message, Search, Refresh messages, Open settings, Move to trash, Mark read, Mark unread, and more) has a binding. Use **inherit** for your selected preset, **disabled** for no shortcut, or a chord such as Ctrl+Shift+K; Ctrl means Cmd on macOS. Conflicting bindings are inactive. Typing fields and dialogs keep their usual keys, and browser-reserved combinations may be unavailable. Each action's setting is named `shortcuts.<action>`, for example [`shortcuts.compose`](/admin/settings#shortcuts.compose), and is `inherit` by default. See [Keyboard shortcuts](/user/keyboard-shortcuts).
+Below the switches, each action (Compose, Archive, Reply, Reply all, Forward, Next message, Previous message, Search, Refresh messages, Open settings, Move to trash, Mark read, Mark unread, and more) has a binding. Choose **Record shortcut** and press the keys to assign a binding. The editor identifies actions that share the same shortcut. Use **inherit** for your selected preset, **disabled** for no shortcut, or a chord such as Ctrl+Shift+K; Ctrl means Cmd on macOS. Conflicting bindings are inactive. Typing fields and dialogs keep their usual keys, and browser-reserved combinations may be unavailable. Each action's setting is named `shortcuts.<action>`, for example [`shortcuts.compose`](/admin/settings#shortcuts.compose), and is `inherit` by default. See [Keyboard shortcuts](/user/keyboard-shortcuts).
 
 ### Message selection, mail features and undo
 

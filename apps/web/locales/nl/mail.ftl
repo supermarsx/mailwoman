@@ -1852,3 +1852,5 @@ mail-toast-marked-not-spam = Gemarkeerd als geen spam
 mail-toast-marked-not-spam-count = { $count } berichten gemarkeerd als geen spam
 
 mail-toast-no-spam-recovery-inbox = Een Postvak IN dat berichten accepteert, is vereist om e-mail als geen spam te markeren.
+mail-compose-recent-recipient = Recent
+mail-compose-close-match = Bijna gelijk

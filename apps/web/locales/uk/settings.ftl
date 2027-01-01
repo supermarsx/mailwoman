@@ -1466,3 +1466,22 @@ settings-kbd-action-closeTab = Закрити вкладку поточної р
 settings-reply-all-exclude-own = Виключити мої адреси з відповіді всім
 
 settings-reply-all-exclude-own-help = Не вказуйте цю адресу поштової скриньки, її збережені ідентифікатори відправника та їхні плюсові псевдоніми, коли відповідаєте всім.
+settings-mail-feature-showRibbonSidebarCompose = Показувати «Написати» на бічній панелі в режимі стрічки
+settings-mail-feature-showRibbonSidebarCompose-help = Додає кнопку на бічну панель, не змінюючи стрічку.
+settings-mail-feature-showRibbonSidebarCreateFolder = Показувати «Створити теку» на бічній панелі в режимі стрічки
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Додає кнопку на бічну панель, не змінюючи стрічку.
+settings-mail-feature-showRibbonSidebarSettings = Показувати «Налаштування» на бічній панелі в режимі стрічки
+settings-mail-feature-showRibbonSidebarSettings-help = Додає кнопку на бічну панель, не змінюючи стрічку.
+settings-mail-feature-showRibbonSidebarLogout = Показувати «Вийти» на бічній панелі в режимі стрічки
+settings-mail-feature-showRibbonSidebarLogout-help = Додає кнопку на бічну панель, не змінюючи стрічку.
+
+settings-shortcuts-record = Записати сполучення клавіш
+settings-shortcuts-listening = Натисніть сполучення клавіш. Esc скасовує запис.
+settings-shortcuts-preset = Використати попереднє налаштування
+settings-shortcuts-disabled = Вимкнути сполучення клавіш
+settings-shortcuts-unassigned = Не призначено
+settings-shortcuts-conflict-with = Також використовується для дій { $actions }.
+settings-recipient-autocomplete = Автодоповнення одержувачів
+settings-recipient-autocomplete-help = Показувати підказки під час введення в полях «Кому», «Копія» та «Прихована копія».
+settings-suggest-sent-recipients = Включати останніх одержувачів
+settings-suggest-sent-recipients-help = Використовувати адреси з надісланих листів. Вимкнення видаляє останні підказки та зберігає контакти.

@@ -1,5 +1,10 @@
 import type {CardSpec} from './rows.tsx';
-import {MAIL_FEATURE_DEFAULTS,mailFeatureKey} from '../../../state/mailFeatures.ts';
+import {MAIL_FEATURE_DEFAULTS,type MailFeature,mailFeatureKey} from '../../../state/mailFeatures.ts';
+
+const features = Object.keys(MAIL_FEATURE_DEFAULTS) as MailFeature[];
+// Sidebar duplicates belong next to the layout picker, including in search.
+export const RIBBON_SIDEBAR_FEATURES = features.filter(key => key.startsWith('showRibbonSidebar'));
+export const MAIL_FEATURE_CHOICES = features.filter(key => !key.startsWith('showRibbonSidebar'));
 
 /** Search metadata must never import the preference editors it describes. */
 export const ASSISTANT_SETTING_FIELDS=['agentGoals','agentPersistence','activitySummaries','allowTaskTools','agentGoalMaxTurns','agentGoalMaxRetries','agentGoalRetentionDays','streaming','chatHistory','chatHistoryDays','maxChatTabs','allowDictation','allowFloating','agentMode','skipConfirmations','allowDelete','allowOrganize','allowUnsubscribe','allowDraft','allowOutbox','allowReadBody','autoTranslateMessages','agentMaxSteps','enabled','instructions','includeMessageContext','contextLimit','historyLimit','allowSearch','allowArchive','allowSettings','allowIndexing','allowTriggers','archiveInstructions'] as const;
@@ -10,7 +15,7 @@ export const MAIL_CARD_SPECS:readonly CardSpec[]=[
  {id:'settings-card-bulk-actions',section:'shortcuts',title:'settings-bulk-actions-title',help:'settings-bulk-actions-help',rows:[]},
  {id:'settings-card-context-menus',section:'shortcuts',title:'context-menu-title',help:'context-menu-help',rows:[]},
  {id:'settings-card-row-actions',section:'shortcuts',title:'settings-row-actions-custom-title',help:'settings-row-actions-custom-help',rows:[]},
- {id:'settings-card-mail-features',section:'shortcuts',title:'settings-mail-features',help:'settings-mail-card-list-help',rows:[{id:'row-actions-mode',label:'settings-row-actions-mode',help:'settings-row-actions-mode-help'},...Object.keys(MAIL_FEATURE_DEFAULTS).map(feature=>({id:mailFeatureKey(feature as keyof typeof MAIL_FEATURE_DEFAULTS),label:`settings-mail-feature-${feature}`,help:`settings-mail-feature-${feature}-help`}))]},
+ {id:'settings-card-mail-features',section:'shortcuts',title:'settings-mail-features',help:'settings-mail-card-list-help',rows:[{id:'row-actions-mode',label:'settings-row-actions-mode',help:'settings-row-actions-mode-help'},...MAIL_FEATURE_CHOICES.map(feature=>({id:mailFeatureKey(feature),label:`settings-mail-feature-${feature}`,help:`settings-mail-feature-${feature}-help`}))]},
  {id:'settings-card-mail-interactions',section:'shortcuts',title:'settings-mail-interactions',rows:[{id:'mail.resumeTabs',label:'settings-mail-resume-tabs',help:'settings-mail-resume-tabs-help'},{id:'mail.modifierSelection',label:'settings-mail-modifier-selection',help:'settings-mail-modifier-selection-help'},{id:'mail.dragToFolder',label:'settings-mail-drag-folder',help:'settings-mail-drag-folder-help'}]},
 ];
 

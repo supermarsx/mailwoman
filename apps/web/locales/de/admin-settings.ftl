@@ -3551,3 +3551,15 @@ admin-settings-key-shortcuts-close-all-tabs = Schließen Sie alle Tabs
 admin-settings-key-shortcuts-close-other-tabs = Andere Tabs schließen
 
 admin-settings-key-shortcuts-close-tab = Aktive Registerkarte schließen
+admin-settings-key-mail-show-ribbon-sidebar-compose = „Verfassen“ in der Seitenleiste bei Menüband-Layout anzeigen
+admin-settings-help-mail-show-ribbon-sidebar-compose = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = „Ordner erstellen“ in der Seitenleiste bei Menüband-Layout anzeigen
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+admin-settings-key-mail-show-ribbon-sidebar-settings = „Einstellungen“ in der Seitenleiste bei Menüband-Layout anzeigen
+admin-settings-help-mail-show-ribbon-sidebar-settings = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+admin-settings-key-mail-show-ribbon-sidebar-logout = „Abmelden“ in der Seitenleiste bei Menüband-Layout anzeigen
+admin-settings-help-mail-show-ribbon-sidebar-logout = Fügt der Seitenleiste eine Schaltfläche hinzu. Das Menüband bleibt unverändert.
+admin-settings-key-mail-compose-recipient-autocomplete = Empfänger automatisch vervollständigen
+admin-settings-help-mail-compose-recipient-autocomplete = Vorschläge beim Tippen in An, Cc und Bcc anzeigen.
+admin-settings-key-mail-compose-suggest-sent-recipients = Letzte Empfänger einbeziehen
+admin-settings-help-mail-compose-suggest-sent-recipients = Adressen aus Gesendet verwenden. Beim Ausschalten werden die letzten Vorschläge gelöscht. Gespeicherte Kontakte bleiben verfügbar.

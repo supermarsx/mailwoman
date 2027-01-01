@@ -3537,3 +3537,15 @@ admin-settings-key-shortcuts-close-all-tabs = 关闭所有选项卡
 admin-settings-key-shortcuts-close-other-tabs = 关闭其他选项卡
 
 admin-settings-key-shortcuts-close-tab = 关闭活动选项卡
+admin-settings-key-mail-show-ribbon-sidebar-compose = 在功能区布局的侧边栏显示“撰写”
+admin-settings-help-mail-show-ribbon-sidebar-compose = 在侧边栏添加按钮，功能区保持不变。
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = 在功能区布局的侧边栏显示“新建文件夹”
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = 在侧边栏添加按钮，功能区保持不变。
+admin-settings-key-mail-show-ribbon-sidebar-settings = 在功能区布局的侧边栏显示“设置”
+admin-settings-help-mail-show-ribbon-sidebar-settings = 在侧边栏添加按钮，功能区保持不变。
+admin-settings-key-mail-show-ribbon-sidebar-logout = 在功能区布局的侧边栏显示“退出登录”
+admin-settings-help-mail-show-ribbon-sidebar-logout = 在侧边栏添加按钮，功能区保持不变。
+admin-settings-key-mail-compose-recipient-autocomplete = 收件人自动补全
+admin-settings-help-mail-compose-recipient-autocomplete = 在收件人、抄送和密送栏输入时显示建议。
+admin-settings-key-mail-compose-suggest-sent-recipients = 包含最近的收件人
+admin-settings-help-mail-compose-suggest-sent-recipients = 使用已发送邮件中的地址。关闭后会清除最近的建议，已保存的联系人仍然可用。

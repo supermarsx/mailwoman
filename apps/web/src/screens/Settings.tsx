@@ -4,7 +4,7 @@ import {settingsConfirmed} from '../api/settings.ts';
 import {SETTINGS_PANE_CATALOGS} from '../boot/settingsPrefetch.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import {SettingsTransfer} from './Settings/SettingsTransfer.tsx';
-import {InterfacePreferences} from './Settings/InterfacePreferences.tsx';
+import {InterfacePreferences,RibbonSidebarPreferences} from './Settings/InterfacePreferences.tsx';
 import {CachePreferences} from './Settings/CachePreferences.tsx';
 import {TextModePreference} from './Settings/TextModePreference.tsx';
 import {LinkedAccounts} from './Settings/LinkedAccounts.tsx';
@@ -407,6 +407,7 @@ export function Settings(props: SettingsProps): JSX.Element {
             </For>
           </div>
         }</ControlRow>
+        <RibbonSidebarPreferences/>
         </SettingsCard>
         <AppearanceCustomization owner={() => { const accountId = app.accountId(); return accountId ? {kind: 'mailbox', accountId} : null; }} />
 

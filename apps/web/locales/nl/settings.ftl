@@ -1463,3 +1463,22 @@ settings-kbd-action-closeTab = Sluit het huidige werkruimtetabblad
 settings-reply-all-exclude-own = Sluit mijn adressen uit van Allen beantwoorden
 
 settings-reply-all-exclude-own-help = Laat dit postbusadres, de opgeslagen verzendidentiteiten en hun plus-aliassen achterwege als u iedereen antwoordt.
+settings-mail-feature-showRibbonSidebarCompose = ‘Opstellen’ in de zijbalk tonen bij de lintindeling
+settings-mail-feature-showRibbonSidebarCompose-help = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+settings-mail-feature-showRibbonSidebarCreateFolder = ‘Map maken’ in de zijbalk tonen bij de lintindeling
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+settings-mail-feature-showRibbonSidebarSettings = ‘Instellingen’ in de zijbalk tonen bij de lintindeling
+settings-mail-feature-showRibbonSidebarSettings-help = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+settings-mail-feature-showRibbonSidebarLogout = ‘Uitloggen’ in de zijbalk tonen bij de lintindeling
+settings-mail-feature-showRibbonSidebarLogout-help = Voegt een knop toe aan de zijbalk zonder het lint te wijzigen.
+
+settings-shortcuts-record = Sneltoets opnemen
+settings-shortcuts-listening = Druk op de sneltoets. Druk op Escape om te annuleren.
+settings-shortcuts-preset = Voorinstelling gebruiken
+settings-shortcuts-disabled = Sneltoets uitschakelen
+settings-shortcuts-unassigned = Niet toegewezen
+settings-shortcuts-conflict-with = Ook gebruikt voor { $actions }.
+settings-recipient-autocomplete = Ontvangers automatisch aanvullen
+settings-recipient-autocomplete-help = Toon suggesties tijdens het typen in Aan, Cc en Bcc.
+settings-suggest-sent-recipients = Recente ontvangers opnemen
+settings-suggest-sent-recipients-help = Gebruik adressen uit Verzonden. Uitschakelen wist recente suggesties en behoudt opgeslagen contacten.

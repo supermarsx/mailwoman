@@ -3551,3 +3551,15 @@ admin-settings-key-shortcuts-close-all-tabs = Fermez tous les onglets
 admin-settings-key-shortcuts-close-other-tabs = Fermer les autres onglets
 
 admin-settings-key-shortcuts-close-tab = Fermer l'onglet actif
+admin-settings-key-mail-show-ribbon-sidebar-compose = Afficher « Nouveau message » dans la barre latérale en mode ruban
+admin-settings-help-mail-show-ribbon-sidebar-compose = Ajoute un bouton à la barre latérale sans modifier le ruban.
+admin-settings-key-mail-show-ribbon-sidebar-create-folder = Afficher « Créer un dossier » dans la barre latérale en mode ruban
+admin-settings-help-mail-show-ribbon-sidebar-create-folder = Ajoute un bouton à la barre latérale sans modifier le ruban.
+admin-settings-key-mail-show-ribbon-sidebar-settings = Afficher « Paramètres » dans la barre latérale en mode ruban
+admin-settings-help-mail-show-ribbon-sidebar-settings = Ajoute un bouton à la barre latérale sans modifier le ruban.
+admin-settings-key-mail-show-ribbon-sidebar-logout = Afficher « Se déconnecter » dans la barre latérale en mode ruban
+admin-settings-help-mail-show-ribbon-sidebar-logout = Ajoute un bouton à la barre latérale sans modifier le ruban.
+admin-settings-key-mail-compose-recipient-autocomplete = Saisie automatique des destinataires
+admin-settings-help-mail-compose-recipient-autocomplete = Afficher des suggestions dans les champs À, Cc et Cci.
+admin-settings-key-mail-compose-suggest-sent-recipients = Inclure les destinataires récents
+admin-settings-help-mail-compose-suggest-sent-recipients = Utiliser les adresses des messages envoyés. La désactivation efface les suggestions récentes et conserve les contacts enregistrés.

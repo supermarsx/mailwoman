@@ -1440,3 +1440,22 @@ settings-kbd-action-closeTab = Chiudi la scheda dell'area di lavoro corrente
 settings-reply-all-exclude-own = Escludi i miei indirizzi da Rispondi a tutti
 
 settings-reply-all-exclude-own-help = Lascia fuori questo indirizzo di casella di posta, le sue identità di invio salvate e i relativi alias plus quando rispondi a tutti.
+settings-mail-feature-showRibbonSidebarCompose = Mostra «Scrivi» nella barra laterale con la barra multifunzione
+settings-mail-feature-showRibbonSidebarCompose-help = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+settings-mail-feature-showRibbonSidebarCreateFolder = Mostra «Crea cartella» nella barra laterale con la barra multifunzione
+settings-mail-feature-showRibbonSidebarCreateFolder-help = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+settings-mail-feature-showRibbonSidebarSettings = Mostra «Impostazioni» nella barra laterale con la barra multifunzione
+settings-mail-feature-showRibbonSidebarSettings-help = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+settings-mail-feature-showRibbonSidebarLogout = Mostra «Esci» nella barra laterale con la barra multifunzione
+settings-mail-feature-showRibbonSidebarLogout-help = Aggiunge un pulsante alla barra laterale senza modificare la barra multifunzione.
+
+settings-shortcuts-record = Registra scorciatoia
+settings-shortcuts-listening = Premi i tasti della scorciatoia. Esc annulla.
+settings-shortcuts-preset = Usa preimpostazione
+settings-shortcuts-disabled = Disattiva scorciatoia
+settings-shortcuts-unassigned = Non assegnata
+settings-shortcuts-conflict-with = Usata anche per { $actions }.
+settings-recipient-autocomplete = Completamento automatico dei destinatari
+settings-recipient-autocomplete-help = Mostra suggerimenti mentre si digita in A, Cc e Ccn.
+settings-suggest-sent-recipients = Includi destinatari recenti
+settings-suggest-sent-recipients-help = Usa gli indirizzi della posta inviata. Disattivando questa opzione si cancellano i suggerimenti recenti e si mantengono i contatti salvati.

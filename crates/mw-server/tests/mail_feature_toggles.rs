@@ -39,6 +39,10 @@ fn optional_mail_buttons_are_user_overridable_booleans_defaulting_off() {
         "mail.showGoToTop",
         "mail.showCreateFolderButton",
         "mail.showRibbonCompose",
+        "mail.showRibbonSidebarCompose",
+        "mail.showRibbonSidebarCreateFolder",
+        "mail.showRibbonSidebarSettings",
+        "mail.showRibbonSidebarLogout",
     ] {
         let def = REGISTRY.iter().find(|d| d.key == key).expect(key);
         assert!(matches!(def.scopes, Scopes::GlobalDomainUser));
