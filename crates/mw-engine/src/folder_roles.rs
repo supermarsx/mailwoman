@@ -26,8 +26,50 @@ pub struct RoleView {
     pub problems: Vec<RoleProblem>,
     pub revision: Option<String>,
 }
+// Mailbox/get reads both views without mutating either one. With unique
+// backend roles and no overrides, the same rows already represent both.
+pub(super) enum GetRoles {
+    Original(Vec<Mailbox>),
+    Mapped(RoleView),
+}
+impl GetRoles {
+    fn new(mailboxes: Vec<Mailbox>, targets: &BTreeMap<String, Option<RoleTarget>>) -> Self {
+        let mut seen = HashSet::new();
+        if targets.values().all(Option::is_none)
+            && mailboxes
+                .iter()
+                .filter_map(|m| m.role.as_deref())
+                .all(|role| seen.insert(role))
+        {
+            Self::Original(mailboxes)
+        } else {
+            Self::Mapped(project(mailboxes, targets))
+        }
+    }
+
+    pub(super) fn folders(&self) -> (&[Mailbox], &[Mailbox]) {
+        match self {
+            Self::Original(rows) => (rows, rows),
+            Self::Mapped(view) => (&view.mailboxes, &view.management_mailboxes),
+        }
+    }
+
+    pub(super) fn state(&self, base: String) -> String {
+        match self {
+            Self::Original(_) => base,
+            Self::Mapped(view) => view.state(&base),
+        }
+    }
+
+    pub(super) fn problems(&self) -> &[RoleProblem] {
+        match self {
+            Self::Original(_) => &[],
+            Self::Mapped(view) => &view.problems,
+        }
+    }
+}
 pub(super) struct MailboxGetView {
-    pub roles: RoleView,
+    pub roles: GetRoles,
     pub synced: Option<HashSet<String>>,
     pub saved_searches: Option<Vec<SavedSearchRow>>,
 }
@@ -144,8 +186,10 @@ impl Engine {
     pub async fn mailbox_role_view(&self, account: &str) -> Result<RoleView> {
         let (identity, mailboxes) = self.store().account_username_and_mailboxes(account).await?;
         let revision = self.store().settings_read_revision().await?;
-        self.resolve_mailbox_role_view(account, &identity, mailboxes, &revision)
-            .await
+        let targets = self
+            .resolve_mailbox_role_targets(account, &identity, &revision)
+            .await?;
+        Ok(project(mailboxes, &targets))
     }
 
     pub(super) async fn mailbox_role_view_for_get(
@@ -163,34 +207,32 @@ impl Engine {
             if let (Some(frame), Some(counters)) = (frame, snapshot.counters) {
                 frame.put(std::sync::Arc::new(counters));
             }
-            let roles = self
-                .resolve_mailbox_role_view(
+            let targets = self
+                .resolve_mailbox_role_targets(
                     account,
                     &snapshot.username,
-                    snapshot.mailboxes,
                     &snapshot.settings_revision,
                 )
                 .await?;
             return Ok(MailboxGetView {
-                roles,
+                roles: GetRoles::new(snapshot.mailboxes, &targets),
                 synced: with_cursors.then_some(snapshot.synced),
                 saved_searches: Some(snapshot.saved_searches),
             });
         }
         Ok(MailboxGetView {
-            roles: self.mailbox_role_view(account).await?,
+            roles: GetRoles::Mapped(self.mailbox_role_view(account).await?),
             synced: None,
             saved_searches: None,
         })
     }
 
-    async fn resolve_mailbox_role_view(
+    async fn resolve_mailbox_role_targets(
         &self,
         account: &str,
         identity: &str,
-        mailboxes: Vec<Mailbox>,
         settings_revision: &mw_store::settings_policy::SettingsReadRevision,
-    ) -> Result<RoleView> {
+    ) -> Result<BTreeMap<String, Option<RoleTarget>>> {
         use mw_store::settings_policy::{ResolveInput, SettingSubject, resolve};
         let subject = SettingSubject {
             personal_owner: None,
@@ -225,7 +267,7 @@ impl Engine {
                 .map_err(|_| EngineError::Protocol("invalid folder role target".into()))?;
             targets.insert((*role).to_owned(), target);
         }
-        Ok(project(mailboxes, &targets))
+        Ok(targets)
     }
     pub async fn effective_mailboxes(&self, account: &str) -> Result<Vec<Mailbox>> {
         Ok(self.mailbox_role_view(account).await?.mailboxes)
@@ -256,6 +298,28 @@ mod tests {
             parent_id: None,
         }
     }
+    #[test]
+    fn get_shares_only_unambiguous_unmodified_backend_roles() {
+        let rows = vec![
+            mailbox("a", "Inbox", Some("inbox")),
+            mailbox("b", "Notes", None),
+        ];
+        let view = GetRoles::new(rows.clone(), &BTreeMap::from([("trash".into(), None)]));
+        let (effective, protected) = view.folders();
+        assert!(std::ptr::eq(effective, protected));
+        assert_eq!(view.state("base".into()), "base");
+        assert!(view.problems().is_empty());
+        let mut duplicate = rows.clone();
+        duplicate[1].role = Some("inbox".into());
+        let view = GetRoles::new(duplicate, &BTreeMap::new());
+        assert_eq!(view.problems()[0].reason, "ambiguousTarget");
+        assert!(view.folders().0[0].role.is_none());
+        assert_eq!(view.folders().1[0].role.as_deref(), Some("inbox"));
+        assert_ne!(view.state("base".into()), "base");
+        let view = GetRoles::new(rows, &targets("trash", serde_json::json!({"id":"b"})));
+        assert!(matches!(view, GetRoles::Mapped(_)));
+    }
+
     fn targets(role: &str, value: Value) -> BTreeMap<String, Option<RoleTarget>> {
         BTreeMap::from([(role.into(), parse_target(&value).unwrap())])
     }

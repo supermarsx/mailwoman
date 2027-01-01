@@ -674,7 +674,7 @@ impl Engine {
             Ok(view) => view,
             Err(error) => return server_fail(&error),
         };
-        let mailboxes = &role_view.mailboxes;
+        let (mailboxes, management) = role_view.folders();
         // Hierarchy (26.20 t28-e17): `parentId` and the leaf `name` come from
         // the server name and the server's delimiter. `isSubscribed` costs an
         // upstream LSUB, so it is answered only when `properties` names it.
@@ -733,7 +733,7 @@ impl Engine {
             *found = true;
             true
         };
-        for (m, protected) in mailboxes.iter().zip(&role_view.management_mailboxes) {
+        for (m, protected) in mailboxes.iter().zip(management) {
             if !include(&m.id) {
                 continue;
             }
@@ -818,8 +818,8 @@ impl Engine {
         // would serialize every nested mailbox and rights object a second time.
         let mut out = json!({
             "accountId": account_id,
-            "state": role_view.state(&self.response_type_state(account_id, ChangeType::Mailbox).await.unwrap_or_default()),
-            "mailwomanRoleMappingProblems": role_view.problems,
+            "state": role_view.state(self.response_type_state(account_id, ChangeType::Mailbox).await.unwrap_or_default()),
+            "mailwomanRoleMappingProblems": role_view.problems(),
             "mailwomanFolderRoleGuard": true,
             "mailwomanInitialSync": self.initial_sync_status(account_id),
             // The server's hierarchy delimiter (t65), so a client can refuse
