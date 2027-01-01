@@ -386,9 +386,12 @@ fn read_scope(account_id: &str) -> Value {
 /// is a step-up action (7e9af0d0), so the password is confirmed first.
 async fn mint_api_key(c: &reqwest::Client, base: &str, account_id: &str, password: &str) -> String {
     common::auth::user_step_up_for(c, base, password, "apiKeyCreate", &[]).await;
+    // Both REST controls must be authorized independently of the MCP search grant.
+    let mut scope = read_scope(account_id);
+    scope["api_tools"] = json!(["folders.list", "mail.search"]);
     let mint: Value = c
         .post(format!("{base}/api/keys"))
-        .json(&json!({ "label": "t27", "accountId": account_id, "scope": read_scope(account_id) }))
+        .json(&json!({ "label": "t27", "accountId": account_id, "scope": scope }))
         .send()
         .await
         .unwrap()

@@ -565,6 +565,7 @@ async fn a_key_and_a_password_change_use_the_session_rows_that_open() {
         "accounts": { "subset": [&k.account_id] }, "folders": "all",
         "mail": true, "pim": false, "ip_allowlist": [], "expires_at": null,
         "rate_limit": null, "mcp_tools": ["mail.search"], "unattended_send": false,
+        "api_tools": ["mail.search"],
     });
     let mint: Value = c
         .post(format!("{base}/api/keys"))

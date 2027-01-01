@@ -632,6 +632,7 @@ async fn an_api_key_opens_no_stream() {
                 "accounts": { "subset": [a.account_id] }, "folders": "all",
                 "mail": true, "pim": false, "ip_allowlist": [], "expires_at": null,
                 "rate_limit": null, "mcp_tools": ["mail.search"], "unattended_send": false,
+                "api_tools": ["folders.list"],
             },
         }))
         .send()
@@ -652,6 +653,17 @@ async fn an_api_key_opens_no_stream() {
         .await
         .unwrap();
     assert_eq!(rest.status(), 200, "control: the API key reads /api/v1");
+    let search = client()
+        .get(format!("{}/api/v1/messages", srv.base))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        search.status(),
+        403,
+        "MCP search does not grant REST search"
+    );
 
     let as_key = Auth::Bearer(key);
     let ws = open_ws(&srv, &as_key).await.err().expect("ws refused");

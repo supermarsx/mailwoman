@@ -186,6 +186,7 @@ fn send_scope(account_id: &str, unattended: bool) -> Value {
         "accounts": { "subset": [account_id] }, "folders": "all",
         "mail": true, "pim": false, "ip_allowlist": [], "expires_at": null,
         "rate_limit": null, "mcp_tools": ["mail.search", "mail.send"],
+        "api_tools": ["folders.list"],
         "unattended_send": unattended,
     })
 }
