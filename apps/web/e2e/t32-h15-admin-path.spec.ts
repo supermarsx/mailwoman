@@ -19,11 +19,21 @@ const MOVED = ADMIN_PATH !== '/admin';
 test.describe('admin console at MW_ADMIN_PATH', () => {
   test('sign in, dashboard, a section and sign out, all at the configured path', async ({ page }) => {
     const adminRequests: string[] = [];
-    page.on('request', (req) => {
-      const path = new URL(req.url()).pathname;
+    const record = (method: string, path: string) => {
       if (path === ADMIN_PATH || path.startsWith(`${ADMIN_PATH}/`) || path === '/admin' || path.startsWith('/admin/')) {
-        adminRequests.push(`${req.method()} ${path}`);
+        adminRequests.push(`${method} ${path}`);
       }
+    };
+    page.on('request', req => record(req.method(), new URL(req.url()).pathname));
+    // Admin reads can travel over the session action socket. Observe both
+    // transports, keeping only the method and path, never headers or bodies.
+    page.on('websocket', socket => {
+      record('WS', new URL(socket.url()).pathname);
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload !== 'string' || !payload.startsWith('{')) return;
+        const frame = JSON.parse(payload) as { method?: string; path?: string };
+        if (frame.method && frame.path) record(frame.method, frame.path.split('?')[0]!);
+      });
     });
 
     const resp = await page.goto(ADMIN_PATH);
@@ -52,12 +62,17 @@ test.describe('admin console at MW_ADMIN_PATH', () => {
     await expect(nav).toBeVisible();
     expect(new URL(page.url()).pathname, 'the dashboard is the console page').toBe(ADMIN_PATH);
 
+    // The Users heading mounts before its paginated table is requested.
+    // Wait for that read so neither reload nor logout cancels the request.
+    const table = page.getByRole('table', { name: /^Users\./ });
     await nav.getByRole('link', { name: 'Users' }).click();
+    await expect(table).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${ADMIN_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#/users$`));
     await expect(page.getByRole('heading', { name: 'Users' }).first()).toBeVisible();
 
     // A reload at the section keeps the session and the section.
     await page.reload();
+    await expect(table).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Admin sections' })).toBeVisible();
     await expect(page).toHaveURL(/#\/users$/);
 
@@ -66,7 +81,7 @@ test.describe('admin console at MW_ADMIN_PATH', () => {
     expect((await page.request.get(`${ADMIN_PATH}/session`)).status(), 'the session ended on the server').toBe(401);
 
     expect(adminRequests.some((r) => r === `POST ${ADMIN_PATH}/login`), adminRequests.join('\n')).toBe(true);
-    expect(adminRequests.some((r) => r === `GET ${ADMIN_PATH}/users`), adminRequests.join('\n')).toBe(true);
+    expect(adminRequests.some((r) => r === `GET ${ADMIN_PATH}/users/table`), adminRequests.join('\n')).toBe(true);
     if (MOVED) {
       expect(
         adminRequests.filter((r) => / \/admin(\/|$)/.test(r)),
