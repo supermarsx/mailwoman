@@ -3,10 +3,10 @@
 //! Proves the §6.5 bridge-PIM seam end-to-end through the *real* wasmtime jail, the real
 //! digest-verified first-party bridge components (`plugins/dist/*.wasm`), the real boot
 //! loader (`v7_mount::load_plugin_backends`), and the real engine PIM accessors — NOT a
-//! mock. A boot-loaded Graph bridge account must route calendar/tasks/reactions/voting/
+//! mock. A boot-loaded Graph bridge account must route calendar/tasks/voting/
 //! recall/Focused-sync to the bridge (honest per-interface `supports-*`), while a plain
 //! IMAP account keeps every PIM path on the byte-unchanged standards fallback (the hard
-//! regression gate, plan risk #2). The honest support matrix — Graph = all six, EWS =
+//! regression gate, plan risk #2). The honest support matrix — Graph = all except reactions, EWS =
 //! calendar+tasks only, Gmail = none — is asserted through the mounted `BridgeCaps`
 //! source exactly as it is served to JMAP/DAV at runtime.
 //!
@@ -193,9 +193,9 @@ async fn boot(store: &Store) -> Arc<Engine> {
     engine
 }
 
-// ── 1. Graph bridge account routes ALL SIX PIM interfaces to the bridge ──────────
+// ── 1. Graph bridge account routes supported PIM interfaces to the bridge ──────────
 #[tokio::test]
-async fn graph_bridge_account_routes_all_pim_to_the_bridge() {
+async fn graph_bridge_account_routes_supported_pim_to_the_bridge() {
     point_plugin_dir_at_shipped_layout();
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
     let acct = seed_bridge_account(&store, "bridge-graph", "graph.microsoft.com").await;
@@ -209,7 +209,10 @@ async fn graph_bridge_account_routes_all_pim_to_the_bridge() {
         engine.bridge_tasks(&acct).is_some(),
         "Graph routes tasks to the bridge"
     );
-    assert!(engine.bridge_reactions(&acct).is_some(), "Graph reactions");
+    assert!(
+        engine.bridge_reactions(&acct).is_none(),
+        "Graph leaves reactions on the standards fallback"
+    );
     assert!(engine.bridge_voting(&acct).is_some(), "Graph voting");
     assert!(engine.bridge_recall(&acct).is_some(), "Graph recall");
     assert!(
@@ -219,12 +222,12 @@ async fn graph_bridge_account_routes_all_pim_to_the_bridge() {
     assert_eq!(
         engine.bridge_caps(&acct),
         mw_engine::BridgeCaps {
-            reactions: true,
+            reactions: false,
             voting: true,
             recall: true,
             focused_sync: true,
         },
-        "Graph advertises every parity cap"
+        "Graph advertises only supported parity caps"
     );
 }
 
