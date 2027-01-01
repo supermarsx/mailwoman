@@ -502,41 +502,54 @@ impl Store {
         if from < 0 || to <= from || to - from > 1096 * 86400 || ![60, 3600].contains(&seconds) {
             return Err(StoreError::Corrupt("invalid metrics range".into()));
         }
-        // Suppress oversized payloads inside the same SQL snapshot, before transfer.
-        macro_rules! history_query {
-            ($bytes:literal) => {concat!(
-                "SELECT bucket_seconds,bucket_start,observed_from,observed_to,CAST(",$bytes," AS BIGINT) AS document_bytes,CAST(SUM(",$bytes,
-                ") OVER () AS BIGINT) AS total_bytes,CASE WHEN ",$bytes,"<=?4 AND SUM(",$bytes,
-                ") OVER ()<=?5 THEN counts_json ELSE NULL END AS counts_json FROM (SELECT bucket_seconds,bucket_start,observed_from,observed_to,counts_json,instance_id FROM request_metrics_bucket WHERE bucket_seconds=?1 AND bucket_start>=?2 AND bucket_start<?3 ORDER BY bucket_start,instance_id LIMIT 20001) bounded ORDER BY bucket_start,instance_id"
-            )};
-        }
-        let sql = match self.backend.dialect() {
-            crate::backend::Dialect::Sqlite => history_query!("LENGTH(CAST(counts_json AS BLOB))"),
-            crate::backend::Dialect::Postgres => history_query!("OCTET_LENGTH(counts_json)"),
-        };
-        let rows = q(sql)
-            .bind(seconds)
-            .bind(from)
-            .bind(to)
-            .bind(MAX_BUCKET_JSON_BYTES)
-            .bind(MAX_HISTORY_JSON_BYTES)
-            .fetch_all(&self.backend)
-            .await?;
-        if rows.len() > MAX_HISTORY_ROWS {
-            return Err(StoreError::Corrupt(
-                "metrics range exceeds bounded history scan; choose a shorter range".into(),
-            ));
+        // Budget only byte lengths before fetching or sorting any JSON. In SQLite
+        // OCTET_LENGTH on a column can skip overflow pages. Keep both reads in
+        // one statement so concurrent replica updates cannot bypass the limits.
+        // On rejection return one marker and no buckets. A missing bucket width
+        // in the scalar subquery prevents a second range scan in that case.
+        let rows = q(r#"WITH budget AS MATERIALIZED (
+    SELECT COUNT(*) AS row_count,
+           COUNT(*) > ?6 OR MAX(bytes) > ?4 OR SUM(bytes) > ?5 AS rejected
+    FROM (
+        SELECT OCTET_LENGTH(counts_json) AS bytes
+        FROM request_metrics_bucket
+        WHERE bucket_seconds=?1 AND bucket_start>=?2 AND bucket_start<?3
+        LIMIT (?6 + 1)
+    ) bounded
+)
+SELECT row_count AS rejected_count, NULL AS bucket_seconds, NULL AS bucket_start,
+       NULL AS observed_from, NULL AS observed_to, NULL AS counts_json, NULL AS instance_id
+FROM budget WHERE rejected
+UNION ALL
+SELECT CAST(0 AS BIGINT), bucket_seconds, bucket_start, observed_from, observed_to,
+       counts_json, instance_id
+FROM request_metrics_bucket
+WHERE bucket_seconds=(SELECT ?1 FROM budget WHERE NOT rejected)
+  AND bucket_start>=?2 AND bucket_start<?3
+ORDER BY bucket_start,instance_id"#)
+        .bind(seconds)
+        .bind(from)
+        .bind(to)
+        .bind(MAX_BUCKET_JSON_BYTES)
+        .bind(MAX_HISTORY_JSON_BYTES)
+        .bind(MAX_HISTORY_ROWS as i64)
+        .fetch_all(&self.backend)
+        .await?;
+        if let Some(first) = rows.first() {
+            let rejected = first.get_i64("rejected_count");
+            if rejected > MAX_HISTORY_ROWS as i64 {
+                return Err(StoreError::Corrupt(
+                    "metrics range exceeds bounded history scan; choose a shorter range".into(),
+                ));
+            }
+            if rejected > 0 {
+                return Err(StoreError::Corrupt(
+                    "metrics history exceeds decoded byte budget; choose a shorter range".into(),
+                ));
+            }
         }
         rows.into_iter()
             .map(|row| {
-                if row.get_i64("document_bytes") > MAX_BUCKET_JSON_BYTES
-                    || row.get_i64("total_bytes") > MAX_HISTORY_JSON_BYTES
-                {
-                    return Err(StoreError::Corrupt(
-                        "metrics history exceeds decoded byte budget; choose a shorter range"
-                            .into(),
-                    ));
-                }
                 let counts: Counts = serde_json::from_str(&row.get_string("counts_json"))
                     .map_err(|e| StoreError::Corrupt(e.to_string()))?;
                 if !counts.valid() {
@@ -693,6 +706,57 @@ mod tests {
         );
         not_found_checks(&store).await;
         byte_budget_checks(&store).await;
+        history_bounds_checks(&store).await;
+    }
+
+    async fn history_bounds_checks(store: &Store) {
+        let start = 86400;
+        // Insert replicas out of order. Neither end of the range should admit
+        // an adjacent bucket, even when it contains invalid data.
+        let document = serde_json::to_string(&Counts::default()).unwrap();
+        q("INSERT INTO request_metrics_bucket(instance_id,bucket_seconds,bucket_start,observed_from,observed_to,counts_json)
+           VALUES ('z',60,86400,86402,86460,?1),('a',60,86400,86401,86460,?1),
+                  ('a',60,86460,86460,86520,'invalid'),('a',60,86340,86340,86400,'invalid')")
+            .bind(&document)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let rows = store
+            .request_metrics_history(start, start + 60, 60)
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.iter().map(|b| b.observed_from).collect::<Vec<_>>(),
+            [86401, 86402]
+        );
+
+        // Exactly the row limit is allowed. One additional malformed bucket
+        // rejects the entire range before any JSON is decoded.
+        let from = 1_800_000_000;
+        let to = from + MAX_HISTORY_ROWS as i64 * 60;
+        q("WITH RECURSIVE n(i) AS (SELECT CAST(0 AS BIGINT) UNION ALL SELECT i+1 FROM n WHERE i<?1)
+           INSERT INTO request_metrics_bucket(instance_id,bucket_seconds,bucket_start,observed_from,observed_to,counts_json)
+           SELECT 'overflow',60,?2+i*60,?2+i*60,?2+i*60+60,
+                  CASE WHEN i=?1 THEN 'invalid' ELSE ?3 END FROM n")
+            .bind(MAX_HISTORY_ROWS as i64)
+            .bind(from)
+            .bind(document)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .request_metrics_history(from, to, 60)
+                .await
+                .unwrap()
+                .len(),
+            MAX_HISTORY_ROWS
+        );
+        let err = store
+            .request_metrics_history(from, to + 60, 60)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("bounded history scan"));
     }
     async fn not_found_checks(store: &Store) {
         let start = 800_000_000 / 3600 * 3600;
