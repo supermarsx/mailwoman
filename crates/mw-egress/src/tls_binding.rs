@@ -91,8 +91,12 @@ mod tests {
     use super::*;
     #[test]
     fn hashes_the_leaf_certificate_and_rejects_invalid_der() {
-        let issued = rcgen::generate_simple_self_signed(vec!["exchange.test".into()]).unwrap();
-        let bytes = issued.cert.der();
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let issued = rcgen::CertificateParams::new(vec!["exchange.test".into()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        let bytes = issued.der();
         assert_eq!(
             certificate_digest(bytes).unwrap(),
             Sha256::digest(bytes).to_vec()
