@@ -110,9 +110,9 @@ describe('starred folders',()=>{
   await waitFor(()=>expect(sidebar().querySelectorAll('[data-testid="folder-star"]')).toHaveLength(1));
   const stars=sidebar().querySelectorAll('[data-testid="folder-star"]');
   expect(stars).toHaveLength(1);expect(stars[0]).toHaveAttribute('aria-hidden','true');
-  expect(screen.getByRole('button',{name:'Work'})).toHaveAttribute('aria-description',expect.stringContaining('Starred'));
-  expect(screen.getByRole('button',{name:'Home'}).getAttribute('aria-description')??'').not.toContain('Starred');
-  expect(screen.getByRole('button',{name:'Work'}).getAttribute('title')).toContain('Starred');
+  expect(screen.getByRole('button',{name:'Work 1 / 5'})).toHaveAttribute('aria-description',expect.stringContaining('Starred'));
+  expect(screen.getByRole('button',{name:'Home 0 / 0'}).getAttribute('aria-description')??'').not.toContain('Starred');
+  expect(screen.getByRole('button',{name:'Work 1 / 5'}).getAttribute('title')).toContain('Starred');
  });
  it('can be shown alone, with the folders that contain them',async()=>{
   await mount();
@@ -126,7 +126,7 @@ describe('starred folders',()=>{
  });
  it('toggle from the folder menu stores the star without touching pins',async()=>{
   await mount();
-  fireEvent.contextMenu(screen.getByRole('button',{name:'Home'}));
+  fireEvent.contextMenu(screen.getByRole('button',{name:'Home 0 / 0'}));
   fireEvent.click(await screen.findByRole('menuitem',{name:'Star folder'}));
   expect(accountUiPreferences().folderStarred).toEqual(['home']);expect(accountUiPreferences().folderPinned??[]).toEqual([]);
  });
@@ -167,7 +167,7 @@ describe('dragging folders in the sidebar',()=>{
  });
  it('moves with Alt+ArrowUp from the keyboard',async()=>{
   await mount();await waitFor(()=>expect(names()).toContain('Misc'));
-  const misc=screen.getByRole('button',{name:'Misc'});misc.focus();
+  const misc=screen.getByRole('button',{name:'Misc 0 / 0'});misc.focus();
   fireEvent.keyDown(misc,{key:'ArrowUp',altKey:true});
   await waitFor(()=>{const list=names();expect(list.indexOf('Misc')).toBeLessThan(list.indexOf('Home'));});
   expect(screen.getByTestId('folder-dnd-status')).toHaveTextContent(/Misc.*moved up/);
@@ -235,13 +235,13 @@ describe('selecting folders in the sidebar',{timeout:15000},()=>{
  it('Ctrl+click toggles, Shift+click selects the range in tree order, and neither opens the folder',async()=>{
   await mount();
   await waitFor(()=>expect(names()).toContain('Home'));
-  fireEvent.click(btn('Work'),{ctrlKey:true});
+  fireEvent.click(btn('Work 1 / 5'),{ctrlKey:true});
   expect(picked()).toEqual(['work']);
-  fireEvent.click(btn('Misc'),{shiftKey:true});
+  fireEvent.click(btn('Misc 0 / 0'),{shiftKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','misc','q3','work'].sort()));
-  fireEvent.click(btn('Home'),{shiftKey:true});
+  fireEvent.click(btn('Home 0 / 0'),{shiftKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','q3','work'].sort()));
-  fireEvent.click(btn('Q3'.replace('Q3','Quarter 3')),{ctrlKey:true});
+  fireEvent.click(btn('Quarter 3 4 / 2'),{ctrlKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','work']));
   expect(screen.getByTestId('folder-selection-bar')).toHaveTextContent('2');
  });
@@ -250,27 +250,27 @@ describe('selecting folders in the sidebar',{timeout:15000},()=>{
   await waitFor(()=>expect(names()).toContain('Quarter 3'));
   setAccountUiPreferences({folderCollapsed:['work']});
   await waitFor(()=>expect(names()).not.toContain('Quarter 3'));
-  fireEvent.click(btn('Work'),{ctrlKey:true});
-  fireEvent.click(btn('Misc'),{shiftKey:true});
+  fireEvent.click(btn('Work 5 / 5'),{ctrlKey:true});
+  fireEvent.click(btn('Misc 0 / 0'),{shiftKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','misc','work']));
  });
  it('Shift+Arrow extends, Ctrl+A takes the user folders, Escape clears',async()=>{
   await mount();
   await waitFor(()=>expect(names()).toContain('Home'));
-  fireEvent.click(btn('Home'),{ctrlKey:true});
-  fireEvent.keyDown(btn('Home'),{key:'ArrowDown',shiftKey:true});
+  fireEvent.click(btn('Home 0 / 0'),{ctrlKey:true});
+  fireEvent.keyDown(btn('Home 0 / 0'),{key:'ArrowDown',shiftKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','misc']));
-  fireEvent.keyDown(btn('Home'),{key:'a',ctrlKey:true});
+  fireEvent.keyDown(btn('Home 0 / 0'),{key:'a',ctrlKey:true});
   await waitFor(()=>expect(picked()).toEqual(['home','misc','q3','work']));
-  expect(btn('Inbox').closest('[data-folder-id]')?.getAttribute('data-selected')??null).toBeNull();
-  fireEvent.keyDown(btn('Home'),{key:'Escape'});
+  expect(btn('Inbox 0 / 0').closest('[data-folder-id]')?.getAttribute('data-selected')??null).toBeNull();
+  fireEvent.keyDown(btn('Home 0 / 0'),{key:'Escape'});
   await waitFor(()=>expect(picked()).toEqual([]));
   expect(screen.queryByTestId('folder-selection-bar')).toBeNull();
  });
  it('the selection bar pins and stars the whole set, and a bulk delete names folders and messages',async()=>{
   await mount();
   await waitFor(()=>expect(names()).toContain('Home'));
-  fireEvent.click(btn('Home'),{ctrlKey:true});fireEvent.click(btn('Misc'),{ctrlKey:true});
+  fireEvent.click(btn('Home 0 / 0'),{ctrlKey:true});fireEvent.click(btn('Misc 0 / 0'),{ctrlKey:true});
   fireEvent.click(screen.getByTestId('bar-pin'));
   await waitFor(()=>expect(accountUiPreferences().folderPinned).toEqual(expect.arrayContaining(['home','misc'])));
   fireEvent.click(screen.getByTestId('bar-star'));

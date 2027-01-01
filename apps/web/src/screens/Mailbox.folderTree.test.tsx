@@ -64,23 +64,23 @@ describe('nested folder tree in the sidebar',()=>{
   fireEvent.click(await screen.findByRole('button',{name:'Hide subfolders of Work'}));
   await waitFor(()=>expect(names()).not.toContain('Quarter 3'));
   expect(accountUiPreferences().folderCollapsed).toEqual(['work']);
-  const work=screen.getByRole('button',{name:'Work'});expect(work).toHaveAttribute('aria-expanded','false');expect(work.textContent).toContain('5');
+  const work=screen.getByRole('button',{name:'Work 5 / 5'});expect(work).toHaveAttribute('aria-expanded','false');expect(work.textContent).toContain('5');
   fireEvent.click(screen.getByRole('button',{name:'Show subfolders of Work'}));
   await waitFor(()=>expect(names()).toContain('Quarter 3'));expect(accountUiPreferences().folderCollapsed).toEqual([]);
  });
  it('Right and Left arrows expand and collapse the focused treeitem; Right again enters, Down moves on, Left goes to the parent',async()=>{
   await mount();await waitFor(()=>expect(names()).toContain('Quarter 3'));
   const item=(name:string)=>screen.getByRole('treeitem',{name});
-  item('Work').focus();
-  fireEvent.keyDown(item('Work'),{key:'ArrowLeft'});await waitFor(()=>expect(names()).not.toContain('Quarter 3'));
-  expect(item('Work')).toHaveAttribute('aria-expanded','false');
-  fireEvent.keyDown(item('Work'),{key:'ArrowRight'});await waitFor(()=>expect(names()).toContain('Quarter 3'));
-  expect(item('Work')).toHaveAttribute('aria-expanded','true');
-  fireEvent.keyDown(item('Work'),{key:'ArrowRight'});expect(document.activeElement).toBe(item('Quarter 3'));
-  fireEvent.keyDown(item('Quarter 3'),{key:'ArrowDown'});expect(document.activeElement).toBe(item('Reports'));
-  fireEvent.keyDown(item('Reports'),{key:'ArrowLeft'});expect(document.activeElement).toBe(item('Quarter 3'));
-  fireEvent.keyDown(item('Quarter 3'),{key:'ArrowLeft'});await waitFor(()=>expect(names()).not.toContain('Reports'));
-  fireEvent.keyDown(item('Quarter 3'),{key:'ArrowLeft'});expect(document.activeElement).toBe(item('Work'));
+  item('Work 1 / 5').focus();
+  fireEvent.keyDown(item('Work 1 / 5'),{key:'ArrowLeft'});await waitFor(()=>expect(names()).not.toContain('Quarter 3'));
+  expect(item('Work 5 / 5')).toHaveAttribute('aria-expanded','false');
+  fireEvent.keyDown(item('Work 5 / 5'),{key:'ArrowRight'});await waitFor(()=>expect(names()).toContain('Quarter 3'));
+  expect(item('Work 1 / 5')).toHaveAttribute('aria-expanded','true');
+  fireEvent.keyDown(item('Work 1 / 5'),{key:'ArrowRight'});expect(document.activeElement).toBe(item('Quarter 3 4 / 2'));
+  fireEvent.keyDown(item('Quarter 3 4 / 2'),{key:'ArrowDown'});expect(document.activeElement).toBe(item('Reports 0 / 1'));
+  fireEvent.keyDown(item('Reports 0 / 1'),{key:'ArrowLeft'});expect(document.activeElement).toBe(item('Quarter 3 4 / 2'));
+  fireEvent.keyDown(item('Quarter 3 4 / 2'),{key:'ArrowLeft'});await waitFor(()=>expect(names()).not.toContain('Reports'));
+  fireEvent.keyDown(item('Quarter 3 4 / 2'),{key:'ArrowLeft'});expect(document.activeElement).toBe(item('Work 1 / 5'));
  });
  it('orders user folders by the saved per-parent choice',async()=>{
   const app=await mount();void app;
@@ -107,7 +107,7 @@ describe('nested folder tree in the sidebar',()=>{
  });
  it('keeps a folder in the position locked in Properties while its siblings sort',async()=>{
   await mount({},[...TREE,{id:'alpha',name:'Alpha',parentId:null,role:null,sortOrder:12,totalEmails:1,unreadEmails:1}]);
-  fireEvent.contextMenu(screen.getByRole('button',{name:'Work'}));
+  fireEvent.contextMenu(screen.getByRole('button',{name:'Work 1 / 5'}));
   fireEvent.click(await screen.findByRole('menuitem',{name:/^Properties/}));
   const position=await screen.findByRole('checkbox',{name:'Lock folder position'});
   fireEvent.click(position);
@@ -116,7 +116,7 @@ describe('nested folder tree in the sidebar',()=>{
   setAccountUiPreferences({folderSort:{_top:{by:'name',dir:'asc'}}});
   await waitFor(()=>expect(names().indexOf('Work')).toBeLessThan(names().indexOf('Alpha')));
   expect(names().indexOf('Alpha')).toBeLessThan(names().indexOf('Home'));
-  fireEvent.contextMenu(screen.getByRole('button',{name:'Alpha'}));
+  fireEvent.contextMenu(screen.getByRole('button',{name:'Alpha 1 / 1'}));
   fireEvent.click(await screen.findByRole('menuitem',{name:'More'}));
   expect(await screen.findByRole('menuitem',{name:'Move up'})).toHaveAttribute('aria-disabled','true');
  });
@@ -146,14 +146,14 @@ describe('the folder list is an ARIA tree',()=>{
  it('is a multiselectable tree of treeitems with level, expanded and selected state',async()=>{
   await mount();await waitFor(()=>expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(3));
   expect(tree()).toHaveAttribute('aria-multiselectable','true');
-  expect(item('Work')).toHaveAttribute('aria-level','2');
-  expect(item('Quarter 3')).toHaveAttribute('aria-level','3');
-  expect(item('Reports')).toHaveAttribute('aria-level','4');
-  expect(item('Inbox')).toHaveAttribute('aria-level','1');
-  expect(item('Work')).toHaveAttribute('aria-expanded','true');
-  expect(item('Reports')).not.toHaveAttribute('aria-expanded');
-  expect(item('Inbox')).toHaveAttribute('aria-selected','true');
-  expect(item('Home')).toHaveAttribute('aria-selected','false');
+  expect(item('Work 1 / 5')).toHaveAttribute('aria-level','2');
+  expect(item('Quarter 3 4 / 2')).toHaveAttribute('aria-level','3');
+  expect(item('Reports 0 / 1')).toHaveAttribute('aria-level','4');
+  expect(item('Inbox 0 / 0')).toHaveAttribute('aria-level','1');
+  expect(item('Work 1 / 5')).toHaveAttribute('aria-expanded','true');
+  expect(item('Reports 0 / 1')).not.toHaveAttribute('aria-expanded');
+  expect(item('Inbox 0 / 0')).toHaveAttribute('aria-selected','true');
+  expect(item('Home 0 / 0')).toHaveAttribute('aria-selected','false');
   // The "User folders" node owns the group of custom folders.
   const header=screen.getByRole('treeitem',{name:'User folders'});
   expect(header).toHaveAttribute('aria-expanded','true');
@@ -162,36 +162,36 @@ describe('the folder list is an ARIA tree',()=>{
  it('is one Tab stop: the open folder, then wherever focus last was; the buttons inside are not tab stops',async()=>{
   await mount();await waitFor(()=>expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(3));
   const stops=()=>screen.getAllByRole('treeitem').filter(el=>el.getAttribute('tabindex')==='0');
-  expect(stops()).toHaveLength(1);expect(stops()[0]).toBe(item('Inbox'));
-  item('Home').focus();
-  await waitFor(()=>expect(stops()).toEqual([item('Home')]));
+  expect(stops()).toHaveLength(1);expect(stops()[0]).toBe(item('Inbox 0 / 0'));
+  item('Home 0 / 0').focus();
+  await waitFor(()=>expect(stops()).toEqual([item('Home 0 / 0')]));
   expect(Array.from(tree().querySelectorAll('.sidebar__box,.sidebar__twisty')).every(el=>el.getAttribute('tabindex')==='-1')).toBe(true);
  });
  it('Home and End jump to the first and last folder; Enter and Space open the folder',async()=>{
   await mount();await waitFor(()=>expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(3));
   const all=()=>screen.getAllByRole('treeitem');
-  item('Work').focus();
-  fireEvent.keyDown(item('Work'),{key:'End'});expect(document.activeElement).toBe(all().at(-1));
+  item('Work 1 / 5').focus();
+  fireEvent.keyDown(item('Work 1 / 5'),{key:'End'});expect(document.activeElement).toBe(all().at(-1));
   fireEvent.keyDown(document.activeElement!,{key:'Home'});expect(document.activeElement).toBe(all()[0]);
-  fireEvent.keyDown(item('Home'),{key:'Enter'});
-  await waitFor(()=>expect(item('Home')).toHaveAttribute('aria-selected','true'));
+  fireEvent.keyDown(item('Home 0 / 0'),{key:'Enter'});
+  await waitFor(()=>expect(item('Home 0 / 0')).toHaveAttribute('aria-selected','true'));
  });
  it('typing jumps to the next folder whose name starts with the letters',async()=>{
   await mount();await waitFor(()=>expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(3));
-  item('Inbox').focus();
-  fireEvent.keyDown(item('Inbox'),{key:'w'});expect(document.activeElement).toBe(item('Work'));
-  fireEvent.keyDown(item('Work'),{key:'h'});
+  item('Inbox 0 / 0').focus();
+  fireEvent.keyDown(item('Inbox 0 / 0'),{key:'w'});expect(document.activeElement).toBe(item('Work 1 / 5'));
+  fireEvent.keyDown(item('Work 1 / 5'),{key:'h'});
   // "wh" matches nothing: focus stays.
-  expect(document.activeElement).toBe(item('Work'));
+  expect(document.activeElement).toBe(item('Work 1 / 5'));
  });
  it('the "User folders" node collapses its group with Left and opens it with Right',async()=>{
   await mount();await waitFor(()=>expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(3));
   const header=screen.getByRole('treeitem',{name:'User folders'});header.focus();
   fireEvent.keyDown(header,{key:'ArrowLeft'});
   await waitFor(()=>expect(header).toHaveAttribute('aria-expanded','false'));
-  expect(screen.queryByRole('treeitem',{name:'Work'})).toBeNull();
+  expect(screen.queryByRole('treeitem',{name:/^Work(?: [15] \/ 5)?$/})).toBeNull();
   fireEvent.keyDown(header,{key:'ArrowRight'});
   await waitFor(()=>expect(header).toHaveAttribute('aria-expanded','true'));
-  expect(item('Work')).toBeInTheDocument();
+  expect(item('Work 1 / 5')).toBeInTheDocument();
  });
 });

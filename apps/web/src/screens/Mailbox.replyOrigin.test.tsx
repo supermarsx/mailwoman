@@ -30,7 +30,7 @@ it('keeps the originating folder tab when its message also belongs to the main I
  vi.spyOn(app,'mailboxes').mockReturnValue(boxes);
  const realtime=createRealtimeController();
  render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><MailboxScreen/></RealtimeContext.Provider></AppContext.Provider>);
- fireEvent.contextMenu(await screen.findByRole('button',{name:'Projects'}));
+ fireEvent.contextMenu(await screen.findByRole('button',{name:'Projects 1 / 1'}));
  fireEvent.click(await screen.findByRole('menuitem',{name:'Open in new tab'}));
  fireEvent.click(await screen.findByRole('button',{name:'Open project message'}));
  const tab=await screen.findByRole('tabpanel',{name:'Subject shared'});
