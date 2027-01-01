@@ -347,8 +347,6 @@ jobs:
   # -------------------------------------------------------------------------
   rust-crossplatform:
     # Windows: required. macOS: advisory until a green macOS run exists.
-    # t24 (D4): the macOS leg is deliberately NOT repaired in t24 — it is already
-    # continue-on-error, so it cannot red the pipeline or block a tag.
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
@@ -383,7 +381,13 @@ jobs:
       # there for why `--doc` must not be folded into the `--lib --tests` run.
       # These legs run the gate they will have to pass once promoted to required.
       - name: test (lib + integration; --test-threads=1)
+        if: runner.os != 'macOS'
         run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --lib --tests -- --test-threads=1
+      # Retaining every statically linked test at once exhausts the macOS
+      # disk. Check every enabled target against Cargo's artifact list.
+      - name: test in disk-bounded batches (macOS)
+        if: runner.os == 'macOS'
+        run: python3 scripts/ci-rust-test-batches.py
       - name: doc examples (a compile check, not a test leg; separate invocation — see the `rust` job)
         run: cargo test --workspace --exclude mailwoman-desktop --exclude mailwoman-mobile --doc
       - name: build
