@@ -1,6 +1,6 @@
 import type {Email,EmailBodyPart,Mailbox} from '../api/jmap-types.ts';
 import {tokenizeSearch,canonicalValue,resolveScope,type Operator} from '../search/searchQuery.ts';
-import {addressText, matchesPattern, type SearchPattern} from './searchGlob.ts';
+import {addressText, matchesPattern, searchGlobParts, type SearchPattern} from './searchGlob.ts';
 
 function relativeDate(value:string):number {
  const match=/^(\d+)([dmy])$/i.exec(value);
@@ -25,24 +25,37 @@ export function compileCachedSearch(input:string,mailboxes:readonly Mailbox[]=[]
  if(input.length>16384)return ()=>false;
  const tokens=tokenizeSearch(input);
  if(tokens.length>1024)return ()=>false;
- return email=>matchesTokens(email,tokens,mailboxes,username);
+ if(!tokens.length)return ()=>true;
+ try {
+  const expression=compileExpression(tokens);
+  return email=>matchesExpression(email,expression,mailboxes,username);
+ }catch{return ()=>false;}
 }
 
-function matchesTokens(email:Email & {attachments?:readonly Pick<EmailBodyPart,'name'>[]},tokens:ReturnType<typeof tokenizeSearch>,mailboxes:readonly Mailbox[],username?:string):boolean {
- let position=0;
+type Tokens=ReturnType<typeof tokenizeSearch>;
+type Atom=Extract<Tokens[number],{t:'atom'}>&{glob?:string[]};
+type Expression=(match:(token:Atom)=>boolean)=>boolean;
+
+function matchesExpression(email:Email & {attachments?:readonly Pick<EmailBodyPart,'name'>[]},expression:Expression,mailboxes:readonly Mailbox[],username?:string):boolean {
  const contains=(value:string|null|undefined,needle:string)=>(value??'').toLocaleLowerCase().includes(needle.toLocaleLowerCase());
- const body=Object.values(email.bodyValues??{}).map(value=>(value.value??'').replace(/<[^>]*>/g,' ')).join(' ');
- const text=[email.subject,email.preview,addressText(email.from),addressText(email.to),addressText(email.cc),body].join(' ');
- function atom(token:Extract<ReturnType<typeof tokenizeSearch>[number],{t:'atom'}>):boolean{
-  const value=token.field?canonicalValue(token.field,token.value):token.value;
+ // Header-only matches never inspect large cached bodies. A query that
+ // actually needs the text builds it once per message, never per clause.
+ let cachedBody:string|undefined,cachedText:string|undefined;
+ const body=()=>cachedBody??=Object.values(email.bodyValues??{}).map(value=>(value.value??'').replace(/<[^>]*>/g,' ')).join(' ');
+ const text=()=>cachedText??=[email.subject,email.preview,addressText(email.from),addressText(email.to),addressText(email.cc),body()].join(' ');
+ function atom(token:Atom):boolean{
+  const value=token.value;
   const field=token.field??'text';
   if(!token.quoted&&value.startsWith('+')){
-   const fieldText=field==='text'?text:field==='subject'?email.subject:field==='body'?body:field==='filename'?email.attachments?.map(item=>item.name).join(' '):
+   const fieldText=field==='text'?text():field==='subject'?email.subject:field==='body'?body():field==='filename'?email.attachments?.map(item=>item.name).join(' '):
     ['from','to','cc','bcc'].includes(field)?addressText(email[field as 'from'|'to'|'cc'|'bcc']):undefined;
    return !!fieldText?.toLowerCase().match(/[\p{L}\p{N}_]+/gu)?.includes(value.slice(1).toLowerCase());
   }
-  if(!token.quoted && value.includes('*') && ['text','from','to','cc','subject','body'].includes(field))return matchesPattern(email,{field:field as SearchPattern['field'],value},undefined,body);
-  if(!token.field||token.field==='text')return contains(text,value);
+  if(token.glob){
+   const needsBody=field==='body'||(field==='text'&&!value.includes('@'));
+   return matchesPattern(email,{field:field as SearchPattern['field'],value},token.glob,needsBody?body():'');
+  }
+  if(!token.field||token.field==='text')return contains(text(),value);
   if(token.field==='from'||token.field==='to'||token.field==='cc'||token.field==='bcc'){
    const addresses=email[token.field];
    if(!token.quoted&&value.toLowerCase()==='me'&&(token.field==='from'||token.field==='to')){
@@ -51,7 +64,7 @@ function matchesTokens(email:Email & {attachments?:readonly Pick<EmailBodyPart,'
    return contains(addressText(addresses),value);
   }
   if(token.field==='subject')return contains(email.subject,value);
-  if(token.field==='body')return contains(body||email.preview,value);
+  if(token.field==='body')return contains(body()||email.preview,value);
   if(token.field==='from-domain')return !!email.from?.some(address=>address.email.split('@').at(-1)?.toLocaleLowerCase()===value.toLocaleLowerCase());
   if(token.field==='filename')return !!email.attachments?.some(file=>contains(file.name,value));
   if(token.field==='in'){
@@ -79,7 +92,7 @@ function matchesTokens(email:Email & {attachments?:readonly Pick<EmailBodyPart,'
    return Number.isFinite(date)&&(token.field==='older_than'?received<date:received>=date);
   }
   if(token.field==='larger'||token.field==='smaller'||token.field==='size'){const match=/^(\d+)\s*([kmg])?$/i.exec(value);if(!match)return false;const size=Number(match[1])*1000**(({k:1,m:2,g:3} as Record<string,number>)[match[2]?.toLowerCase()??'']??0);return token.field==='smaller'?(email.size??0)<size:(email.size??0)>size;}
-  if(token.field==='include')return contains(text,'include:'+value);
+  if(token.field==='include')return contains(text(),'include:'+value);
   if(token.field==='is'){
    if(value==='pinned')return email.pinned===true;
    const keyword:Record<string,string>={read:'$seen',unread:'$seen',flagged:'$flagged',unflagged:'$flagged',draft:'$draft',answered:'$answered',unanswered:'$answered',forwarded:'$forwarded',unforwarded:'$forwarded'};
@@ -91,10 +104,20 @@ function matchesTokens(email:Email & {attachments?:readonly Pick<EmailBodyPart,'
   }
   return false;
  }
- function unary(depth:number,field:Operator|null):boolean{
+ try{return expression(atom);}catch{return false;}
+}
+
+// Parse every branch once so that even a short-circuited branch has to be
+// syntactically valid. Flat runs use arrays rather than a deep call chain.
+function compileExpression(tokens:Tokens):Expression{
+ let position=0;
+ function unary(depth:number,field:Operator|null):Expression{
   if(depth>64)throw new Error('Nested search');
   const token=tokens[position++];if(!token)throw new Error('Incomplete search');
-  if(token.t==='not')return !unary(depth+1,field);
+  if(token.t==='not'){
+   const operand=unary(depth+1,field);
+   return match=>!operand(match);
+  }
   if(token.t==='lparen'||token.t==='lbrace'){
    const braces=token.t==='lbrace';const value=or(depth+1,field,braces);
    if(tokens[position++]?.t!==(braces?'rbrace':'rparen'))throw new Error('Incomplete group');
@@ -103,26 +126,32 @@ function matchesTokens(email:Email & {attachments?:readonly Pick<EmailBodyPart,'
   if(token.t==='atom'){
    const next=tokens[position]?.t;
    if(token.field&&!token.value&&!token.quoted&&(next==='lparen'||next==='lbrace'))return unary(depth+1,token.field);
-   return atom(token.field||!field?token:{...token,field});
+   const op=token.field??field;
+   const value=op?canonicalValue(op,token.value):token.value;
+   const prepared:Atom={...token,field:op,value};
+   if(!token.quoted&&value.includes('*')&&['text','from','to','cc','subject','body'].includes(op??'text'))prepared.glob=searchGlobParts(value);
+   return match=>match(prepared);
   }
   throw new Error('Unexpected search operator');
  }
  const startTerm=()=>['atom','not','lparen','lbrace'].includes(tokens[position]?.t??'');
- function and(depth:number,field:Operator|null,implicit:boolean):boolean{
-  let value=unary(depth,field);
+ function and(depth:number,field:Operator|null,implicit:boolean):Expression{
+  const terms=[unary(depth,field)];
   while(tokens[position]?.t==='and'||implicit&&startTerm()){
    if(tokens[position]?.t==='and')position++;
-   const right=unary(depth,field);value=value&&right;
+   terms.push(unary(depth,field));
   }
-  return value;
+  return terms.length===1?terms[0]!:match=>terms.every(term=>term(match));
  }
- function or(depth:number,field:Operator|null,braces:boolean):boolean{
-  let value=and(depth,field,!braces);
+ function or(depth:number,field:Operator|null,braces:boolean):Expression{
+  const terms=[and(depth,field,!braces)];
   while(tokens[position]?.t==='or'||braces&&startTerm()){
    if(tokens[position]?.t==='or')position++;
-   const right=and(depth,field,!braces);value=value||right;
+   terms.push(and(depth,field,!braces));
   }
-  return value;
+  return terms.length===1?terms[0]!:match=>terms.some(term=>term(match));
  }
- try{if(!tokens.length)return true;const value=or(0,null,false);return position===tokens.length&&value;}catch{return false;}
+ const expression=or(0,null,false);
+ if(position!==tokens.length)throw new Error('Unexpected search token');
+ return expression;
 }
