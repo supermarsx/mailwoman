@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reproduce the self-hosted, pinned Mozilla PDF.js generic viewer (stdlib only).
 
+Install the frozen apps/web dependencies before regenerating.
 Run from any directory: python apps/web/scripts/vendor-pdf-viewer.py [--check].
 The archive is authenticated by its pinned SHA-256 before any file is extracted.
 Our bootstrap and theme are separate files. The deployed modules omit
@@ -15,9 +16,9 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "6.1.200"
-SHA256 = "9e1584d768ed099aa4be27ea423f89a038c2005f1ee417ea4f35ba4591ec1846"
-WORKER_SHA256 = "2ab9e09667296dab1a618868b3ce6e6c23d5b8f48120ae7c5b34e7e335ed01fa"
+VERSION = "6.5.438"
+SHA256 = "fcbe9ba21d9911843e3502adc178a7f549a524a4055f887bedc942e5490c6ba1"
+WORKER_SHA256 = "1e64c8240e54735ec5913b37acd5134747799cb8c6bb3777c70adbc01232d2aa"
 URL = f"https://github.com/mozilla/pdf.js/releases/download/v{VERSION}/pdfjs-{VERSION}-dist.zip"
 ROOT = Path(__file__).resolve().parents[1] / "public" / "pdfjs"
 MANIFEST = ROOT / "manifest.json"
@@ -43,7 +44,7 @@ def digest(data):
 def selected(name):
     if name in ("LICENSE", "build/pdf.mjs", "web/viewer.html", "web/viewer.mjs", "web/viewer.css"):
         return True
-    return name.startswith(("web/images/", "web/cmaps/", "web/standard_fonts/", "web/iccs/", "web/locale/", "web/wasm/")) and not name.endswith("/") and "quickjs" not in name
+    return name.startswith(("web/images/", "web/cmaps/", "web/standard_fonts/", "web/iccs/", "web/locale/", "web/wasm/")) and not name.endswith("/") and "quickjs" not in name.lower()
 
 
 def main():
@@ -64,7 +65,11 @@ def main():
     assert digest(archive) == SHA256, "PDF.js archive checksum mismatch"
     files = {}
     with zipfile.ZipFile(io.BytesIO(archive)) as source:
-        worker = source.read("build/pdf.worker.mjs")
+        # The generic distribution ships an unminified worker. Use Mozilla's
+        # corresponding minified build to keep the offline cache bounded.
+        package = ROOT.parents[1] / "node_modules" / "pdfjs-dist"
+        assert json.loads((package / "package.json").read_text())["version"] == VERSION
+        worker = (package / "build/pdf.worker.min.mjs").read_bytes()
         assert digest(worker) == WORKER_SHA256
         (ROOT.parent / "pdf.worker.mjs").write_bytes(worker)
         for name in source.namelist():

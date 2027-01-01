@@ -18479,7 +18479,7 @@
     {
       "kind": "npm",
       "name": "pdfjs-dist",
-      "version": "6.1.200",
+      "version": "6.5.438",
       "licence": "Apache-2.0",
       "repository": "https://github.com/mozilla/pdf.js",
       "homepage": "https://mozilla.github.io/pdf.js",

@@ -190,6 +190,8 @@ export function assetIntegrity(): Plugin {
       if(existsSync(pdf))for(const file of walk(pdf)){
         const rel=`/pdfjs/${relative(pdf,file).split(sep).join('/')}`;
         if(rel.endsWith('.gz')||rel.endsWith('.br'))continue;
+        // The build checks the provenance manifest. The viewer only loads its listed files.
+        if(rel==='/pdfjs/manifest.json')continue;
         if(rel.endsWith('.html')&&rel!=='/pdfjs/web/mailwoman.html')continue;
         digests[rel]=createHash('sha256').update(readFileSync(file)).digest('hex');
       }
