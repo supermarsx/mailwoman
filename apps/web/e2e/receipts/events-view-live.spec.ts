@@ -126,7 +126,7 @@ for (const width of [1440, 390]) {
 
     // The sidebar entry's count bubble (the folder count setting defaults to unread / total).
     if (narrow) await drawerButton(page).click();
-    const entry = nav(page).getByRole('button', { name: 'Events', exact: true });
+    const entry = nav(page).getByRole('button', { name: /^Events(?: \d+(?: \/ \d+)?)?$/ });
     await expect(entry).toHaveAttribute('aria-current', 'true');
     await expect(entry.locator('.sidebar__badge')).toBeVisible();
     await expect(entry.locator('.sidebar__badge')).toHaveText(/\d+\s*\/\s*\d+/);

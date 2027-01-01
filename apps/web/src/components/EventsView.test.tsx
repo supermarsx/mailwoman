@@ -102,10 +102,13 @@ describe('Events sidebar entry and filter (t78)', () => {
     await countSetting('both');
     await waitFor(() => expect(screen.getByTestId('sidebar-events').textContent).toContain('2'));
     expect(screen.getByTestId('sidebar-events').textContent).toContain('/ 7');
+    expect(screen.getByTestId('sidebar-events')).toHaveAccessibleName('Events 2 / 7');
     await countSetting('total');
     await waitFor(() => expect(screen.getByTestId('sidebar-events').textContent).toMatch(/Events?7|7$/));
+    expect(screen.getByTestId('sidebar-events')).toHaveAccessibleName('Events 7');
     await countSetting('none');
     await waitFor(() => expect(screen.getByTestId('sidebar-events').querySelector('.sidebar__badge')).toBeNull());
+    expect(screen.getByTestId('sidebar-events')).toHaveAccessibleName('Events');
   });
 
   it('opens the view as a folder and keeps it across a folder refresh; Upcoming only re-queries with the bound', async () => {

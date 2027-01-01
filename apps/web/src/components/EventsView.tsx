@@ -12,7 +12,7 @@ import { useApp } from '../state/context.ts';
 import {createEntityContextMenu} from './entityContextMenu.ts';
 import { t } from '../i18n/index.ts';
 import { EVENTS_VIEW_ID } from '../api/jmap.ts';
-import { FolderCountBadge } from './FolderCountBadge.tsx';
+import { createFolderCountBadge } from './FolderCountBadge.tsx';
 import { Icon } from './Icon.tsx';
 import * as a11y from './mailA11y.css.ts';
 import * as css from './eventsView.css.ts';
@@ -21,6 +21,10 @@ import * as css from './eventsView.css.ts';
  *  `onSelect` opens it the way a folder row does. */
 export function EventsNavEntry(props: { active: boolean; onSelect: () => void; onOpenTab?:()=>void }): JSX.Element {
   const app = useApp();
+  const badge = createFolderCountBadge(() => {
+    const counts = app.eventsCounts();
+    return { role: null, unreadEmails: counts?.unread ?? 0, totalEmails: counts?.total ?? 0 };
+  });
   const context=createEntityContextMenu({preferenceKey:'events',items:()=>[{id:'events',name:t('mail-nav-events')}],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:()=>[
     {id:'open',label:t('common-open'),icon:'calendar',run:props.onSelect},
     ...(props.onOpenTab?[{id:'open-tab',label:t('mail-context-open-new-tab'),icon:'layoutTabs' as const,run:props.onOpenTab}]:[]),
@@ -42,7 +46,8 @@ export function EventsNavEntry(props: { active: boolean; onSelect: () => void; o
       type="button"
       class={`sidebar__box ${a11y.focusable}`}
       classList={{ 'sidebar__box--active': props.active }}
-      aria-label={t('mail-nav-events')}
+      aria-label={app.eventsCounts() ? badge.label(t('mail-nav-events')) : t('mail-nav-events')}
+      aria-description={app.eventsCounts() ? badge.tip() : undefined}
       title={t('mail-nav-events')}
       aria-current={props.active ? 'true' : undefined}
       data-testid="sidebar-events"
@@ -50,7 +55,7 @@ export function EventsNavEntry(props: { active: boolean; onSelect: () => void; o
       {...context.bind('events')}
     >
       <Icon name="calendar" /><span class="sidebar__box-name">{t('mail-nav-events')}</span>
-      <Show when={app.eventsCounts()}>{(counts) => <FolderCountBadge folder={{ role: null, unreadEmails: counts().unread, totalEmails: counts().total }} />}</Show>
+      {' '}<Show when={app.eventsCounts()}>{badge.element}</Show>
     </button>{context.menu()}</>
   );
 }

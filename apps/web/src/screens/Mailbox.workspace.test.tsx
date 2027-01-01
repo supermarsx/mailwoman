@@ -332,8 +332,8 @@ describe('retained mailbox workspace',()=>{
     const config=(extra:Record<string,unknown>)=>loadSettings({refresh:true,fetcher:async()=>Response.json({settings:Object.fromEntries(Object.entries({'mail.templates.enabled':true,'mail.templates.personal':[{id:'a',title:'A',body:'x'},{id:'b',title:'B',body:'y'}],'views.attachments.visibility':'notable',...extra}).map(([k,v])=>[k,{value:v,source:'user',locked:false}]))})});
     try{
       await config({'views.attachments.name':'Files','views.outbox.name':'Sending','views.templates.name':'Snippets'});show();
-      await screen.findByRole('button',{name:'Files'});expect(screen.getByRole('button',{name:'Sending'})).toBeVisible();expect(screen.getByRole('button',{name:'Snippets'})).toBeVisible();
-      await waitFor(()=>expect(screen.getByTestId('badge-attachments')).toHaveTextContent('3'));expect(screen.getByTestId('badge-templates')).toHaveTextContent('2');expect(within(screen.getByRole('button',{name:'Sending'})).getByText('2')).toBeVisible();
+      await screen.findByRole('button',{name:'Files 3'});expect(screen.getByRole('button',{name:'Sending 2'})).toBeVisible();expect(screen.getByRole('button',{name:'Snippets 2'})).toBeVisible();
+      await waitFor(()=>expect(screen.getByTestId('badge-attachments')).toHaveTextContent('3'));expect(screen.getByTestId('badge-templates')).toHaveTextContent('2');expect(within(screen.getByRole('button',{name:'Sending 2'})).getByText('2')).toBeVisible();
       await config({'views.attachments.showCount':false,'views.outbox.showCount':false,'views.templates.showCount':false});
       await waitFor(()=>expect(screen.queryByTestId('badge-templates')).toBeNull());expect(screen.queryByTestId('badge-attachments')).toBeNull();expect(within(screen.getByRole('button',{name:'Outbox'})).queryByText('2')).toBeNull();
     }finally{clearSettings();}
@@ -346,7 +346,8 @@ describe('retained mailbox workspace',()=>{
     await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:initial})});
     onTestFinished(()=>clearSettings());
     show();
-    const button=await screen.findByRole('button',{name:'Templates'});
+    const name=showCount?'Templates 1':'Templates';
+    const button=await screen.findByRole('button',{name});
     expect(button).toBeEnabled();
     const badge=within(button).queryByTestId('badge-templates');
     if(showCount)expect(badge).toHaveTextContent('1');else expect(badge).toBeNull();
@@ -354,12 +355,12 @@ describe('retained mailbox workspace',()=>{
     clearSettings();
     const settingsLoad=loadSettings({fetcher:()=>new Promise(resolve=>{reply=resolve;})});
     expect(showKeptSettings(preferenceAccount()!,kept)).toBe(true);
-    expect(screen.getByRole('button',{name:'Templates'})).toBe(button);
+    expect(screen.getByRole('button',{name})).toBe(button);
     expect(button).toBeDisabled();
     expect(within(button).queryByTestId('badge-templates')).toBe(badge);
     reply(Response.json({settings:{...initial,'mail.templates.enabled':entry(false)}}));
     await settingsLoad;
-    expect(screen.queryByRole('button',{name:'Templates'})).toBeNull();
+    expect(screen.queryByRole('button',{name:/^Templates(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
   });
   it('keeps a notable Attachments row ready for the active mailbox without borrowing empty counts',async()=>{
     const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
@@ -373,16 +374,16 @@ describe('retained mailbox workspace',()=>{
       .mockResolvedValue(0);
     show();
     await waitFor(()=>expect(probe).toHaveBeenCalledTimes(1));
-    await waitFor(()=>expect(screen.queryByRole('button',{name:'Attachments'})).toBeNull());
+    await waitFor(()=>expect(screen.queryByRole('button',{name:/^Attachments(?: \d+(?: \/ \d+)?)?$/})).toBeNull());
     activateAccountPreferences(owner.id,'another-verified-scope');
     const button=await screen.findByRole('button',{name:'Attachments'});
     await waitFor(()=>expect(probe).toHaveBeenCalledTimes(2));
     expect(within(button).queryByTestId('badge-attachments')).toBeNull();
     finishProbe(3);
     await waitFor(()=>expect(within(button).getByTestId('badge-attachments')).toHaveTextContent('3'));
-    expect(screen.getByRole('button',{name:'Attachments'})).toBe(button);
+    expect(screen.getByRole('button',{name:'Attachments 3'})).toBe(button);
     activateAccountPreferences(owner.id,owner.storageAuthority);
-    expect(screen.queryByRole('button',{name:'Attachments'})).toBeNull();
+    expect(screen.queryByRole('button',{name:/^Attachments(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
   });
   it('hides empty sidebar folders, restores them on count changes, and honors per-folder overrides',async()=>{
     const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
@@ -392,15 +393,15 @@ describe('retained mailbox workspace',()=>{
     try{
       const {container}=show();const sidebar=()=>container.querySelector('[data-folder-region]')!;
       await waitFor(()=>expect(sidebar()).not.toBeNull());
-      expect(within(sidebar() as HTMLElement).queryByRole('button',{name:'Spam empty'})).toBeNull();
-      expect(within(sidebar() as HTMLElement).queryByRole('button',{name:'Drafts empty'})).toBeNull();
-      expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Empty parent'})).toBeVisible();
+      expect(within(sidebar() as HTMLElement).queryByRole('button',{name:/^Spam empty(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
+      expect(within(sidebar() as HTMLElement).queryByRole('button',{name:/^Drafts empty(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
+      expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Empty parent 0 / 0'})).toBeVisible();
       setBoxes(boxes().map(box=>box.id==='spam-empty'?{...box,totalEmails:1}:box));
-      await waitFor(()=>expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Spam empty'})).toBeVisible());
+      await waitFor(()=>expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Spam empty 0 / 1'})).toBeVisible());
       setBoxes(boxes().map(box=>box.id==='spam-empty'?{...box,totalEmails:0}:box));
-      await waitFor(()=>expect(within(sidebar() as HTMLElement).queryByRole('button',{name:'Spam empty'})).toBeNull());
+      await waitFor(()=>expect(within(sidebar() as HTMLElement).queryByRole('button',{name:/^Spam empty(?: \d+(?: \/ \d+)?)?$/})).toBeNull());
       setAccountUiPreferences({folderProps:{'drafts-empty':{hideWhenEmpty:false}}});
-      await waitFor(()=>expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Drafts empty'})).toBeVisible());
+      await waitFor(()=>expect(within(sidebar() as HTMLElement).getByRole('button',{name:'Drafts empty 0 / 0'})).toBeVisible());
     }finally{clearSettings();}
   });
 
@@ -489,14 +490,14 @@ describe('retained mailbox workspace',()=>{
     setAdminLeetspeak(true);
     try{
       show();
-      const inbox=await screen.findByRole('button',{name:'1n80x'});
+      const inbox=await screen.findByRole('button',{name:'1n80x 0 / 0'});
       fireEvent.click(inbox);
       expect(app.selectedMailboxId()).toBe('inbox');
       expect(app.mailboxes().find(box=>box.id==='inbox')?.name).toBe('Inbox');
       expect(realtime.subTabs.tabs().find(tab=>tab.id==='mail')?.title).toBe('Mail');
       setAdminLeetspeak(false);
       expect(screen.getByRole('tab',{name:'Mail'})).toBeInTheDocument();
-      expect(screen.getByRole('button',{name:'Inbox'})).toBeInTheDocument();
+      expect(screen.getByRole('button',{name:'Inbox 0 / 0'})).toBeInTheDocument();
     }finally{setAdminLeetspeak(null);}
   });
 
@@ -509,18 +510,18 @@ describe('retained mailbox workspace',()=>{
     expect(disclosure).toHaveAttribute('aria-expanded','true');
     fireEvent.click(disclosure);
     expect(accountUiPreferences().userFoldersCollapsed).toBe(true);
-    expect(screen.queryByRole('button',{name:'Projects'})).toBeNull();
-    expect(screen.getByRole('button',{name:'Inbox'})).toBeVisible();
+    expect(screen.queryByRole('button',{name:/^Projects(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
+    expect(screen.getByRole('button',{name:'Inbox 0 / 0'})).toBeVisible();
     fireEvent.click(disclosure);
-    const projects=screen.getByRole('button',{name:'Projects'});
+    const projects=screen.getByRole('button',{name:'Projects 0 / 0'});
     fireEvent.click(projects);await waitFor(()=>expect(app.selectedMailboxId()).toBe('projects'));
     fireEvent.keyDown(projects,{key:'F10',shiftKey:true});
     fireEvent.click(await screen.findByRole('menuitem',{name:'Hide from sidebar'}));
     await waitFor(()=>expect(app.selectedMailboxId()).toBe('inbox'));
-    expect(screen.queryByRole('button',{name:'Projects'})).toBeNull();
+    expect(screen.queryByRole('button',{name:/^Projects(?: \d+(?: \/ \d+)?)?$/})).toBeNull();
     expect(app.mailboxes().some(box=>box.id==='projects')).toBe(true);
     setAccountUiPreferences({folderHidden:[]});
-    expect(screen.getByRole('button',{name:'Projects'})).toBeVisible();
+    expect(screen.getByRole('button',{name:'Projects 0 / 0'})).toBeVisible();
   });
   it('selects messages from the top bar without opening a message',async()=>{
     const {app}=mount();await app.login({username:'me@example.org',password:'p'});

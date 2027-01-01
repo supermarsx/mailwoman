@@ -93,7 +93,7 @@ test('reply with Include images keeps every image, in the editor, the draft and 
   for(const policy of (process.env['MW_RI_POLICIES']??'ask,deny,allow').split(',') as Array<'ask'|'allow'|'deny'|'trusted'>){
    const undo=await withUserSetting(pwRequest,baseURL!,'mail.replyImages',policy);restore.push(undo);
    await page.goto('/');
-   await expect(async()=>{await page.getByRole('navigation',{name:'Mailboxes'}).getByRole('button',{name:'Inbox',exact:true}).click();await expect(messageRow(page,subject)).toBeVisible({timeout:3000});}).toPass({timeout:60000});
+   await expect(async()=>{await page.getByRole('navigation',{name:'Mailboxes'}).getByRole('button', { name: /^Inbox(?: \d+(?: \/ \d+)?)?$/ }).click();await expect(messageRow(page,subject)).toBeVisible({timeout:3000});}).toPass({timeout:60000});
    await messageRow(page,subject).click();
    await page.getByRole('button',{name:'Reply',exact:true}).first().click();
    const compose=composeSurface(page);await expect(compose).toBeVisible();

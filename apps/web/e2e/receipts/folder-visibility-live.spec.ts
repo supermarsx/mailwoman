@@ -28,7 +28,7 @@ test('user folders collapse persists and hidden folders remain manageable withou
   await expect(nav.getByRole('button',{name,exact:true})).toBeVisible();
   await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','false');
   await expect(nav.getByRole('button',{name,exact:true})).toHaveCount(0);
-  await expect(nav.getByRole('button',{name:'Inbox',exact:true})).toBeVisible();
+  await expect(nav.getByRole('button', { name: /^Inbox(?: \d+(?: \/ \d+)?)?$/ })).toBeVisible();
   await expect.poll(async()=>(await readPrefs()).body.preferences.userFoldersCollapsed).toBe(true);
   await page.reload();await drawer();await expect(toggle).toHaveAttribute('aria-expanded','false');await toggle.click();
   const folder=nav.getByRole('button',{name,exact:true});await folder.focus();await folder.press('Shift+F10');

@@ -243,6 +243,12 @@ export function MailboxScreen(): JSX.Element {
     if(id==='calendar'){const start=new Date();start.setHours(0,0,0,0);const end=start.valueOf()+7*86400000;return app.calendarController().instances().filter(event=>event.end>=start&&event.start.valueOf()<end).length;}
     return null;
   }
+  function viewLabel(id:string,name:string):string {
+    const show=id==='templates'||id==='attachments'?sidebarCountShown(id):viewCountsShown(id);
+    if(!show)return name;
+    const count=id==='outbox'?app.cancelableOutbox().length:notableCount(id);
+    return count!=null&&count>0?`${name} ${count}`:name;
+  }
   const shownModules=()=>APP_NAV_MODULES.filter(module=>(module.id==='assistant'?app.assist.can('assistant')&&assistPolicy().enabled:featureOn(module.id))&&(module.id!=='notifications'||notificationViewInSidebar())&&viewShown(module.id,notableCount(module.id),surface()===module.id)).map(module=>({...module,label:viewName(module.id,module.label)}));
   const viewLoads=new Map<string,number>();
   onCleanup(observeSettingsOutcome(outcome=>{
@@ -1261,7 +1267,8 @@ export function MailboxScreen(): JSX.Element {
     const box=createMemo(()=>boxById().get(id)!,undefined,{equals:(previous,next)=>!next||sameFolder(previous,next)});const row=createMemo(()=>pinned?undefined:rowById().get(id),undefined,{equals:samePlace});const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));
     const counts=createMemo(()=>{const current=countById().get(id)??box(),place=row();return place?.hasChildren&&!place.expanded?{...current,unreadEmails:collapsedUnread()(id)}:current;},undefined,{equals:sameFolder});
     const badge=createFolderCountBadge(counts);
-    const tree=createMemo(()=>treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined,box().name));
+    const label=createMemo(()=>badge.label(displayText(box().name)));
+    const tree=createMemo(()=>treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined,label()));
     let button:HTMLButtonElement|undefined;
     onCleanup(()=>{if(!pinned&&button?.closest('[role="treeitem"]')?.contains(document.activeElement))refocusAfterRemoval(id);});
     return (
@@ -1274,7 +1281,7 @@ export function MailboxScreen(): JSX.Element {
                 onDragOver={event=>{if(acceptsMessageDrop(event,box().id)){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';setDropFolder(box().id);}}}
                 onDragLeave={()=>setDropFolder(null)} onDrop={event=>dropMessages(event,box().id)}
                 onKeyDown={event=>onFolderKey(event,id)} aria-expanded={row()?.hasChildren?row()!.expanded:undefined} aria-pressed={!pinned&&foldersPicked()?folderPicked(id):undefined}
-                aria-label={displayText(box().name)} aria-description={[badge.tip(),isStarred(id)?t('folder-star-starred'):''].filter(Boolean).join(' · ')||undefined} title={displayText([box().name,...(accountUiPreferences().folderLabels?.[box().id]??[]).map(id=>app.tagByKeyword(id)?.name??id),...(isStarred(id)?[t('folder-star-starred')]:[])].join(' · '))}
+                aria-label={label()} aria-description={[badge.tip(),isStarred(id)?t('folder-star-starred'):''].filter(Boolean).join(' · ')||undefined} title={displayText([box().name,...(accountUiPreferences().folderLabels?.[box().id]??[]).map(id=>app.tagByKeyword(id)?.name??id),...(isStarred(id)?[t('folder-star-starred')]:[])].join(' · '))}
                 onClick={(event) => {
                   // Shift+click selects the range from the anchor, Ctrl/Cmd+click toggles: neither opens the folder.
                   if(!pinned&&(event.shiftKey||event.ctrlKey||event.metaKey)){event.preventDefault();clickFolder(visibleFolderIds(),id,{shift:event.shiftKey,toggle:event.ctrlKey||event.metaKey});return;}
@@ -1288,7 +1295,7 @@ export function MailboxScreen(): JSX.Element {
                 <Icon name={folderIcon(box(),accountUiPreferences())} style={{color:folderColour(id,accountUiPreferences().folderProps)}}/><span class="sidebar__box-name" style={{color:folderColour(id,accountUiPreferences().folderProps)}}>{displayText(box().name)}</span>
                 <Show when={!pinned&&folderLayout.positionLocks().has(id)}><span class={dndCss.lockIcon} title={t('folder-dnd-position-locked-hint')}><Icon name="lock"/></span></Show>
                 <Show when={isStarred(id)}><span class="sidebar__box-star" aria-hidden="true" data-testid="folder-star"><Icon name="star"/></span></Show>
-                {badge.element}
+                {' '}{badge.element}
                 {arrivalIndicator(treeKey(id,pinned))}
               </button>
               <Show when={row()?.hasChildren}><button type="button" tabindex={-1} class={`sidebar__twisty ${a11y.focusable}`} data-folder-twisty="" aria-label={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} title={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} aria-expanded={row()!.expanded} onClick={()=>toggleFolder(id,!row()!.expanded)}><Icon name={row()!.expanded?'chevronDown':'chevron'}/></button></Show>
@@ -1372,7 +1379,7 @@ export function MailboxScreen(): JSX.Element {
   const treeTab=(key:string):number=>isTreeStop(key)?0:-1;
   function treeAttrs(id:string,custom:boolean,pinned:boolean,depth:number,expanded:boolean|undefined,name:string):Record<string,string|number|boolean|undefined>{
     const key=treeKey(id,pinned),selected=foldersPicked()?selectedFolderIds().has(id):isActiveFolder(id);
-    return {role:'treeitem','data-treeitem-id':id,'data-treeitem-key':key,'aria-level':pinned?1:depth+(custom?2:1),'aria-selected':selected,'aria-expanded':expanded,'aria-label':displayText(name),tabindex:treeTab(key)};
+    return {role:'treeitem','data-treeitem-id':id,'data-treeitem-key':key,'aria-level':pinned?1:depth+(custom?2:1),'aria-selected':selected,'aria-expanded':expanded,'aria-label':name,tabindex:treeTab(key)};
   }
   function onTreeFocus(event:FocusEvent):void {
     const row=(event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"][data-treeitem-key]');
@@ -1733,7 +1740,7 @@ export function MailboxScreen(): JSX.Element {
         <div class={folderBulkCss.paneBody}>
         <div class="sidebar__scroll" classList={{[folderBulkCss.listInset]:selectedFolderIds().size>0}} ref={folderMarquee.ref}>{folderMarquee.liveRegion()}
         <FolderCreationControl layout={folderLayout}><nav class="sidebar__nav" {...pinDnd.unpinProps} aria-label={t('mail-nav-mailboxes')} aria-busy={(!!app.me()&&app.mailboxes().length===0)||switchingAway()} data-switching={switchingAway()?'true':undefined}>
-          <Show when={!unifiedMailboxActive()} fallback={<div class="sidebar__folder-rows" data-unified-folders onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}><For each={['inbox','all','sent','drafts','archive','junk','trash'] as const}>{role=><button type="button" class={`sidebar__box ${a11y.focusable}`} classList={{'sidebar__box--active':unifiedFolderRole()===role}} data-testid={`unified-role-${role}`} onClick={()=>requestUnifiedMailbox(role)}><Icon name={role==='inbox'?'inbox':role==='sent'?'sent':role==='drafts'?'compose':role==='archive'?'archive':role==='junk'?'spam':role==='trash'?'delete':'mail'}/><span class="sidebar__box-name">{t(`unified-mail-role-${role}`)}</span><span class="sidebar__badge" title={t('unified-mail-unread',{count:unifiedFolderCounts()[role]?.unread??'—'})}>{unifiedFolderCounts()[role]?.unread??'—'}</span><span class="sidebar__badge" data-secondary="true" title={t('unified-mail-total',{count:unifiedFolderCounts()[role]?.total??'—'})}>{unifiedFolderCounts()[role]?.total??'—'}</span></button>}</For></div>}>
+          <Show when={!unifiedMailboxActive()} fallback={<div class="sidebar__folder-rows" data-unified-folders onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}><For each={['inbox','all','sent','drafts','archive','junk','trash'] as const}>{role=><button type="button" class={`sidebar__box ${a11y.focusable}`} classList={{'sidebar__box--active':unifiedFolderRole()===role}} data-testid={`unified-role-${role}`} onClick={()=>requestUnifiedMailbox(role)}><Icon name={role==='inbox'?'inbox':role==='sent'?'sent':role==='drafts'?'compose':role==='archive'?'archive':role==='junk'?'spam':role==='trash'?'delete':'mail'}/><span class="sidebar__box-name">{t(`unified-mail-role-${role}`)}</span>{' '}<span class="sidebar__badge" title={t('unified-mail-unread',{count:unifiedFolderCounts()[role]?.unread??'—'})}>{unifiedFolderCounts()[role]?.unread??'—'}</span>{' '}<span class="sidebar__badge" data-secondary="true" title={t('unified-mail-total',{count:unifiedFolderCounts()[role]?.total??'—'})}>{unifiedFolderCounts()[role]?.total??'—'}</span></button>}</For></div>}>
           <div class="sidebar__folder-rows" data-folder-region role={app.mailboxes().length>0?'tree':undefined} aria-label={app.mailboxes().length>0?t('mail-nav-mailboxes'):undefined} aria-multiselectable={app.mailboxes().length>0?'true':undefined} onKeyDown={onTreeKey} onFocusIn={onTreeFocus}>
           <Show when={app.me()&&app.mailboxes().length===0}><AsyncPending variant="folders" rows={folderRows()} quiet message={t('mail-folders-loading')} onRetry={()=>void app.refreshFolders()}/></Show>
           <Show when={pinnedIds().length>0}>
@@ -1767,12 +1774,12 @@ export function MailboxScreen(): JSX.Element {
           <Show when={featureOn('views.attachments')&&viewShown('attachments',notableCount('attachments'),surface()==='attachments')}><button
             type="button"
             class={`sidebar__box ${a11y.focusable}`}
-            classList={{ 'sidebar__box--active': surface() === 'attachments' }} aria-label={viewName('attachments',t('mail-nav-attachments'))} title={viewName('attachments',t('mail-nav-attachments'))}
+            classList={{ 'sidebar__box--active': surface() === 'attachments' }} aria-label={viewLabel('attachments',viewName('attachments',t('mail-nav-attachments')))} title={viewName('attachments',t('mail-nav-attachments'))}
             onClick={() => router.navigate('attachments')}
             {...sidebarMenu.bind('attachments')}
           >
             <Icon name="attachment"/><span class="sidebar__box-name">{viewName('attachments',t('mail-nav-attachments'))}</span>
-            <Show when={sidebarCountShown('attachments')&&(notableCount('attachments')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-attachments">{notableCount('attachments')}</span></Show>
+            <Show when={sidebarCountShown('attachments')&&(notableCount('attachments')??0)>0}>{' '}<span class="sidebar__badge" data-secondary="true" data-testid="badge-attachments">{notableCount('attachments')}</span></Show>
           </button></Show>
           <Show when={unifiedEnabled()}>
             <button type="button" class="sidebar__box" classList={{'sidebar__box--active':surface()==='unified'}}
@@ -1782,17 +1789,17 @@ export function MailboxScreen(): JSX.Element {
           </Show>
           <Show when={templatesAvailable()&&settings()['mail.templates.showInSidebar']?.value!==false&&viewShown('templates',notableCount('templates'),surface()==='templates')}>
             <button type="button" class={`sidebar__box ${a11y.focusable}`}
-              classList={{'sidebar__box--active': surface() === 'templates'}} aria-label={viewName('templates',t('response-templates-workspace'))}
+              classList={{'sidebar__box--active': surface() === 'templates'}} aria-label={viewLabel('templates',viewName('templates',t('response-templates-workspace')))}
               {...sidebarMenu.bind('templates')} disabled={!settingsConfirmed()} title={viewName('templates',t('response-templates-workspace'))} onClick={() => router.navigate('templates')}>
               <Icon name="book"/><span class="sidebar__box-name">{viewName('templates',t('response-templates-workspace'))}</span>
-              <Show when={sidebarCountShown('templates')&&(notableCount('templates')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-templates">{notableCount('templates')}</span></Show>
+              <Show when={sidebarCountShown('templates')&&(notableCount('templates')??0)>0}>{' '}<span class="sidebar__badge" data-secondary="true" data-testid="badge-templates">{notableCount('templates')}</span></Show>
             </button>
           </Show>
           <Show when={featureOn('views.events')}><EventsNavEntry onOpenTab={()=>openFolderTab(EVENTS_VIEW_ID)} active={surface() === 'mail' && app.selectedMailboxId() === EVENTS_VIEW_ID} onSelect={() => { router.navigate('mail'); subTabs.activate('mail'); void app.selectMailbox(EVENTS_VIEW_ID); }}/></Show>
           <Show when={viewShown('outbox',notableCount('outbox'),surface()==='outbox')}><button
             type="button"
             class={`sidebar__box ${a11y.focusable}`}
-            classList={{ 'sidebar__box--active': surface() === 'outbox' }} aria-label={viewName('outbox',t('mail-nav-outbox'))} title={viewName('outbox',t('mail-nav-outbox'))}
+            classList={{ 'sidebar__box--active': surface() === 'outbox' }} aria-label={viewLabel('outbox',viewName('outbox',t('mail-nav-outbox')))} title={viewName('outbox',t('mail-nav-outbox'))}
             {...sidebarMenu.bind('outbox')}
             onClick={() => {
               router.navigate('outbox');
@@ -1801,7 +1808,7 @@ export function MailboxScreen(): JSX.Element {
           >
             <Icon name="clock"/><span class="sidebar__box-name">{viewName('outbox',t('mail-nav-outbox'))}</span>
             <Show when={viewCountsShown('outbox')&&app.cancelableOutbox().length > 0}>
-              <span class="sidebar__badge" data-secondary="true" title={t('mail-badge-outbox',{count:app.cancelableOutbox().length})} aria-label={t('mail-badge-outbox',{count:app.cancelableOutbox().length})}>{app.cancelableOutbox().length}</span>
+              {' '}<span class="sidebar__badge" data-secondary="true" title={t('mail-badge-outbox',{count:app.cancelableOutbox().length})} aria-label={t('mail-badge-outbox',{count:app.cancelableOutbox().length})}>{app.cancelableOutbox().length}</span>
             </Show>
           </button>
           </Show>
@@ -1829,14 +1836,14 @@ export function MailboxScreen(): JSX.Element {
                 type="button"
                 class={`sidebar__box ${a11y.focusable}`}
                 classList={{ 'sidebar__box--active': surface() === m.id }}
-                aria-label={m.label} title={m.label}
+                aria-label={viewLabel(m.id,m.label)} title={m.label}
                 data-testid={`nav-${m.id}`}
                 {...sidebarMenu.bind(m.id)}
                 onClick={() => router.navigate(m.id as ShellSurface)}
               >
                 <span class="sidebar__box-icon" aria-hidden="true"><Icon name={m.icon} /></span>
                 <span class="sidebar__box-name">{m.label}</span>
-                <Show when={viewCountsShown(m.id)&&(notableCount(m.id)??0)>0}><span class="sidebar__badge">{notableCount(m.id)}</span></Show>
+                <Show when={viewCountsShown(m.id)&&(notableCount(m.id)??0)>0}>{' '}<span class="sidebar__badge">{notableCount(m.id)}</span></Show>
               </button>
             )}
           </For>

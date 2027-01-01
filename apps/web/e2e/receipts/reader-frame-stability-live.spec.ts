@@ -423,7 +423,7 @@ test.describe('reader frame stability (t60)', () => {
       folder: async () => {
         await page.locator('#shell-nav').getByRole('button', { name: pick(['Attachments', 'Outbox']), exact: true }).first().click().catch(() => undefined);
         await page.waitForTimeout(300);
-        await page.locator('#shell-nav').getByRole('button', { name: 'Inbox', exact: true }).first().click().catch(() => undefined);
+        await page.locator('#shell-nav').getByRole('button', { name: /^Inbox(?: \d+(?: \/ \d+)?)?$/ }).first().click().catch(() => undefined);
         await expect(rows.first()).toBeVisible();
         const seed = pick(all); await openByClick(seed);
         return { seed, where: 'folder-switch' };
@@ -505,7 +505,7 @@ test.describe('reader frame stability (t60)', () => {
       if (await rows.first().isVisible().catch(() => false)) return;
       await page.getByRole('tab', { name: 'Mail', exact: true }).first().click().catch(() => undefined);
       await page.getByRole('button', { name: 'Right', exact: true }).first().click().catch(() => undefined);
-      if (!(await rows.first().isVisible().catch(() => false))) await page.locator('#shell-nav').getByRole('button', { name: 'Inbox', exact: true }).first().click().catch(() => undefined);
+      if (!(await rows.first().isVisible().catch(() => false))) await page.locator('#shell-nav').getByRole('button', { name: /^Inbox(?: \d+(?: \/ \d+)?)?$/ }).first().click().catch(() => undefined);
       await expect(rows.first()).toBeVisible();
     };
     while (stats.opens < OPENS) {

@@ -32,5 +32,11 @@ export function createFolderCountBadge(folder:()=>BadgeFolder){
  const tip=createMemo(()=>visible()?folderBadgeTip(folder(),mode(),compact()):undefined);
  const unreadOnly=()=>mode()==='unread'||mode()==='unreadIfAny';
  const element=<Show when={visible()}><span class="sidebar__badge" data-secondary={compact()&&folder().role!=='inbox'?'true':undefined} style={own<string>('badgeColour')?{'--badge-bg':own<string>('badgeColour')!,background:own<string>('badgeColour')!}:undefined} title={tip()} data-tooltip={tip()} aria-label={tip()}><Show when={unreadOnly()||mode()==='both'}>{folder().unreadEmails}</Show><Show when={mode()==='both'}><span class="sidebar__total"> / {folder().totalEmails}</span></Show><Show when={mode()==='total'}>{folder().totalEmails}</Show></span></Show>;
- return {tip,element};
+ // Match the exact digits and separator shown alongside the folder name.
+ const label=(name:string):string=>{
+  if(!visible())return name;
+  const box=folder();
+  return name+' '+(mode()==='both'?`${box.unreadEmails} / ${box.totalEmails}`:unreadOnly()?box.unreadEmails:box.totalEmails);
+ };
+ return {tip,element,label};
 }

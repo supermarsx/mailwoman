@@ -198,7 +198,7 @@ test.describe('axe WCAG 2.2 AA gate', () => {
     });
     await engineLogin(page);
     await waitForInboxMessage(page, subject);
-    await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: 'Events', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Mailboxes' }).getByRole('button', { name: /^Events(?: \d+(?: \/ \d+)?)?$/ }).click();
     await expect(messageRow(page, subject)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('region', { name: 'Messages', exact: true })).toHaveAttribute('aria-busy', 'false');
     await scanAxe(page, 'events-view');
