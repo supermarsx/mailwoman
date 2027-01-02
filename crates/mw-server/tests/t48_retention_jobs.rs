@@ -112,18 +112,29 @@ async fn run_due(store: &Store, kind: &str, after: Option<String>) -> mw_store::
     let mut t = tasks_of(store, kind).await.remove(0);
     t.next_run_at = Some(chrono::Utc::now().timestamp() - 1);
     assert!(store.update_scheduled_task(&t).await.unwrap());
-    wait_for("a scheduled run", || {
-        let after = after.clone();
-        async move {
-            store
-                .last_job_run(kind)
+    // Two runs can share a start second. UUID order does not indicate
+    // whether the preview or the armed run completed last.
+    let query = mw_store::jobs::JobRunQuery {
+        task_id: Some(t.id),
+        limit: 2,
+        ..Default::default()
+    };
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(run) = store
+                .list_job_runs(&query)
                 .await
                 .unwrap()
-                .is_some_and(|r| Some(&r.id) != after.as_ref() && r.status != JobStatus::Running)
+                .into_iter()
+                .find(|r| Some(&r.id) != after.as_ref() && r.status != JobStatus::Running)
+            {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
-    .await;
-    store.last_job_run(kind).await.unwrap().unwrap()
+    .await
+    .expect("timed out waiting for a scheduled run")
 }
 
 #[tokio::test]
