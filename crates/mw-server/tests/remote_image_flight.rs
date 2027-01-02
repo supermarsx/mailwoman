@@ -11,6 +11,11 @@ use std::{
 
 #[tokio::test]
 async fn concurrent_misses_fetch_and_decode_once_then_read_completed_cache() {
+    // Compile the sandbox before timing the competing requests. A cold
+    // Wasmtime build alone can exceed the flight deadline on CI runners.
+    tokio::task::spawn_blocking(mw_render::media_jail::warm)
+        .await
+        .unwrap();
     let cache = Arc::new(tokio::sync::Mutex::new(None::<Vec<u8>>));
     let fetches = Arc::new(AtomicUsize::new(0));
     let decodes = Arc::new(AtomicUsize::new(0));
