@@ -180,6 +180,21 @@ async fn required_refuses_a_plaintext_database() {
     assert_eq!(encryption::probe_file(&db).unwrap(), FileState::Plaintext);
 }
 
+// An offline transform must have sole access. Wait for the last SQLite
+// worker to finish its close-time WAL checkpoint before touching the files.
+async fn close_for_offline_transform(store: Store, db: &Path) {
+    store.close().await;
+    drop(store);
+    let wal = artefacts(db).remove(1);
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while wal.try_exists().unwrap() {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("SQLite did not finish closing the WAL before offline conversion");
+}
+
 async fn seeded_plaintext(prefix: &str) -> PathBuf {
     let db = test_db::unique_db_path(prefix);
     let store = open(&db, &cfg(EncryptionMode::Off, None)).await.unwrap();
@@ -189,7 +204,7 @@ async fn seeded_plaintext(prefix: &str) -> PathBuf {
             .await
             .unwrap();
     }
-    store.close().await;
+    close_for_offline_transform(store, &db).await;
     db
 }
 
@@ -249,7 +264,7 @@ async fn migrate_plain_to_encrypted_keeps_every_row_then_rekey_then_decrypt() {
             Some(format!("{MARKER}-{i}").as_str())
         );
     }
-    s.close().await;
+    close_for_offline_transform(s, &db).await;
     encryption::purge_file(&rollback).unwrap();
 
     // Rotate to k2: k1 stops working, k2 works.
@@ -269,7 +284,7 @@ async fn migrate_plain_to_encrypted_keeps_every_row_then_rekey_then_decrypt() {
         s.get_setting("k.49").await.unwrap().as_deref(),
         Some(format!("{MARKER}-49").as_str())
     );
-    s.close().await;
+    close_for_offline_transform(s, &db).await;
     let meta = encryption::read_meta(&db).unwrap();
     assert_eq!(
         meta.key_fingerprint.as_deref(),
