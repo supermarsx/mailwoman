@@ -272,6 +272,7 @@ index of a restored install.
 | `message_keyword` | `account_id=id` | deleted | - | - |
 | `message_list_envelope` | `account_id=id` | removed with its parent row | - | - |
 | `message_meta` | `stable_id IN (SELECT stable_id FROM messages WHERE account_id=id)` | removed with its parent row | `mailstate` | - |
+| `message_relations` | `account_id=id` | removed with its parent row | `mailstate` | - |
 | `message_state` | `account_id=id` | deleted | - | - |
 | `messages` | `account_id=id` | removed with its parent row | `mail` (built by code) | - |
 | `metrics_bucket` | - | kept: aggregate metrics, no person identifiers: counts and quantile sketches per instance, metric and time bucket, with fixed role-class dimensions only | - | - |
@@ -317,6 +318,8 @@ index of a restored install.
 | `saved_searches` | `"user"=id` | deleted | `mailstate` | - |
 | `scheduled_mdn` | `account_id=id` | removed with its parent row | - | - |
 | `scheduled_task` | - | kept: the lease owner is a server node name | - | - |
+| `scim_member` | - | kept: the provisioning directory owns membership and removes it when the SCIM user is deprovisioned | `delegation` | - |
+| `scim_resource` | - | kept: the directory controls deprovisioning and uses the previous external identity to prevent reassignment of a closed mailbox | `delegation` | - |
 | `scrub_key` | - | kept: the keyed-pseudonym secrets; destroyed after the configured retention | - | - |
 | `security_verdicts` | `account_id=id` | deleted | - | - |
 | `selection_export` | `account_id=id` | deleted | - | - |

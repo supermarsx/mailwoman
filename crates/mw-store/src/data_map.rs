@@ -335,6 +335,30 @@ pub const RULES: &[Rule] = &[
     del!("shared_mailbox", "account_id", Bind::Account, export: rows!("delegation",
         "SELECT account_id,domain,name,created_at FROM shared_mailbox WHERE account_id=?1",
         "accountId:s,domain:s,name:s,createdAt:i")),
+    Rule {
+        bind: Bind::Address,
+        export: rows!(
+            "delegation",
+            "SELECT id,name,display_name,external_id,removed_at FROM scim_resource WHERE address=?1",
+            "id:s,name:s,displayName:s,externalId:s,removedAt:i"
+        ),
+        ..keep!(
+            "scim_resource",
+            "the directory controls deprovisioning and uses the previous external identity to prevent reassignment of a closed mailbox"
+        )
+    },
+    Rule {
+        bind: Bind::Address,
+        export: rows!(
+            "delegation",
+            "SELECT group_id FROM scim_member WHERE user_id IN (SELECT id FROM scim_resource WHERE address=?1)",
+            "groupId:s"
+        ),
+        ..keep!(
+            "scim_member",
+            "the provisioning directory owns membership and removes it when the SCIM user is deprovisioned"
+        )
+    },
     del!("user_group_member", "account_id", Bind::Account, export: rows!("delegation",
         "SELECT group_id FROM user_group_member WHERE account_id=?1", "groupId:s")),
     del!("usage_counter", "address", Bind::Address, export: rows!("usage",
@@ -409,6 +433,9 @@ pub const RULES: &[Rule] = &[
     del!("submissions", "account_id", Bind::Account, export: rows!("mailstate",
         "SELECT id,email_id,identity_id,send_at,undo_status,created_at,attempts FROM submissions WHERE account_id=?1",
         "id:s,emailId:s,identityId:s,sendAt:s,undoStatus:s,createdAt:s,attempts:i")),
+    child!("message_relations", "account_id=?1", Bind::Account, export: rows!("mailstate",
+        "SELECT source_id,kind,sent_id,submitted_at FROM message_relations WHERE account_id=?1",
+        "sourceId:s,kind:s,sentId:s,submittedAt:s")),
     child!("message_meta", "stable_id IN (SELECT stable_id FROM messages WHERE account_id=?1)", Bind::Account, export: rows!("mailstate",
         "SELECT stable_id,pinned,snoozed_until,follow_up_at FROM message_meta WHERE stable_id IN (SELECT stable_id FROM messages WHERE account_id=?1)",
         "stableId:s,pinned:i,snoozedUntil:s,followUpAt:s")),

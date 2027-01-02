@@ -696,3 +696,58 @@ async fn history_tables_are_pseudonymised_and_other_people_are_left_alone() {
         "hash-of-bob-sub"
     );
 }
+
+#[tokio::test]
+async fn directory_and_reply_exports_are_scoped_to_the_requested_person() {
+    let path = test_db::unique_file_path("directory-export", "store.sqlite");
+    let path = path.to_str().unwrap();
+    let store = Store::open(path, key()).await.unwrap();
+    let pool = raw(path).await;
+    for who in [1, 2] {
+        let p = person(who);
+        let tag = format!("user-{who}");
+        seed(
+            &pool,
+            "scim_resource",
+            &[("id", &tag), ("kind", "User"), ("address", &p.address)],
+            &tag,
+        )
+        .await
+        .unwrap();
+        seed(
+            &pool,
+            "scim_member",
+            &[("user_id", &tag), ("group_id", &tag)],
+            &tag,
+        )
+        .await
+        .unwrap();
+        seed(
+            &pool,
+            "message_relations",
+            &[
+                ("account_id", &p.account_ids[0]),
+                ("source_id", &tag),
+                ("kind", "answered"),
+            ],
+            &tag,
+        )
+        .await
+        .unwrap();
+    }
+    for (section, table, column) in [
+        ("delegation", "scim_resource", "id"),
+        ("delegation", "scim_member", "groupId"),
+        ("mailstate", "message_relations", "sourceId"),
+    ] {
+        let rows = store
+            .dsr_export_table_section(section, &person(1))
+            .await
+            .unwrap();
+        let mut matched = rows.iter().filter(|row| row["table"] == table);
+        assert_eq!(matched.next().unwrap()[column], "user-1");
+        assert!(matched.next().is_none());
+    }
+    pool.close().await;
+    store.close().await;
+}
