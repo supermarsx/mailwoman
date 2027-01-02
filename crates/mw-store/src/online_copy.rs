@@ -158,6 +158,16 @@ async fn objects(connection: &mut SqliteConnection) -> Result<Vec<Object>> {
         })
         .collect())
 }
+// Capture installation and removal both validate the schema before changing it.
+// In WAL mode a concurrent commit between those steps makes a deferred snapshot
+// impossible to upgrade (SQLITE_BUSY_SNAPSHOT), regardless of busy_timeout.
+// Reserve the writer only for these short DDL transactions, never bulk reads.
+async fn begin_capture_change(
+    source: &mut SqliteConnection,
+) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>> {
+    Ok(source.begin_with("BEGIN IMMEDIATE").await?)
+}
+
 async fn fingerprint(connection: &mut SqliteConnection) -> Result<String> {
     let mut hash = Sha256::new();
     for object in objects(connection).await? {
@@ -331,7 +341,7 @@ impl CopySession {
             .await?;
         let run = uuid::Uuid::new_v4().simple().to_string();
         let trigger_prefix = format!("{PREFIX}{run}_");
-        let mut tx = from.begin().await?;
+        let mut tx = begin_capture_change(&mut from).await?;
         if fingerprint(&mut tx).await? != hash {
             return Err(CopyError::SchemaChanged);
         }
@@ -880,7 +890,7 @@ async fn cleanup_connection(connection: &mut SqliteConnection) -> Result<bool> {
     if count == 0 {
         return Ok(false);
     }
-    let mut tx = connection.begin().await?;
+    let mut tx = begin_capture_change(connection).await?;
     for (table, expected) in [
         (CONTROL, vec!["id", "run_id", "valid", "ack", "event_limit"]),
         (EVENTS, vec!["id", "table_id", "row_id"]),
@@ -1009,6 +1019,36 @@ mod tests {
             panic!("fixture cleanup failed");
         }
     }
+    #[tokio::test]
+    async fn capture_schema_validation_reserves_the_writer_but_allows_wal_readers() {
+        let fixture = Fixture::new("CREATE TABLE mail(id INTEGER PRIMARY KEY)").await;
+        let mut copy = fixture.writer().await;
+        let mut peer = fixture.writer().await;
+        sqlx::query("PRAGMA busy_timeout=0")
+            .execute(&mut peer)
+            .await
+            .unwrap();
+        let mut change = begin_capture_change(&mut copy).await.unwrap();
+        let expected = fingerprint(&mut change).await.unwrap();
+        assert_eq!(fingerprint(&mut peer).await.unwrap(), expected);
+        let insert = "INSERT INTO mail VALUES(1)";
+        let error = sqlx::query(insert).execute(&mut peer).await.unwrap_err();
+        assert_eq!(
+            error.as_database_error().and_then(|e| e.code()).as_deref(),
+            Some("5"),
+            "another writer must not invalidate the capture snapshot"
+        );
+        sqlx::query("CREATE TABLE capture_probe(id INTEGER PRIMARY KEY)")
+            .execute(&mut *change)
+            .await
+            .unwrap();
+        change.commit().await.unwrap();
+        sqlx::query(insert).execute(&mut peer).await.unwrap();
+        peer.close().await.unwrap();
+        copy.close().await.unwrap();
+        fixture.clean().await;
+    }
+
     async fn seed(session: &mut CopySession) {
         for _ in 0..10000 {
             if session.seed_batch().await.unwrap().seed_complete {
