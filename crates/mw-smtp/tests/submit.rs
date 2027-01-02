@@ -914,7 +914,20 @@ async fn explicit_data_refusal_is_not_delivery_unknown() {
         })
         .await
         .unwrap_err();
-    assert!(matches!(error, SmtpError::Protocol(_)), "{error}");
+    assert!(
+        mock.captured().iter().any(|line| line == "."),
+        "server consumed complete message before refusal"
+    );
+    assert!(
+        matches!(
+            error,
+            SmtpError::Rejected {
+                phase: mw_smtp::RejectionPhase::Message,
+                code: 550,
+            }
+        ),
+        "{error}"
+    );
     mock.join().await;
 }
 
