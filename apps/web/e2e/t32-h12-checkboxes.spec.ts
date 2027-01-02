@@ -428,6 +428,8 @@ async function settingsSection(dialog: Locator, name: string): Promise<void> {
 
 /** Open a tab of the compose ribbon: the security and delivery options each sit on their own (e0c99a79). */
 async function ribbonTab(compose: Locator, name: 'Security' | 'Delivery'): Promise<void> {
+  // Move focus out of To so recent-recipient suggestions close before the click.
+  await compose.getByLabel('Subject', { exact: true }).focus();
   const tab = compose.getByRole('tab', { name, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
@@ -476,7 +478,6 @@ test.describe('checkboxes in the mail client', () => {
     await expect(dialog).toBeVisible();
     const problems: string[] = [];
     const where = new URL(page.url()).hash || new URL(page.url()).pathname;
-    await dialog.getByLabel('Subject', { exact: true }).focus();
     await ribbonTab(dialog, 'Security');
     problems.push(...(await checkControl(page, dialog.getByTestId('sign-toggle'), 'sign', { labelText: true })));
     problems.push(...(await checkControl(page, dialog.getByTestId('encrypt-toggle'), 'encrypt (disabled)', { toggle: false })));
