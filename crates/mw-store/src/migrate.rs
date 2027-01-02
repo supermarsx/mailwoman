@@ -131,8 +131,8 @@ struct TableSpec {
 }
 
 async fn copy_table(src: &Backend, tx: &mut Tx, spec: &TableSpec) -> Result<u64, StoreError> {
-    // Older SQLite stores have no confirmation marker to carry. Keep their draft
-    // rows importable and use NULL for the column introduced in migration 0137.
+    // Older SQLite sources are read-only. Supply NULL for the draft marker
+    // introduced in 0137 and the session logout binding introduced in 0151.
     let select = if spec.name == "account_draft"
         && q("SELECT name FROM pragma_table_info('account_draft') WHERE name = 'operation_message_id'")
             .fetch_optional(src)
@@ -140,6 +140,13 @@ async fn copy_table(src: &Backend, tx: &mut Tx, spec: &TableSpec) -> Result<u64,
             .is_none()
     {
         "SELECT owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id,NULL AS operation_message_id FROM account_draft"
+    } else if spec.name == "sessions"
+        && q("SELECT name FROM pragma_table_info('sessions') WHERE name = 'oidc_logout_json'")
+            .fetch_optional(src)
+            .await?
+            .is_none()
+    {
+        "SELECT id, account_id, username, jmap_url, api_url, sealed_creds, created_at, last_seen, user_agent, ip, client_type, device_label, client_version, authentication_method, activity_at, linked_internal, NULL AS oidc_logout_json FROM sessions"
     } else {
         spec.select
     };
@@ -267,8 +274,8 @@ const TABLES: &[TableSpec] = &[
         name: "sessions",
         // 0033 (26.20): the device columns travel with the session, so "sign out
         // this device" still names the right device after a move.
-        select: "SELECT id, account_id, username, jmap_url, api_url, sealed_creds, created_at, last_seen, user_agent, ip, client_type, device_label, client_version, authentication_method, activity_at, linked_internal FROM sessions",
-        insert: "INSERT INTO sessions (id, account_id, username, jmap_url, api_url, sealed_creds, created_at, last_seen, user_agent, ip, client_type, device_label, client_version, authentication_method, activity_at, linked_internal) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+        select: "SELECT id, account_id, username, jmap_url, api_url, sealed_creds, created_at, last_seen, user_agent, ip, client_type, device_label, client_version, authentication_method, activity_at, linked_internal, oidc_logout_json FROM sessions",
+        insert: "INSERT INTO sessions (id, account_id, username, jmap_url, api_url, sealed_creds, created_at, last_seen, user_agent, ip, client_type, device_label, client_version, authentication_method, activity_at, linked_internal, oidc_logout_json) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
         map: |r| {
             vec![
                 t(r, "id"),
@@ -287,6 +294,7 @@ const TABLES: &[TableSpec] = &[
                 t(r, "authentication_method"),
                 ot(r, "activity_at"),
                 i(r, "linked_internal"),
+                ot(r, "oidc_logout_json"),
             ]
         },
     },

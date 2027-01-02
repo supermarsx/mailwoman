@@ -75,6 +75,7 @@ const ALL_TABLES: &str = "user_activity, assist_profile, assist_egress_grant, pe
     user_group_member, feature_profile, feature_profile_assignment, mail_user, \
     mail_user_account, signin_allow, usage_counter, usage_storage, config_snapshot, \
     maintenance_window, scheduled_task, job_run, diag_run, account_ban, metric_rollup, \
+    message_relations, scim_member, scim_resource, \
     data_export, selection_export, inbound_webhooks, webhook_nonce, dav_account, admin_webauthn_credentials, admin_recovery_codes";
 
 async fn truncate_pg(dsn: &str) {
@@ -971,7 +972,7 @@ async fn migrate_store_sqlite_to_postgres() {
     };
 
     // Populate a temp SQLite file store via the public API.
-    let (path_str, account, stable_id) = seed_migration_source("mw-store-migrate").await;
+    let (path_str, account, stable_id, session) = seed_migration_source("mw-store-migrate").await;
 
     // Migrate into a freshly-truncated Postgres backend sharing the same key.
     let _guard = pg_lock().lock().await;
@@ -996,6 +997,7 @@ async fn migrate_store_sqlite_to_postgres() {
     // columns differ by dialect (BLOB vs BYTEA), so a wrapped key that opens on
     // SQLite is not evidence that it opens here.
     assert_carried_surfaces(&pg, &account, &stable_id, &DestRef::Postgres(dsn.clone())).await;
+    assert_logout_binding(&pg, &session).await;
 
     // Row-count parity for a couple of representative tables (via SQLite source).
     let src_pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -2137,18 +2139,45 @@ async fn assert_carried_surfaces(dest: &Store, account: &str, stable_id: &str, r
     );
 }
 
-/// Seed a SQLite source store and return `(path, account_id, stable_id)`. The
-/// caller migrates it into whichever destination it wants to assert on.
-async fn seed_migration_source(tag: &str) -> (String, String, String) {
+/// Seed a SQLite migration source and return its path, account ID, stable
+/// message ID and SSO session ID for assertions on either destination.
+async fn seed_migration_source(tag: &str) -> (String, String, String, String) {
     let path = test_db::unique_file_path(tag, "src.sqlite");
     let path_str = path.to_string_lossy().to_string();
     let src = Store::open(&path_str, key()).await.unwrap();
     let _ = run_ops(&src).await;
     let account = src.list_accounts().await.unwrap()[0].id.clone();
+    let creds = Credentials {
+        username: "sso@example.org".into(),
+        password: "fixture".into(),
+    };
+    let session = src
+        .create_session(&account, &creds.username, "http://j", "http://a", &creds)
+        .await
+        .unwrap();
+    src.set_session_authentication(&session, "sso")
+        .await
+        .unwrap();
+    src.bind_oidc_logout(&session, false, LOGOUT_BINDING)
+        .await
+        .unwrap();
     drop(src);
     seed_uploaded_blob(&path_str, &account).await;
     let stable_id = source_stable_id(&path_str).await;
-    (path_str, account, stable_id)
+    (path_str, account, stable_id, session)
+}
+
+const LOGOUT_BINDING: &str = r#"{"issuer":"https://id.example.org"}"#;
+
+async fn assert_logout_binding(dest: &Store, session: &str) {
+    let binding = dest.end_browser_session(session, false).await.unwrap();
+    assert_eq!(binding.as_deref(), Some(LOGOUT_BINDING));
+    assert!(
+        dest.end_browser_session(session, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 fn remove_sqlite_files(path_str: &str) {
@@ -2161,7 +2190,7 @@ fn remove_sqlite_files(path_str: &str) {
 /// machine; the Postgres leg is asserted by `migrate_store_sqlite_to_postgres`.
 #[tokio::test]
 async fn migrate_store_carries_zero_access_and_policy_rows_sqlite() {
-    let (src_path, account, stable_id) = seed_migration_source("mw-store-carry-src").await;
+    let (src_path, account, stable_id, session) = seed_migration_source("mw-store-carry-src").await;
 
     // A FILE-backed destination, not in-memory: a few copied tables have no reader
     // on `Store`, so the assertions need to reach the destination with raw SQL.
@@ -2169,6 +2198,7 @@ async fn migrate_store_carries_zero_access_and_policy_rows_sqlite() {
     let dest_path_str = dest_path.to_string_lossy().to_string();
     let dest = Store::open(&dest_path_str, key()).await.unwrap();
     dest.migrate_from_sqlite(&src_path).await.unwrap();
+    assert_logout_binding(&dest, &session).await;
 
     assert_carried_surfaces(
         &dest,
@@ -4239,9 +4269,18 @@ mod admin_controls_0033 {
     }
 
     #[tokio::test]
-    async fn migrate_store_carries_draft_without_a_legacy_confirmation_column() {
+    async fn migrate_store_carries_legacy_drafts_and_sessions_without_new_columns() {
         let src = seeded_source("mw-store-draft-legacy-src").await;
         let (source, mut conn) = sqlite_conn(&src).await;
+        conn.exec("ALTER TABLE sessions DROP COLUMN oidc_logout_json", &[])
+            .await
+            .unwrap();
+        conn.exec(
+            "INSERT INTO sessions(id,account_id,username,jmap_url,api_url,sealed_creds,created_at,last_seen) VALUES ('legacy','acct-1','u@e','http://j','http://a',?,'2026-01-01','2026-01-01')",
+            &[Val::B(vec![0])],
+        )
+        .await
+        .unwrap();
         conn.exec(
             "ALTER TABLE account_draft DROP COLUMN operation_message_id",
             &[],
@@ -4265,6 +4304,12 @@ mod admin_controls_0033 {
         .await
         .unwrap();
         assert_eq!(draft, ("operation-one".into(), None));
+        let binding: Option<String> =
+            sqlx::query_scalar("SELECT oidc_logout_json FROM sessions WHERE id = 'legacy'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(binding, None);
         pool.close().await;
         remove_sqlite_files(&src);
         remove_sqlite_files(&dest_str);
