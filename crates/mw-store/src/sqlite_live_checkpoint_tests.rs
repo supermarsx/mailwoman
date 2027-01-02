@@ -105,6 +105,7 @@ async fn request_connections_never_auto_checkpoint_and_background_bounds_the_wal
     let payload = vec![7u8; 16384];
     let mut written = 0u64;
     let mut largest = 0u64;
+    let mut rounds = live.wal_checkpoint_stats().rounds;
     for n in 0..5000i64 {
         let mut tx = store.backend.begin().await.unwrap();
         q("INSERT INTO wal_load(id,payload) VALUES(?1,?2)")
@@ -117,8 +118,25 @@ async fn request_connections_never_auto_checkpoint_and_background_bounds_the_wal
         written += payload.len() as u64;
         if n % 50 == 0 {
             largest = largest.max(wal_len(&path));
-            // Give the background task scheduling room in a debug build.
-            tokio::task::yield_now().await;
+        }
+        // Bound the offered load to two wake bursts per completed round.
+        // Yielding the writer cannot schedule SQLite's separate I/O thread.
+        // Keep writing across the wake threshold, but if the worker has
+        // made no progress, give it a bounded chance to finish on busy hosts.
+        if (n as u64 + 1).is_multiple_of(2 * WAL_CHECKPOINT_BURST_COMMITS) {
+            tokio::time::timeout(WAL_CHECKPOINT_TICK * 40, async {
+                while live.wal_checkpoint_stats().rounds == rounds {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no checkpoint progress after {written} bytes: {:?}",
+                    live.wal_checkpoint_stats()
+                )
+            });
+            rounds = live.wal_checkpoint_stats().rounds;
         }
     }
     largest = largest.max(wal_len(&path));
